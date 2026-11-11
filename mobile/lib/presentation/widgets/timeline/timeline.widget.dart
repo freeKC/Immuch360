@@ -210,6 +210,8 @@ class _SliverTimeline extends ConsumerStatefulWidget {
 
 class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBindingObserver {
   late final ScrollController _scrollController;
+  /// The list of each level, a new one for each: the segments of another level are another layout
+  final _segmentedListKeys = <TimelineZoomLevel, GlobalKey>{};
   StreamSubscription? _eventSubscription;
 
   /// What stays in place once the segments reload (other tiles per row, another width): the scroll view comes back and
@@ -297,6 +299,12 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
         _scrollToTop();
       case final ScrollToDateEvent scrollToDateEvent:
         _scrollToDate(scrollToDateEvent.date);
+      case ViewerClosedEvent(:final asset):
+        final routeData = context.findAncestorWidgetOfExactType<RouteDataScope>()?.routeData;
+        final index = ref.read(timelineServiceProvider).getIndex(asset.heroTag);
+        if (routeData != null && routeData.router.root.topRoute == routeData && index != null) {
+          _scrollToAssetIfOffScreen(index);
+        }
       case TimelineReloadEvent():
         // The service reloaded its buffer, which the months and the years may have read while it held the assets of
         // the buckets before: they read again, keeping their pictures until then
@@ -477,6 +485,55 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
               return read.total == expected ? read.assets : null;
             },
     );
+  }
+
+  ({double top, double bottom})? _getAssetRowPosition(List<Segment> segments, int assetIndex) {
+    final targetSegment = segments.firstWhereOrNull(
+      (segment) => assetIndex < segment.firstAssetIndex + segment.bucket.assetCount,
+    );
+    if (targetSegment == null) {
+      return null;
+    }
+
+    final assetIndexInSegment = assetIndex - targetSegment.firstAssetIndex;
+    final columnCount = ref.read(timelineArgsProvider).columnCount;
+    final rowIndexInSegment = (assetIndexInSegment / columnCount).floor();
+    final targetRowIndex = targetSegment.firstIndex + 1 + rowIndexInSegment;
+    return (
+      top: targetSegment.indexToLayoutOffset(targetRowIndex),
+      bottom: targetSegment.indexToLayoutOffset(targetRowIndex + 1) - targetSegment.spacing,
+    );
+  }
+
+  void _scrollToAssetIfOffScreen(int index) {
+    // Immuch360: the grid only, as the months and the years have no row per asset; a TV keeps its focus ring, which
+    // brings the tile it is on into view
+    if (_shownLevel != TimelineZoomLevel.grid || ref.read(tvModeProvider)) {
+      return;
+    }
+    final row = _getAssetRowPosition(_shownSegments, index);
+    if (row == null) {
+      return;
+    }
+
+    final list = _segmentedListKeys[TimelineZoomLevel.grid]?.currentContext?.findRenderObject() as RenderSliver?;
+    if (list == null) {
+      return;
+    }
+
+    final position = _scrollController.position;
+    final topInset = math.max(list.constraints.overlap, context.padding.top);
+    final bottomInset = context.padding.bottom;
+    final top = list.constraints.precedingScrollExtent + row.top;
+    final visibleTop = position.pixels + topInset;
+    final bottom = list.constraints.precedingScrollExtent + row.bottom;
+    final visibleBottom = position.pixels + position.viewportDimension - bottomInset;
+    if (top >= visibleTop && bottom <= visibleBottom) {
+      return;
+    }
+
+    final target = top < visibleTop ? top - topInset : bottom - position.viewportDimension + bottomInset;
+    _scrollController.jumpTo(target.clamp(0.0, position.maxScrollExtent));
   }
 
   void _onMultiSelectionToggled(_, bool isEnabled) {
@@ -812,8 +869,7 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
                           if (widget.topSliverWidget != null)
                             KeyedSubtree(key: _topSliverKey, child: widget.topSliverWidget!),
                           SliverSegmentedList(
-                            // A new list for each level: the segments of another level are another layout
-                            key: ValueKey(level),
+                            key: _segmentedListKeys.putIfAbsent(level, GlobalKey.new),
                             segments: segments,
                             delegate: SliverChildBuilderDelegate(
                               (ctx, index) {

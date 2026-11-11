@@ -403,6 +403,13 @@ class _AssetViewerState extends ConsumerState<AssetViewer> {
     _handleCasting();
   }
 
+  void _onClosed() {
+    final asset = ref.read(timelineServiceProvider).getAssetSafe(_pageController.page?.round() ?? _currentPage);
+    if (asset != null) {
+      EventStream.shared.emit(ViewerClosedEvent(asset));
+    }
+  }
+
   Future<void> _onAssetChanged(int index) async {
     // A TV: the photo zoomed by the remote on the page left is whole again when the viewer comes back to it
     if (index != _currentPage && ref.read(tvModeProvider)) {
@@ -1121,23 +1128,26 @@ class _AssetViewerState extends ConsumerState<AssetViewer> {
               onNotification: _onScrollEnd,
               child: PhotoViewGestureDetectorScope(
                 axis: Axis.horizontal,
-                child: PageView.builder(
-                  controller: _pageController,
-                  physics: isZoomed
-                      ? const NeverScrollableScrollPhysics()
-                      : CurrentPlatform.isIOS
-                      ? const FastScrollPhysics()
-                      : const FastClampingScrollPhysics(),
-                  itemCount: _totalAssets,
-                  itemBuilder: (context, index) => AssetPage(
-                    index: index,
-                    heroOffset: _heroOffset,
-                    onTapNavigate: _onTapNavigate,
-                    onPhotoController: (controller, {required attached}) =>
-                        _onPhotoController(index, controller, attached: attached),
-                    onDesktopZoom: CurrentPlatform.isDesktop
-                        ? (zoom, {required attached}) => _onDesktopZoom(index, zoom, attached: attached)
-                        : null,
+                child: PopScope(
+                  onPopInvokedWithResult: (didPop, _) => didPop ? _onClosed() : null,
+                  child: PageView.builder(
+                    controller: _pageController,
+                    physics: isZoomed
+                        ? const NeverScrollableScrollPhysics()
+                        : CurrentPlatform.isIOS
+                        ? const FastScrollPhysics()
+                        : const FastClampingScrollPhysics(),
+                    itemCount: _totalAssets,
+                    itemBuilder: (context, index) => AssetPage(
+                      index: index,
+                      heroOffset: _heroOffset,
+                      onTapNavigate: _onTapNavigate,
+                      onPhotoController: (controller, {required attached}) =>
+                          _onPhotoController(index, controller, attached: attached),
+                      onDesktopZoom: CurrentPlatform.isDesktop
+                          ? (zoom, {required attached}) => _onDesktopZoom(index, zoom, attached: attached)
+                          : null,
+                    ),
                   ),
                 ),
               ),
