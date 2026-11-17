@@ -243,15 +243,13 @@ class ScrubberState extends ConsumerState<Scrubber> with TickerProviderStateMixi
       return false;
     }
 
-    if (notification is ScrollStartNotification || notification is ScrollUpdateNotification) {
-      ref.read(timelineStateProvider.notifier).setScrolling(true);
-    } else if (notification is ScrollEndNotification) {
-      ref.read(timelineStateProvider.notifier).setScrolling(false);
-    }
-
-    setState(() {
-      if (notification is ScrollUpdateNotification) {
-        _thumbTopOffset = _currentOffset;
+    switch (notification) {
+      case ScrollStartNotification():
+        ref.read(timelineStateProvider.notifier).setScrolling(true);
+        _fadeOutTimer?.cancel();
+      case ScrollUpdateNotification():
+        ref.read(timelineStateProvider.notifier).setScrolling(true);
+        _fadeOutTimer?.cancel();
         // A fast fling shows the label until it ends: where the list is going; a slow scroll by the finger does not
         final fling =
             notification.depth == 0 &&
@@ -259,22 +257,24 @@ class ScrubberState extends ConsumerState<Scrubber> with TickerProviderStateMixi
             _scrollController.position.recommendDeferredLoading(context);
         if (fling) {
           _flingLabel = true;
-          if (_labelAnimationController.status != AnimationStatus.forward &&
-              _labelAnimationController.status != AnimationStatus.completed) {
+          if (!_labelAnimationController.status.isForwardOrCompleted) {
             unawaited(_labelAnimationController.forward());
           }
-        } else if (!_flingLabel && _labelAnimation.status != AnimationStatus.reverse) {
+        } else if (!_flingLabel && _labelAnimationController.status.isForwardOrCompleted) {
           unawaited(_labelAnimationController.reverse());
         }
-        if (_thumbAnimationController.status != AnimationStatus.forward) {
+        if (!_thumbAnimationController.status.isForwardOrCompleted) {
           unawaited(_thumbAnimationController.forward());
         }
-      } else if (notification is ScrollEndNotification && _flingLabel) {
-        _flingLabel = false;
-        unawaited(_labelAnimationController.reverse());
-      }
-      _resetThumbTimer();
-    });
+        setState(() => _thumbTopOffset = _currentOffset);
+      case ScrollEndNotification():
+        ref.read(timelineStateProvider.notifier).setScrolling(false);
+        if (_flingLabel) {
+          _flingLabel = false;
+          unawaited(_labelAnimationController.reverse());
+        }
+        _resetThumbTimer();
+    }
 
     return false;
   }
