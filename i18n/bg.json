@@ -3217,6 +3217,7 @@
   "login_form_password_hint": "парола",
   "login_form_server_empty": "Въведи URL на сървъра",
   "login_form_server_error": "Неуспешно свързване със сървъра",
+  "login_form_server_redirect": "Адреса \"{from}\" се пренасочва към \"{to}\". Искате ли да се свържете с новия URL?",
   "login_form_use_without_server": "Използване без сървър",
   "login_has_been_disabled": "Влизането е деактивирано",
   "login_password_changed_error": "Грешка при обновяване на паролата",

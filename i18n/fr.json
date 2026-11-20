@@ -3217,6 +3217,7 @@
   "login_form_password_hint": "mot de passe",
   "login_form_server_empty": "Saisissez l'URL du serveur",
   "login_form_server_error": "Impossible de se connecter au serveur",
+  "login_form_server_redirect": "L'adresse que vous avez renseignée, \"{from}\", redirige vers \"{to}\". Voulez-vous vous connecter à cette nouvelle URL ?",
   "login_form_use_without_server": "Utiliser sans serveur",
   "login_has_been_disabled": "La connexion a été désactivée",
   "login_password_changed_error": "Une erreur s'est produite lors de la mise à jour de votre mot de passe",

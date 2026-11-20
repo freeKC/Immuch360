@@ -3206,6 +3206,7 @@
   "login_form_password_hint": "senha",
   "login_form_server_empty": "Digite a URL do servidor",
   "login_form_server_error": "Não foi possível conectar ao servidor",
+  "login_form_server_redirect": "O endereço que você digitou, \"{from}\", redirecionou para \"{to}\". Deseja se conectar a este novo URL?",
   "login_form_use_without_server": "Usar sem servidor",
   "login_has_been_disabled": "Login foi desativado",
   "login_password_changed_error": "Erro ao atualizar a sua senha",

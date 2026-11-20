@@ -3217,6 +3217,7 @@
   "login_form_password_hint": "密码",
   "login_form_server_empty": "请输入服务器URL",
   "login_form_server_error": "无法连接到服务器",
+  "login_form_server_redirect": "你输入的地址“{from}”已重定向至“{to}”。是否要连接到此新地址？",
   "login_form_use_without_server": "不连接服务器使用",
   "login_has_been_disabled": "登录功能已禁用",
   "login_password_changed_error": "更新密码时出错",

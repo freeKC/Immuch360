@@ -2,6 +2,7 @@ import 'dart:ffi';
 import 'dart:io';
 
 import 'package:cupertino_http/cupertino_http.dart';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:immich_mobile/desktop/network/desktop_http_stack.dart';
 import 'package:immich_mobile/extensions/platform_extensions.dart';
@@ -68,4 +69,7 @@ class NetworkRepository {
   ///
   /// Must call [init] before using this method.
   static http.Client get client => _client!;
+
+  @visibleForTesting
+  static set client(http.Client client) => _client = client;
 }

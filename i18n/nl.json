@@ -3217,6 +3217,7 @@
   "login_form_password_hint": "wachtwoord",
   "login_form_server_empty": "Voer een server-URL in",
   "login_form_server_error": "Kan geen verbinding maken met de server",
+  "login_form_server_redirect": "Het adres dat u invoerde, \"{from}\", doorgestuurd naar \"{to}\". Wilt u verbinding maken met deze nieuwe URL?",
   "login_form_use_without_server": "Gebruiken zonder server",
   "login_has_been_disabled": "Inloggen is uitgeschakeld",
   "login_password_changed_error": "Er is een fout opgetreden bij het bijwerken van je wachtwoord",

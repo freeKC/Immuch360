@@ -3217,6 +3217,7 @@
   "login_form_password_hint": "pasfhocal",
   "login_form_server_empty": "Cuir isteach URL freastalaí",
   "login_form_server_error": "Níorbh fhéidir ceangal leis an bhfreastalaí",
+  "login_form_server_redirect": "Atreoraíodh an seoladh a chuir tú isteach, \"{from}\", chuig \"{to}\". Ar mhaith leat ceangal leis an URL nua seo?",
   "login_form_use_without_server": "Úsáid gan freastalaí",
   "login_has_been_disabled": "Tá logáil isteach díchumasaithe",
   "login_password_changed_error": "Tharla earráid agus do phasfhocal á nuashonrú",

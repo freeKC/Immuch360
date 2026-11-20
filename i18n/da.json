@@ -3206,6 +3206,7 @@
   "login_form_password_hint": "kodeord",
   "login_form_server_empty": "Indtast server-URL",
   "login_form_server_error": "Kunne ikke forbinde til serveren",
+  "login_form_server_redirect": "Den indtastede adresse, \"{from}\", omdirigerer til \"{to}\". Vil du oprette forbindelse til denne nye URL?",
   "login_form_use_without_server": "Brug uden server",
   "login_has_been_disabled": "Login er blevet deaktiveret",
   "login_password_changed_error": "Der opstod en fejl i opdateringen af dit kodeord",
