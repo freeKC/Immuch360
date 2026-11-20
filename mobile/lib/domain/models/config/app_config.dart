@@ -51,6 +51,7 @@ abstract class AppConfig with _$AppConfig {
     @Default(BackupConfig()) BackupConfig backup,
     @Default(NetworkConfig()) NetworkConfig network,
     @Default(ShareConfig()) ShareConfig share,
+    Set<String>? supportedFileExtensions,
     @Default(FeatureMessageConfig()) FeatureMessageConfig featureMessage,
     // Stored by name, like the others: older builds skip them
     @Default(false) bool uploadTagSpheres,
@@ -143,6 +144,7 @@ abstract class AppConfig with _$AppConfig {
             .slideshowDuration => slideshow.duration,
             .slideshowLook => slideshow.look,
             .slideshowDirection => slideshow.direction,
+            .supportedFileExtensions => supportedFileExtensions,
             .featureMessageSeenRelease => featureMessage.seenRelease,
             .uploadTagSpheres => uploadTagSpheres,
             .djiImportEnabled => djiImportEnabled,
@@ -244,6 +246,7 @@ abstract class AppConfig with _$AppConfig {
       .slideshowDuration => copyWith(slideshow: slideshow.copyWith(duration: value as int)),
       .slideshowLook => copyWith(slideshow: slideshow.copyWith(look: value as SlideshowLook)),
       .slideshowDirection => copyWith(slideshow: slideshow.copyWith(direction: value as SlideshowDirection)),
+      .supportedFileExtensions => copyWith(supportedFileExtensions: value as Set<String>?),
       .featureMessageSeenRelease => copyWith(featureMessage: featureMessage.copyWith(seenRelease: value as SemVer)),
       .uploadTagSpheres => copyWith(uploadTagSpheres: value as bool),
       .djiImportEnabled => copyWith(djiImportEnabled: value as bool),
