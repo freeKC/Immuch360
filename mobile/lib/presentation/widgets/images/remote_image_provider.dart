@@ -73,6 +73,7 @@ class RemoteFullImageProvider extends ImageProvider<RemoteFullImageProvider> {
   final AssetType assetType;
   final bool isAnimated;
   final bool edited;
+  final bool previewOnly;
 
   /// Physical size of the thumbnail shown before the preview.
   final Size? thumbnailSize;
@@ -144,14 +145,16 @@ class RemoteFullImageProvider extends ImageProvider<RemoteFullImageProvider> {
 
     return OneFramePlaceholderImageStreamCompleter(
       _codec(loader, key, decode),
-      initialImage: loader.getInitialImage(
-        RemoteImageProvider.thumbnail(
-          assetId: key.assetId,
-          thumbhash: key.thumbhash,
-          edited: key.edited,
-          decodeSize: key.thumbnailSize,
-        ),
-      ),
+      initialImage: key.previewOnly
+          ? null
+          : loader.getInitialImage(
+              RemoteImageProvider.thumbnail(
+                assetId: key.assetId,
+                thumbhash: key.thumbhash,
+                edited: key.edited,
+                decodeSize: key.thumbnailSize,
+              ),
+            ),
       informationCollector: () => <DiagnosticsNode>[
         DiagnosticsProperty<ImageProvider>('Image provider', this),
         DiagnosticsProperty<String>('Asset Id', key.assetId),
@@ -168,7 +171,6 @@ class RemoteFullImageProvider extends ImageProvider<RemoteFullImageProvider> {
       return;
     }
 
-    final previewRequest = loader.request = _previewRequest(key);
     // An original that did not decode in this session is not read again: the preview is the last image then
     final undecodable = undecodableKey(key.assetId, edited: key.edited);
     final loadOriginal =
@@ -176,13 +178,26 @@ class RemoteFullImageProvider extends ImageProvider<RemoteFullImageProvider> {
         !key.previewOnly &&
         SettingsRepository.instance.appConfig.image.loadOriginal &&
         UndecodablePhotos.instance.failureOf(undecodable) == null;
+    // The preview a preload of a big neighbour left in the cache (AssetPreloader), or the preview read now
+    final previewOnlyKey = RemoteFullImageProvider(
+      assetId: key.assetId,
+      thumbhash: key.thumbhash,
+      assetType: key.assetType,
+      isAnimated: key.isAnimated,
+      edited: key.edited,
+      serverJpegForOriginal: key.serverJpegForOriginal,
+      previewOnly: true,
+    );
+    final previews = !key.previewOnly && PaintingBinding.instance.imageCache.statusForKey(previewOnlyKey).tracked
+        ? loader.loadProvider(previewOnlyKey)
+        : loader.loadRequest(loader.request = _previewRequest(key), decode, isFinal: !loadOriginal);
     var previewShown = false;
-    await for (final preview in loader.loadRequest(previewRequest, decode, isFinal: !loadOriginal)) {
+    await for (final preview in previews) {
       previewShown = true;
       yield preview;
     }
 
-    if (!loadOriginal) {
+    if (!loadOriginal || key.previewOnly) {
       return;
     }
 

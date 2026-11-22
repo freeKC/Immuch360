@@ -9,9 +9,9 @@ void main() {
 
     cache.limitForTelevision();
 
-    // The thumbnails take the bytes of the cache, the full images their own
-    expect(phone.maximumSizeBytes, 2 * ImageCache().maximumSizeBytes);
-    expect(cache.maximumSizeBytes, 2 * CustomImageCache.televisionSmallBytes);
-    expect(cache.maximumSize, phone.maximumSize - 5 + CustomImageCache.televisionLargeCount);
+    // The thumbnails take the bytes of the cache, the full images and the previews of the big neighbours their own
+    expect(phone.maximumSizeBytes, 3 * ImageCache().maximumSizeBytes);
+    expect(cache.maximumSizeBytes, 3 * CustomImageCache.televisionSmallBytes);
+    expect(cache.maximumSize, phone.maximumSize - 10 + 2 * CustomImageCache.televisionLargeCount);
   });
 }

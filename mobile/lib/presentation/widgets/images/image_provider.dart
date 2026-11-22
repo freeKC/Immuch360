@@ -129,6 +129,14 @@ class ImageLoader {
     }
   }
 
+  Stream<ImageInfo> loadProvider(ImageProvider provider) async* {
+    final image = getInitialImage(provider);
+    if (image != null) {
+      yield image;
+    }
+    yield* initialImageStream();
+  }
+
   Stream<ImageInfo> initialImageStream() async* {
     final cachedOperation = this.cachedOperation;
     if (isCancelled || cachedOperation == null) {
@@ -182,6 +190,8 @@ ImageProvider getFullImageProvider(
   // Immuch360 Desktop: the original once the photo is zoomed in past its preview, "Load original image" off (see
   // RemoteFullImageProvider.zoomOriginal); never for an animated picture, a TIFF decoded in Dart or a splat photo
   bool zoomOriginal = false,
+  // Only the preview, never the original: the big neighbours of the viewer (AssetPreloader)
+  bool previewOnly = false,
 }) {
   final zoom =
       zoomOriginal &&
@@ -209,6 +219,8 @@ ImageProvider getFullImageProvider(
       checksum: asset.checksum,
       decodeInDart: photoDecodePathOfAsset(asset) == PhotoDecodePath.dartTiff,
       zoomOriginal: zoom && photoDecodePathOfAsset(asset) != PhotoDecodePath.dartTiff,
+      // A TIFF decoded in Dart is read once from its file, at the size the setting asks
+      previewOnly: previewOnly && photoDecodePathOfAsset(asset) != PhotoDecodePath.dartTiff,
     );
   } else {
     final String assetId;
@@ -231,7 +243,7 @@ ImageProvider getFullImageProvider(
       thumbnailSize: remoteThumbnailSize,
       serverJpegForOriginal: photoDecodePathOfAsset(asset) == PhotoDecodePath.serverPreview,
       // A photo named like a splat photo: its file is mostly the scene, the preview shows the same picture
-      previewOnly: isSplatPhotoCandidate(asset.name),
+      previewOnly: previewOnly || isSplatPhotoCandidate(asset.name),
       zoomOriginal: zoom && !isSplatPhotoCandidate(asset.name),
     );
   }
