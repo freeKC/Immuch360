@@ -156,8 +156,10 @@ class _ImageWrapperState extends State<ImageWrapper> {
     }
 
     void handleImageFrame(ImageInfo info, bool synchronousCall) {
+      _imageSize = Size(info.image.width.toDouble(), info.image.height.toDouble());
+      info.dispose();
+
       void setupCB() {
-        _imageSize = Size(info.image.width.toDouble(), info.image.height.toDouble());
         _quarterTurns = normalizeQuarterTurns(widget.quarterTurns);
         _loading = false;
 
