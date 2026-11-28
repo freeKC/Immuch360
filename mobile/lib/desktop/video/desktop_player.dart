@@ -644,6 +644,9 @@ class DesktopPlayer implements PlaybackEngine, PictureEngine {
   @override
   Stream<DriverSignal> get driverSignals => _driverSignals.stream;
   @override
+  ValueListenable<bool> get softwareRenderer => _softwareRenderer;
+  final _softwareRenderer = ValueNotifier(false);
+  @override
   PicturePlan get appliedPicture => _picture;
 
   Future<void> _setUp() async {
@@ -692,6 +695,10 @@ class DesktopPlayer implements PlaybackEngine, PictureEngine {
         final failedCodec = audioDecoderFailureOf(log.prefix, log.text);
         if (failedCodec != null && !_disposed && !_audioDecoderFailures.isClosed) {
           _audioDecoderFailures.add(failedCodec);
+        }
+        // A software OpenGL renderer under mpv: no sharper picture on this player (video_picture.dart)
+        if (!_softwareRenderer.value && isSoftwareRendererLine(log.prefix, log.text)) {
+          _softwareRenderer.value = true;
         }
         // What mpv says of the graphics driver's filter, when the picture asked for it (video_picture.dart)
         final driver = driverSignalOf(log.prefix, log.text);

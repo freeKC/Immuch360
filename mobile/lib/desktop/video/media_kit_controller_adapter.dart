@@ -347,7 +347,8 @@ class MediaKitVideoPlayerController with ChangeNotifier implements NativeVideoPl
       await VideoPictureStore.load();
       final windows = CurrentPlatform.isWindows;
       final settings = VideoPictureStore.settings.value;
-      final gpu = await pictureGpu();
+      // mpv's own word wins: a software OpenGL renderer under it gets no sharper picture (isSoftwareRendererLine)
+      final gpu = pictureEngine.softwareRenderer.value ? PictureGpu.software : await pictureGpu();
       final wantsDriver = windows && settings.driverUpscaling;
       DriverUpscaler? offered;
       if (wantsDriver) {
@@ -1066,6 +1067,7 @@ class MediaKitVideoPlayerController with ChangeNotifier implements NativeVideoPl
     engine.videoSize.addListener(_schedulePicture);
     if (engine is PictureEngine) {
       _driverSignals = (engine as PictureEngine).driverSignals.listen(_onDriverSignal);
+      (engine as PictureEngine).softwareRenderer.addListener(_schedulePicture);
     }
     _events = engine.events.listen(_onEvent);
     _audioFailures = engine.audioDecoderFailures.listen(_onAudioDecoderFailure);
@@ -1097,6 +1099,9 @@ class MediaKitVideoPlayerController with ChangeNotifier implements NativeVideoPl
     engine.videoSize.removeListener(_onDecoding);
     engine.hwdec.removeListener(_schedulePicture);
     engine.videoSize.removeListener(_schedulePicture);
+    if (engine is PictureEngine) {
+      (engine as PictureEngine).softwareRenderer.removeListener(_schedulePicture);
+    }
     unawaited(_driverSignals?.cancel());
     _driverSignals = null;
     _picture.value = null;

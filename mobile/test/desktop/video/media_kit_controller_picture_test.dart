@@ -44,6 +44,9 @@ class _PictureEngine extends FakePlaybackEngine implements PictureEngine {
   Stream<DriverSignal> get driverSignals => signals.stream;
 
   @override
+  final ValueNotifier<bool> softwareRenderer = ValueNotifier(false);
+
+  @override
   Future<String> mpvProperty(String name) async => properties[name] ?? '';
 
   @override
@@ -202,6 +205,25 @@ void main() {
       unawaited(video.holdPicture(false));
       async.flushMicrotasks();
       expect(engine.appliedPicture.texture, (width: 1920, height: 1080));
+      video.dispose();
+      async.flushMicrotasks();
+    });
+  });
+
+  test('mpv says it draws through a software OpenGL renderer: the player given back, the reason told', () {
+    fakeAsync((async) {
+      final video = controller();
+      video.setPictureView((width: 1920, height: 1080));
+      load(async, video, '$_bridge/small.mp4');
+      final engine = made.single;
+      expect(engine.appliedPicture.sharper, isTrue);
+
+      // As DesktopPlayer marks it on mpv's warning (isSoftwareRendererLine)
+      engine.softwareRenderer.value = true;
+      async.elapse(MediaKitVideoPlayerController.pictureDelay * 2);
+      async.flushMicrotasks();
+      expect(engine.appliedPicture.isOriginal, isTrue);
+      expect(video.picture.value?.plan.sharperOff, SharperOff.software);
       video.dispose();
       async.flushMicrotasks();
     });

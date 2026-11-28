@@ -7,7 +7,8 @@
 //   view, the texture takes the size the video is shown at (the view, in physical pixels, fitted to the video's shape)
 //   and mpv draws it with its spline36 scaler instead of media_kit's bilinear one. Bounded by a budget: at most 4K
 //   (3840 x 2160) on a graphics card with memory of its own, at most what the 1440 line cap already allowed (2560 x
-//   1440) on an integrated chip or a card nothing tells about, never on Windows' software renderer. A video as large
+//   1440) on an integrated chip or a card nothing tells about, never on a software renderer (Windows' WARP, or the
+//   software OpenGL mpv says it draws with, as on a Linux computer without a GPU driver). A video as large
 //   as the view or larger (a 4K film, an 8K or 360° video) is drawn as before. Only the flat player of the viewer and of
 //   the network page asks for it (DesktopVideoView): the 360° player, the Spatial 2.5D page, the headset view while it
 //   draws the video, the live cameras and the thumbnails keep their own sizes, and an AV2 video (the y4m of its
@@ -57,7 +58,8 @@ enum PictureGpu {
   /// Nothing tells: Linux and macOS for now, or a probe that failed
   unknown,
 
-  /// Windows' software renderer (a Remote Desktop session, a missing driver)
+  /// A software renderer: Windows' WARP (a Remote Desktop session, a missing driver), or the software OpenGL mpv
+  /// said it draws with (isSoftwareRendererLine), on any system
   software,
 }
 
@@ -534,6 +536,14 @@ DriverSignal? driverSignalOf(String prefix, String text) {
   return null;
 }
 
+/// Whether a line of mpv's log says mpv draws through a software OpenGL renderer (Mesa's llvmpipe, a virtual machine
+/// without a GPU driver): mpv's WARN of video/out/opengl/common.c, which every player of the app reads at its level.
+/// The sharper picture is never asked there: on the Linux package checks of the desktop workflow (llvmpipe, the
+/// libmpv of Ubuntu 24.04 and Fedora 40, runs of 29 November 2026) the texture at the view's size drawn with spline36
+/// stayed black, while either alone played (store/m2/video-enhance-2026-11-28/lot1-sharper-2026-11-28.md).
+bool isSoftwareRendererLine(String prefix, String text) =>
+    prefix.startsWith('libmpv_render') && text.trim() == 'Suspected software renderer or indirect context.';
+
 /// mpv's log levels by module for a player whose driver filter is read (DesktopPlayer.enableDriverLog): warnings and
 /// errors as every player of the app, and d3d11vpp's own VERBOSE lines, which hold no address or header
 const driverMsgLevel = 'all=warn,d3d11vpp=v';
@@ -642,6 +652,9 @@ abstract interface class PictureEngine {
 
   /// What mpv says of the driver's filter, as it says it
   Stream<DriverSignal> get driverSignals;
+
+  /// Whether mpv said it draws through a software OpenGL renderer (isSoftwareRendererLine)
+  ValueListenable<bool> get softwareRenderer;
 
   /// mpv's property [name] as text, empty when mpv has none
   Future<String> mpvProperty(String name);

@@ -314,6 +314,14 @@ void main() {
       expect(driverSignalOf('d3d11vpp', 'NVIDIA RTX Video HDR enabled.'), isNull);
     });
 
+    test('a software OpenGL renderer: the warning of mpv on the Linux package checks (llvmpipe)', () {
+      expect(isSoftwareRendererLine('libmpv_render', 'Suspected software renderer or indirect context.'), isTrue);
+      expect(isSoftwareRendererLine('libmpv_render', 'Suspected software renderer or indirect context.\n'), isTrue);
+      expect(isSoftwareRendererLine('libmpv_render', 'Detected suspected software renderer.'), isFalse);
+      expect(isSoftwareRendererLine('cplayer', 'Suspected software renderer or indirect context.'), isFalse);
+      expect(isSoftwareRendererLine('cplayer', 'Sending hook command failed. Removing hook.'), isFalse);
+    });
+
     test('the filter and the levels of the log', () {
       expect(driverFilter(DriverUpscaler.nvidia, 2), 'd3d11vpp=scaling-mode=nvidia:scale=2.0000');
       expect(driverMsgLevel, 'all=warn,d3d11vpp=v');

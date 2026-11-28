@@ -136,10 +136,10 @@ void main() {
     native.calls.clear();
     await player.open('/videos/next.mp4');
     expect(pictureCalls(), ['set scale=bilinear']);
-    expect(
-      native.calls.indexOf('set scale=bilinear'),
-      lessThan(native.calls.indexOf('loadfile /videos/next.mp4 replace')),
-    );
+    // The path as the system writes it (Windows turns the slashes): the load of the next video, whatever its spelling
+    final load = native.calls.indexWhere((call) => call.startsWith('loadfile ') && call.contains('next.mp4'));
+    expect(load, isNonNegative, reason: 'the next video is loaded: ${native.calls}');
+    expect(native.calls.indexOf('set scale=bilinear'), lessThan(load));
     expect(player.appliedPicture, PicturePlan.original);
   });
 
@@ -197,5 +197,24 @@ void main() {
       const DriverSignal(DriverSignalKind.filterFailed, reason: "Creating filter 'd3d11vpp' failed."),
     ]);
     await subscription.cancel();
+  });
+
+  test('mpv saying it draws through a software OpenGL renderer marks the player, its other lines do not', () async {
+    expect(player.softwareRenderer.value, isFalse);
+    native.logs.add(
+      const PlayerLog(prefix: 'cplayer', level: 'warn', text: 'Sending hook command failed. Removing hook.'),
+    );
+    await pumpEventQueue();
+    expect(player.softwareRenderer.value, isFalse);
+    // The line of the Linux package checks of 29 November 2026 (llvmpipe, Ubuntu 24.04)
+    native.logs.add(
+      const PlayerLog(
+        prefix: 'libmpv_render',
+        level: 'warn',
+        text: 'Suspected software renderer or indirect context.\n',
+      ),
+    );
+    await pumpEventQueue();
+    expect(player.softwareRenderer.value, isTrue);
   });
 }

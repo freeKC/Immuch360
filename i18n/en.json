@@ -4992,7 +4992,7 @@
   "video_picture_sharper_off_headset": "Sharper picture: not while the headset shows the video",
   "video_picture_sharper_off_larger": "Sharper picture: not needed, the video is not enlarged",
   "video_picture_sharper_off_setting": "Sharper picture: turned off in the settings",
-  "video_picture_sharper_off_software": "Sharper picture: not with the software renderer of Windows",
+  "video_picture_sharper_off_software": "Sharper picture: not with a software renderer",
   "video_picture_sharper_on": "Sharper picture: drawn at {width} × {height} (spline36)",
   "video_picture_sharper_subtitle": "A video smaller than the window is drawn at the size it is shown, with a finer enlargement than a plain stretch. Up to 4K on a graphics card with memory of its own, up to 1440 lines on other graphics chips.",
   "video_picture_sharper_title": "Sharper picture",
