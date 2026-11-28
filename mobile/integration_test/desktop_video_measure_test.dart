@@ -90,6 +90,16 @@
 //   IMMUCH360_MEASURE_OUT          folder of the JSON files (default <temp>/immuch360-measure/<phase>)
 //   IMMUCH360_MEASURE_PHASE        tag of the runs (default 2a)
 //   IMMUCH360_MEASURE_GPU, IMMUCH360_MEASURE_SCREEN  what the owner set ("rtx4060, external 1080p"), as given
+//   IMMUCH360_MEASURE_FULLSCREEN   "on": the window goes full screen on its screen (as the viewer's button does,
+//                                  window_manager) and stays above the other windows while the runs go
+//   IMMUCH360_MEASURE_CLIP_VF      label=chain entries: mpv's vf of that clip, set before it opens
+//                                  ("p480=d3d11vpp=scaling-mode=nvidia:scale=3.75"); a chain mpv refuses drops the
+//                                  video, which the record shows
+//   IMMUCH360_MEASURE_STILLS       times in seconds ("1.02,2.52"): after the phases, the video paused on each one by an
+//                                  exact seek, then the window's client area as the screen shows it (a BMP read from
+//                                  the screen, only when the window is the one on top there) and mpv's screenshots of
+//                                  the frame ("window": what mpv drew into the texture; "video": the frame after the
+//                                  filter chain, at its output size), all in IMMUCH360_MEASURE_OUT
 //
 // What a run records (one JSON object per run, also printed on one line after "MEASURE "): the GPU and OpenGL ES
 // version mpv reports, the screen and window, the render size, hwdec-current, the codec and size, per phase the
@@ -134,6 +144,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:media_kit_video/sphere.dart';
 import 'package:native_video_player/native_video_player.dart' show VideoSource, VideoSourceType;
 import 'package:path/path.dart' as p;
+import 'package:window_manager/window_manager.dart' show windowManager;
 
 import '../test/desktop/video/gpu_memory_support.dart';
 import '../test/desktop/video/mpv_measure_support.dart';
@@ -166,6 +177,22 @@ const _properties = [
   'mpv-version',
   'lavfi-complex',
   'keepaspect',
+  'vf',
+  'video-params/w',
+  'video-params/h',
+  'video-out-params/w',
+  'video-out-params/h',
+  'video-out-params/pixelformat',
+  'video-out-params/hw-pixelformat',
+  'osd-width',
+  'osd-height',
+  'scale',
+  'video-sync',
+  'mute',
+  'volume',
+  'aid',
+  'current-ao',
+  'audio-codec-name',
 ];
 
 /// The built-in probe hook: the shape of the projection hook (MAINPRESUB, drawn at the output size while sampling
@@ -268,7 +295,10 @@ class _Config {
       clipRedraw = {
         for (final (label, seconds) in _entries(env['IMMUCH360_MEASURE_CLIP_REDRAW']))
           label: int.tryParse(seconds) ?? 0,
-      } {
+      },
+      fullScreen = env['IMMUCH360_MEASURE_FULLSCREEN'] == 'on',
+      clipVf = {for (final (label, chain) in _entries(env['IMMUCH360_MEASURE_CLIP_VF'])) label: chain},
+      stills = [for (final time in (env['IMMUCH360_MEASURE_STILLS'] ?? '').split(',')) ?double.tryParse(time.trim())] {
     final param = (env['IMMUCH360_MEASURE_PARAM'] ?? 'yaw:-180:180').split(':');
     paramName = param.first;
     paramMin = param.length > 1 ? double.tryParse(param[1]) ?? -180 : -180;
@@ -322,6 +352,9 @@ class _Config {
   final Map<String, List<int>> clipRates;
   final Map<String, List<String>> clipScreens;
   final Map<String, int> clipRedraw;
+  final bool fullScreen;
+  final Map<String, String> clipVf;
+  final List<double> stills;
 
   List<int> ratesOf(String label) => clipRates[label] ?? paramRates;
   List<String> screensOf(String label) => clipScreens[label] ?? screens;
@@ -717,6 +750,9 @@ class _WindowsProcess {
       for (final name in [
         'IMMUCH360_DESKTOP_DEBUG_WINDOW',
         'IMMUCH360_DESKTOP_WINDOW',
+        // A profile build of the harness renamed as a program of its own (the measure workflow), so that it never
+        // hands over to the app in daily use nor opens its profile
+        'IMMUCH360_MEASURE_WINDOW',
         'FLUTTER_RUNNER_WIN32_WINDOW',
       ]) {
         final className = name.toNativeUtf16();
@@ -949,6 +985,126 @@ class _Screens {
     } finally {
       calloc.free(rect);
       calloc.free(point);
+    }
+  }
+
+  static final _windowFromPoint = _user32.lookupFunction<IntPtr Function(Int64), int Function(int)>('WindowFromPoint');
+  static final _getAncestor = _user32.lookupFunction<IntPtr Function(IntPtr, Uint32), int Function(int, int)>(
+    'GetAncestor',
+  );
+  static final _createCompatibleDC = _gdi32.lookupFunction<IntPtr Function(IntPtr), int Function(int)>(
+    'CreateCompatibleDC',
+  );
+  static final _createCompatibleBitmap = _gdi32
+      .lookupFunction<IntPtr Function(IntPtr, Int32, Int32), int Function(int, int, int)>('CreateCompatibleBitmap');
+  static final _selectObject = _gdi32.lookupFunction<IntPtr Function(IntPtr, IntPtr), int Function(int, int)>(
+    'SelectObject',
+  );
+  static final _bitBlt = _gdi32
+      .lookupFunction<
+        Int32 Function(IntPtr, Int32, Int32, Int32, Int32, IntPtr, Int32, Int32, Uint32),
+        int Function(int, int, int, int, int, int, int, int, int)
+      >('BitBlt');
+  static final _getDIBits = _gdi32
+      .lookupFunction<
+        Int32 Function(IntPtr, IntPtr, Uint32, Uint32, Pointer<Uint8>, Pointer<Uint8>, Uint32),
+        int Function(int, int, int, int, Pointer<Uint8>, Pointer<Uint8>, int)
+      >('GetDIBits');
+  static final _deleteObject = _gdi32.lookupFunction<Int32 Function(IntPtr), int Function(int)>('DeleteObject');
+  static final _deleteDC = _gdi32.lookupFunction<Int32 Function(IntPtr), int Function(int)>('DeleteDC');
+
+  /// Above every other window, without taking the focus (HWND_TOPMOST, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
+  static void keepOnTop() {
+    final window = _WindowsProcess.window();
+    if (window != null) {
+      _setWindowPos(window.$1, -1, 0, 0, 0, 0, 0x0013);
+    }
+  }
+
+  /// The window's client area as the screen shows it, written to [path] as a 32 bit top-down BMP. Only when the
+  /// window is the one on top at the middle and at two corners of its client area: otherwise another program's
+  /// window would be read, and nothing is written.
+  static Map<String, Object?> capture(String path) {
+    final window = _WindowsProcess.window();
+    if (window == null) {
+      return const {'error': 'no window found'};
+    }
+    final rect = calloc<Int32>(4);
+    final point = calloc<Int32>(2);
+    final info = calloc<Uint8>(40);
+    try {
+      if (_getClientRect(window.$1, rect) == 0 || _clientToScreen(window.$1, point) == 0) {
+        return const {'error': 'no client area'};
+      }
+      final left = point[0];
+      final top = point[1];
+      final width = rect[2] - rect[0];
+      final height = rect[3] - rect[1];
+      for (final (x, y) in [
+        (left + width ~/ 2, top + height ~/ 2),
+        (left + 4, top + 4),
+        (left + width - 5, top + height - 5),
+      ]) {
+        final hit = _windowFromPoint((x & 0xffffffff) | (y << 32));
+        if (hit == 0 || _getAncestor(hit, 2) != window.$1) {
+          return {
+            'error': 'another window is on top',
+            'at': [x, y],
+          };
+        }
+      }
+      final screen = _getDC(0);
+      final memory = _createCompatibleDC(screen);
+      final bitmap = _createCompatibleBitmap(screen, width, height);
+      final old = _selectObject(memory, bitmap);
+      final watch = Stopwatch()..start();
+      // SRCCOPY | CAPTUREBLT
+      final copied = _bitBlt(memory, 0, 0, width, height, screen, left, top, 0x00CC0020 | 0x40000000);
+      _selectObject(memory, old);
+      final pixels = calloc<Uint8>(width * height * 4);
+      try {
+        // BITMAPINFOHEADER: 40 bytes, a negative height for top-down rows, 1 plane, 32 bits, BI_RGB
+        final header = ByteData(40)
+          ..setUint32(0, 40, Endian.little)
+          ..setInt32(4, width, Endian.little)
+          ..setInt32(8, -height, Endian.little)
+          ..setUint16(12, 1, Endian.little)
+          ..setUint16(14, 32, Endian.little);
+        info.asTypedList(40).setAll(0, header.buffer.asUint8List());
+        final lines = _getDIBits(memory, bitmap, 0, height, pixels, info, 0);
+        final size = width * height * 4;
+        final file = ByteData(14)
+          ..setUint8(0, 0x42)
+          ..setUint8(1, 0x4d)
+          ..setUint32(2, 54 + size, Endian.little)
+          ..setUint32(10, 54, Endian.little);
+        final out = File(path).openSync(mode: FileMode.write);
+        try {
+          out
+            ..writeFromSync(file.buffer.asUint8List())
+            ..writeFromSync(header.buffer.asUint8List())
+            ..writeFromSync(pixels.asTypedList(size));
+        } finally {
+          out.closeSync();
+        }
+        return {
+          'file': p.basename(path),
+          'size': [width, height],
+          'origin': [left, top],
+          'bitBlt': copied != 0,
+          'lines': lines,
+          'ms': watch.elapsedMilliseconds,
+        };
+      } finally {
+        calloc.free(pixels);
+        _deleteObject(bitmap);
+        _deleteDC(memory);
+        _releaseDC(0, screen);
+      }
+    } finally {
+      calloc.free(rect);
+      calloc.free(point);
+      calloc.free(info);
     }
   }
 
@@ -1326,6 +1482,11 @@ class _Harness {
       if (config.mpvSet.isNotEmpty) {
         record['mpvSet'] = [for (final (name, value) in config.mpvSet) config.scrub('$name=$value')];
       }
+      final clipVf = config.clipVf[label];
+      if (clipVf != null) {
+        await native.setProperty('vf', clipVf);
+        record['clipVf'] = config.scrub(clipVf);
+      }
       final shader = await shaderFile();
       if (shader != null) {
         await native.setProperty('glsl-shaders', shader);
@@ -1511,6 +1672,9 @@ class _Harness {
         }
       }
       record['phases'] = phases;
+      if (config.stills.isNotEmpty && guard.tripped == null) {
+        record['stills'] = await stills(native, label);
+      }
       if (plugin != null) {
         // Five pixels of the plugin's output, read back after its next draw: the frame reached the texture
         // Flutter shows (the screen's own pixels are in each phase)
@@ -1573,6 +1737,50 @@ class _Harness {
       }
     }
     return record;
+  }
+
+  /// IMMUCH360_MEASURE_STILLS: the video paused on each time by an exact seek, then the screen's pixels of the window
+  /// and mpv's two screenshots of the frame; the video plays on afterwards. seekMs is the time from the seek to mpv's
+  /// "seeking" back to no at the time asked.
+  Future<List<Map<String, Object?>>> stills(NativePlayer native, String label) async {
+    final results = <Map<String, Object?>>[];
+    await native.setProperty('pause', 'yes');
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    for (final seconds in config.stills) {
+      final name = '${config.phase}-$label-${seconds.toStringAsFixed(3).replaceAll('.', '_')}';
+      final entry = <String, Object?>{'seconds': seconds};
+      final watch = Stopwatch()..start();
+      await native.command(['seek', seconds.toStringAsFixed(4), 'absolute+exact']);
+      while (watch.elapsedMilliseconds < 10000) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        final seeking = await native.getProperty('seeking', waitForInitialization: false);
+        final position = double.tryParse(await native.getProperty('time-pos', waitForInitialization: false));
+        if (seeking == 'no' && position != null && (position - seconds).abs() < 0.1) {
+          break;
+        }
+      }
+      entry['seekMs'] = watch.elapsedMilliseconds;
+      // The texture's next draw and the compositor's next frame
+      await Future<void>.delayed(const Duration(milliseconds: 1500));
+      entry['timePos'] = await native.getProperty('time-pos', waitForInitialization: false);
+      entry['frame'] = await native.getProperty('estimated-frame-number', waitForInitialization: false);
+      if (Platform.isWindows) {
+        _Screens.keepOnTop();
+        entry['screen'] = _Screens.capture(p.join(config.outDir, '$name-screen.bmp'));
+      }
+      for (final mode in const ['window', 'video']) {
+        final file = p.join(config.outDir, '$name-mpv-$mode.png');
+        try {
+          await native.command(['screenshot-to-file', file, mode]);
+          entry['mpv-$mode'] = File(file).existsSync() ? p.basename(file) : 'not written';
+        } catch (error) {
+          entry['mpv-$mode'] = config.scrub(error);
+        }
+      }
+      results.add(entry);
+    }
+    await native.setProperty('pause', 'no');
+    return results;
   }
 
   /// Spike 3: a paused frame redrawn after changes of the view (design 2.10). While paused every render is a redraw
@@ -2184,10 +2392,21 @@ void main() {
     // The first read of the GPU counters loads their providers, for seconds: done here, not inside a run
     GpuProcessMemory.sample();
     await harness.setUp();
+    if (config.fullScreen) {
+      await windowManager.ensureInitialized();
+      await windowManager.setFullScreen(true);
+      await Future<void>.delayed(const Duration(seconds: 2));
+      if (Platform.isWindows) {
+        _Screens.keepOnTop();
+      }
+    }
   });
 
   tearDownAll(() async {
     if (skip == false) {
+      if (config.fullScreen) {
+        await windowManager.setFullScreen(false);
+      }
       GpuProcessMemory.close();
       _WindowsProcess.keepDisplayOn(false);
       await harness.tearDown();

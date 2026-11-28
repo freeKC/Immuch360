@@ -22,7 +22,9 @@ String lavfiReference({int width = 1920, int height = 1080, int fps = 30}) =>
 final _interesting = RegExp(
   r'GL_VERSION|GL_RENDERER|GL_VENDOR|GLSL version|Detected|dumb mode|Disabling|disabled|hwdec|Using hardware'
   r'|Using software|interop|FBO format|fbo format|shader|Shader|error|Error|failed|Failed|cannot|Cannot|not supported'
-  r'|Unsupported|VO:|Decoder|decoder|Video:|\bvo/|ANGLE|d3d11|D3D11',
+  r'|Unsupported|VO:|Decoder|decoder|Video:|\bvo/|ANGLE|d3d11|D3D11'
+  // The filter chain and what the driver extensions of d3d11vpp answered (the video enhancement study)
+  r'|Super Resolution|RTX|vpp|filter|Filter|screenshot|Screenshot',
 );
 
 final _url = RegExp(r'\b[a-zA-Z][a-zA-Z0-9+.-]*://\S+');

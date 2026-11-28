@@ -1,0 +1,158 @@
+name: Immuch360 measure harness
+
+# The measurement harness of the desktop video (mobile/integration_test/desktop_video_measure_test.dart) built as a
+# Windows program in profile mode, for a run on the owner's PC: never a release, never on the desktop branch. Runs on a
+# push to a measure-harness-* branch or by hand. The executable is renamed as a program of its own (another profile
+# folder, window class and instance mutex, the same lengths), so that it never hands its start over to the app in daily
+# use nor opens its database. Reads the repository only, keeps no token in the checkouts and uses no secret.
+
+on:
+  push:
+    branches: ['measure-harness-*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: measure-harness-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  codegen:
+    name: Code generation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install mise
+        uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2.4.4
+        with:
+          install: false
+          cache: true
+
+      - name: Install toolchains (Flutter 3.47.2, Java 21, OpenAPI generator)
+        run: |
+          mise install node java "npm:@openapitools/openapi-generator-cli"
+          cd mobile && mise install
+          mise exec -- flutter --version
+
+      - name: Dependencies and code generation
+        run: |
+          mise //mobile:install:ci
+          mise //mobile:codegen
+
+      - name: Pack the generated Dart
+        working-directory: mobile
+        run: |
+          sources=packages/dart_smb2/libsmb2/Immuch360-libsmb2-sources.tar.gz
+          [ -f "$sources" ] || { echo "::error::the code generation wrote no $sources"; exit 1; }
+          { git ls-files --others -- lib generated test | grep -v '/\.dart_tool/'; echo "$sources"; } \
+            > "$RUNNER_TEMP/generated-dart.txt"
+          tar -cf generated-dart.tar -T "$RUNNER_TEMP/generated-dart.txt"
+          echo "$(wc -l < "$RUNNER_TEMP/generated-dart.txt") generated files"
+
+      - name: Upload the generated Dart
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: generated-dart
+          path: mobile/generated-dart.tar
+          retention-days: 3
+          if-no-files-found: error
+
+  windows:
+    name: Windows profile build of the harness
+    runs-on: windows-2022
+    needs: codegen
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: 3.47.2
+          channel: stable
+          cache: true
+
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: generated-dart
+          path: mobile
+
+      - name: Rust toolchain
+        run: |
+          channel=$(sed -n 's/^channel = "\([^"]*\)".*/\1/p' native/crates/native_core_ffi/rust-toolchain.toml)
+          rustup toolchain install "$channel" --profile minimal --target x86_64-pc-windows-msvc
+          echo "RUSTUP_TOOLCHAIN=$channel" >> "$GITHUB_ENV"
+
+      - name: Flutter dependencies
+        working-directory: mobile
+        run: |
+          tar -xf generated-dart.tar
+          flutter pub get --enforce-lockfile
+
+      - name: Analyze the harness
+        working-directory: mobile
+        continue-on-error: true
+        run: flutter analyze integration_test/desktop_video_measure_test.dart test/desktop/video/mpv_measure_support.dart
+
+      - name: Build the harness (profile)
+        working-directory: mobile
+        run: flutter build windows --profile -t integration_test/desktop_video_measure_test.dart
+
+      # Same lengths, UTF-16 as the runner holds them (app_identity.h): the profile folder (the version block that
+      # path_provider and the crash dumps read), the instance mutex and the window class
+      - name: A program of its own
+        working-directory: mobile/build/windows/x64/runner/Profile
+        run: |
+          python - immuch360.exe <<'PY'
+          import sys
+          path = sys.argv[1]
+          data = open(path, 'rb').read()
+          for old, new in (('Immuch360Desktop.SingleInstance', 'Immuch360Measure.SingleInstance'),
+                           ('IMMUCH360_DESKTOP_WINDOW', 'IMMUCH360_MEASURE_WINDOW'),
+                           ('Immuch360 Desktop', 'Immuch360 Measure')):
+              a, b = old.encode('utf-16-le'), new.encode('utf-16-le')
+              assert len(a) == len(b)
+              count = data.count(a)
+              if count == 0:
+                  sys.exit(f'::error::{old} not found in the executable')
+              data = data.replace(a, b)
+              print(f'{old} -> {new}: {count}')
+          open(path, 'wb').write(data)
+          PY
+
+      - name: Folder and ZIP
+        run: |
+          zip=Immuch360-Measure-harness-windows-x64.zip
+          if python .github/desktop/windows_bundle.py --release mobile/build/windows/x64/runner/Profile --out dist \
+            --name "Immuch360 Measure" --zip "dist/$zip" --symbols dist/symbols \
+            --info "commit=$GITHUB_SHA" --info "kind=measure harness, profile"; then
+            mkdir -p out && cp "dist/$zip" out/
+          else
+            echo "::warning::windows_bundle.py refused the Profile folder: plain copy with the Visual C++ runtime"
+            mkdir -p plain
+            cp -r mobile/build/windows/x64/runner/Profile "plain/Immuch360 Measure"
+            for dll in msvcp140.dll msvcp140_1.dll vcruntime140.dll vcruntime140_1.dll; do
+              cp "/c/Windows/System32/$dll" "plain/Immuch360 Measure/" || true
+            done
+            mkdir -p out && (cd plain && 7z a -tzip -bd "../out/$zip" "Immuch360 Measure" > /dev/null)
+          fi
+          ls -l out
+
+      - name: Upload the harness
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: Immuch360-Measure-harness-windows-x64
+          path: out/Immuch360-Measure-harness-windows-x64.zip
+          retention-days: 7
+          if-no-files-found: error
