@@ -21,10 +21,12 @@
 // - then calls "event" {share, event, detail} on the channel: "requested"
 //   once the window took the files, "target" with the program chosen,
 //   "completed", "destroyed" once it let them go;
-// - observeNextRequest {paths} (the tests of the desktop workflow): calls
+// - observeNextRequest {paths} (the tests of the desktop workflow, in a debug
+//   build only; a profile or release build answers NotImplemented): calls
 //   "observed" {elapsedMs, existing} at the next request of a share that is
 //   not of this channel (share_plus's), with how many of [paths] existed then;
-//   foreground (the same tests): whether the window of the app is in front.
+//   foreground (the same tests, a debug build only): whether the window of the
+//   app is in front.
 class ShareChannel {
  public:
   ShareChannel(flutter::BinaryMessenger* messenger, HWND window);

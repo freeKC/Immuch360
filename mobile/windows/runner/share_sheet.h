@@ -12,7 +12,7 @@
 // The share window of Windows (DataTransferManager through
 // IDataTransferManagerInterop, the way a Win32 program that has no package
 // reaches it) for files of this computer. No Flutter here: the channel
-// (share_channel.h) and the probe of the desktop workflow use it alike.
+// (share_channel.h) uses it.
 //
 // Unlike share_plus 10.1.4, whose Windows code answers Dart before the window
 // asks for its data and logs nothing, each step tells its HRESULT:
@@ -55,7 +55,9 @@ class ShareSheet {
   // number of this share, which its events carry, or 0 with [failure] filled.
   int64_t Show(const std::vector<std::wstring>& paths, const std::wstring& title, Failure* failure);
 
-  // For the probe and the tests of the desktop workflow: the share window is
+#ifdef _DEBUG
+  // For the tests of the desktop workflow only (debug builds; a profile or
+  // release build has neither of the two methods below): the share window is
   // shown for [paths] exactly as share_plus 10.1.4 does it, the files opened
   // only once the window asks (DataRequested); [on_request] then tells how
   // many of them could still be opened and the HRESULT of the first that
@@ -72,6 +74,7 @@ class ShareSheet {
   HRESULT ObserveNextRequest(const std::vector<std::wstring>& paths,
                              std::function<void(double elapsed_ms, int existing)> on_request,
                              bool* manager_changed = nullptr);
+#endif
 
   // Runs [task] later on the thread of this object (from any thread)
   void Post(std::function<void()> task);

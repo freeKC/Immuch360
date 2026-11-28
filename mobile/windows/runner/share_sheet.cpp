@@ -550,6 +550,7 @@ int64_t ShareSheet::Show(const std::vector<std::wstring>& paths, const std::wstr
   return share;
 }
 
+#ifdef _DEBUG
 HRESULT ShareSheet::ShowLikeSharePlus(const std::vector<std::wstring>& paths,
                                       std::function<void(int opened, HRESULT first_error)> on_request) {
   std::string step;
@@ -584,6 +585,7 @@ HRESULT ShareSheet::ObserveNextRequest(const std::vector<std::wstring>& paths,
   state_->observe_started = ::GetTickCount64();
   return S_OK;
 }
+#endif
 
 void ShareSheet::Post(std::function<void()> task) { state_->Post(std::move(task)); }
 

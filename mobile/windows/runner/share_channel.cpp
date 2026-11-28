@@ -92,6 +92,9 @@ ShareChannel::ShareChannel(flutter::BinaryMessenger* messenger, HWND window) {
       result->Success(flutter::EncodableValue(sheet->IsSupported(&hr)));
       return;
     }
+#ifdef _DEBUG
+    // The two methods below are for the tests of the desktop workflow only (integration_test/desktop_share_test.dart,
+    // a debug build): a profile or release build answers them NotImplemented
     if (method == "foreground") {
       // For the tests of the desktop workflow: whether the window of the app is in front, and the class of the one
       // that is (ApplicationFrameWindow for the share window of Windows)
@@ -106,6 +109,9 @@ ShareChannel::ShareChannel(flutter::BinaryMessenger* messenger, HWND window) {
       }));
       return;
     }
+#else
+    (void)window;
+#endif
     const auto* arguments = std::get_if<flutter::EncodableMap>(call.arguments());
     std::vector<std::wstring> paths;
     if (method == "shareFiles") {
@@ -139,6 +145,7 @@ ShareChannel::ShareChannel(flutter::BinaryMessenger* messenger, HWND window) {
       result->Success(flutter::EncodableValue(share));
       return;
     }
+#ifdef _DEBUG
     if (method == "observeNextRequest") {
       if (arguments == nullptr || !PathsOf(*arguments, &paths)) {
         result->Error("arguments", "observeNextRequest takes paths, a list of files");
@@ -159,6 +166,9 @@ ShareChannel::ShareChannel(flutter::BinaryMessenger* messenger, HWND window) {
       result->Success(flutter::EncodableValue(changed));
       return;
     }
+#else
+    (void)channel;
+#endif
     result->NotImplemented();
   });
 }
