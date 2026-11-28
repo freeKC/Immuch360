@@ -1800,6 +1800,46 @@ jobs:
         timeout-minutes: 20
         run: flutter test integration_test/desktop_spatial_video_test.dart -d windows --reporter expanded
 
+      # The picture of a flat video (lib/desktop/video/video_picture.dart) in a built app, through the app's flat view
+      # and players, on WARP: a 320 x 180 clip in a view of 960 x 540 physical pixels gets a texture of the view's size
+      # that mpv draws into (osd-width, osd-height) with its spline36 scaler; the probe of the graphics driver's
+      # upscaling answers and leaves nothing in the temporary folder; turned on, the driver's upscaling is not asked of
+      # a video the card does not decode (WARP decodes none) and the video plays on; the view gone, the player is
+      # given back with the video's size, the bilinear scaler and no vf
+      - name: The sharper picture of a flat video in a built app (WARP)
+        working-directory: mobile
+        timeout-minutes: 20
+        run: flutter test integration_test/desktop_video_picture_test.dart -d windows --reporter expanded
+
+      # The words of mpv the app reads to know whether the graphics driver took its upscaling (video_picture.dart,
+      # driverSignalOf) and the options of the filter it asks for: in the libmpv of the build, so that a new libmpv
+      # that words them otherwise, or that lacks d3d11vpp, fails here rather than leaving the setting silent
+      - name: The lines of mpv about the graphics driver's upscaling are in the libmpv of the build
+        working-directory: mobile
+        shell: bash
+        run: |
+          python - build/windows/x64/runner/Release <<'PY'
+          import pathlib, sys
+          dlls = sorted(pathlib.Path(sys.argv[1]).rglob('libmpv-2.dll'))
+          if not dlls:
+              sys.exit(f'no libmpv-2.dll under {sys.argv[1]}')
+          data = dlls[0].read_bytes()
+          words = [
+              b'NVIDIA RTX Super Resolution enabled.',
+              b'Failed to enable NVIDIA RTX Super Resolution: %s',
+              b'Intel Video Super Resolution enabled.',
+              b'Failed to enable Intel Video Super Resolution: %s',
+              b"Creating filter '%s' failed.",
+              b'Disabling filter %s because it has failed.',
+              b'd3d11vpp',
+              b'scaling-mode',
+          ]
+          missing = [word.decode() for word in words if word not in data]
+          print(f'{dlls[0]}: {len(data)} bytes, {len(words) - len(missing)} of {len(words)} lines found')
+          if missing:
+              sys.exit('missing in libmpv: ' + ', '.join(missing))
+          PY
+
       # The probe of the graphics cards of the AI features (lot C6, windows/runner/gpu_probe.cpp): the app of the build
       # started with --immuch360-gpu-probe=<file>, as the app starts it, must answer within 10 s without crashing. The
       # hosted runners have no graphics card, so what it found is printed, not asked for

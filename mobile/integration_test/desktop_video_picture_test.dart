@@ -1,0 +1,181 @@
+// The picture of a flat video (lib/desktop/video/video_picture.dart) in a built app, with the app's flat view
+// (DesktopVideoView), its controller and real players of the app (DesktopPlayer, libmpv and media_kit_video of
+// media_kit_360). On the Windows build job of the desktop workflow, whose runner has no GPU (ANGLE draws with WARP,
+// Windows' software renderer): the budget is the one of a card nothing tells about, given by the test, since on WARP
+// itself the app asks for no sharper picture. Checked:
+// - the clip test/fixtures/video/flat-6s.mp4 (320 x 180) in a view of 960 x 540 physical pixels: the texture of the
+//   player takes 960 x 540, mpv draws into it (osd-width and osd-height) with its spline36 scaler, the frames still
+//   320 x 180 (no filter), and the video plays on;
+// - the probe of the graphics driver's upscaling (driver_upscaling_probe.dart) answers within its wait, with its
+//   reason when the driver does not offer it, and leaves no folder behind;
+// - the driver's upscaling turned on as if the probe had found it: asked only of a video the card decodes (d3d11va),
+//   which WARP never does, so the reason is told, the sharper picture stays and the video plays on;
+// - the view gone, the player is given back as the pool gives it: the video's own size, the bilinear scaler, no vf.
+// Run by:
+//   flutter test integration_test/desktop_video_picture_test.dart -d windows
+
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:immich_mobile/desktop/video/desktop_player.dart';
+import 'package:immich_mobile/desktop/video/desktop_video_setup.dart';
+import 'package:immich_mobile/desktop/video/desktop_video_view.dart';
+import 'package:immich_mobile/desktop/video/driver_upscaling_probe.dart';
+import 'package:immich_mobile/desktop/video/media_kit_controller_adapter.dart';
+import 'package:immich_mobile/desktop/video/player_pool.dart';
+import 'package:immich_mobile/desktop/video/video_picture.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:native_video_player/native_video_player.dart';
+import 'package:path/path.dart' as p;
+
+/// Waits up to [limit] for [done], pumping frames meanwhile
+Future<void> _until(
+  WidgetTester tester,
+  bool Function() done,
+  String what, {
+  Duration limit = const Duration(seconds: 20),
+}) async {
+  final watch = Stopwatch()..start();
+  while (!done()) {
+    if (watch.elapsed > limit) {
+      fail('$what did not happen within ${limit.inSeconds} s');
+    }
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
+void main() {
+  final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  binding.framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
+
+  testWidgets('a small flat clip drawn at the size of its view, then given back', (tester) async {
+    final clip = p.absolute(p.join('test', 'fixtures', 'video', 'flat-6s.mp4'));
+    expect(File(clip).existsSync(), isTrue, reason: 'the clip $clip');
+    setUpDesktopVideo();
+    expect(desktopVideoAvailable, isTrue, reason: 'libmpv loaded');
+    final settings = Directory.systemTemp.createTempSync('immuch360-picture-test');
+    VideoPictureStore.folder = () async => settings;
+    VideoPictureStore.forget();
+    // WARP is Windows' software renderer, for which the app asks no sharper picture: the budget of a card nothing
+    // tells about (at most 1440 lines) stands in for a real card here
+    MediaKitVideoPlayerController.pictureGpu = () async => PictureGpu.unknown;
+    final pool = PlayerPool(create: (kind) => DesktopPlayer.create(kind, measureDecoding: false));
+    MediaKitVideoPlayerController? controller;
+    final ratio = tester.view.devicePixelRatio;
+    const view = (width: 960, height: 540);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          home: ColoredBox(
+            color: Colors.black,
+            child: Center(
+              child: SizedBox(
+                width: view.width / ratio,
+                height: view.height / ratio,
+                child: DesktopVideoView(
+                  pool: pool,
+                  resolve: (source) async => source.path,
+                  onViewReady: (ready) => controller = ready as MediaKitVideoPlayerController,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await _until(tester, () => controller != null, 'the view handing its controller');
+    final video = controller!;
+    await video.loadVideoSource(await VideoSource.init(path: clip, type: VideoSourceType.file));
+    await video.setLoop(true);
+    await video.play();
+
+    // The picture: the texture of the view's size, mpv's scaler
+    await _until(tester, () => video.picture.value?.plan.texture != null, 'the sharper picture');
+    final engine = video.engine! as DesktopPlayer;
+    final texture = engine.videoController!;
+    await _until(
+      tester,
+      () => texture.rect.value?.width == view.width && texture.rect.value?.height == view.height,
+      'a texture of ${view.width} x ${view.height}',
+    );
+    final plan = video.picture.value!.plan;
+    expect(plan.texture, view);
+    expect(plan.sharper, isTrue);
+    expect(plan.driverOff, DriverOff.setting, reason: 'off by default');
+    expect(await engine.mpvProperty('scale'), sharperScaler);
+    await tester.pump(const Duration(seconds: 1));
+    expect(await engine.mpvProperty('osd-width'), '${view.width}', reason: 'mpv draws at the size of the texture');
+    expect(await engine.mpvProperty('osd-height'), '${view.height}');
+    expect(await engine.mpvProperty('video-out-params/w'), '320');
+    expect(await engine.mpvProperty('video-out-params/h'), '180');
+    final before = engine.position.value;
+    await tester.pump(const Duration(seconds: 1));
+    expect(engine.position.value, isNot(before), reason: 'the video plays on');
+    // ignore: avoid_print
+    print('picture: $plan, hwdec ${await engine.mpvProperty('hwdec-current')}');
+
+    // The probe of the driver's upscaling: an answer, and nothing left behind
+    final temporary = Directory.systemTemp.listSync().map((entry) => entry.path).toSet();
+    final probe = await tester.runAsync(() => probeDriverUpscaling('ci-runner'));
+    // ignore: avoid_print
+    print('driver upscaling probe: ${probe?.upscaler?.name ?? 'not offered (${probe?.reason})'}');
+    expect(probe, isNotNull);
+    expect(probe!.key, 'ci-runner');
+    expect(probe.offered || probe.reason != null, isTrue);
+    final left = Directory.systemTemp.listSync().map((entry) => entry.path).where((path) {
+      return !temporary.contains(path) && p.basename(path).startsWith('immuch360-picture-');
+    });
+    expect(left, isEmpty, reason: "the probe's folder is deleted");
+
+    // The driver's upscaling turned on, as if the probe had found it on this card: the view's controller asks it only
+    // of a video the card decodes (d3d11va), which WARP never does; the reason is told, the sharper picture stays and
+    // the video plays on
+    VideoPictureStore.probe.value = DriverProbeResult(
+      key: await DriverUpscalingProbe.cardKey(),
+      upscaler: DriverUpscaler.nvidia,
+    );
+    final signals = <DriverSignal>[];
+    final subscription = engine.driverSignals.listen(signals.add);
+    await VideoPictureStore.setDriverUpscaling(true);
+    await _until(
+      tester,
+      () => video.picture.value?.plan.driverOff != DriverOff.setting,
+      'the plan with the driver upscaling on',
+    );
+    await tester.pump(const Duration(seconds: 2));
+    final hwdec = await engine.mpvProperty('hwdec-current');
+    final driverPlan = video.picture.value!.plan;
+    // ignore: avoid_print
+    print(
+      'with the driver upscaling on: $driverPlan, hwdec $hwdec, vf "${await engine.mpvProperty('vf')}", '
+      'mpv said: $signals',
+    );
+    if (hwdec == 'd3d11va') {
+      expect(driverPlan.filter, isNotNull);
+    } else {
+      expect(driverPlan.driverOff, DriverOff.decoding);
+      expect(driverPlan.filter, isNull);
+      expect(await engine.mpvProperty('vf'), isEmpty);
+    }
+    expect(driverPlan.texture, view);
+    expect(engine.hasVideo.value, isTrue, reason: 'the video keeps its picture');
+    final playing = engine.position.value;
+    await tester.pump(const Duration(seconds: 1));
+    expect(engine.position.value, isNot(playing), reason: 'and plays on');
+    await subscription.cancel();
+    await VideoPictureStore.setDriverUpscaling(false);
+
+    // The view gone: the player as the pool gives it
+    await tester.pumpWidget(const SizedBox());
+    await _until(tester, () => engine.appliedPicture.isOriginal, 'the picture given back');
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(await engine.mpvProperty('scale'), defaultScaler);
+    expect(await engine.mpvProperty('vf'), isEmpty);
+    await tester.runAsync(() => pool.close(timeout: const Duration(seconds: 10)));
+    settings.deleteSync(recursive: true);
+  });
+}
