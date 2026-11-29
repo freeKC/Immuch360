@@ -322,6 +322,7 @@ class CustomChildWrapper extends StatelessWidget {
     this.disableScaleGestures,
     required this.enablePanAlways,
     this.desktopZoom = false,
+    this.onDoubleTap,
   });
 
   final Widget? child;
@@ -359,6 +360,9 @@ class CustomChildWrapper extends StatelessWidget {
   /// See [PhotoView.desktopZoom]
   final bool desktopZoom;
 
+  /// See [PhotoView.onDoubleTap]
+  final VoidCallback? onDoubleTap;
+
   @override
   Widget build(BuildContext context) {
     final scaleBoundaries = ScaleBoundaries(
@@ -394,6 +398,7 @@ class CustomChildWrapper extends StatelessWidget {
       disableScaleGestures: disableScaleGestures ?? false,
       enablePanAlways: enablePanAlways ?? false,
       desktopZoom: desktopZoom,
+      onDoubleTap: onDoubleTap,
     );
   }
 }

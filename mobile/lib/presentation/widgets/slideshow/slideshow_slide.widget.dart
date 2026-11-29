@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/constants/enums.dart';
+import 'package:immich_mobile/desktop/window/video_double_click.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/presentation/widgets/asset_viewer/video_viewer.widget.dart';
@@ -147,6 +148,8 @@ class _SlideshowVideo extends ConsumerWidget {
 
     return PhotoView.customChild(
       onTapUp: (_, _, _) => onTapUp(),
+      // Immuch360 Desktop: a double click on the video goes full screen (video_double_click.dart)
+      onDoubleTap: desktopVideoDoubleTapOf(context, ref, isVideo: asset.isVideo),
       disableScaleGestures: true,
       filterQuality: FilterQuality.high,
       initialScale: scale,

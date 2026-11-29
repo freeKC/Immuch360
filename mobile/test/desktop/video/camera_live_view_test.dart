@@ -8,6 +8,7 @@ import 'dart:async';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/desktop/video/camera_live_view.dart';
@@ -19,6 +20,7 @@ import 'package:immich_mobile/presentation/widgets/camera/camera_live_view.widge
 import 'package:immich_mobile/providers/tapo/tapo_camera.provider.dart';
 
 import '../../presentation/pages/camera/camera_fakes.dart';
+import '../window/full_screen_fakes.dart';
 import 'fake_playback_engine.dart';
 
 const _url = 'rtsp://192.0.2.30:554/stream2';
@@ -339,6 +341,7 @@ void main() {
       String user = _user,
       String? cloudPassword,
       String? model,
+      ValueChanged<bool>? onFullScreen,
     }) async {
       final visible = shown ?? ValueNotifier(true);
       await pumpCameraApp(
@@ -359,7 +362,7 @@ void main() {
                       model: model,
                       fullScreen: fullScreen,
                       preferHd: false,
-                      onFullScreen: (_) {},
+                      onFullScreen: onFullScreen ?? (_) {},
                     ),
                   )
                 : const SizedBox.shrink(),
@@ -454,6 +457,40 @@ void main() {
       expect(find.byKey(const Key('camera_live_needs_account')), findsOneWidget);
       expect(find.byKey(const Key('camera_live_media_port_later')), findsNothing);
       expect(players.made, isEmpty);
+    });
+
+    // A double click on the live picture does what its full screen button does, which takes the window with it on a
+    // computer (video_double_click.dart, 29 November 2026); a double click on its buttons is two clicks of them
+    desktopTest('a double click on the live picture asks for full screen; on the sound button it does not', (
+      tester,
+    ) async {
+      final asked = <bool>[];
+      await pump(tester, onFullScreen: asked.add);
+      engine().audioTracks.value = const [DesktopAudioTrack(id: '1')];
+      engine().load(Duration.zero);
+      await tester.pump();
+
+      await doubleClickAt(tester, const Offset(320, 120));
+      await tester.pump(kDoubleTapTimeout);
+      expect(asked, [true]);
+
+      final volume = engine().volume;
+      await doubleClickAt(tester, tester.getCenter(find.byKey(const Key('camera_live_sound'))));
+      await tester.pump(kDoubleTapTimeout);
+      expect(asked, [true], reason: 'the button had its two clicks');
+      expect(engine().volume, volume, reason: 'sound on, then off again');
+    });
+
+    desktopTest('a live view that gave up: a double click over its failure asks nothing', (tester) async {
+      final asked = <bool>[];
+      await pump(tester, onFullScreen: asked.add);
+      engine().emit(PlayerEventKind.failed, 'libmpv: loading failed: 401 Unauthorized');
+      await tester.pump();
+      expect(find.byKey(const Key('camera_live_diagnostics')), findsOneWidget);
+
+      await doubleClickAt(tester, const Offset(320, 20));
+      await tester.pump(kDoubleTapTimeout);
+      expect(asked, isEmpty);
     });
   });
 }

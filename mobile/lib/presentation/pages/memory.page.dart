@@ -6,6 +6,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:immich_mobile/desktop/window/video_double_click.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/memory.model.dart';
 import 'package:immich_mobile/presentation/widgets/images/image_provider.dart';
@@ -406,28 +407,33 @@ class MemoryPage extends HookConsumerWidget {
                                       ),
                                     ),
                                     Positioned.fill(
-                                      child: Row(
-                                        children: [
-                                          // Left side of the screen
-                                          Expanded(
-                                            child: GestureDetector(
-                                              behavior: HitTestBehavior.translucent,
-                                              onTap: () {
-                                                toPreviousAsset(index);
-                                              },
+                                      // Immuch360 Desktop: a double click on a video goes full screen
+                                      // (video_double_click.dart); a click still turns the memory
+                                      child: DesktopVideoDoubleClick(
+                                        enabled: asset.isVideo,
+                                        child: Row(
+                                          children: [
+                                            // Left side of the screen
+                                            Expanded(
+                                              child: GestureDetector(
+                                                behavior: HitTestBehavior.translucent,
+                                                onTap: () {
+                                                  toPreviousAsset(index);
+                                                },
+                                              ),
                                             ),
-                                          ),
 
-                                          // Right side of the screen
-                                          Expanded(
-                                            child: GestureDetector(
-                                              behavior: HitTestBehavior.translucent,
-                                              onTap: () {
-                                                toNextAsset(index);
-                                              },
+                                            // Right side of the screen
+                                            Expanded(
+                                              child: GestureDetector(
+                                                behavior: HitTestBehavior.translucent,
+                                                onTap: () {
+                                                  toNextAsset(index);
+                                                },
+                                              ),
                                             ),
-                                          ),
-                                        ],
+                                          ],
+                                        ),
                                       ),
                                     ),
                                   ],

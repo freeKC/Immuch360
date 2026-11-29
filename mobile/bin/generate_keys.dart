@@ -238,6 +238,11 @@ const _kParamTypeOverrides = <String, String>{
   'video_failed_beyond_decoders.maxHeight': 'String',
   'video_failed_beyond_decoders.maxWidth': 'String',
   'video_failed_beyond_decoders.width': 'String',
+  // A size in pixels is written without the thousands separator of an int ("3200 × 1798")
+  'video_enhance_sharper_on.height': 'String',
+  'video_enhance_sharper_on.width': 'String',
+  'video_picture_sharper_on.height': 'String',
+  'video_picture_sharper_on.width': 'String',
   'video_source_copy_after_decoder.height': 'String',
   'video_source_copy_after_decoder.width': 'String',
   'video_source_copy_forced.height': 'String',

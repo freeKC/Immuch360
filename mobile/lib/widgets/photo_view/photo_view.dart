@@ -271,7 +271,8 @@ class PhotoView extends StatefulWidget {
     this.quarterTurns = 0,
     this.desktopZoom = false,
   }) : child = null,
-       childSize = null;
+       childSize = null,
+       onDoubleTap = null;
 
   /// Creates a widget that displays a zoomable child.
   ///
@@ -313,6 +314,7 @@ class PhotoView extends StatefulWidget {
     this.disableGestures,
     this.enablePanAlways,
     this.desktopZoom = false,
+    this.onDoubleTap,
   }) : semanticLabel = null,
        errorBuilder = null,
        imageProvider = null,
@@ -466,6 +468,10 @@ class PhotoView extends StatefulWidget {
   /// the touch screens only, and the fit again its first scale state. Off on the phones, the TV and the Quest.
   final bool desktopZoom;
 
+  /// Immuch360 Desktop: what a double tap or a double click does in place of the zoom, whatever [disableScaleGestures]
+  /// says (a video goes full screen, lib/desktop/window/video_double_click.dart); null keeps the zoom
+  final VoidCallback? onDoubleTap;
+
   final int index;
 
   bool get _isCustomChild {
@@ -595,6 +601,7 @@ class _PhotoViewState extends State<PhotoView> with AutomaticKeepAliveClientMixi
                 disableScaleGestures: widget.disableScaleGestures,
                 enablePanAlways: widget.enablePanAlways,
                 desktopZoom: widget.desktopZoom,
+                onDoubleTap: widget.onDoubleTap,
                 child: widget.child,
               )
             : ImageWrapper(

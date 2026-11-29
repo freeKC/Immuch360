@@ -118,25 +118,44 @@ class _DesktopVideoViewState extends ConsumerState<DesktopVideoView> {
     if (!_playable) {
       return const DesktopVideoPlaceholder();
     }
+    // The size the video is shown at, in physical pixels: the picture of a video smaller than it is drawn at that size
+    // (video_picture.dart)
+    final pixelRatio = MediaQuery.devicePixelRatioOf(context);
     return RepaintBoundary(
-      child: ValueListenableBuilder<VideoController?>(
-        valueListenable: _controller.videoController,
-        builder: (context, videoController, _) => videoController == null
-            ? const SizedBox.expand()
-            : Video(
-                // A new player (the pool gave another one) is a new texture, and a new state of the widget
-                key: ObjectKey(videoController),
-                controller: videoController,
-                controls: NoVideoControls,
-                // What is around the video shows the page behind it, as the native view on the phones
-                fill: Colors.transparent,
-                filterQuality: FilterQuality.medium,
-                // The pages hold the wake lock and pause in the background themselves (VideoPlayerNotifier)
-                wakelock: false,
-                pauseUponEnteringBackgroundMode: false,
-                resumeUponEnteringForegroundMode: false,
-              ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          _controller.setPictureView(
+            constraints.hasBoundedWidth && constraints.hasBoundedHeight
+                ? (
+                    width: (constraints.maxWidth * pixelRatio).round(),
+                    height: (constraints.maxHeight * pixelRatio).round(),
+                  )
+                : null,
+          );
+          return _video();
+        },
       ),
+    );
+  }
+
+  Widget _video() {
+    return ValueListenableBuilder<VideoController?>(
+      valueListenable: _controller.videoController,
+      builder: (context, videoController, _) => videoController == null
+          ? const SizedBox.expand()
+          : Video(
+              // A new player (the pool gave another one) is a new texture, and a new state of the widget
+              key: ObjectKey(videoController),
+              controller: videoController,
+              controls: NoVideoControls,
+              // What is around the video shows the page behind it, as the native view on the phones
+              fill: Colors.transparent,
+              filterQuality: FilterQuality.medium,
+              // The pages hold the wake lock and pause in the background themselves (VideoPlayerNotifier)
+              wakelock: false,
+              pauseUponEnteringBackgroundMode: false,
+              resumeUponEnteringForegroundMode: false,
+            ),
     );
   }
 

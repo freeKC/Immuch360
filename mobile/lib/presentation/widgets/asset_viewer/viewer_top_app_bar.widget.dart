@@ -7,6 +7,7 @@ import 'package:immich_mobile/data/store.dart';
 import 'package:immich_mobile/desktop/ai/sbs_view_modes.dart';
 import 'package:immich_mobile/desktop/ai/scene_preview/scene_preview.dart';
 import 'package:immich_mobile/desktop/spatial/spatial_photo_button.dart';
+import 'package:immich_mobile/desktop/video/desktop_enhance_menu.dart';
 import 'package:immich_mobile/desktop/window/full_screen.dart';
 import 'package:immich_mobile/desktop/window/middle_ellipsis_text.dart';
 import 'package:immich_mobile/domain/models/ai_immersive/immersive_viewer_labels.dart';
@@ -233,6 +234,9 @@ class ViewerTopAppBar extends ConsumerWidget implements PreferredSizeWidget {
     final spatialPhotoButton = CurrentPlatform.isDesktop ? DesktopSpatialPhotoButton(asset: asset) : null;
     // Immuch360 Desktop: "Preview in 3D" of a photo carrying a 3D scene (lib/desktop/ai/scene_preview)
     final scenePreviewButton = CurrentPlatform.isDesktop ? DesktopScenePreviewButton(asset: asset) : null;
+    // Immuch360 Desktop: the Enhance group of a video in the read only mode, where the viewer has no menu
+    // (lib/desktop/video/desktop_enhance_menu.dart); the menu holds it otherwise
+    final enhanceButton = isViewOnly && asset.isVideo ? desktopEnhanceButton(tv: isTv) : null;
 
     // The one-key rotation: here on a computer, and in the read only mode of a phone, whose bottom row is hidden. A TV
     // has it in its bottom bar, a phone otherwise in the bottom row (see RotateAction).
@@ -315,6 +319,7 @@ class ViewerTopAppBar extends ConsumerWidget implements PreferredSizeWidget {
                                   reliefButton != null ||
                                   bigScreenButton != null ||
                                   rotateButton != null ||
+                                  enhanceButton != null ||
                                   fullScreenButton != null)
                           ? ImmichColorOverride(
                               color: Colors.white,
@@ -336,6 +341,7 @@ class ViewerTopAppBar extends ConsumerWidget implements PreferredSizeWidget {
                                     ?sbsViewButton,
                                     ?spatialPhotoButton,
                                     ?scenePreviewButton,
+                                    ?enhanceButton,
                                     ?fullScreenButton,
                                     if (!isViewOnly) ...(isInLockedView ? lockedViewActions : actions),
                                   ],

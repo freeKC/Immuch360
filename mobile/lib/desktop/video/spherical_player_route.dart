@@ -54,7 +54,7 @@ import 'package:immich_mobile/desktop/video/xr/headset_view.dart';
 import 'package:immich_mobile/desktop/video/xr/headset_view_service.dart';
 import 'package:immich_mobile/desktop/window/desktop_shortcuts.dart';
 import 'package:immich_mobile/desktop/window/desktop_trackpad_pinch.dart';
-import 'package:immich_mobile/desktop/window/full_screen.dart';
+import 'package:immich_mobile/desktop/window/video_double_click.dart';
 import 'package:immich_mobile/domain/models/sphere_coverage.dart';
 import 'package:immich_mobile/domain/models/stereo_layout.dart';
 import 'package:immich_mobile/domain/services/player_events_hub.dart';
@@ -1759,10 +1759,8 @@ class DesktopSphericalPlayerPageState extends ConsumerState<DesktopSphericalPlay
                           onPanUpdate: _onPanUpdate,
                           onPanEnd: _onPanEnd,
                           onTap: _visibility.toggle,
-                          // Full screen, as a double click on any video of the app
-                          onDoubleTap: () => unawaited(
-                            ref.read(desktopFullScreenProvider.notifier).toggle(from: ModalRoute.of(context)),
-                          ),
+                          // Full screen, as a double click on any video of the app (video_double_click.dart)
+                          onDoubleTap: () => toggleDesktopVideoFullScreen(context, ref),
                           child: _video(),
                         ),
                       );

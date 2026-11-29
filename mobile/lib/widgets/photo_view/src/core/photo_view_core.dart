@@ -55,7 +55,8 @@ class PhotoViewCore extends StatefulWidget {
     required this.enablePanAlways,
     this.quarterTurns = 0,
     this.desktopZoom = false,
-  }) : customChild = null;
+  }) : customChild = null,
+       onDoubleTap = null;
 
   const PhotoViewCore.customChild({
     super.key,
@@ -83,6 +84,7 @@ class PhotoViewCore extends StatefulWidget {
     required this.disableScaleGestures,
     required this.enablePanAlways,
     this.desktopZoom = false,
+    this.onDoubleTap,
   }) : semanticLabel = null,
        imageProvider = null,
        gaplessPlayback = false,
@@ -121,6 +123,9 @@ class PhotoViewCore extends StatefulWidget {
 
   /// See [PhotoView.desktopZoom]
   final bool desktopZoom;
+
+  /// See [PhotoView.onDoubleTap]
+  final VoidCallback? onDoubleTap;
 
   final FilterQuality filterQuality;
 
@@ -411,7 +416,8 @@ class PhotoViewCoreState extends State<PhotoViewCore>
             disableScaleGestures: widget.disableScaleGestures,
             // A computer: the double click belongs to its zoom, and so does the mouse (desktop_photo_zoom.dart)
             desktopZoom: widget.desktopZoom,
-            onDoubleTap: widget.disableScaleGestures || widget.desktopZoom ? null : onDoubleTap,
+            // A video on a computer: full screen in place of the zoom (PhotoView.onDoubleTap)
+            onDoubleTap: widget.onDoubleTap ?? (widget.disableScaleGestures || widget.desktopZoom ? null : onDoubleTap),
             onScaleStart: widget.disableScaleGestures ? null : onScaleStart,
             onScaleUpdate: widget.disableScaleGestures ? null : onScaleUpdate,
             onScaleEnd: widget.disableScaleGestures ? null : onScaleEnd,

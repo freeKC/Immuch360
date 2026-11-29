@@ -36,6 +36,7 @@ import 'package:immich_mobile/desktop/library/local_image_codec.dart';
 import 'package:immich_mobile/desktop/platform/linux_launch_hints.dart';
 import 'package:immich_mobile/desktop/video/decoder_measure.dart';
 import 'package:immich_mobile/desktop/video/player_resource_options.dart';
+import 'package:immich_mobile/desktop/video/video_picture.dart';
 import 'package:immich_mobile/extensions/platform_extensions.dart';
 import 'package:logging/logging.dart';
 import 'package:media_kit/generated/libmpv/bindings.dart' as mpv;
@@ -499,8 +500,8 @@ String? audioDecoderFailureOf(String prefix, String text) {
 
 final _audioDecoderFailure = RegExp(r"Failed to initialize a decoder for codec '([^']+)'");
 
-/// A media_kit player with the options of the app, see [PlaybackEngine]
-class DesktopPlayer implements PlaybackEngine {
+/// A media_kit player with the options of the app, see [PlaybackEngine]; its picture, see video_picture.dart
+class DesktopPlayer implements PlaybackEngine, PictureEngine {
   DesktopPlayer._(this.kind, this._player, this.videoController);
 
   /// Makes a player of [kind]: the libmpv instance, and for [PlayerKind.playback] and [PlayerKind.live] its texture.
@@ -586,6 +587,7 @@ class DesktopPlayer implements PlaybackEngine {
   int _subtitleListing = 0;
   final _events = StreamController<PlayerEvent>.broadcast();
   final _audioDecoderFailures = StreamController<String>.broadcast();
+  final _driverSignals = StreamController<DriverSignal>.broadcast();
   final _subscriptions = <StreamSubscription<Object?>>[];
   final _removers = <void Function()>[];
   bool _disposed = false;
@@ -599,6 +601,12 @@ class DesktopPlayer implements PlaybackEngine {
 
   /// Where the file of the last open starts, null for its beginning
   Duration? _openStart;
+
+  /// The picture asked of this player for the video open now (video_picture.dart), given back at the next open
+  PicturePlan _picture = PicturePlan.original;
+
+  /// Whether mpv gives this player d3d11vpp's VERBOSE lines (enableDriverLog)
+  bool _driverLog = false;
 
   @override
   ValueListenable<Duration> get position => _position;
@@ -633,6 +641,13 @@ class DesktopPlayer implements PlaybackEngine {
   Stream<PlayerEvent> get events => _events.stream;
   @override
   Stream<String> get audioDecoderFailures => _audioDecoderFailures.stream;
+  @override
+  Stream<DriverSignal> get driverSignals => _driverSignals.stream;
+  @override
+  ValueListenable<bool> get softwareRenderer => _softwareRenderer;
+  final _softwareRenderer = ValueNotifier(false);
+  @override
+  PicturePlan get appliedPicture => _picture;
 
   Future<void> _setUp() async {
     final stream = _player.stream;
@@ -680,6 +695,15 @@ class DesktopPlayer implements PlaybackEngine {
         final failedCodec = audioDecoderFailureOf(log.prefix, log.text);
         if (failedCodec != null && !_disposed && !_audioDecoderFailures.isClosed) {
           _audioDecoderFailures.add(failedCodec);
+        }
+        // A software OpenGL renderer under mpv: no sharper picture on this player (video_picture.dart)
+        if (!_softwareRenderer.value && isSoftwareRendererLine(log.prefix, log.text)) {
+          _softwareRenderer.value = true;
+        }
+        // What mpv says of the graphics driver's filter, when the picture asked for it (video_picture.dart)
+        final driver = driverSignalOf(log.prefix, log.text);
+        if (driver != null && !_disposed && !_driverSignals.isClosed) {
+          _driverSignals.add(driver);
         }
         // Why a camera's stream did not open, which a decoder this computer lacks never is
         if (kind == PlayerKind.live &&
@@ -797,6 +821,7 @@ class DesktopPlayer implements PlaybackEngine {
 
   /// mpv's property [name] as text, empty when mpv has none: what the decoder measure reads (hwdec-current, the drop
   /// counters), and the troubleshooting page
+  @override
   Future<String> mpvProperty(String name) => _native.getProperty(name);
 
   Future<void> _set(String name, String value) async {
@@ -820,6 +845,11 @@ class DesktopPlayer implements PlaybackEngine {
     final options = DesktopPlayerOptions.forOpen(kind, streamed: streamed);
     for (final MapEntry(:key, :value) in options.entries) {
       await _set(key, value);
+    }
+    // The picture of the previous video given back (its texture size, mpv's scaler, the driver's filter), before the
+    // options of the resource: the y4m of an AV2 companion sets its own vf
+    if (!_picture.isOriginal) {
+      await applyPicture(PicturePlan.original, PictureContent.flat);
     }
     // Those of the resource itself (the y4m of an AV2 companion), those of the previous one it does not set taken back
     final extra = desktopResourceOptions[resource] ?? const <String, String>{};
@@ -898,6 +928,63 @@ class DesktopPlayer implements PlaybackEngine {
 
   /// The address of the mpv handle of this player, for [withMpvScreenshot] in another isolate
   Future<int> get mpvHandle => _player.handle;
+
+  /// Asks [plan] of this player for the video open now (video_picture.dart): the texture at [PicturePlan.texture],
+  /// or back at the video's own size; mpv's scaler and vf for a flat video, only those that change. Any other
+  /// [content] gets the player as the pool gives it, its own vf (an AV2 companion's) left alone. A player of the
+  /// playback kind only: the thumbnails and the live cameras keep theirs.
+  @override
+  Future<void> applyPicture(PicturePlan plan, PictureContent content) async {
+    if (_disposed || kind != PlayerKind.playback) {
+      return;
+    }
+    // None in the tests over a fake media_kit (withPlatform), which check the options
+    final controller = videoController;
+    final target = content == PictureContent.flat ? plan : PicturePlan.original;
+    final before = _picture;
+    if (target.filter != null) {
+      await enableDriverLog();
+    }
+    if (controller != null && target.texture != before.texture) {
+      final texture = target.texture;
+      // A size given to media_kit_video stays until it is given back (its IMMUCH360-NOTE.md, patch 3); given back,
+      // the texture follows the video again, capped at maxRenderHeight
+      await (texture == null ? controller.setSize() : controller.setSize(width: texture.width, height: texture.height));
+    }
+    final was = before.mpvOptions(PictureContent.flat);
+    for (final MapEntry(:key, :value) in target.mpvOptions(PictureContent.flat).entries) {
+      if (was[key] != value) {
+        await _set(key, value);
+      }
+    }
+    _picture = target;
+  }
+
+  /// mpv gives this player d3d11vpp's VERBOSE lines from now on, among the warnings and errors of every module as
+  /// before (driverMsgLevel): the line that says the driver took the vendor's extension is VERBOSE, while the app
+  /// reads mpv's log at warn because the verbose levels print the URLs opened and the request headers. Windows only,
+  /// the only system whose libmpv has the filter; kept for the life of the player.
+  Future<void> enableDriverLog() async {
+    if (_driverLog || _disposed || !Platform.isWindows) {
+      return;
+    }
+    _driverLog = true;
+    await _set('msg-level', driverMsgLevel);
+    try {
+      final handle = await _player.handle;
+      final level = 'terminal-default'.toNativeUtf8();
+      try {
+        // mpv's levels by module (msg-level) apply to a client that asks for terminal-default only
+        mpv
+            .MPV(DynamicLibrary.open(NativeLibrary.path))
+            .mpv_request_log_messages(Pointer<mpv.mpv_handle>.fromAddress(handle), level.cast());
+      } finally {
+        calloc.free(level);
+      }
+    } catch (error) {
+      _log.warning('mpv does not give the lines of the driver filter: $error');
+    }
+  }
 
   @override
   Future<void> setRate(double rate) => _player.setRate(rate);
@@ -978,6 +1065,7 @@ class DesktopPlayer implements PlaybackEngine {
     }
     await _events.close();
     await _audioDecoderFailures.close();
+    await _driverSignals.close();
     await _player.dispose();
   }
 
