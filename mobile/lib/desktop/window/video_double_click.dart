@@ -83,12 +83,6 @@ class _DesktopVideoDoubleClickState extends ConsumerState<DesktopVideoDoubleClic
   }
 
   void _onDoubleClick() {
-    // Again: a page that rebuilt this layer elsewhere (the live view of a camera, in and out of its full screen) had
-    // the old one take its route away as it went
-    final route = _route;
-    if (route != null) {
-      _fullScreen?.attachViewer(route);
-    }
     final instead = widget.onDoubleClick;
     if (instead != null) {
       instead();

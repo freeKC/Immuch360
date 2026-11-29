@@ -11,7 +11,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/data/db/main/database.dart';
+import 'package:immich_mobile/desktop/video/desktop_player.dart';
 import 'package:immich_mobile/desktop/video/desktop_video_setup.dart';
+import 'package:immich_mobile/desktop/video/desktop_video_view.dart';
 import 'package:immich_mobile/desktop/video/media_kit_controller_adapter.dart';
 import 'package:immich_mobile/desktop/video/player_pool.dart';
 import 'package:immich_mobile/desktop/window/full_screen.dart';
@@ -217,6 +219,41 @@ void main() {
     await settle(tester);
     expect(window.calls, isEmpty);
     expect(controls(), findsOneWidget);
+    await tester.pump(const Duration(seconds: 10));
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  // Review of 29 November: the layer used to leave the Stack on an error, which moved the player's view to another
+  // place in it; Flutter rebuilt that view, the page kept the controller of the old one, and Retry opened nothing
+  testWidgets('a film that failed keeps its player: Retry opens it again, and the double click comes back', (
+    tester,
+  ) async {
+    final engine = await pumpFilm(tester);
+    final view = tester.state(find.byType(DesktopVideoView));
+    final opens = engine.calls.where((call) => call.startsWith('open ')).length;
+    expect(opens, 1);
+
+    engine.emit(PlayerEventKind.failed, 'libmpv: loading failed');
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byKey(const Key('network_error_retry')), findsOneWidget);
+    expect(view.mounted, isTrue, reason: 'the view of the player stays as it was');
+
+    // No full screen over the error
+    await doubleClickAt(tester, tester.getTopLeft(find.byType(NetworkVideoPage)) + const Offset(20, 200));
+    await settle(tester);
+    expect(window.calls, isEmpty);
+
+    await tester.tap(find.byKey(const Key('network_error_retry')));
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(engine.calls.where((call) => call.startsWith('open ')).length, 2, reason: 'Retry opened the film again');
+    expect(identical(tester.state(find.byType(DesktopVideoView)), view), isTrue);
+
+    await doubleClickAt(tester, picture(tester));
+    await settle(tester);
+    expect(window.calls, [true]);
     await tester.pump(const Duration(seconds: 10));
     debugDefaultTargetPlatformOverride = null;
   });

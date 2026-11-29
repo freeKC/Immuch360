@@ -197,6 +197,55 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
+  // Review of 29 November: the live view of a camera builds its layer elsewhere as it enters or leaves its own full
+  // screen; the new layer counted the route before the old one, going, took it away
+  testWidgets('a layer rebuilt elsewhere on the page keeps the page a viewer', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    final container = ProviderContainer(overrides: [desktopWindowProvider.overrideWithValue(window)]);
+    addTearDown(container.dispose);
+    final navigator = GlobalKey<NavigatorState>();
+    final moved = ValueNotifier(false);
+    addTearDown(moved.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          navigatorKey: navigator,
+          home: const Scaffold(body: Text('grid')),
+        ),
+      ),
+    );
+    navigator.currentState!.push(
+      MaterialPageRoute<void>(
+        builder: (_) => Scaffold(
+          body: ValueListenableBuilder<bool>(
+            valueListenable: moved,
+            builder: (_, value, _) => value ? Padding(padding: EdgeInsets.zero, child: player()) : player(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final route = ModalRoute.of(tester.element(find.byType(DesktopVideoDoubleClick)))!;
+    final fullScreen = container.read(desktopFullScreenProvider.notifier);
+    expect(fullScreen.isViewer(route), isTrue);
+
+    moved.value = true;
+    await tester.pump();
+    moved.value = false;
+    await tester.pump();
+    expect(fullScreen.isViewer(route), isTrue, reason: 'the page is still a viewer');
+
+    // As the full screen button of the live view does: F and the closing of the page then follow it
+    await fullScreen.enter(from: route);
+    await tester.pump();
+    navigator.currentState!.pop();
+    await tester.pumpAndSettle();
+    expect(window.calls, [true, false], reason: 'the grid never stays full screen');
+    expect(fullScreen.isViewer(route), isFalse, reason: 'a page gone is no viewer');
+    debugDefaultTargetPlatformOverride = null;
+  });
+
   group('PhotoView.onDoubleTap', () {
     late List<PhotoViewScaleState> states;
     late int doubleTaps;

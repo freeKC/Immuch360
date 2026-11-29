@@ -2383,9 +2383,13 @@ class NetworkVideoPageState extends ConsumerState<NetworkVideoPage> with Widgets
       child: Stack(
         children: [
           // Immuch360 Desktop: a double click on the picture goes full screen (video_double_click.dart), under all the
-          // rest so that the controls and the buttons over it never wait for a second click
-          if (CurrentPlatform.isDesktop && error == null && !remote)
-            const Positioned.fill(child: DesktopVideoDoubleClick(child: SizedBox.expand())),
+          // rest so that the controls and the buttons over it never wait for a second click. Always there on a
+          // computer, off on an error or a film on a screen: the children of this Stack keep their places, and the
+          // player's view is never rebuilt (Retry would open nothing)
+          if (CurrentPlatform.isDesktop)
+            Positioned.fill(
+              child: DesktopVideoDoubleClick(enabled: error == null && !remote, child: const SizedBox.expand()),
+            ),
           if (isRouteActive && !_choosing)
             Positioned.fill(
               child: IgnorePointer(

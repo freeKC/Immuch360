@@ -33,6 +33,7 @@ import 'package:immich_mobile/desktop/spatial/viewer_position_sources.dart';
 import 'package:immich_mobile/desktop/video/desktop_player.dart' show DesktopAudioTrack;
 import 'package:immich_mobile/desktop/video/external_player_closed.provider.dart';
 import 'package:immich_mobile/desktop/video/projection_params.dart' show ViewAngles;
+import 'package:immich_mobile/desktop/window/desktop_shell.dart';
 import 'package:immich_mobile/desktop/window/full_screen.dart';
 import 'package:immich_mobile/domain/models/settings_key.dart';
 import 'package:immich_mobile/infrastructure/repositories/settings.repository.dart';
@@ -168,6 +169,7 @@ void main() {
     bool debugLeftOn = false,
     Completer<void>? firstEnable,
     List<Override> overrides = const [],
+    bool inShell = false,
   }) async {
     tester.view.physicalSize = const Size(1600, 900);
     tester.view.devicePixelRatio = 1;
@@ -190,12 +192,16 @@ void main() {
           onPressed: () => unawaited(
             Navigator.of(context).push(
               MaterialPageRoute<void>(
-                builder: (_) => SpatialVideoPage(
-                  args: args,
-                  dependencies: deps,
-                  onClosed: (position, playing, layout, projection) =>
-                      closings.add((position, playing, layout, projection)),
-                ),
+                builder: (_) {
+                  final page = SpatialVideoPage(
+                    args: args,
+                    dependencies: deps,
+                    onClosed: (position, playing, layout, projection) =>
+                        closings.add((position, playing, layout, projection)),
+                  );
+                  // The keys of the window, as the app has them over every page
+                  return inShell ? DesktopShell(child: page) : page;
+                },
               ),
             ),
           ),
@@ -663,19 +669,19 @@ void main() {
         tester,
         sources: {ViewerPositionKind.mouse: MousePositionSource.new},
         overrides: fullScreenOverrides(),
+        inShell: true,
       );
       await doubleClickAt(tester, const Offset(800, 450));
       await settle(tester);
       expect(window.calls, [true]);
       await removeTestMouse(tester);
 
-      // The page leaves Escape to the window (DesktopShell), which leaves full screen
+      // The page leaves Escape to the window (DesktopShell), which leaves full screen: the key alone
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pump();
       expect(find.byType(SpatialVideoPage), findsOneWidget, reason: 'the page did not close');
-      await container(tester).read(desktopFullScreenProvider.notifier).leave();
-      await tester.pump();
-      expect(window.calls, [true, false]);
+      expect(window.calls, [true, false], reason: 'Escape left full screen');
+      expect(container(tester).read(desktopFullScreenProvider), isFalse);
 
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       for (var i = 0; i < 6; i++) {

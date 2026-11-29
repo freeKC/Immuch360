@@ -105,8 +105,9 @@ const desktopViewerRouteNames = {
 /// Whether full screen is on. Changed through [toggle], [enter] and [leave]; also follows the window when the system
 /// takes it out of full screen (the green button of macOS).
 class DesktopFullScreen extends Notifier<bool> {
-  /// The routes of the viewers that show a full screen button now
-  final _viewers = <ModalRoute<Object?>>{};
+  /// The routes of the viewers that show a full screen button (or a double click on a video) now, with how many of
+  /// them each one has: a widget rebuilt elsewhere on a page counts its route before the old one takes it away
+  final _viewers = <ModalRoute<Object?>, int>{};
 
   /// The viewer that went full screen: leaving it leaves full screen
   ModalRoute<Object?>? _viewer;
@@ -116,12 +117,22 @@ class DesktopFullScreen extends Notifier<bool> {
 
   /// Whether [route] is the route of a viewer
   bool isViewer(ModalRoute<Object?>? route) =>
-      route != null && (_viewers.contains(route) || desktopViewerRouteNames.contains(route.settings.name));
+      route != null && (_viewers.containsKey(route) || desktopViewerRouteNames.contains(route.settings.name));
 
   /// Called by [DesktopFullScreenButton]: [route] is a viewer as long as the button is there
-  void attachViewer(ModalRoute<Object?> route) => _viewers.add(route);
+  void attachViewer(ModalRoute<Object?> route) => _viewers.update(route, (count) => count + 1, ifAbsent: () => 1);
 
-  void detachViewer(ModalRoute<Object?> route) => _viewers.remove(route);
+  void detachViewer(ModalRoute<Object?> route) {
+    final count = _viewers[route];
+    if (count == null) {
+      return;
+    }
+    if (count > 1) {
+      _viewers[route] = count - 1;
+    } else {
+      _viewers.remove(route);
+    }
+  }
 
   /// Full screen on or off; [from] is the route of the page that asked, for the rule at the top of this file
   Future<void> toggle({ModalRoute<Object?>? from}) => state ? leave() : enter(from: from);
@@ -182,7 +193,7 @@ class DesktopFullScreen extends Notifier<bool> {
     if (_viewer != gone) {
       return;
     }
-    final next = _viewers.where((route) => route != gone && route.isCurrent).firstOrNull;
+    final next = _viewers.keys.where((route) => route != gone && route.isCurrent).firstOrNull;
     if (next != null) {
       _follow(next);
       return;
