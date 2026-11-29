@@ -29,6 +29,7 @@ import 'package:immich_mobile/desktop/spatial/spatial_settings.dart';
 import 'package:immich_mobile/desktop/spatial/spatial_video_page.dart';
 import 'package:immich_mobile/desktop/spatial/viewer_position.dart';
 import 'package:immich_mobile/desktop/spatial/viewer_position_sources.dart';
+import 'package:immich_mobile/desktop/video/desktop_player.dart' show DesktopAudioTrack;
 import 'package:immich_mobile/desktop/video/external_player_closed.provider.dart';
 import 'package:immich_mobile/desktop/video/projection_params.dart' show ViewAngles;
 import 'package:immich_mobile/domain/models/settings_key.dart';
@@ -38,6 +39,7 @@ import 'package:media_kit_video/media_kit_video.dart' as mkv;
 
 import '../../unit/presentation/presentation_context.dart';
 import '../video/fake_playback_engine.dart';
+import '../window/trackpad_pinch_sequences.dart';
 import 'fake_viewer_position_source.dart';
 
 class _Passes implements SpatialPassesChannel {
@@ -293,6 +295,9 @@ void main() {
   testWidgets('the video plays with its sound, M mutes it and M again gives it back', (tester) async {
     await pumpPage(tester, sources: {ViewerPositionKind.mouse: MousePositionSource.new});
     final engine = players.made.first;
+    // A file with its sound: no "No sound" mark, whose icon is the one of a muted sound
+    engine.audioTracks.value = const [DesktopAudioTrack(id: '1', language: 'fre', channels: 2)];
+    await tester.pump();
     expect(engine.calls, contains('play'));
     // The adapter starts silent: without the page's volume the sound button showed on while nothing played (D2)
     expect(engine.volume, 1, reason: 'the page plays with sound, as the viewer');
@@ -304,6 +309,21 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.keyM);
     await tester.pump();
     expect(engine.volume, 1);
+    await close(tester);
+  });
+
+  testWidgets('a video without any audio track says "No sound" beside the sound button; one with a track does not', (
+    tester,
+  ) async {
+    await pumpPage(tester, sources: {ViewerPositionKind.mouse: MousePositionSource.new});
+    final engine = players.made.first;
+    expect(engine.hasVideo.value, isTrue, reason: 'the file is open');
+    await tester.pump();
+    expect(find.byKey(const Key('desktop_no_sound')), findsOneWidget);
+    expect(find.byKey(const Key('spatial_video_mute')), findsOneWidget);
+    engine.audioTracks.value = const [DesktopAudioTrack(id: '1', language: 'fre', channels: 2)];
+    await tester.pump();
+    expect(find.byKey(const Key('desktop_no_sound')), findsNothing);
     await close(tester);
   });
 
@@ -482,6 +502,17 @@ void main() {
     await tester.sendEventToBinding(const PointerScrollEvent(position: Offset(800, 450), scrollDelta: Offset(0, -100)));
     await tester.pump();
     expect(page(tester).view.fov, lessThan(fov), reason: 'the wheel zooms in');
+    // A pinch of the touchpad zooms too, and the pan Windows sends with it does not turn the view
+    final turned = page(tester).view;
+    const at = Offset(1100, 600);
+    await sendPanZoom(tester, at, windowsPinch(2, at));
+    expect(page(tester).view.fov, closeTo(turned.fov / 2, 0.01), reason: 'a pinch zooms in');
+    // The first reports, before the scale says it is a pinch, turn it by their 2 px of pan at most
+    expect(page(tester).view.yaw, closeTo(turned.yaw, 0.5), reason: 'and turns nothing');
+    expect(page(tester).view.pitch, closeTo(turned.pitch, 0.5));
+    tester.binding.handlePointerEvent(const PointerScaleEvent(position: at, scale: 0.8));
+    await tester.pump();
+    expect(page(tester).view.fov, closeTo(turned.fov / 2 / 0.8, 0.01), reason: 'a scale signal zooms out');
     // Keys only: the arrows move the viewpoint
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     for (var i = 0; i < 20; i++) {
