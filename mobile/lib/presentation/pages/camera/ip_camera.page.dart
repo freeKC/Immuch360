@@ -4,6 +4,7 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:immich_mobile/desktop/window/video_double_click.dart';
 import 'package:immich_mobile/domain/models/ip_camera_info.dart';
 import 'package:immich_mobile/domain/services/ip_camera.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
@@ -29,7 +30,7 @@ class IpCameraPage extends ConsumerStatefulWidget {
   ConsumerState<IpCameraPage> createState() => _IpCameraPageState();
 }
 
-class _IpCameraPageState extends ConsumerState<IpCameraPage> {
+class _IpCameraPageState extends ConsumerState<IpCameraPage> with DesktopPageFullScreen {
   bool _fullScreen = false;
 
   @override
@@ -42,6 +43,8 @@ class _IpCameraPageState extends ConsumerState<IpCameraPage> {
 
   Future<void> _setFullScreen(bool fullScreen) async {
     setState(() => _fullScreen = fullScreen);
+    // Immuch360 Desktop: the window goes full screen with the live view (video_double_click.dart)
+    followDesktopFullScreen(fullScreen);
     if (fullScreen) {
       await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
       if (!ref.read(tvModeProvider)) {
@@ -62,6 +65,12 @@ class _IpCameraPageState extends ConsumerState<IpCameraPage> {
 
   @override
   Widget build(BuildContext context) {
+    // Escape, or the back button of the mouse, took the window out of full screen: the live view leaves it too
+    listenDesktopFullScreen(() {
+      if (_fullScreen) {
+        unawaited(_setFullScreen(false));
+      }
+    });
     final source = ref.watch(networkSourceProvider(widget.sourceId));
     final info = source?.ipCamera;
     if (source == null || info == null) {

@@ -1,6 +1,7 @@
-// Full screen on a computer (design 4.4): F11 anywhere, F and the full screen button in the viewers, Escape and the
-// back button of the mouse to leave (DesktopShell). The window itself goes full screen through window_manager; no full
-// screen route of a player is used, so the viewers keep their own controls.
+// Full screen on a computer (design 4.4): F11 anywhere, F and the full screen button in the viewers, a double click on
+// a video (video_double_click.dart), Escape and the back button of the mouse to leave (DesktopShell). The window
+// itself goes full screen through window_manager; no full screen route of a player is used, so the viewers keep their
+// own controls.
 //
 // Leaving the viewer that went full screen leaves full screen too, so that the grid never stays full screen by
 // surprise. A viewer that gives way to another one (the next photo of a network folder replaces its page, the 360°
@@ -25,11 +26,34 @@ final _log = Logger('DesktopFullScreen');
 /// What the app tells the runner of its window (windows/runner/flutter_window.cpp)
 const _windowChannel = MethodChannel('immuch360/window');
 
+/// Whether the window was maximised when it went full screen, on Windows (see [DesktopWindow.setFullScreen])
+bool _maximizedBeforeFullScreen = false;
+
 /// The window of the app, behind a class of its own so that the tests replace window_manager, which needs the runner
 class DesktopWindow {
   const DesktopWindow();
 
-  Future<void> setFullScreen(bool fullScreen) => windowManager.setFullScreen(fullScreen);
+  /// Windows: window_manager 0.5.2 leaves a maximised window maximised, its title bar drawn, when it makes it full
+  /// screen (SetFullScreen keeps WS_CAPTION and skips the frameless step then), which looks like a maximised window:
+  /// the window is restored first, and maximised again as it leaves full screen (29 November 2026). macOS and Linux
+  /// go full screen from a maximised window as they do from another one.
+  Future<void> setFullScreen(bool fullScreen) async {
+    if (!CurrentPlatform.isWindows) {
+      return windowManager.setFullScreen(fullScreen);
+    }
+    if (fullScreen) {
+      if (!await windowManager.isFullScreen() && await windowManager.isMaximized()) {
+        _maximizedBeforeFullScreen = true;
+        await windowManager.unmaximize();
+      }
+      return windowManager.setFullScreen(true);
+    }
+    await windowManager.setFullScreen(false);
+    if (_maximizedBeforeFullScreen) {
+      _maximizedBeforeFullScreen = false;
+      await windowManager.maximize();
+    }
+  }
 
   /// While true, the close button of the window only tells the listeners (onWindowClose), see close_guard.dart
   Future<void> setPreventClose(bool preventClose) => windowManager.setPreventClose(preventClose);

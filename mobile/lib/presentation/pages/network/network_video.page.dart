@@ -26,6 +26,7 @@ import 'package:immich_mobile/desktop/video/mpv_video_view.dart';
 import 'package:immich_mobile/desktop/video/player_resource_options.dart';
 import 'package:immich_mobile/desktop/video/xr/headset_view.dart';
 import 'package:immich_mobile/desktop/window/middle_ellipsis_text.dart';
+import 'package:immich_mobile/desktop/window/video_double_click.dart';
 import 'package:immich_mobile/domain/models/ai_immersive/immersive_viewer_labels.dart';
 import 'package:immich_mobile/domain/models/flat_stereo.dart';
 import 'package:immich_mobile/domain/models/network_source.dart';
@@ -2381,6 +2382,10 @@ class NetworkVideoPageState extends ConsumerState<NetworkVideoPage> with Widgets
       onTap: () => _setControls(!_showControls),
       child: Stack(
         children: [
+          // Immuch360 Desktop: a double click on the picture goes full screen (video_double_click.dart), under all the
+          // rest so that the controls and the buttons over it never wait for a second click
+          if (CurrentPlatform.isDesktop && error == null && !remote)
+            const Positioned.fill(child: DesktopVideoDoubleClick(child: SizedBox.expand())),
           if (isRouteActive && !_choosing)
             Positioned.fill(
               child: IgnorePointer(
@@ -2452,15 +2457,17 @@ class NetworkVideoPageState extends ConsumerState<NetworkVideoPage> with Widgets
               bottom: 0,
               child: SafeArea(
                 top: false,
-                child: NetworkVideoControls(
-                  playerKey: _playerKey,
-                  playFocusNode: _playFocus,
-                  // The names Plex gives the tracks of a film, and the pick written back to it
-                  trackNaming: _plexTracks,
-                  // libmpv lists its tracks itself: the menus of the computers, on its controller
-                  mpvController: _controller is MediaKitVideoPlayerController && !CurrentPlatform.isDesktop
-                      ? _controller! as MediaKitVideoPlayerController
-                      : null,
+                child: _controlsBar(
+                  NetworkVideoControls(
+                    playerKey: _playerKey,
+                    playFocusNode: _playFocus,
+                    // The names Plex gives the tracks of a film, and the pick written back to it
+                    trackNaming: _plexTracks,
+                    // libmpv lists its tracks itself: the menus of the computers, on its controller
+                    mpvController: _controller is MediaKitVideoPlayerController && !CurrentPlatform.isDesktop
+                        ? _controller! as MediaKitVideoPlayerController
+                        : null,
+                  ),
                 ),
               ),
             ),
@@ -2468,6 +2475,11 @@ class NetworkVideoPageState extends ConsumerState<NetworkVideoPage> with Widgets
       ),
     );
   }
+
+  /// Immuch360 Desktop: the whole bar of the controls takes the pointer, between its buttons too, so that a double
+  /// click on it never reaches the full screen under it; a click there still shows or hides the controls
+  static Widget _controlsBar(Widget controls) =>
+      CurrentPlatform.isDesktop ? Listener(behavior: HitTestBehavior.opaque, child: controls) : controls;
 }
 
 /// The copy of a film on this device, as the media bridge serves it: one file under one name

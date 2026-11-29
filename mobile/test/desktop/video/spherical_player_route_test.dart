@@ -33,8 +33,10 @@ import 'package:immich_mobile/desktop/video/media_kit_controller_adapter.dart';
 import 'package:immich_mobile/desktop/video/raw_two_stream_switch.dart';
 import 'package:immich_mobile/desktop/video/raw_two_streams.dart';
 import 'package:immich_mobile/desktop/video/render/sphere_renderer.dart';
+import 'package:immich_mobile/desktop/video/spherical_controls.dart';
 import 'package:immich_mobile/desktop/video/spherical_player_route.dart';
 import 'package:immich_mobile/desktop/video/xr/headset_view_service.dart';
+import 'package:immich_mobile/desktop/window/full_screen.dart';
 import 'package:immich_mobile/domain/models/sphere_coverage.dart';
 import 'package:immich_mobile/domain/models/stereo_layout.dart';
 import 'package:immich_mobile/domain/services/player_events_hub.dart';
@@ -43,6 +45,7 @@ import 'package:immich_mobile/platform/spherical_video_api.g.dart' show Spherica
 import 'package:immuch_desktop_video/immuch_desktop_video.dart';
 import 'package:media_kit_video/sphere.dart';
 
+import '../window/full_screen_fakes.dart';
 import '../window/trackpad_pinch_sequences.dart';
 import 'fake_playback_engine.dart';
 
@@ -399,6 +402,38 @@ void main() {
     expect(channel.views.last.$2, isTrue);
     expect(mpv, mpvBefore, reason: 'no mpv property changes while the view moves');
     expect(channel.setups.length, enablesBefore, reason: 'nor the setup of the plugin');
+    await close(tester);
+  });
+
+  // A double click on the 360° video, on a computer (video_double_click.dart, 29 November 2026): full screen, again off;
+  // a drag still turns the view and asks nothing; a tap still shows or hides the controls, once
+  testWidgets('a double click goes full screen and back; a drag turns the view and asks nothing', (tester) async {
+    final window = FakeFullScreenWindow();
+    container.dispose();
+    container = ProviderContainer(overrides: [desktopWindowProvider.overrideWithValue(window)]);
+    await pumpLauncher(tester, const SphericalPlayerArgs(url: '/videos/sphere.mp4', title: 'sphere.mp4'));
+    final visibility = tester.widget<SphericalControls>(find.byType(SphericalControls)).visibility;
+
+    await tester.dragFrom(const Offset(800, 450), const Offset(-200, 100), kind: PointerDeviceKind.mouse);
+    await tester.pumpAndSettle();
+    expect(page(tester).view.yaw, greaterThan(15));
+    expect(window.calls, isEmpty, reason: 'a drag is no double click');
+
+    await doubleClickAt(tester, const Offset(800, 450));
+    await tester.pump(kDoubleTapTimeout);
+    expect(window.calls, [true]);
+    await doubleClickAt(tester, const Offset(800, 450));
+    await tester.pump(kDoubleTapTimeout);
+    expect(window.calls, [true, false]);
+    await removeTestMouse(tester);
+
+    final shown = visibility.visible;
+    await tester.tapAt(const Offset(800, 450), kind: PointerDeviceKind.touch);
+    await tester.pump();
+    expect(visibility.visible, shown, reason: 'a second tap may still come');
+    await tester.pump(kDoubleTapTimeout);
+    expect(visibility.visible, !shown, reason: 'one tap, one change');
+    expect(window.calls, [true, false]);
     await close(tester);
   });
 

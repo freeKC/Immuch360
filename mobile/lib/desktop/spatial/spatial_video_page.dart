@@ -52,6 +52,8 @@ import 'package:immich_mobile/desktop/video/projection_params.dart' show ViewAng
 import 'package:immich_mobile/desktop/video/spherical_controls.dart' show SphericalControlsVisibility;
 import 'package:immich_mobile/desktop/video/spherical_player_route.dart' show sphericalVideoSource;
 import 'package:immich_mobile/desktop/window/desktop_trackpad_pinch.dart';
+import 'package:immich_mobile/desktop/window/full_screen.dart' show desktopFullScreenProvider;
+import 'package:immich_mobile/desktop/window/video_double_click.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/platform/spatial_video_api.g.dart';
 import 'package:immich_mobile/providers/infrastructure/settings.provider.dart';
@@ -844,6 +846,10 @@ class SpatialVideoPageState extends ConsumerState<SpatialVideoPage> with SingleT
     _visibility.activity();
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.escape) {
+      // Full screen is left first, by the window's Escape (DesktopShell)
+      if (ref.read(desktopFullScreenProvider)) {
+        return KeyEventResult.ignored;
+      }
       _close();
       return KeyEventResult.handled;
     }
@@ -939,25 +945,29 @@ class SpatialVideoPageState extends ConsumerState<SpatialVideoPage> with SingleT
                     child: MouseRegion(
                       onHover: (event) => _mouse.pointerAt(event.localPosition, constraints.biggest),
                       onExit: (_) => _mouse.pointerLeft(),
-                      child: GestureDetector(
-                        // The whole picture, the black bars of the letterbox included
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () => unawaited(_playPause()),
-                        onPanStart: _projection == SpatialProjection.flat ? null : (_) => _visibility.dragStarted(),
-                        onPanUpdate: _projection == SpatialProjection.flat
-                            ? null
-                            : (details) {
-                                if (!_trackpadPinch.pinching) {
-                                  _setView(_view.dragged(details.delta, constraints.maxHeight), sharp: false);
-                                }
-                              },
-                        onPanEnd: _projection == SpatialProjection.flat
-                            ? null
-                            : (_) {
-                                _visibility.dragEnded();
-                                _setView(_view, sharp: true);
-                              },
-                        child: _video(),
+                      // A double click goes full screen, as on any video of the app (video_double_click.dart); a drag
+                      // that turns the view is no click
+                      child: DesktopVideoDoubleClick(
+                        child: GestureDetector(
+                          // The whole picture, the black bars of the letterbox included
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => unawaited(_playPause()),
+                          onPanStart: _projection == SpatialProjection.flat ? null : (_) => _visibility.dragStarted(),
+                          onPanUpdate: _projection == SpatialProjection.flat
+                              ? null
+                              : (details) {
+                                  if (!_trackpadPinch.pinching) {
+                                    _setView(_view.dragged(details.delta, constraints.maxHeight), sharp: false);
+                                  }
+                                },
+                          onPanEnd: _projection == SpatialProjection.flat
+                              ? null
+                              : (_) {
+                                  _visibility.dragEnded();
+                                  _setView(_view, sharp: true);
+                                },
+                          child: _video(),
+                        ),
                       ),
                     ),
                   );

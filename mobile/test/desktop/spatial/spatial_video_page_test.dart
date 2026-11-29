@@ -18,6 +18,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -32,6 +33,7 @@ import 'package:immich_mobile/desktop/spatial/viewer_position_sources.dart';
 import 'package:immich_mobile/desktop/video/desktop_player.dart' show DesktopAudioTrack;
 import 'package:immich_mobile/desktop/video/external_player_closed.provider.dart';
 import 'package:immich_mobile/desktop/video/projection_params.dart' show ViewAngles;
+import 'package:immich_mobile/desktop/window/full_screen.dart';
 import 'package:immich_mobile/domain/models/settings_key.dart';
 import 'package:immich_mobile/infrastructure/repositories/settings.repository.dart';
 import 'package:immich_mobile/platform/spatial_video_api.g.dart';
@@ -39,6 +41,7 @@ import 'package:media_kit_video/media_kit_video.dart' as mkv;
 
 import '../../unit/presentation/presentation_context.dart';
 import '../video/fake_playback_engine.dart';
+import '../window/full_screen_fakes.dart';
 import '../window/trackpad_pinch_sequences.dart';
 import 'fake_viewer_position_source.dart';
 
@@ -597,6 +600,130 @@ void main() {
       await tester.tap(find.text('close'));
       await tester.pumpAndSettle();
       expect(session.closings.single, (4200, true, SpatialStereoLayout.topBottom, SpatialProjection.flat));
+    });
+  });
+
+  // A double click on the picture, on a computer (video_double_click.dart, 29 November 2026): full screen, again off;
+  // the click still plays or pauses, once; a drag that turns the view is no click; Escape leaves full screen first
+  group('the double click', () {
+    late FakeFullScreenWindow window;
+
+    setUp(() => window = FakeFullScreenWindow());
+    tearDown(() => debugDefaultTargetPlatformOverride = null);
+
+    ProviderContainer container(WidgetTester tester) =>
+        ProviderScope.containerOf(tester.element(find.byType(SpatialVideoPage)));
+
+    // The page's scope is under the one of the context: the full screen is made there, with the window of the test
+    List<Override> fullScreenOverrides() => [
+      desktopWindowProvider.overrideWithValue(window),
+      desktopFullScreenProvider.overrideWith(DesktopFullScreen.new),
+    ];
+
+    List<String> playPauses() =>
+        players.made.first.calls.where((call) => call == 'play' || call == 'pause').toList(growable: false);
+
+    Future<void> settle(WidgetTester tester) async {
+      await tester.pump(kDoubleTapTimeout);
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    testWidgets('goes full screen and back, and neither plays nor pauses', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      await pumpPage(
+        tester,
+        sources: {ViewerPositionKind.mouse: MousePositionSource.new},
+        overrides: fullScreenOverrides(),
+      );
+      final before = playPauses();
+
+      await doubleClickAt(tester, const Offset(800, 450));
+      await settle(tester);
+      expect(window.calls, [true]);
+      await doubleClickAt(tester, const Offset(800, 450));
+      await settle(tester);
+      expect(window.calls, [true, false]);
+      expect(playPauses(), before, reason: 'the click of the page did not fire');
+
+      // A single click still pauses, once, after the time of a second click
+      await tester.tapAt(const Offset(800, 450), kind: PointerDeviceKind.mouse);
+      await tester.pump();
+      expect(playPauses(), before);
+      await settle(tester);
+      expect(playPauses(), [...before, 'pause']);
+      expect(window.calls, [true, false]);
+      await removeTestMouse(tester);
+      await close(tester);
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    testWidgets('Escape leaves full screen first: the page stays, the next Escape closes it', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      await pumpPage(
+        tester,
+        sources: {ViewerPositionKind.mouse: MousePositionSource.new},
+        overrides: fullScreenOverrides(),
+      );
+      await doubleClickAt(tester, const Offset(800, 450));
+      await settle(tester);
+      expect(window.calls, [true]);
+      await removeTestMouse(tester);
+
+      // The page leaves Escape to the window (DesktopShell), which leaves full screen
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(find.byType(SpatialVideoPage), findsOneWidget, reason: 'the page did not close');
+      await container(tester).read(desktopFullScreenProvider.notifier).leave();
+      await tester.pump();
+      expect(window.calls, [true, false]);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.byType(SpatialVideoPage), findsNothing, reason: 'out of full screen, Escape closes the page');
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    testWidgets('a VR180 video: a drag turns the view and asks no full screen', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      await pumpPage(
+        tester,
+        args: const SpatialVideoArgs(
+          url: '/videos/concert_VR180.mp4',
+          title: 'concert_VR180.mp4',
+          layout: SpatialStereoLayout.sideBySide,
+          projection: SpatialProjection.equirectangular180,
+        ),
+        sources: {ViewerPositionKind.keys: KeysPositionSource.new},
+        overrides: fullScreenOverrides(),
+      );
+      final before = playPauses();
+      await tester.dragFrom(const Offset(800, 450), const Offset(-200, 0), kind: PointerDeviceKind.mouse);
+      await settle(tester);
+      expect(page(tester).view.yaw, greaterThan(0), reason: 'the drag turned the view');
+      expect(window.calls, isEmpty);
+      expect(playPauses(), before, reason: 'a drag is no click');
+
+      await doubleClickAt(tester, const Offset(800, 450));
+      await settle(tester);
+      expect(window.calls, [true]);
+      await container(tester).read(desktopFullScreenProvider.notifier).leave();
+      await removeTestMouse(tester);
+      await close(tester);
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    testWidgets('a phone has none of it', (tester) async {
+      await pumpPage(
+        tester,
+        sources: {ViewerPositionKind.mouse: MousePositionSource.new},
+        overrides: fullScreenOverrides(),
+      );
+      await doubleClickAt(tester, const Offset(800, 450), kind: PointerDeviceKind.touch);
+      await settle(tester);
+      expect(window.calls, isEmpty);
+      await close(tester);
     });
   });
 }
