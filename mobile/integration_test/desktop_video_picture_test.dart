@@ -55,6 +55,21 @@ Future<void> _until(
   }
 }
 
+/// Checks that the clip went on from [from] to [to] in [elapsed] without a seek back. The clip of 6 s loops: when
+/// [from] plus [elapsed] reaches its end, the position starts again from 0, which is no seek of the app's; a jump back
+/// is then told from the loop by where the position is (about [from] plus [elapsed] past the end, within [slack])
+void _playedOn(Duration from, Duration to, Duration elapsed, Duration length, String what) {
+  const slack = Duration(milliseconds: 1500);
+  if (from + elapsed + const Duration(milliseconds: 300) < length) {
+    expect(to, greaterThanOrEqualTo(from), reason: 'no seek back: $what');
+    return;
+  }
+  // Looped: at most where the loop puts it
+  expect(to, lessThanOrEqualTo(from + elapsed - length + slack), reason: 'looped, no other jump: $what');
+  // ignore: avoid_print
+  print('$what: the clip looped (from $from, $elapsed later at $to)');
+}
+
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   binding.framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
@@ -166,7 +181,11 @@ void main() {
     );
     final path = await engine.mpvProperty('path');
     // No seek: the position never goes back from where it was at the tap (a jump to the start would)
+    final length = Duration(
+      milliseconds: ((double.tryParse(await engine.mpvProperty('duration')) ?? 6.0) * 1000).round(),
+    );
     final atTapOff = engine.position.value;
+    final sinceOff = Stopwatch()..start();
     await tester.tap(sharperSwitch);
     await _until(tester, () => !switchOn(), 'the switch turned off');
     expect(VideoPictureStore.settings.value.sharper, isFalse);
@@ -183,10 +202,13 @@ void main() {
     expect(await engine.mpvProperty('path'), path, reason: 'no new open');
     expect(await engine.mpvProperty('pause'), 'no');
     final off = engine.position.value;
-    expect(off, greaterThanOrEqualTo(atTapOff), reason: 'no seek back when the sharper picture went off');
+    _playedOn(atTapOff, off, sinceOff.elapsed, length, 'the sharper picture off');
+    sinceOff.reset();
     await tester.pump(const Duration(seconds: 1));
-    expect(engine.position.value, greaterThan(off), reason: 'the video plays on with the sharper picture off');
+    expect(engine.position.value, isNot(off), reason: 'the video plays on with the sharper picture off');
+    _playedOn(off, engine.position.value, sinceOff.elapsed, length, 'one second after the sharper picture went off');
     final atTapOn = engine.position.value;
+    final sinceOn = Stopwatch()..start();
     await tester.tap(sharperSwitch);
     await _until(tester, () => switchOn(), 'the switch turned on again');
     expect(VideoPictureStore.settings.value.sharper, isTrue);
@@ -201,9 +223,11 @@ void main() {
     expect(await engine.mpvProperty('path'), path, reason: 'no new open');
     expect(await engine.mpvProperty('pause'), 'no');
     final on = engine.position.value;
-    expect(on, greaterThanOrEqualTo(atTapOn), reason: 'no seek back when the sharper picture came on again');
+    _playedOn(atTapOn, on, sinceOn.elapsed, length, 'the sharper picture on again');
+    sinceOn.reset();
     await tester.pump(const Duration(seconds: 1));
-    expect(engine.position.value, greaterThan(on), reason: 'the video plays on with the sharper picture on again');
+    expect(engine.position.value, isNot(on), reason: 'the video plays on with the sharper picture on again');
+    _playedOn(on, engine.position.value, sinceOn.elapsed, length, 'one second after the sharper picture came on');
     // ignore: avoid_print
     print(
       'from the Enhance group: scale $scaleOff, texture ${rectOff?.width} x ${rectOff?.height}, then $scaleOn, '
