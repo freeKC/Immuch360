@@ -19,9 +19,11 @@
 // (ChannelDown pages down), a 360° photo (the sphere is drawn, the arrows turn it, ChannelUp zooms), a video (it plays
 // and holds the screen saver where the engine has H.264, else the "could not play" message shows), a flat photo (Up
 // zooms it in, Back out) and a slideshow started from its controls (the Play/Pause key of a Samsung remote pauses and
-// resumes it, the screen saver held), the rail (no Network shares), the
+// resumes it, the screen saver held), the rail (Network shares, for Plex), the
 // About page (Tizen lines, no policy block, no DUID), a locale file read under the policy, the remote keys asked for,
-// and Back on the first screen closing the app. An uncaught exception in the page fails the run too, unless
+// and Back on the first screen closing the app. Before the About page, Plex in Network shares against the fake plex.tv
+// and Plex Media Server of webos/test/fakes/fake-plex.cjs (HTTPS, a throwaway certificate): the sign in with the code,
+// the films, a film page and its player, the server stopping, a show down to an episode, sign out. An uncaught exception in the page fails the run too, unless
 // KNOWN_EXCEPTIONS names it. results.json lists the steps; the exit code is 1 when one failed.
 
 import {execFileSync, spawn} from 'node:child_process';
@@ -54,7 +56,12 @@ const KEY = {enter: 13, left: 37, up: 38, right: 39, down: 40, back: 10009, chan
 // Uncaught exceptions of the page that do not fail the run, each with the reason (none known today)
 const KNOWN_EXCEPTIONS = [];
 // A viewer, a video or a slideshow is open over the timeline
-const OVERLAY_OPEN = `!!document.querySelector('canvas, video[data-immuch360-video], [data-spotlight-id="media-viewer"], [data-spotlight-id="slideshow"]')`;
+// (the QR code of the Plex sign in is a canvas too, on a page Back would leave: not an overlay)
+const OVERLAY_OPEN = `(function () {
+	var canvas = document.querySelector('canvas');
+	var sphere = !!canvas && !(canvas.closest && canvas.closest('[data-plex-screen]'));
+	return sphere || !!document.querySelector('video[data-immuch360-video], [data-spotlight-id="media-viewer"], [data-spotlight-id="slideshow"]');
+})()`;
 const KEY_NAME = {13: 'Enter', 37: 'ArrowLeft', 38: 'ArrowUp', 39: 'ArrowRight', 40: 'ArrowDown'};
 
 mkdirSync(OUT, {recursive: true});
@@ -199,6 +206,9 @@ async function main() {
 		if (/Content Security Policy|Refused to (load|connect|execute|apply)/.test(text)) blocked.push(text.slice(0, 300));
 	});
 	await devtools.send('Page.enable');
+	// The fake Plex's throwaway certificate: headless Chromium 69 ignores --ignore-certificate-errors, the protocol's
+	// switch works there (newer engines take both)
+	await devtools.send('Security.setIgnoreCertificateErrors', {ignore: true}).catch(() => {});
 	await devtools.send('Runtime.enable');
 	await devtools.send('Log.enable');
 	await devtools.send('Page.addScriptToEvaluateOnNewDocument', {source: `window.__e2eVersion = ${JSON.stringify(appVersion)};\nwindow.__immuch360PlexTv = ${JSON.stringify({plexTv: plex.url, clients: plex.url})};\n${readFileSync(join(HERE, 'fake-tizen.js'), 'utf8')}`});
