@@ -40,6 +40,7 @@ import 'package:immich_mobile/desktop/spatial/spatial_photo_page.dart'
 import 'package:immich_mobile/desktop/spatial/spatial_viewpoint.dart';
 import 'package:immich_mobile/desktop/spatial/viewer_position.dart';
 import 'package:immich_mobile/desktop/spatial/viewer_position_sources.dart';
+import 'package:immich_mobile/desktop/video/desktop_audio_track_button.dart' show DesktopNoSoundMark;
 import 'package:immich_mobile/desktop/video/desktop_player.dart';
 import 'package:immich_mobile/desktop/video/desktop_video_setup.dart';
 import 'package:immich_mobile/desktop/video/desktop_video_view.dart'
@@ -50,6 +51,7 @@ import 'package:immich_mobile/desktop/video/player_pool.dart';
 import 'package:immich_mobile/desktop/video/projection_params.dart' show ViewAngles;
 import 'package:immich_mobile/desktop/video/spherical_controls.dart' show SphericalControlsVisibility;
 import 'package:immich_mobile/desktop/video/spherical_player_route.dart' show sphericalVideoSource;
+import 'package:immich_mobile/desktop/window/desktop_trackpad_pinch.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/platform/spatial_video_api.g.dart';
 import 'package:immich_mobile/providers/infrastructure/settings.provider.dart';
@@ -294,6 +296,9 @@ class SpatialVideoPageState extends ConsumerState<SpatialVideoPage> with SingleT
   late SpatialStereoLayout _layout = widget.args.layout;
   late final SpatialProjection _projection = widget.args.projection;
   ViewAngles _view = const ViewAngles();
+
+  /// The touchpad gesture going on, a pinch or a two finger drag
+  final _trackpadPinch = TrackpadPinchLatch();
 
   PlaybackEngine? _engine;
   int? _handle;
@@ -918,6 +923,17 @@ class SpatialVideoPageState extends ConsumerState<SpatialVideoPage> with SingleT
                     onPointerSignal: (event) {
                       if (event is PointerScrollEvent && _projection != SpatialProjection.flat) {
                         _setView(_view.zoomed(event.scrollDelta.dy > 0 ? 1.1 : 1 / 1.1), sharp: true);
+                      } else if (event is PointerScaleEvent && event.scale > 0) {
+                        _setView(_view.zoomed(1 / event.scale), sharp: true);
+                      }
+                    },
+                    // A pinch of the touchpad zooms as the wheel does; the pan Windows sends with it does not turn
+                    onPointerDown: (_) => _trackpadPinch.reset(),
+                    onPointerPanZoomStart: _trackpadPinch.begin,
+                    onPointerPanZoomUpdate: (event) {
+                      final factor = _trackpadPinch.update(event);
+                      if ((factor - 1).abs() > 1e-9) {
+                        _setView(_view.zoomed(1 / factor), sharp: true);
                       }
                     },
                     child: MouseRegion(
@@ -930,7 +946,11 @@ class SpatialVideoPageState extends ConsumerState<SpatialVideoPage> with SingleT
                         onPanStart: _projection == SpatialProjection.flat ? null : (_) => _visibility.dragStarted(),
                         onPanUpdate: _projection == SpatialProjection.flat
                             ? null
-                            : (details) => _setView(_view.dragged(details.delta, constraints.maxHeight), sharp: false),
+                            : (details) {
+                                if (!_trackpadPinch.pinching) {
+                                  _setView(_view.dragged(details.delta, constraints.maxHeight), sharp: false);
+                                }
+                              },
                         onPanEnd: _projection == SpatialProjection.flat
                             ? null
                             : (_) {
@@ -1163,6 +1183,8 @@ class SpatialVideoPageState extends ConsumerState<SpatialVideoPage> with SingleT
                   ),
                 ),
                 Text(_time(duration > position ? duration : position), style: const TextStyle(color: Colors.white)),
+                // A file without any audio track says so beside the sound button, which would look broken otherwise
+                DesktopNoSoundMark(noAudio: _controller.noAudio),
                 IconButton(
                   key: const Key('spatial_video_mute'),
                   icon: Icon(_muted ? Icons.volume_off_rounded : Icons.volume_up_rounded, color: Colors.white),
