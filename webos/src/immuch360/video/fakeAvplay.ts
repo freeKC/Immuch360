@@ -14,6 +14,8 @@ export interface FakeAvplayOptions {
 	throws?: Record<string, string>;
 	/** No setDisplayRotation at all (an older AVPlay) */
 	noRotation?: boolean;
+	/** What getTotalTrackInfo gives once prepared */
+	tracks?: {index: number; type: string; extra_info?: string}[];
 }
 
 export interface FakeAvplay {
@@ -34,6 +36,8 @@ export interface FakeAvplay {
 	seekFail: () => void;
 	/** The names of the calls made, in order */
 	names: () => string[];
+	/** A subtitle text of the file, as onsubtitlechange tells it */
+	subtitle: (text: string, durationMs: number) => void;
 }
 
 // What a call may do while a seek is on its way (getState, getCurrentTime and getDuration are never refused)
@@ -113,6 +117,9 @@ export function fakeAvplay(options: FakeAvplayOptions = {}): FakeAvplay {
 						{index: 1, type: 'VIDEO', extra_info: JSON.stringify(options.stream ?? {fourCC: 'HEVC', Width: '3840', Height: '2160'})},
 					],
 	};
+	api.getTotalTrackInfo = () => call('getTotalTrackInfo', [], ['READY', 'PLAYING', 'PAUSED'], () => options.tracks ?? []);
+	api.setSelectTrack = (type: string, index: number) => call('setSelectTrack', [type, index], ['READY', 'PLAYING', 'PAUSED']);
+	api.setSilentSubtitle = (silent: boolean) => call('setSilentSubtitle', [silent], null);
 	if (!options.noRotation) api.setDisplayRotation = (rotation: string) => call('setDisplayRotation', [rotation], DISPLAY);
 
 	// Getters defined, not copied: Object.assign would read them once
@@ -160,5 +167,6 @@ export function fakeAvplay(options: FakeAvplayOptions = {}): FakeAvplay {
 			pending.fail?.(exception('InvalidValuesError'));
 		},
 		names: () => calls.map((entry) => String(entry[0])),
+		subtitle: (text: string, shownMs: number) => fake.listener?.onsubtitlechange?.(shownMs, text, 0),
 	}) as FakeAvplay;
 }

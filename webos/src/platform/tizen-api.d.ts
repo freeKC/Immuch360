@@ -72,6 +72,8 @@ export interface WebapisAvplayListener {
 	onevent?: (eventType: string, eventData: unknown) => void;
 	onerror?: (error: unknown) => void;
 	onresourceconflicted?: () => void;
+	/** The text of a subtitle inside the file, to draw on the page (type 0 text, 1 picture) */
+	onsubtitlechange?: (durationMs: number, text: string, type: number, attributes?: unknown) => void;
 }
 
 /** One stream of getCurrentStreamInfo(): extra_info is JSON text, for a video {fourCC, Width, Height, Bit_rate} */
@@ -103,6 +105,12 @@ export interface WebapisAvplay {
 	getDuration?: () => number;
 	getCurrentTime?: () => number;
 	getCurrentStreamInfo?: () => WebapisAvplayStreamInfo[];
+	/** Every track of the file, once prepared: type AUDIO, VIDEO or TEXT, extra_info JSON with its language */
+	getTotalTrackInfo?: () => WebapisAvplayStreamInfo[];
+	/** The track of a type that plays, by its index of getTotalTrackInfo ('TEXT' not for DASH) */
+	setSelectTrack?: (type: string, index: number) => void;
+	/** Whether the subtitles inside the file are silent (no onsubtitlechange) */
+	setSilentSubtitle?: (silent: boolean) => void;
 }
 
 export interface Webapis {

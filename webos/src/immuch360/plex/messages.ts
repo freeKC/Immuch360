@@ -1,0 +1,36 @@
+// Immuch360: what the TV's Plex screens say when something fails, with the texts of the Flutter app (already in the 89
+// languages of i18n/) and a few of the TV's own (webos_plex_*). Never the address, the path or the token.
+
+import {t} from '../i18n';
+import {PlexError} from './client';
+
+/** The words of a failure of a Plex server (not plex.tv: signInErrorText) */
+export function plexErrorText(error: unknown): string {
+	const code = error instanceof PlexError ? error.code : 'unreachable';
+	switch (code) {
+		case 'stopped':
+			return t('plex_server_stopped_answering');
+		case 'refused':
+			return t('plex_token_refused');
+		case 'forbidden':
+			return t('plex_token_forbidden');
+		case 'other_server':
+			return t('plex_server_other');
+		case 'not_found':
+			return t('plex_film_file_unreadable');
+		case 'no_connection':
+			return t('webos_plex_no_secure_address');
+		case 'unreachable':
+			return t('webos_plex_unreachable');
+		default:
+			return t('plex_server_unreachable');
+	}
+}
+
+/** The words of a failure of plex.tv during the sign in */
+export function signInErrorText(error: unknown): string {
+	const code = error instanceof PlexError ? error.code : 'unreachable';
+	if (code === 'refused' || code === 'forbidden') return t('plex_signin_refused');
+	if (code === 'unreachable') return t('plex_signin_unreachable');
+	return t('plex_signin_failed');
+}

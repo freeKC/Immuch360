@@ -98,6 +98,49 @@ function attempt(call: () => void): string {
 	}
 }
 
+/** A track of the file as AVPlay lists it (getTotalTrackInfo): its index there, its type and its language */
+export interface AvplayTrack {
+	index: number;
+	type: 'AUDIO' | 'VIDEO' | 'TEXT';
+	language: string | null;
+}
+
+/** The tracks of getTotalTrackInfo's answer, the ones without an index or a known type left out */
+export function parseAvplayTracks(info: unknown): AvplayTrack[] {
+	if (!Array.isArray(info)) return [];
+	const out: AvplayTrack[] = [];
+	for (const entry of info) {
+		if (!entry || typeof entry !== 'object') continue;
+		const {index, type, extra_info: extra} = entry as {index?: unknown; type?: unknown; extra_info?: unknown};
+		if (typeof index !== 'number' || (type !== 'AUDIO' && type !== 'VIDEO' && type !== 'TEXT')) continue;
+		let language: string | null = null;
+		if (typeof extra === 'string') {
+			try {
+				const parsed = JSON.parse(extra) as {language?: unknown; track_lang?: unknown};
+				const value = parsed.language ?? parsed.track_lang;
+				language = typeof value === 'string' && value && value !== 'und' ? value.toLowerCase() : null;
+			} catch {
+				language = null;
+			}
+		}
+		out.push({index, type, language});
+	}
+	return out;
+}
+
+// Immuch360: the one AVPlay session that plays (the TV has one AVPlay player), for the film player's track menus
+let activeSession: AvplaySession | null = null;
+const subtitleListeners = new Set<(text: string, durationMs: number) => void>();
+
+/** The AVPlay session that plays now, null when none */
+export const activeAvplaySession = (): AvplaySession | null => activeSession;
+
+/** The texts of the subtitles inside the file AVPlay plays (onsubtitlechange), drawn by the page */
+export function subscribeAvplaySubtitles(listener: (text: string, durationMs: number) => void): () => void {
+	subtitleListeners.add(listener);
+	return () => subtitleListeners.delete(listener);
+}
+
 const positive = (value: number | null | undefined): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0;
 
 export class AvplaySession {
@@ -165,7 +208,37 @@ export class AvplaySession {
 
 	/** Opens the video */
 	start(): void {
+		activeSession = this;
 		this.openAt(this.time, this.wantPlay);
+	}
+
+	/** The tracks of the file once prepared, [] before or when AVPlay cannot tell */
+	tracks(): AvplayTrack[] {
+		if (this.phase !== 'ready' && this.phase !== 'playing' && this.phase !== 'paused') return [];
+		const read = this.options.api.getTotalTrackInfo;
+		if (typeof read !== 'function') return [];
+		try {
+			return parseAvplayTracks(read.call(this.options.api));
+		} catch {
+			return [];
+		}
+	}
+
+	/** Plays the track of that type at that index of tracks(); 'ok' or the name of what it threw */
+	selectTrack(type: 'AUDIO' | 'TEXT', index: number): string {
+		const select = this.options.api.setSelectTrack;
+		if (typeof select !== 'function') return 'missing';
+		if (this.phase !== 'ready' && this.phase !== 'playing' && this.phase !== 'paused') return 'InvalidStateError';
+		if (this.seekTarget !== null) return 'InvalidAccessError';
+		return attempt(() => select.call(this.options.api, type, index));
+	}
+
+	/** Silences the subtitles inside the file, or lets them come again */
+	silentSubtitle(silent: boolean): string {
+		const call = this.options.api.setSilentSubtitle;
+		if (typeof call !== 'function') return 'missing';
+		if (this.seekTarget !== null) return 'InvalidAccessError';
+		return attempt(() => call.call(this.options.api, silent));
 	}
 
 	play(): void {
@@ -261,6 +334,7 @@ export class AvplaySession {
 
 	/** Leaves the video: stop and close, whatever the state */
 	close(): void {
+		if (activeSession === this) activeSession = null;
 		if (this.phase === 'closed') return;
 		this.closePlayer();
 		this.phase = 'closed';
@@ -355,6 +429,10 @@ export class AvplaySession {
 				if (current()) this.fail(this.advanced ? 'playback' : 'play', 'RESOURCE_CONFLICTED');
 			},
 			onevent: () => {},
+			onsubtitlechange: (durationMs: number, text: string, type: number) => {
+				if (!current() || type === 1) return;
+				subtitleListeners.forEach((listener) => listener(typeof text === 'string' ? text : '', typeof durationMs === 'number' ? durationMs : 0));
+			},
 		};
 	}
 
