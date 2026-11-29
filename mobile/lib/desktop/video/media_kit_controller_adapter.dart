@@ -32,7 +32,9 @@
 // - the picture of a flat video (video_picture.dart): once the view tells its size ([setPictureView], only the flat
 //   view of the computers does), the texture of a video smaller than the view takes the size it is shown at with
 //   mpv's sharper scaler, and on Windows the graphics driver's upscaling where mpv said the driver accepts it and the
-//   settings ask for it; given back before the player leaves the controller. The 360° player, the Spatial page and
+//   settings ask for it (on by default: the driver asked in the background at the first video it suits); a change of
+//   the settings (the Enhance group of the viewer's menu, the settings page) applies to the video that plays, without
+//   a new open or a seek; given back before the player leaves the controller. The 360° player, the Spatial page and
 //   the Quest's films never tell a size, so their players stay as they are.
 // - a video without any audio track: [noAudio], from mpv's own track list once the file is open, for the "No sound"
 //   mark of the controls (desktop_audio_track_button.dart), so that a silent file is not taken for a fault.
@@ -41,7 +43,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
-import 'package:immich_mobile/desktop/ai/power_probe.dart';
 import 'package:immich_mobile/desktop/platform/linux_launch_hints.dart';
 import 'package:immich_mobile/desktop/video/desktop_player.dart';
 import 'package:immich_mobile/desktop/video/driver_upscaling_probe.dart';
@@ -279,10 +280,6 @@ class MediaKitVideoPlayerController with ChangeNotifier implements NativeVideoPl
   static Future<PictureGpu> _pictureGpuOfSystem() async =>
       CurrentPlatform.isWindows ? pictureGpuOf(await DesktopGpuDecoders.adapter()) : PictureGpu.unknown;
 
-  /// Whether the computer runs on its battery, for the driver's upscaling
-  @visibleForTesting
-  static PowerProbe powerProbe = const SystemPowerProbe();
-
   /// How long the view's size rests before the picture follows it: a window being resized or going full screen asks
   /// for one new texture, not one per frame
   static const pictureDelay = Duration(milliseconds: 300);
@@ -358,16 +355,17 @@ class MediaKitVideoPlayerController with ChangeNotifier implements NativeVideoPl
       final settings = VideoPictureStore.settings.value;
       // mpv's own word wins: a software OpenGL renderer under it gets no sharper picture (isSoftwareRendererLine)
       final gpu = pictureEngine.softwareRenderer.value ? PictureGpu.software : await pictureGpu();
-      final wantsDriver = windows && settings.driverUpscaling;
+      final wantsDriver = windows && settings.driverOn;
       DriverUpscaler? offered;
+      var known = true;
       if (wantsDriver) {
-        // Kept for this card, else asked of mpv once in the background: the plan follows when it answers
+        // Kept for this card (or answered this session), else not known yet: asked below
         final key = await DriverUpscalingProbe.cardKey();
-        final known = VideoPictureStore.probe.value;
-        if (known != null && known.key == key) {
-          offered = known.upscaler;
+        final answer = VideoPictureStore.probe.value;
+        if (answer != null && answer.key == key) {
+          offered = answer.upscaler;
         } else {
-          unawaited(DriverUpscalingProbe.ensure(windows: windows));
+          known = false;
         }
       }
       final size = engine.videoSize.value;
@@ -377,22 +375,27 @@ class MediaKitVideoPlayerController with ChangeNotifier implements NativeVideoPl
       }
       final av2 = desktopResourceOptions.containsKey(resource) || _decodingOf?.call(resource) != null;
       final content = av2 ? PictureContent.av2 : PictureContent.flat;
-      final plan = planPicture(
-        PictureInputs(
-          content: content,
-          source: size,
-          view: _pictureView,
-          gpu: gpu,
-          settings: settings,
-          windows: windows,
-          offered: offered,
-          hwdec: engine.hwdec.value,
-          gamma: gamma,
-          onBattery: wantsDriver ? powerProbe.onBattery() : null,
-          headset: _pictureHeld,
-          refused: _driverRefused,
-        ),
+      final inputs = PictureInputs(
+        content: content,
+        source: size,
+        view: _pictureView,
+        gpu: gpu,
+        settings: settings,
+        windows: windows,
+        offered: offered,
+        known: known,
+        hwdec: engine.hwdec.value,
+        gamma: gamma,
+        headset: _pictureHeld,
+        refused: _driverRefused,
       );
+      final plan = planPicture(inputs);
+      // Nothing known for this card: the driver is asked of mpv in the background while the video plays as it is, and
+      // the plan follows the answer (VideoPictureStore.probe). Turned on by the user, at once; on by default, only
+      // at the first video it suits, so that a video it would not suit never asks it
+      if (!known && (settings.driverUpscaling == true || driverWorthAsking(inputs))) {
+        unawaited(DriverUpscalingProbe.ensure(windows: windows));
+      }
       if (!plan.sameDrawingAs(pictureEngine.appliedPicture)) {
         if (!await _onEngine(engine, () => pictureEngine.applyPicture(plan, content))) {
           return;

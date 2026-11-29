@@ -1,8 +1,9 @@
 // "Sharper picture" and "Upscaling by the graphics driver" in the settings of the videos on a computer
 // (video_picture_setting.dart): the sharper picture on by default with a card of its own, off by default elsewhere,
-// and turned on or off; on Windows the driver's switch off by default and nothing asked of the driver until it is
-// turned on, then the line that names the driver's feature and the NVIDIA app, or the reason it is not offered, or
-// the switch back off when the driver gave no answer that time; on Linux and macOS the line that says why it is not
+// and turned on or off; on Windows the driver's switch on by default (asked at the first video it suits, never when
+// the page opens), the user's off kept, and when turned on the driver asked, then the line that names the driver's
+// feature, its cost and the NVIDIA app, or the reason it is not offered, or the switch back off when the driver gave
+// no answer that time; on Linux and macOS the line that says why it is not
 // there. The "Picture" lines of the video details for each state.
 
 import 'dart:io';
@@ -101,64 +102,90 @@ void main() {
     expect(probes, 0);
   });
 
-  testWidgets('Windows: nothing asked of the driver when the page opens, only when the switch is turned on', (
-    tester,
-  ) async {
+  const askDefault =
+      'NVIDIA RTX Video Super Resolution or Intel Video Super Resolution, from the graphics driver. On by default: the '
+      'graphics driver of this computer is asked at the first video it suits, while the video plays. On an RTX 4060 '
+      'Laptop GPU it took about 1 GB more graphics memory and 12 W more for a 1080p video. Never used for HDR videos.';
+  const nvidiaDefault =
+      'NVIDIA RTX Video Super Resolution, from the graphics driver. On by default for the videos it suits; it must also '
+      'be turned on in the NVIDIA app. On an RTX 4060 Laptop GPU it took about 1 GB more graphics memory and 12 W more '
+      'for a 1080p video. Never used for HDR videos.';
+
+  /// The user turns the driver's switch off, then on: the driver asked then
+  Future<void> offThenOn(WidgetTester tester) async {
+    await tester.tap(driverSwitch);
+    await tester.pumpAndSettle();
+    expect(VideoPictureStore.settings.value.driverUpscaling, isFalse);
+    await tester.tap(driverSwitch);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('Windows: on by default, nothing asked of the driver when the page opens, its cost said', (tester) async {
     await pumpSetting(tester, windows: true);
     expect(probes, 0, reason: 'the page opened without the driver being asked');
     expect(driverSwitch, findsOneWidget);
+    expect(switchOn(tester, driverSwitch), isTrue, reason: 'on by default, asked at the first video it suits');
+    expect(VideoPictureStore.settings.value.driverUpscaling, isNull);
+    expect(find.text(askDefault), findsOneWidget);
+
+    // Turned off: the user's choice, kept, and nothing asked
+    await tester.tap(driverSwitch);
+    await tester.pumpAndSettle();
+    expect(probes, 0);
     expect(switchOn(tester, driverSwitch), isFalse);
+    expect(VideoPictureStore.settings.value.driverUpscaling, isFalse);
     expect(
       find.text(
         'NVIDIA RTX Video Super Resolution or Intel Video Super Resolution, from the graphics driver. Turning it on '
-        'asks the graphics driver of this computer whether it offers it. It uses more graphics memory and more power, '
-        'and stays off on battery and for HDR videos.',
+        'asks the graphics driver of this computer whether it offers it. On an RTX 4060 Laptop GPU it took about 1 GB '
+        'more graphics memory and 12 W more for a 1080p video. Never used for HDR videos.',
       ),
       findsOneWidget,
     );
+
+    // Turned on: the driver asked once, accepted, the feature named with its cost
     await tester.tap(driverSwitch);
     await tester.pumpAndSettle();
     expect(probes, 1);
     expect(switchOn(tester, driverSwitch), isTrue);
     expect(VideoPictureStore.settings.value.driverUpscaling, isTrue);
-    expect(
-      find.text(
-        'NVIDIA RTX Video Super Resolution, from the graphics driver. It must also be turned on in the NVIDIA app. It '
-        'uses more graphics memory and more power, and stays off on battery and for HDR videos.',
-      ),
-      findsOneWidget,
-    );
+    expect(find.text(nvidiaDefault), findsOneWidget);
     // Off and on again: what the driver said is known, not asked again
-    await tester.tap(driverSwitch);
-    await tester.pumpAndSettle();
-    expect(VideoPictureStore.settings.value.driverUpscaling, isFalse);
-    await tester.tap(driverSwitch);
-    await tester.pumpAndSettle();
+    await offThenOn(tester);
     expect(probes, 1);
     expect(VideoPictureStore.settings.value.driverUpscaling, isTrue);
   });
 
-  testWidgets('Windows, the driver accepted it before: the switch named as the driver feature, nothing asked', (
+  testWidgets('Windows, the driver accepted it before: the switch on, named as the driver feature, nothing asked', (
     tester,
   ) async {
     VideoPictureStore.probe.value = const DriverProbeResult(key: 'card', upscaler: DriverUpscaler.nvidia);
     await pumpSetting(tester, windows: true);
     expect(probes, 0);
+    expect(switchOn(tester, driverSwitch), isTrue);
+    expect(find.text(nvidiaDefault), findsOneWidget);
+
+    // Turned off by the user before: it stays off, the default never overrides it
+    VideoPictureStore.forget();
+    VideoPictureStore.settings.value = const VideoPictureSettings(driverUpscaling: false);
+    VideoPictureStore.probe.value = const DriverProbeResult(key: 'card', upscaler: DriverUpscaler.nvidia);
+    await tester.pumpWidget(const SizedBox());
+    await pumpSetting(tester, windows: true);
     expect(switchOn(tester, driverSwitch), isFalse);
-    expect(find.textContaining('It must also be turned on in the NVIDIA app.'), findsOneWidget);
   });
 
-  testWidgets('Windows, the driver refuses it: the switch back off then gone, the reason', (tester) async {
+  testWidgets('Windows, the driver refuses it: the switch gone, the reason, the default kept for a new driver', (
+    tester,
+  ) async {
     DriverUpscalingProbe.runner = (key) async {
       probes++;
       return DriverProbeResult(key: key, reason: 'E_INVALIDARG');
     };
     await pumpSetting(tester, windows: true);
-    await tester.tap(driverSwitch);
-    await tester.pumpAndSettle();
+    await offThenOn(tester);
     expect(probes, 1);
     expect(driverSwitch, findsNothing);
-    expect(VideoPictureStore.settings.value.driverUpscaling, isFalse);
+    expect(VideoPictureStore.settings.value.driverUpscaling, isNull);
     expect(
       find.text(
         'Upscaling by the graphics driver: the graphics driver of this computer does not offer it (E_INVALIDARG)',
@@ -175,11 +202,10 @@ void main() {
       return DriverProbeResult(key: key, reason: DriverProbeReason.decoding);
     };
     await pumpSetting(tester, windows: true);
-    await tester.tap(driverSwitch);
-    await tester.pumpAndSettle();
+    await offThenOn(tester);
     expect(probes, 1);
     expect(switchOn(tester, driverSwitch), isFalse);
-    expect(VideoPictureStore.settings.value.driverUpscaling, isFalse);
+    expect(VideoPictureStore.settings.value.driverUpscaling, isNull);
     expect(
       find.text(
         'The graphics driver gave no answer this time (the graphics card did not decode the test video). Turn it on '
@@ -245,10 +271,6 @@ void main() {
       'Upscaling by the graphics driver: off, HDR video',
     );
     expect(
-      lines(const PicturePlan(texture: texture, sharper: true, driverOff: DriverOff.battery)).last,
-      'Upscaling by the graphics driver: off, the computer runs on its battery',
-    );
-    expect(
       lines(
         const PicturePlan(texture: texture, sharper: true, driverOff: DriverOff.refused),
         const DriverSignal(DriverSignalKind.filterFailed, reason: 'vf'),
@@ -269,6 +291,10 @@ void main() {
     expect(
       lines(const PicturePlan(texture: texture, sharper: true, driverOff: DriverOff.sourceSize)).last,
       'Upscaling by the graphics driver: off, only for videos of 144 to 1440 lines',
+    );
+    expect(
+      lines(const PicturePlan(texture: texture, sharper: true, driverOff: DriverOff.notAsked)).last,
+      'Upscaling by the graphics driver: asking the graphics driver of this computer',
     );
     expect(lines(PicturePlan.original), isEmpty);
   });

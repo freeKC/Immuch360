@@ -23,9 +23,9 @@ PictureInputs _inputs({
   VideoPictureSettings settings = const VideoPictureSettings(),
   bool windows = false,
   DriverUpscaler? offered,
+  bool known = true,
   String? hwdec = 'd3d11va',
   String? gamma = 'bt.1886',
-  bool? onBattery = false,
   bool headset = false,
   bool refused = false,
 }) => PictureInputs(
@@ -36,9 +36,9 @@ PictureInputs _inputs({
   settings: settings,
   windows: windows,
   offered: offered,
+  known: known,
   hwdec: hwdec,
   gamma: gamma,
-  onBattery: onBattery,
   headset: headset,
   refused: refused,
 );
@@ -210,7 +210,6 @@ void main() {
       DriverUpscaler? offered = DriverUpscaler.nvidia,
       String? hwdec = 'd3d11va',
       String? gamma = 'bt.1886',
-      bool? onBattery = false,
       bool refused = false,
       bool windows = true,
     }) => planPicture(
@@ -221,7 +220,6 @@ void main() {
         offered: offered,
         hwdec: hwdec,
         gamma: gamma,
-        onBattery: onBattery,
         refused: refused,
       ),
     );
@@ -250,14 +248,19 @@ void main() {
       expect(plan.sharperOff, SharperOff.setting);
     });
 
-    test('off by default, and each reason it is not asked', () {
-      expect(const VideoPictureSettings().driverUpscaling, isFalse);
+    test('on by default since the owner validated it, and each reason it is not asked', () {
+      expect(const VideoPictureSettings().driverUpscaling, isNull);
+      expect(const VideoPictureSettings().driverOn, isTrue);
+      expect(const VideoPictureSettings(driverUpscaling: false).driverOn, isFalse);
+      // The default asks for nothing the driver did not accept
+      expect(driver(settings: const VideoPictureSettings()).upscaler, DriverUpscaler.nvidia);
+      expect(driver(settings: const VideoPictureSettings(), offered: null).filter, isNull);
       expect(const VideoPictureSettings().sharper, isNull);
       expect(const VideoPictureSettings().sharperOn(PictureGpu.dedicated), isTrue);
       expect(const VideoPictureSettings().sharperOn(PictureGpu.integrated), isFalse);
       expect(const VideoPictureSettings().sharperOn(PictureGpu.unknown), isFalse);
       expect(const VideoPictureSettings().sharperOn(PictureGpu.software), isFalse);
-      expect(driver(settings: const VideoPictureSettings()).driverOff, DriverOff.setting);
+      expect(driver(settings: const VideoPictureSettings(driverUpscaling: false)).driverOff, DriverOff.setting);
       expect(driver(windows: false).driverOff, DriverOff.notWindows);
       expect(driver(offered: null).driverOff, DriverOff.notOffered);
       expect(driver(refused: true).driverOff, DriverOff.refused);
@@ -269,13 +272,76 @@ void main() {
       expect(driver(hwdec: null).driverOff, DriverOff.decoding);
       expect(driver(source: (width: 2560, height: 1600)).driverOff, DriverOff.sourceSize);
       expect(driver(source: (width: 200, height: 112)).driverOff, DriverOff.sourceSize);
-      expect(driver(onBattery: true).driverOff, DriverOff.battery);
-      // Not known: asked, as on the mains
-      expect(driver(onBattery: null).driverOff, isNull);
-      for (final plan in [driver(gamma: 'pq'), driver(onBattery: true), driver(refused: true)]) {
+      for (final plan in [driver(gamma: 'pq'), driver(refused: true)]) {
         expect(plan.filter, isNull);
         expect(plan.mpvOptions(PictureContent.flat), {'scale': 'spline36', 'vf': ''});
       }
+    });
+  });
+
+  group('the driver upscaling by default (not set): asked at the first video it suits, never at another', () {
+    PictureInputs notAsked({
+      ({int width, int height})? source = (width: 854, height: 480),
+      VideoPictureSettings settings = const VideoPictureSettings(),
+      String? hwdec = 'd3d11va',
+      String? gamma = 'bt.1886',
+      bool headset = false,
+      PictureContent content = PictureContent.flat,
+      bool windows = true,
+    }) => _inputs(
+      content: content,
+      source: source,
+      settings: settings,
+      windows: windows,
+      known: false,
+      hwdec: hwdec,
+      gamma: gamma,
+      headset: headset,
+    );
+
+    test('a flat SDR video the card decodes, of 144 to 1440 lines, enlarged: worth asking', () {
+      expect(driverWorthAsking(notAsked()), isTrue);
+      final plan = planPicture(notAsked());
+      // Nothing asked of mpv before the driver answers: the sharper picture alone, the reason told
+      expect(plan.filter, isNull);
+      expect(plan.sharper, isTrue);
+      expect(plan.driverOff, DriverOff.notAsked);
+      expect(driverWorthAsking(notAsked(source: (width: 1920, height: 1080))), isTrue);
+    });
+
+    test("each condition the lot has keeps the driver from being asked, and the video's own reason is told", () {
+      final cases = <String, (PictureInputs, DriverOff?)>{
+        'not Windows': (notAsked(windows: false), DriverOff.notWindows),
+        "the user's off": (notAsked(settings: const VideoPictureSettings(driverUpscaling: false)), DriverOff.setting),
+        'HDR (PQ)': (notAsked(gamma: 'pq'), DriverOff.hdr),
+        'HDR (HLG)': (notAsked(gamma: 'hlg'), DriverOff.hdr),
+        'copied back': (notAsked(hwdec: 'd3d11va-copy'), DriverOff.decoding),
+        'the processor decodes': (notAsked(hwdec: 'no'), DriverOff.decoding),
+        'more than 1440 lines': (notAsked(source: (width: 2560, height: 1600)), DriverOff.sourceSize),
+        'less than 144 lines': (notAsked(source: (width: 200, height: 112)), DriverOff.sourceSize),
+        'as large as the view': (notAsked(source: (width: 3840, height: 2160)), DriverOff.notLarger),
+        'the headset view': (notAsked(headset: true), DriverOff.headset),
+        'an AV2 companion': (notAsked(content: PictureContent.av2), DriverOff.content),
+        '360°': (notAsked(content: PictureContent.spherical), DriverOff.content),
+        'Spatial 2.5D': (notAsked(content: PictureContent.spatial), DriverOff.content),
+      };
+      for (final MapEntry(key: name, value: (inputs, off)) in cases.entries) {
+        expect(driverWorthAsking(inputs), isFalse, reason: name);
+        expect(planPicture(inputs).driverOff, off, reason: name);
+        expect(planPicture(inputs).filter, isNull, reason: name);
+      }
+      // With the sharper picture off, the video still counts as enlarged for the driver's reasons
+      final sharperOff = notAsked(settings: const VideoPictureSettings(sharper: false));
+      expect(driverWorthAsking(sharperOff), isTrue);
+      expect(planPicture(sharperOff).texture, isNull, reason: 'no texture for a driver that did not answer');
+    });
+
+    test('accepted: the filter, as for the setting turned on; refused: the video as before', () {
+      final accepted = planPicture(notAsked().withOffer(DriverUpscaler.nvidia));
+      expect(accepted.filter, 'd3d11vpp=scaling-mode=nvidia:scale=3.7458');
+      final refused = planPicture(_inputs(source: (width: 854, height: 480), windows: true));
+      expect(refused.driverOff, DriverOff.notOffered);
+      expect(refused.filter, isNull);
     });
   });
 
@@ -379,7 +445,7 @@ void main() {
           await VideoPictureStore.remember(DriverProbeResult(key: 'k', reason: reason));
           expect(VideoPictureStore.probe.value!.lasting, isFalse, reason: reason);
           final json = jsonDecode(File(p.join(folder.path, VideoPictureStore.fileName)).readAsStringSync());
-          expect(json, {'driverUpscaling': false}, reason: reason);
+          expect(json, {'version': 2, 'driverUpscaling': false}, reason: reason);
           expect(VideoPictureStore.probe.value?.reason, reason, reason: 'kept for the session');
         }
         // A refusal with mpv's own reason, or the filter mpv could not make, holds until the card or driver changes
@@ -411,6 +477,7 @@ void main() {
       await VideoPictureStore.remember(const DriverProbeResult(key: 'k', upscaler: DriverUpscaler.nvidia));
       final json = jsonDecode(File(p.join(folder.path, VideoPictureStore.fileName)).readAsStringSync());
       expect(json, {
+        'version': 2,
         'sharper': false,
         'driverUpscaling': true,
         'probe': {'key': 'k', 'upscaler': 'nvidia', 'reason': null},
@@ -422,6 +489,35 @@ void main() {
       expect(VideoPictureStore.probe.value, const DriverProbeResult(key: 'k', upscaler: DriverUpscaler.nvidia));
       expect(VideoPictureStore.probe.value!.offered, isTrue);
     });
+
+    test(
+      "the driver upscaling: the user's off kept, the default not written, the old files' false not a choice",
+      () async {
+        await VideoPictureStore.setDriverUpscaling(false);
+        VideoPictureStore.forget();
+        await VideoPictureStore.load();
+        expect(VideoPictureStore.settings.value.driverUpscaling, isFalse, reason: "the user's off, never overridden");
+        expect(VideoPictureStore.settings.value.driverOn, isFalse);
+
+        await VideoPictureStore.setDriverUpscaling(null);
+        final json = jsonDecode(File(p.join(folder.path, VideoPictureStore.fileName)).readAsStringSync());
+        expect(json, {'version': 2}, reason: 'the default is not written');
+        VideoPictureStore.forget();
+        await VideoPictureStore.load();
+        expect(VideoPictureStore.settings.value.driverUpscaling, isNull);
+        expect(VideoPictureStore.settings.value.driverOn, isTrue);
+
+        // The test builds of 28 November 2026 wrote false whether or not the user set it, and no version
+        File(p.join(folder.path, VideoPictureStore.fileName)).writeAsStringSync(jsonEncode({'driverUpscaling': false}));
+        VideoPictureStore.forget();
+        await VideoPictureStore.load();
+        expect(VideoPictureStore.settings.value.driverUpscaling, isNull);
+        File(p.join(folder.path, VideoPictureStore.fileName)).writeAsStringSync(jsonEncode({'driverUpscaling': true}));
+        VideoPictureStore.forget();
+        await VideoPictureStore.load();
+        expect(VideoPictureStore.settings.value.driverUpscaling, isTrue, reason: 'true was always the user');
+      },
+    );
 
     test('a damaged file gives the defaults', () async {
       File(p.join(folder.path, VideoPictureStore.fileName)).writeAsStringSync('{not json');

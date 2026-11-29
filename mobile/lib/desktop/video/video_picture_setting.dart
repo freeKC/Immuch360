@@ -1,13 +1,15 @@
 // "Sharper picture" and "Upscaling by the graphics driver" in the settings of the videos on the computers
 // (video_picture.dart). The first on every computer: on by default only with a graphics card of 4 GB or more of its
 // own (sharperByDefault, Windows), off by default elsewhere, the switch showing what applies on this computer. The
-// second on Windows only, off by default, and asked of the graphics driver only when the user turns it on
-// (driver_upscaling_probe.dart, in the app's process): until then nothing is asked of the driver. Turned on, the
-// driver is asked; if it accepts, the switch stays on with the line that names the driver's feature and, for
-// NVIDIA's, that it must also be turned on in the NVIDIA app; if it refuses for good, the switch goes and the line
-// says the driver does not offer it, and why; if it gave no answer that time, the switch goes back off with that
-// reason and can be turned on again to ask again. On Linux and macOS one line says it needs the graphics driver of
-// Windows.
+// second on Windows only, on by default since 29 November 2026 (driverByDefault): while the user has not set it, the
+// driver is asked at the first video it suits, never when this page opens (driver_upscaling_probe.dart, in the app's
+// process). Turned on here, the driver is asked if its answer is not known; if it accepts, the switch stays on with
+// the line that names the driver's feature, its measured cost and, for NVIDIA's, that it must also be turned on in
+// the NVIDIA app; if it refuses for good, the switch goes and the line says the driver does not offer it, and why; if
+// it gave no answer that time, the switch goes back off with that reason and can be turned on again to ask again.
+// Turned off, it stays off: the default never overrides it. On Linux and macOS one line says it needs the graphics
+// driver of Windows. The switches show the values the Enhance group of the viewers' menus shows (sharperSwitchOn,
+// driverSwitchOn and turnDriverUpscaling of video_enhancements.dart).
 
 import 'dart:async';
 
@@ -16,6 +18,7 @@ import 'package:immich_mobile/desktop/video/desktop_video_decoding_tile.dart';
 import 'package:immich_mobile/desktop/video/desktop_video_setup.dart';
 import 'package:immich_mobile/desktop/video/driver_upscaling_probe.dart';
 import 'package:immich_mobile/desktop/video/media_kit_controller_adapter.dart';
+import 'package:immich_mobile/desktop/video/video_enhancements.dart';
 import 'package:immich_mobile/desktop/video/video_picture.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/platform_extensions.dart';
@@ -38,7 +41,7 @@ class VideoPictureSetting extends StatefulWidget {
 
 class _VideoPictureSettingState extends State<VideoPictureSetting> {
   final _sharper = ValueNotifier(false);
-  final _driver = ValueNotifier(VideoPictureStore.settings.value.driverUpscaling);
+  final _driver = ValueNotifier(false);
   late final bool _windows = widget.windows ?? CurrentPlatform.isWindows;
 
   /// The card the sharper picture's default is for, unknown until read
@@ -92,31 +95,21 @@ class _VideoPictureSettingState extends State<VideoPictureSetting> {
     }
     // SettingsSwitchListTile reads its notifier when it is built, without listening to it
     setState(() {
-      _sharper.value = VideoPictureStore.settings.value.sharperOn(_gpu);
-      _driver.value = VideoPictureStore.settings.value.driverUpscaling && (_offer?.offered ?? false);
+      _sharper.value = sharperSwitchOn(VideoPictureStore.settings.value, _gpu);
+      _driver.value = driverSwitchOn(VideoPictureStore.settings.value, _offer);
     });
   }
 
   Future<void> _onDriver(bool on) async {
-    if (!on) {
-      await VideoPictureStore.setDriverUpscaling(false);
-      return;
-    }
-    var offered = _offer?.offered ?? false;
-    if (!offered) {
+    final asks = on && !(_offer?.offered ?? false);
+    if (asks) {
       setState(() => _asking = true);
-      final answer = await DriverUpscalingProbe.ensure(windows: _windows, retry: true);
-      offered = answer?.offered ?? false;
-      _cardKey ??= answer?.key;
-      if (answer == null) {
-        // The probe itself failed: said so, and asked again at the next turn on
-        VideoPictureStore.probe.value = DriverProbeResult(key: _cardKey ?? '', reason: DriverProbeReason.failed);
-      }
-      if (mounted) {
-        setState(() => _asking = false);
-      }
     }
-    await VideoPictureStore.setDriverUpscaling(offered);
+    await turnDriverUpscaling(on, windows: _windows);
+    _cardKey ??= VideoPictureStore.probe.value?.key;
+    if (asks && mounted) {
+      setState(() => _asking = false);
+    }
     _onSettings();
   }
 
@@ -168,9 +161,11 @@ class _VideoPictureSettingState extends State<VideoPictureSetting> {
             valueNotifier: _driver,
             title: t.video_picture_driver_title,
             subtitle: switch (upscaler) {
-              DriverUpscaler.nvidia => t.video_picture_driver_nvidia,
-              DriverUpscaler.intel => t.video_picture_driver_intel,
-              null => t.video_picture_driver_ask,
+              DriverUpscaler.nvidia => t.video_picture_driver_nvidia_default,
+              DriverUpscaler.intel => t.video_picture_driver_intel_default,
+              // Turned off by the user: nothing is asked until turned on again
+              null when VideoPictureStore.settings.value.driverUpscaling == false => t.video_picture_driver_ask_off,
+              null => t.video_picture_driver_ask_default,
             },
             onChanged: (on) {
               setState(() {});

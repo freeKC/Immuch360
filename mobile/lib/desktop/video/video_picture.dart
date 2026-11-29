@@ -20,13 +20,17 @@
 //   companion, decoded by the processor) plays as before.
 // - "Upscaling by the graphics driver", on Windows only: NVIDIA RTX Video Super Resolution, or Intel Video Super
 //   Resolution, through mpv's own d3d11vpp filter (vf_d3d11vpp.c of the mpv the libmpv of the app is built from). It is
-//   a feature of the graphics driver, never the app's own AI. Offered only once mpv, on this computer, said the driver
-//   accepted it (driver_upscaling_probe.dart reads mpv's own lines), never from the card's name; off by default, since
-//   the measures of 28 November 2026 on the owner's laptop (store/m2/video-enhance-2026-11-28/test-laptop-2026-11-28.md)
-//   found a clear gain but also costs that count as regressions: more graphics memory, more power, a slower seek at
-//   times. The figures stay in that note. Asked only for a flat SDR
-//   video decoded by the card (d3d11va) of at most 1440 lines, smaller than the view, and not on battery. Set at run
-//   time once the frame size is known, so that a filter the driver refuses never drops the picture at the open.
+//   a feature of the graphics driver, never the app's own AI. Used only once mpv, on this computer, said the driver
+//   accepted it (driver_upscaling_probe.dart reads mpv's own lines), never from the card's name. On by default since
+//   29 November 2026: the owner found it the sharpest of the comparison sheets of his laptop (pass C of
+//   store/m2/video-enhance-2026-11-28/test-laptop-2026-11-28.md), and the lab functions he validates are on by
+//   default; its cost there (about 1 GB more graphics memory and 12 W more at 1080p) is told in the settings. While the
+//   user has not set it, the driver is asked at the first video it suits ([driverWorthAsking]), in the background once
+//   the video plays, never before; a user's off is never overridden (VideoPictureSettings.driverUpscaling, three
+//   states). Asked only where it can work and give a right picture: a flat SDR video decoded by the card (d3d11va) of
+//   144 to 1440 lines, smaller than the view. Never a condition of comfort or economy (the owner, 29 November 2026:
+//   on battery too, the user's choice). Set at run time once the frame size is known, so that a filter the driver
+//   refuses never drops the picture at the open.
 //
 // The state of both is told in the video details (desktop_video_decoding_tile.dart), with the reason when either is
 // off. Settings, Asset Viewer, Videos turns each off or on (video_picture_setting.dart).
@@ -197,8 +201,11 @@ enum DriverOff {
   /// Turned off in the settings
   setting,
 
-  /// mpv said the driver of this computer does not accept it (or has not said yet)
+  /// mpv said the driver of this computer does not accept it
   notOffered,
+
+  /// Nothing is known yet for this card and driver: the driver is being asked, or will be at a video it suits
+  notAsked,
 
   /// Not a flat video drawn by mpv
   content,
@@ -219,9 +226,6 @@ enum DriverOff {
   /// Taller than [driverMaxSourceHeight] or shorter than [driverMinSourceHeight] lines
   sourceSize,
 
-  /// The computer runs on its battery
-  battery,
-
   /// mpv or the driver refused it for this video
   refused,
 }
@@ -229,7 +233,7 @@ enum DriverOff {
 /// The settings of the picture, see the top of this file
 @immutable
 class VideoPictureSettings {
-  const VideoPictureSettings({this.sharper, this.driverUpscaling = false});
+  const VideoPictureSettings({this.sharper, this.driverUpscaling});
 
   /// "Sharper picture" as the user set it, null while not set: then on where [sharperByDefault] (bounded by
   /// [sharperBudgetFor])
@@ -238,12 +242,18 @@ class VideoPictureSettings {
   /// Whether the sharper picture is on with [gpu]
   bool sharperOn(PictureGpu gpu) => sharper ?? sharperByDefault(gpu);
 
-  /// "Upscaling by the graphics driver": off by default, offered once mpv said the driver accepts it (see the top of
-  /// this file)
-  final bool driverUpscaling;
+  /// "Upscaling by the graphics driver" as the user set it, null while not set: then on ([driverByDefault]), used
+  /// once mpv said the driver accepts it (see the top of this file)
+  final bool? driverUpscaling;
+
+  /// Whether the driver upscaling is wanted: as set, else [driverByDefault]
+  bool get driverOn => driverUpscaling ?? driverByDefault;
 
   VideoPictureSettings copyWith({bool? sharper, bool? driverUpscaling}) =>
       VideoPictureSettings(sharper: sharper ?? this.sharper, driverUpscaling: driverUpscaling ?? this.driverUpscaling);
+
+  /// The same settings with the driver upscaling back to its default (not set)
+  VideoPictureSettings withDriverDefault() => VideoPictureSettings(sharper: sharper);
 
   @override
   bool operator ==(Object other) =>
@@ -252,6 +262,11 @@ class VideoPictureSettings {
   @override
   int get hashCode => Object.hash(sharper, driverUpscaling);
 }
+
+/// Whether the driver upscaling is on while the user has not set it: yes since the owner validated it on 29 November
+/// 2026 (see the top of this file). The safer choice, if a regression shows, is `gpu == PictureGpu.dedicated`, the one
+/// kind of card it was measured on: Intel's, on a chip that shares the computer's memory, was never measured.
+const driverByDefault = true;
 
 /// The probe's own reasons that may only hold for the time it ran (DriverProbeReason of driver_upscaling_probe.dart):
 /// the clip not decoded by the card, no answer within the wait, no player made
@@ -322,9 +337,9 @@ class PictureInputs {
     required this.settings,
     this.windows = false,
     this.offered,
+    this.known = true,
     this.hwdec,
     this.gamma,
-    this.onBattery,
     this.headset = false,
     this.refused = false,
   });
@@ -345,12 +360,30 @@ class PictureInputs {
   /// The upscaler mpv said the driver accepts, null for none or not known
   final DriverUpscaler? offered;
 
+  /// Whether an answer of the driver is known for this card ([offered] null is then a no); false while the driver was
+  /// not asked yet
+  final bool known;
+
+  /// These inputs with the driver's answer known as [upscaler]
+  PictureInputs withOffer(DriverUpscaler upscaler) => PictureInputs(
+    content: content,
+    source: source,
+    view: view,
+    gpu: gpu,
+    settings: settings,
+    windows: windows,
+    offered: upscaler,
+    hwdec: hwdec,
+    gamma: gamma,
+    headset: headset,
+    refused: refused,
+  );
+
   /// mpv's hwdec-current
   final String? hwdec;
 
   /// mpv's video-params/gamma (its transfer function: "pq" and "hlg" for HDR)
   final String? gamma;
-  final bool? onBattery;
 
   /// The headset view draws this player (renderer C's flat pass)
   final bool headset;
@@ -431,7 +464,7 @@ PicturePlan planPicture(PictureInputs inputs) {
   final view = inputs.view;
   final settings = inputs.settings;
   final flat = inputs.content == PictureContent.flat;
-  final wantsDriver = inputs.windows && settings.driverUpscaling && inputs.offered != null && !inputs.refused;
+  final wantsDriver = inputs.windows && settings.driverOn && inputs.offered != null && !inputs.refused;
   final budget = sharperBudgetFor(inputs.gpu);
   final sharperOn = settings.sharperOn(inputs.gpu);
   final settingOff = settings.sharper == false ? SharperOff.setting : SharperOff.byDefault;
@@ -458,6 +491,11 @@ PicturePlan planPicture(PictureInputs inputs) {
     }
   }
 
+  // The size the video would be drawn at with the driver's filter, for its reasons while the driver was not asked yet
+  // (the texture itself stays as the sharper picture has it until the driver accepts)
+  final enlarged = flat && !inputs.headset && source != null && view != null && budget != null
+      ? sharperTextureSize(source, view, budget)
+      : null;
   DriverOff? driverOff;
   if (!inputs.windows) {
     driverOff = DriverOff.notWindows;
@@ -465,13 +503,13 @@ PicturePlan planPicture(PictureInputs inputs) {
     driverOff = DriverOff.content;
   } else if (inputs.headset) {
     driverOff = DriverOff.headset;
-  } else if (!settings.driverUpscaling) {
+  } else if (!settings.driverOn) {
     driverOff = DriverOff.setting;
-  } else if (inputs.offered == null) {
+  } else if (inputs.offered == null && inputs.known) {
     driverOff = DriverOff.notOffered;
   } else if (inputs.refused) {
     driverOff = DriverOff.refused;
-  } else if (texture == null || source == null) {
+  } else if ((texture ?? enlarged) == null || source == null) {
     driverOff = DriverOff.notLarger;
   } else if (_isHdr(inputs.gamma)) {
     driverOff = DriverOff.hdr;
@@ -479,8 +517,9 @@ PicturePlan planPicture(PictureInputs inputs) {
     driverOff = DriverOff.decoding;
   } else if (source.height > driverMaxSourceHeight || source.height < driverMinSourceHeight) {
     driverOff = DriverOff.sourceSize;
-  } else if (inputs.onBattery == true) {
-    driverOff = DriverOff.battery;
+  } else if (inputs.offered == null) {
+    // This video suits it: the driver's answer alone is missing
+    driverOff = DriverOff.notAsked;
   }
   final upscaler = driverOff == null ? inputs.offered : null;
   final scale = upscaler == null || texture == null || source == null ? null : texture.height / source.height;
@@ -493,6 +532,13 @@ PicturePlan planPicture(PictureInputs inputs) {
     driverOff: driverOff,
   );
 }
+
+/// Whether the driver is worth asking for the video of [inputs], whose answer is not known yet: the driver upscaling is
+/// wanted, and this video meets every condition but the driver's answer (a flat SDR video the card decodes, of 144 to
+/// 1440 lines, enlarged on screen, outside the headset). While the user has not set it, that is the
+/// first video the driver is asked at; a video it would not suit never asks it.
+bool driverWorthAsking(PictureInputs inputs) =>
+    inputs.windows && inputs.settings.driverOn && planPicture(inputs.withOffer(DriverUpscaler.nvidia)).upscaler != null;
 
 /// What mpv said of the driver's filter, from one of its log lines
 enum DriverSignalKind {
@@ -586,6 +632,9 @@ const driverMsgLevel = 'all=warn,d3d11vpp=v';
 abstract final class VideoPictureStore {
   static const fileName = 'desktop_video_picture.json';
 
+  /// The version of the file since the driver upscaling has three states (29 November 2026)
+  static const fileVersion = 2;
+
   /// Where the file lives; a temporary folder in the tests
   @visibleForTesting
   static Future<Directory> Function() folder = getApplicationSupportDirectory;
@@ -607,9 +656,10 @@ abstract final class VideoPictureStore {
     await _save();
   }
 
-  static Future<void> setDriverUpscaling(bool on) async {
+  /// [on] as the user set it; null gives the default back (not set)
+  static Future<void> setDriverUpscaling(bool? on) async {
     await load();
-    settings.value = settings.value.copyWith(driverUpscaling: on);
+    settings.value = on == null ? settings.value.withDriverDefault() : settings.value.copyWith(driverUpscaling: on);
     await _save();
   }
 
@@ -638,9 +688,12 @@ abstract final class VideoPictureStore {
       }
       final sharper = json['sharper'];
       final driver = json['driverUpscaling'];
+      // The file of the test builds of 28 November 2026 (no version) wrote the driver's false whether or not the user
+      // set it: a false there is the old default, not a choice; true was always the user's
+      final versioned = json['version'] == fileVersion;
       settings.value = VideoPictureSettings(
         sharper: sharper is bool ? sharper : null,
-        driverUpscaling: driver is bool && driver,
+        driverUpscaling: driver is bool && (driver || versioned) ? driver : null,
       );
       final kept = DriverProbeResult.fromJson(json['probe']);
       probe.value = kept != null && kept.lasting ? kept : null;
@@ -658,8 +711,9 @@ abstract final class VideoPictureStore {
       final temporary = File('${file.path}.tmp');
       await temporary.writeAsString(
         jsonEncode({
+          'version': fileVersion,
           if (settings.value.sharper != null) 'sharper': settings.value.sharper,
-          'driverUpscaling': settings.value.driverUpscaling,
+          if (settings.value.driverUpscaling != null) 'driverUpscaling': settings.value.driverUpscaling,
           // An answer that may only hold for this time stays in memory: the next session asks again
           if (probe.value?.lasting ?? false) 'probe': probe.value!.toJson(),
         }),

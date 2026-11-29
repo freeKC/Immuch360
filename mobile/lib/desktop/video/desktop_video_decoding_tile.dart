@@ -167,16 +167,19 @@ List<String> videoPictureLines(Translations t, PictureState state) {
     DriverOff.notWindows => t.video_picture_off_windows,
     DriverOff.setting => t.video_picture_off_setting,
     DriverOff.notOffered => t.video_picture_off_not_offered,
+    DriverOff.notAsked => null,
     DriverOff.content => t.video_picture_off_content,
     DriverOff.headset => t.video_picture_off_headset,
     DriverOff.notLarger => t.video_picture_off_not_larger,
     DriverOff.hdr => t.video_picture_off_hdr,
     DriverOff.decoding => t.video_picture_off_decoding,
     DriverOff.sourceSize => t.video_picture_off_size,
-    DriverOff.battery => t.video_picture_off_battery,
     DriverOff.refused => t.video_picture_off_not_offered,
   };
-  if (reason != null) {
+  if (plan.driverOff == DriverOff.notAsked) {
+    // On by default, or turned on: this video suits it and the driver is asked in the background
+    lines.add(t.video_picture_driver_checking);
+  } else if (reason != null) {
     lines.add(t.video_picture_driver_off(reason: reason));
   }
   return lines;
