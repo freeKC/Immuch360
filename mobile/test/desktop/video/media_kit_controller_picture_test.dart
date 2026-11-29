@@ -13,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/desktop/video/desktop_player.dart';
 import 'package:immich_mobile/desktop/video/driver_upscaling_probe.dart';
 import 'package:immich_mobile/desktop/video/media_kit_controller_adapter.dart';
+import 'package:immich_mobile/desktop/video/nvidia_app_setting.dart';
 import 'package:immich_mobile/desktop/video/player_pool.dart';
 import 'package:immich_mobile/desktop/video/player_resource_options.dart';
 import 'package:immich_mobile/desktop/video/video_picture.dart';
@@ -80,6 +81,7 @@ void main() {
     VideoPictureStore.forget();
     DriverUpscalingProbe.forget();
     DriverUpscalingProbe.runner = null;
+    NvidiaAppSetting.forget();
   });
 
   /// A controller over a pool of picture engines, made in the zone of the test's fake time as the pool's own futures
@@ -327,7 +329,7 @@ void main() {
       }
     });
 
-    test('on by default: a driver that never answers holds nothing back', () {
+    test('on by default: a driver that never answers holds nothing back, and is given up after the limit', () {
       fakeAsync((async) {
         var probes = 0;
         DriverUpscalingProbe.runner = (key) {
@@ -339,17 +341,72 @@ void main() {
         load(async, video, '$_bridge/small.mp4');
         final engine = made.single..hwdec.value = 'd3d11va';
         unawaited(video.play());
-        async.elapse(const Duration(minutes: 2));
+        async.elapse(const Duration(seconds: 5));
         async.flushMicrotasks();
         expect(probes, 1);
+        expect(DriverUpscalingProbe.running.value, isTrue);
+        expect(video.picture.value?.plan.driverOff, DriverOff.notAsked);
+        async.elapse(const Duration(minutes: 2));
+        async.flushMicrotasks();
+        expect(probes, 1, reason: 'not asked again by default');
+        expect(DriverUpscalingProbe.running.value, isFalse, reason: 'the menu no longer says it is asking');
+        expect(VideoPictureStore.probe.value?.reason, DriverProbeReason.interrupted);
         expect(engine.calls.last, 'play');
         expect(engine.appliedPicture.sharper, isTrue);
         expect(engine.appliedPicture.filter, isNull);
-        expect(video.picture.value?.plan.driverOff, DriverOff.notAsked);
+        expect(video.picture.value?.plan.driverOff, DriverOff.notOffered);
         video.dispose();
         async.flushMicrotasks();
         expect(engine.appliedPicture.isOriginal, isTrue);
       });
+    });
+
+    test('on by default with an NVIDIA card: only where the NVIDIA app shows RTX Video Super Resolution as on; a '
+        "user's own on is not held back", () {
+      const key = '10de:28e0:32.0.15.6094:NVIDIA GeForce RTX 4060 Laptop GPU';
+      for (final (setting, settings, asked, filter) in [
+        (VendorAppSetting.unknown, const VideoPictureSettings(), 0, false),
+        (VendorAppSetting.off, const VideoPictureSettings(), 0, false),
+        (VendorAppSetting.on, const VideoPictureSettings(), 1, true),
+        (VendorAppSetting.off, const VideoPictureSettings(driverUpscaling: true), 1, true),
+      ]) {
+        fakeAsync((async) {
+          final name = '$setting, ${settings.driverUpscaling}';
+          VideoPictureStore.forget();
+          DriverUpscalingProbe.forget();
+          NvidiaAppSetting.forget();
+          made.clear();
+          var reads = 0;
+          NvidiaAppSetting.reader = (device) async {
+            reads++;
+            expect(device, 0x28e0);
+            return setting;
+          };
+          DriverUpscalingProbe.cardKey = () async => key;
+          var probes = 0;
+          DriverUpscalingProbe.runner = (key) async {
+            probes++;
+            return DriverProbeResult(key: key, upscaler: DriverUpscaler.nvidia);
+          };
+          VideoPictureStore.settings.value = settings;
+          final video = controller();
+          video.setPictureView((width: 1920, height: 1080));
+          load(async, video, '$_bridge/small.mp4');
+          final engine = made.single..hwdec.value = 'd3d11va';
+          async.elapse(MediaKitVideoPlayerController.pictureDelay * 4);
+          async.flushMicrotasks();
+          expect(probes, asked, reason: name);
+          expect(engine.appliedPicture.filter != null, filter, reason: name);
+          expect(engine.appliedPicture.sharper, isTrue, reason: name);
+          if (!filter) {
+            expect(video.picture.value?.plan.driverOff, DriverOff.vendorApp, reason: name);
+          }
+          expect(reads > 0, settings.driverUpscaling == null, reason: '$name: read only for the default');
+          video.dispose();
+          async.flushMicrotasks();
+        });
+      }
+      DriverUpscalingProbe.cardKey = () async => 'card';
     });
 
     test('on by default: never asked for a video it would not suit, nor once the user turned it off', () {

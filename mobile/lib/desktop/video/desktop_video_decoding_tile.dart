@@ -118,6 +118,7 @@ String driverProbeReasonText(Translations t, String? reason) => switch (reason) 
   'filter' => t.video_picture_reason_filter,
   'vf' => t.video_picture_reason_not_kept,
   'failed' => t.video_picture_reason_failed,
+  'interrupted' => t.video_picture_reason_interrupted,
   null || 'no-answer' => t.video_picture_reason_no_answer,
   _ => reason,
 };
@@ -174,6 +175,7 @@ List<String> videoPictureLines(Translations t, PictureState state) {
     DriverOff.hdr => t.video_picture_off_hdr,
     DriverOff.decoding => t.video_picture_off_decoding,
     DriverOff.sourceSize => t.video_picture_off_size,
+    DriverOff.vendorApp => t.video_picture_off_nvidia_app,
     DriverOff.refused => t.video_picture_off_not_offered,
   };
   if (plan.driverOff == DriverOff.notAsked) {

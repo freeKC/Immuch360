@@ -47,6 +47,7 @@ import 'package:immich_mobile/desktop/platform/linux_launch_hints.dart';
 import 'package:immich_mobile/desktop/video/desktop_player.dart';
 import 'package:immich_mobile/desktop/video/driver_upscaling_probe.dart';
 import 'package:immich_mobile/desktop/video/gpu_decoders.dart';
+import 'package:immich_mobile/desktop/video/nvidia_app_setting.dart';
 import 'package:immich_mobile/desktop/video/player_pool.dart';
 import 'package:immich_mobile/desktop/video/player_resource_options.dart';
 import 'package:immich_mobile/desktop/video/video_picture.dart';
@@ -358,6 +359,7 @@ class MediaKitVideoPlayerController with ChangeNotifier implements NativeVideoPl
       final wantsDriver = windows && settings.driverOn;
       DriverUpscaler? offered;
       var known = true;
+      var vendorAppReady = true;
       if (wantsDriver) {
         // Kept for this card (or answered this session), else not known yet: asked below
         final key = await DriverUpscalingProbe.cardKey();
@@ -366,6 +368,12 @@ class MediaKitVideoPlayerController with ChangeNotifier implements NativeVideoPl
           offered = answer.upscaler;
         } else {
           known = false;
+        }
+        // On by default with an NVIDIA card: only where the NVIDIA app shows RTX Video Super Resolution as on
+        // (nvidia_app_setting.dart); neither the filter nor the driver's question before that
+        final card = cardIdsOf(key);
+        if (settings.driverUpscaling == null && card != null && card.vendor == nvidiaVendorId) {
+          vendorAppReady = await NvidiaAppSetting.superResolution(card.device) == VendorAppSetting.on;
         }
       }
       final size = engine.videoSize.value;
@@ -388,6 +396,7 @@ class MediaKitVideoPlayerController with ChangeNotifier implements NativeVideoPl
         gamma: gamma,
         headset: _pictureHeld,
         refused: _driverRefused,
+        vendorAppReady: vendorAppReady,
       );
       final plan = planPicture(inputs);
       // Nothing known for this card: the driver is asked of mpv in the background while the video plays as it is, and

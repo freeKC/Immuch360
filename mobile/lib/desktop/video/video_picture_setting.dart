@@ -7,7 +7,8 @@
 // the line that names the driver's feature, its measured cost and, for NVIDIA's, that it must also be turned on in
 // the NVIDIA app; if it refuses for good, the switch goes and the line says the driver does not offer it, and why; if
 // it gave no answer that time, the switch goes back off with that reason and can be turned on again to ask again.
-// Turned off, it stays off: the default never overrides it. On Linux and macOS one line says it needs the graphics
+// While the first video asks the driver in the background, the checking line shows under the switch, which can still
+// be turned off. Turned off, it stays off: the default never overrides it. On Linux and macOS one line says it needs the graphics
 // driver of Windows. The switches show the values the Enhance group of the viewers' menus shows (sharperSwitchOn,
 // driverSwitchOn and turnDriverUpscaling of video_enhancements.dart).
 
@@ -58,6 +59,8 @@ class _VideoPictureSettingState extends State<VideoPictureSetting> {
     super.initState();
     VideoPictureStore.settings.addListener(_onSettings);
     VideoPictureStore.probe.addListener(_onSettings);
+    // The probe the first video asks in the background while the setting is not set: its line shows here too
+    DriverUpscalingProbe.running.addListener(_onSettings);
     unawaited(_load());
   }
 
@@ -117,6 +120,7 @@ class _VideoPictureSettingState extends State<VideoPictureSetting> {
   void dispose() {
     VideoPictureStore.settings.removeListener(_onSettings);
     VideoPictureStore.probe.removeListener(_onSettings);
+    DriverUpscalingProbe.running.removeListener(_onSettings);
     _sharper.dispose();
     _driver.dispose();
     super.dispose();
@@ -150,7 +154,7 @@ class _VideoPictureSettingState extends State<VideoPictureSetting> {
           line(t.video_picture_driver_windows_only, const Key('video_picture_driver_windows_only'))
         else if (_asking)
           line(t.video_picture_driver_checking, const Key('video_picture_driver_checking'))
-        else if (offer != null && !offer.offered && (offer.lasting || !desktopVideoAvailable))
+        else if (offer != null && (offer.refusedForGood || (!offer.offered && !desktopVideoAvailable)))
           line(
             t.video_picture_driver_not_offered(reason: driverProbeReasonText(t, offer.reason)),
             const Key('video_picture_driver_not_offered'),
@@ -172,7 +176,10 @@ class _VideoPictureSettingState extends State<VideoPictureSetting> {
               unawaited(_onDriver(on));
             },
           ),
-          if (offer != null && !offer.offered)
+          // Asked in the background (the first video it suits): said, and the switch can still be turned off
+          if (DriverUpscalingProbe.running.value && VideoPictureStore.settings.value.driverOn)
+            line(t.video_picture_driver_checking, const Key('video_picture_driver_checking'))
+          else if (offer != null && !offer.offered)
             line(
               t.video_picture_driver_no_answer(reason: driverProbeReasonText(t, offer.reason)),
               const Key('video_picture_driver_no_answer'),

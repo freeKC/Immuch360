@@ -106,8 +106,8 @@ void main() {
     );
     expect(
       sharper(t, system: const EnhanceSystem(windows: false)),
-      const EnhanceEntryState(title: 'Sharper picture', line: 'Off by default with this graphics chip'),
-      reason: 'Linux and macOS: off until the user turns it on, who can',
+      const EnhanceEntryState(title: 'Sharper picture', line: 'Off by default on this computer'),
+      reason: 'Linux and macOS: off until the user turns it on, who can; not a matter of the graphics chip there',
     );
     expect(
       sharper(t, playing: _playing(sharperOff: SharperOff.notLarger)),
@@ -123,7 +123,20 @@ void main() {
     expect(software.enabled, isFalse);
     expect(software.on, isFalse);
     expect(software.line, 'Not on this computer: a software renderer draws the videos');
-    expect(sharper(t, playing: _playing(sharperOff: SharperOff.software)).enabled, isFalse);
+    // mpv draws through a software OpenGL renderer while the card is a dedicated one: greyed, with the value the
+    // settings page shows (the setting itself), not a value of its own
+    final softwarePlan = sharper(t, playing: _playing(sharperOff: SharperOff.software));
+    expect(softwarePlan.enabled, isFalse);
+    expect(softwarePlan.on, isTrue, reason: 'on as the settings page shows it on this card');
+    expect(softwarePlan.line, 'Not on this computer: a software renderer draws the videos');
+    expect(
+      sharper(
+        t,
+        settings: const VideoPictureSettings(sharper: false),
+        playing: _playing(sharperOff: SharperOff.software),
+      ).on,
+      isFalse,
+    );
   });
 
   testWidgets('the driver upscaling: named as the driver feature, and each state line', (tester) async {
@@ -206,8 +219,22 @@ void main() {
       const EnhanceEntryState(
         title: 'Upscaling by the graphics driver',
         on: true,
-        enabled: false,
         line: 'On, asking the graphics driver',
+      ),
+      reason: 'it can be turned off while the driver is asked',
+    );
+    // Turned off while the driver is asked (from the settings page, say): off at once, whatever the probe does
+    expect(
+      driver(t, probe: null, asking: true, settings: const VideoPictureSettings(driverUpscaling: false)),
+      const EnhanceEntryState(title: 'Upscaling by the graphics driver', line: 'Off'),
+    );
+    // On by default with an NVIDIA card whose NVIDIA app does not show RTX Video Super Resolution as on
+    expect(
+      driver(t, playing: _playing(driverOff: DriverOff.vendorApp)),
+      const EnhanceEntryState(
+        title: nvidia,
+        on: true,
+        line: 'Not now: it needs RTX Video Super Resolution turned on in the NVIDIA app',
       ),
     );
     // An answer for another card or driver counts as none
@@ -247,6 +274,18 @@ void main() {
         line: 'The graphics driver gave no answer this time (no answer from the driver). Turn it on to ask again.',
       ),
       reason: 'for this session only, turned on again to ask again',
+    );
+    // The last check did not finish (the app closed during it, or it took too long): not asked again by default,
+    // the switch can be turned on to ask again
+    expect(
+      driver(
+        t,
+        probe: const DriverProbeResult(key: 'card', reason: DriverProbeReason.interrupted),
+      ),
+      const EnhanceEntryState(
+        title: 'Upscaling by the graphics driver',
+        line: 'The graphics driver gave no answer this time (the last check did not finish). Turn it on to ask again.',
+      ),
     );
     final noPlayer = driver(t, system: const EnhanceSystem(windows: true, playerAvailable: false), probe: null);
     expect(noPlayer.enabled, isFalse);
@@ -344,6 +383,54 @@ void main() {
     expect(find.text('NVIDIA RTX Video Super Resolution'), findsOneWidget);
   });
 
+  testWidgets('turned on in the menu, then off while the driver is asked: the off stays when the driver answers', (
+    tester,
+  ) async {
+    final answer = Completer<DriverProbeResult>();
+    DriverUpscalingProbe.runner = (key) {
+      probes++;
+      return answer.future;
+    };
+    VideoPictureStore.settings.value = const VideoPictureSettings(driverUpscaling: false);
+    await pumpGroup(tester);
+    await tester.tap(find.byKey(const Key('video_enhance_driver')));
+    await tester.pump();
+    expect(probes, 1);
+    expect(tester.widget<SwitchListTile>(find.byKey(const Key('video_enhance_driver'))).onChanged, isNotNull);
+    await tester.tap(find.byKey(const Key('video_enhance_driver')));
+    await tester.pump();
+    expect(VideoPictureStore.settings.value.driverUpscaling, isFalse);
+    answer.complete(const DriverProbeResult(key: 'card', upscaler: DriverUpscaler.nvidia));
+    await tester.pumpAndSettle();
+    expect(VideoPictureStore.settings.value.driverUpscaling, isFalse, reason: "the user's last word");
+    expect(menuSwitch(tester, 'driver'), isFalse);
+    expect(tester.widget<Text>(find.byKey(const Key('video_enhance_driver_line'))).data, 'Off');
+  });
+
+  testWidgets('a later technology with a setting of its own: one more entry, the group follows its own notifier', (
+    tester,
+  ) async {
+    final later = _LaterEnhancement();
+    await tester.pumpTestWidget(
+      context,
+      DesktopEnhanceGroup(
+        system: () async => _windows,
+        playing: ValueNotifier(null),
+        enhancements: [const SharperPictureEnhancement(), later],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Frame generation'), findsOneWidget);
+    expect(menuSwitch(tester, 'later'), isFalse);
+    later.setting.value = true;
+    await tester.pump();
+    expect(menuSwitch(tester, 'later'), isTrue, reason: 'its own notifier, which the group knew nothing of');
+    await tester.tap(find.byKey(const Key('video_enhance_later')));
+    await tester.pump();
+    expect(later.setting.value, isFalse);
+    expect(tester.widget<Text>(find.byKey(const Key('video_enhance_later_line'))).data, 'Off');
+  });
+
   testWidgets('the group follows the video that plays: its lines change as the picture does', (tester) async {
     VideoPictureStore.probe.value = _accepted;
     final playing = ValueNotifier<PictureState?>(_playing(upscaler: DriverUpscaler.nvidia));
@@ -406,4 +493,25 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     }
   });
+}
+
+/// A technology of a later lot, with its own setting
+class _LaterEnhancement extends VideoEnhancement {
+  final setting = ValueNotifier(false);
+
+  @override
+  String get id => 'later';
+
+  @override
+  List<Listenable> get sources => [setting];
+
+  @override
+  EnhanceEntryState state(Translations t, EnhanceInputs inputs) => EnhanceEntryState(
+    title: 'Frame generation',
+    on: setting.value,
+    line: setting.value ? t.video_enhance_on : t.video_enhance_off,
+  );
+
+  @override
+  Future<void> turn(bool on, EnhanceSystem system) async => setting.value = on;
 }

@@ -224,6 +224,47 @@ void main() {
     expect(find.byKey(const Key('video_picture_driver_no_answer')), findsNothing);
   });
 
+  testWidgets('Windows, the driver asked in the background by the first video: said here, and it can be turned off', (
+    tester,
+  ) async {
+    await pumpSetting(tester, windows: true, gpu: PictureGpu.dedicated);
+    expect(find.byKey(const Key('video_picture_driver_checking')), findsNothing);
+    // As the first video it suits sets it off (DriverUpscalingProbe.ensure)
+    DriverUpscalingProbe.running.value = true;
+    await tester.pump();
+    expect(find.byKey(const Key('video_picture_driver_checking')), findsOneWidget);
+    expect(driverSwitch, findsOneWidget);
+    await tester.tap(driverSwitch);
+    await tester.pumpAndSettle();
+    expect(VideoPictureStore.settings.value.driverUpscaling, isFalse);
+    expect(switchOn(tester, driverSwitch), isFalse);
+    expect(
+      find.byKey(const Key('video_picture_driver_checking')),
+      findsNothing,
+      reason: 'off: nothing is asked for it',
+    );
+    DriverUpscalingProbe.running.value = false;
+  });
+
+  testWidgets('Windows, the last check did not finish: the switch off with that reason, asked again when turned on', (
+    tester,
+  ) async {
+    VideoPictureStore.probe.value = const DriverProbeResult(key: 'card', reason: DriverProbeReason.interrupted);
+    await pumpSetting(tester, windows: true, gpu: PictureGpu.dedicated);
+    expect(driverSwitch, findsOneWidget);
+    expect(switchOn(tester, driverSwitch), isFalse);
+    expect(
+      find.text(
+        'The graphics driver gave no answer this time (the last check did not finish). Turn it on to ask again.',
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(driverSwitch);
+    await tester.pumpAndSettle();
+    expect(probes, 1);
+    expect(switchOn(tester, driverSwitch), isTrue);
+  });
+
   testWidgets('Windows without libmpv: not offered, no probe', (tester) async {
     desktopVideoAvailable = false;
     await pumpSetting(tester, windows: true);

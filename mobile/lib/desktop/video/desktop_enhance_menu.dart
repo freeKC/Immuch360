@@ -102,7 +102,13 @@ class DesktopEnhanceButton extends StatelessWidget {
 /// The group: its title, then one switch per technology of [videoEnhancements] with its state line, for the video
 /// that plays (activeDesktopVideo)
 class DesktopEnhanceGroup extends StatefulWidget {
-  const DesktopEnhanceGroup({super.key, this.view = EnhanceView.video, this.system, this.playing});
+  const DesktopEnhanceGroup({
+    super.key,
+    this.view = EnhanceView.video,
+    this.system,
+    this.playing,
+    this.enhancements = videoEnhancements,
+  });
 
   final EnhanceView view;
 
@@ -113,6 +119,10 @@ class DesktopEnhanceGroup extends StatefulWidget {
   /// The picture of the video that plays; by default that of activeDesktopVideo
   @visibleForTesting
   final ValueListenable<PictureState?>? playing;
+
+  /// The technologies shown; [videoEnhancements] but in the tests
+  @visibleForTesting
+  final List<VideoEnhancement> enhancements;
 
   @override
   State<DesktopEnhanceGroup> createState() => _DesktopEnhanceGroupState();
@@ -143,7 +153,11 @@ class _DesktopEnhanceGroupState extends State<DesktopEnhanceGroup> {
   MediaKitVideoPlayerController? _active;
   final _playing = ValueNotifier<PictureState?>(null);
 
-  List<Listenable> get _sources => [VideoPictureStore.settings, VideoPictureStore.probe, DriverUpscalingProbe.running];
+  /// What the entries read: the settings file (read once), then the sources each entry names, each listened to once
+  late final List<Listenable> _sources = {
+    VideoPictureStore.settings,
+    for (final enhancement in widget.enhancements) ...enhancement.sources,
+  }.toList();
 
   @override
   void initState() {
@@ -237,7 +251,7 @@ class _DesktopEnhanceGroupState extends State<DesktopEnhanceGroup> {
         playing: playing,
       );
       rows = [
-        for (final (enhancement, state) in enhanceStates(t, inputs))
+        for (final (enhancement, state) in enhanceStates(t, inputs, widget.enhancements))
           state.hasSwitch
               ? SwitchListTile(
                   key: Key('video_enhance_${enhancement.id}'),

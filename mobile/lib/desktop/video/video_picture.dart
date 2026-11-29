@@ -30,7 +30,10 @@
 //   states). Asked only where it can work and give a right picture: a flat SDR video decoded by the card (d3d11va) of
 //   144 to 1440 lines, smaller than the view. Never a condition of comfort or economy (the owner, 29 November 2026:
 //   on battery too, the user's choice). Set at run time once the frame size is known, so that a filter the driver
-//   refuses never drops the picture at the open.
+//   refuses never drops the picture at the open. With an NVIDIA card the default also waits for RTX Video Super
+//   Resolution to show as on in the NVIDIA app (nvidia_app_setting.dart, DriverOff.vendorApp): with it off the filter
+//   is only the video processor's plain scaling, which would replace the sharper picture for nothing; a user's own on
+//   is not held back.
 //
 // The state of both is told in the video details (desktop_video_decoding_tile.dart), with the reason when either is
 // off. Settings, Asset Viewer, Videos turns each off or on (video_picture_setting.dart).
@@ -226,6 +229,12 @@ enum DriverOff {
   /// Taller than [driverMaxSourceHeight] or shorter than [driverMinSourceHeight] lines
   sourceSize,
 
+  /// On by default (not set by the user) with an NVIDIA card whose RTX Video Super Resolution the NVIDIA app does not
+  /// show as on (nvidia_app_setting.dart): the filter would only be the video processor's plain scaling there, no
+  /// better than mpv's own (pass C0 of test-laptop-2026-11-28.md), so the default waits for it; a user's own on is not
+  /// held back
+  vendorApp,
+
   /// mpv or the driver refused it for this video
   refused,
 }
@@ -264,13 +273,21 @@ class VideoPictureSettings {
 }
 
 /// Whether the driver upscaling is on while the user has not set it: yes since the owner validated it on 29 November
-/// 2026 (see the top of this file). The safer choice, if a regression shows, is `gpu == PictureGpu.dedicated`, the one
-/// kind of card it was measured on: Intel's, on a chip that shares the computer's memory, was never measured.
+/// 2026 (see the top of this file), with an NVIDIA card only where the NVIDIA app shows RTX Video Super Resolution as
+/// on (PictureInputs.vendorAppReady). The safer choice, if a regression shows, is a default by card (on only for a
+/// [PictureGpu.dedicated] card, the one kind it was measured on: Intel's, on a chip that shares the computer's memory,
+/// was never measured), which needs the card passed to [VideoPictureSettings.driverOn] as sharperOn takes it.
 const driverByDefault = true;
 
 /// The probe's own reasons that may only hold for the time it ran (DriverProbeReason of driver_upscaling_probe.dart):
 /// the clip not decoded by the card, no answer within the wait, no player made
 const transientProbeReasons = {'decoding', 'no-answer', 'failed', null};
+
+/// The probe's reason when its last run did not finish (DriverProbeReason.interrupted): the app closed while the
+/// driver was asked (a driver that takes the app's process down with it), or the probe took longer than its limit.
+/// Kept with the card's key, so that the default does not ask that driver again at each start; a user's own turn on
+/// asks again
+const interruptedProbeReason = 'interrupted';
 
 /// What mpv said of the driver upscaling on this computer (driver_upscaling_probe.dart)
 @immutable
@@ -292,6 +309,12 @@ class DriverProbeResult {
   /// reason; not the probe's answers that may only hold for this time (no player, no answer within the wait, the clip
   /// not decoded by the card that time), which are asked again ([transientProbeReasons])
   bool get lasting => offered || !transientProbeReasons.contains(reason);
+
+  /// The last probe did not finish ([interruptedProbeReason]): kept, but asked again when the user turns it on
+  bool get interrupted => !offered && reason == interruptedProbeReason;
+
+  /// The driver does not offer it until the card or its driver changes: refused with mpv's own reason
+  bool get refusedForGood => !offered && lasting && !interrupted;
 
   Map<String, Object?> toJson() => {'key': key, 'upscaler': upscaler?.name, 'reason': reason};
 
@@ -342,6 +365,7 @@ class PictureInputs {
     this.gamma,
     this.headset = false,
     this.refused = false,
+    this.vendorAppReady = true,
   });
 
   final PictureContent content;
@@ -377,6 +401,7 @@ class PictureInputs {
     gamma: gamma,
     headset: headset,
     refused: refused,
+    vendorAppReady: vendorAppReady,
   );
 
   /// mpv's hwdec-current
@@ -390,6 +415,10 @@ class PictureInputs {
 
   /// mpv or the driver refused the filter for this video
   final bool refused;
+
+  /// False while the driver upscaling is on by default with an NVIDIA card whose NVIDIA app does not show RTX Video
+  /// Super Resolution as on ([DriverOff.vendorApp])
+  final bool vendorAppReady;
 }
 
 /// What the player is asked for one video: the texture size ([texture], null for the video's own size as before),
@@ -517,6 +546,8 @@ PicturePlan planPicture(PictureInputs inputs) {
     driverOff = DriverOff.decoding;
   } else if (source.height > driverMaxSourceHeight || source.height < driverMinSourceHeight) {
     driverOff = DriverOff.sourceSize;
+  } else if (!inputs.vendorAppReady) {
+    driverOff = DriverOff.vendorApp;
   } else if (inputs.offered == null) {
     // This video suits it: the driver's answer alone is missing
     driverOff = DriverOff.notAsked;
@@ -647,6 +678,9 @@ abstract final class VideoPictureStore {
 
   static Future<void>? _loaded;
 
+  /// The card whose driver is being asked now (markProbing), written to the file before the driver is asked
+  static String? _probing;
+
   /// Reads the file once
   static Future<void> load() => _loaded ??= _read();
 
@@ -665,13 +699,34 @@ abstract final class VideoPictureStore {
 
   static Future<void> remember(DriverProbeResult result) async {
     await load();
+    _probing = null;
     probe.value = result;
+    await _save();
+  }
+
+  /// The driver of the card [key] is about to be asked: written to the file first, so that a probe that takes the
+  /// app's process down is known at the next start (read as [interruptedProbeReason]) rather than run again
+  static Future<void> markProbing(String key) async {
+    await load();
+    _probing = key;
+    await _save();
+  }
+
+  /// The probe ended without an answer to keep (remember clears the mark itself)
+  static Future<void> endProbing() async {
+    if (_probing == null) {
+      return;
+    }
+    _probing = null;
     await _save();
   }
 
   @visibleForTesting
   static void forget() {
     _loaded = null;
+    _probing = null;
+    _writing = false;
+    _waiting.clear();
     settings.value = const VideoPictureSettings();
     probe.value = null;
   }
@@ -697,13 +752,50 @@ abstract final class VideoPictureStore {
       );
       final kept = DriverProbeResult.fromJson(json['probe']);
       probe.value = kept != null && kept.lasting ? kept : null;
+      // A probe was running when the app last closed, and left no answer for its card: it did not finish
+      final probing = json['probing'];
+      if (probing is String && probe.value?.key != probing) {
+        _log.warning('The last check of the driver upscaling did not finish: not asked again by default');
+        probe.value = DriverProbeResult(key: probing, reason: interruptedProbeReason);
+      }
     } catch (error) {
       // A damaged file gives the defaults rather than an error at each video
       _log.warning('The picture settings could not be read, defaults instead: $error');
     }
   }
 
-  static Future<void> _save() async {
+  static bool _writing = false;
+  static final _waiting = <Completer<void>>[];
+
+  /// Writes the file with the values of now, one write at a time: a save asked while one runs is written after it
+  /// (setSharper, setDriverUpscaling and remember may come at once, a turn in the menu as the probe answers), so that
+  /// two writes never share the temporary file and the last values are the ones on disk
+  static Future<void> _save() {
+    final done = Completer<void>();
+    _waiting.add(done);
+    if (!_writing) {
+      unawaited(_drain());
+    }
+    return done.future;
+  }
+
+  static Future<void> _drain() async {
+    _writing = true;
+    try {
+      while (_waiting.isNotEmpty) {
+        final batch = List.of(_waiting);
+        _waiting.clear();
+        await _write();
+        for (final done in batch) {
+          done.complete();
+        }
+      }
+    } finally {
+      _writing = false;
+    }
+  }
+
+  static Future<void> _write() async {
     try {
       final file = File(p.join((await folder()).path, fileName));
       await file.parent.create(recursive: true);
@@ -716,6 +808,7 @@ abstract final class VideoPictureStore {
           if (settings.value.driverUpscaling != null) 'driverUpscaling': settings.value.driverUpscaling,
           // An answer that may only hold for this time stays in memory: the next session asks again
           if (probe.value?.lasting ?? false) 'probe': probe.value!.toJson(),
+          if (_probing != null) 'probing': _probing,
         }),
         flush: true,
       );

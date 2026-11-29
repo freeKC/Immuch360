@@ -8,9 +8,13 @@
 // (d3d11va) gives no answer: the filter takes the card's own frames. A lasting answer (accepted, or refused with mpv's
 // reason) is kept with the card's model and driver version (gpuKeyOf), so the probe runs again after a driver update;
 // an answer that may only hold for that time (no player, no answer, the clip not decoded) is kept for the session
-// only, and asked again when the user turns the setting on. It runs only once the user asked for the driver's
-// upscaling: when the setting is turned on, and before a video plays with the setting on when nothing is known for
-// this card (a driver updated since). About a second of work for the graphics card, in the app's process.
+// only, and asked again when the user turns the setting on. It runs when the user turns the setting on, and, the
+// setting being on by default since 29 November 2026, in the background at the first video it suits when nothing is
+// known for this card (a driver updated since). About a second of work for the graphics card, in the app's process:
+// the card's key is written to the settings file before the driver is asked (VideoPictureStore.markProbing), so that
+// a driver that takes the process down is read at the next start as a check that did not finish, kept for that card
+// and driver, and not asked again by default (the user's own turn on asks again). A probe that takes longer than
+// [DriverUpscalingProbe.limit] ends the same way, so the menu never waits on it for the whole session.
 //
 // The clip: libx264 at its slowest preset on FFmpeg's gradients source, its SEI and metadata taken out, made on
 // 28 November 2026 for this probe (store/m2/video-enhance-2026-11-28/lot1-sharper-2026-11-28.md).
@@ -42,6 +46,9 @@ abstract final class DriverProbeReason {
 
   /// The probe itself failed (no player could be made)
   static const failed = 'failed';
+
+  /// The last probe did not finish: the app closed during it, or it took longer than [DriverUpscalingProbe.limit]
+  static const interrupted = interruptedProbeReason;
 }
 
 abstract final class DriverUpscalingProbe {
@@ -55,11 +62,16 @@ abstract final class DriverUpscalingProbe {
 
   static Future<DriverProbeResult?>? _running;
 
+  /// The longest a probe may take as a whole (two upscalers at 5 s each, the player made and the clip opened twice)
+  @visibleForTesting
+  static Duration limit = const Duration(seconds: 30);
+
   /// Whether the probe is running now
   static final running = ValueNotifier(false);
 
   /// The answer for the card in use: the one known, or the probe's once it ran (once at a time); null off Windows.
-  /// [retry] asks again when what is known for this card may only have held for that time (DriverProbeResult.lasting).
+  /// [retry] asks again when what is known for this card may only have held for that time (DriverProbeResult.lasting),
+  /// or when the last probe did not finish (DriverProbeResult.interrupted).
   static Future<DriverProbeResult?> ensure({bool windows = false, bool retry = false}) async {
     if (!windows && !Platform.isWindows) {
       return null;
@@ -67,7 +79,7 @@ abstract final class DriverUpscalingProbe {
     await VideoPictureStore.load();
     final key = await cardKey();
     final known = VideoPictureStore.probe.value;
-    if (known != null && known.key == key && (known.lasting || !retry)) {
+    if (known != null && known.key == key && (!retry || (known.lasting && !known.interrupted))) {
       return known;
     }
     return _running ??= _run(key).whenComplete(() {
@@ -78,11 +90,23 @@ abstract final class DriverUpscalingProbe {
 
   static Future<DriverProbeResult?> _run(String key) async {
     running.value = true;
+    // On disk before the driver is asked, see the top of this file
+    await VideoPictureStore.markProbing(key);
     final DriverProbeResult result;
     try {
-      result = await (runner ?? probeDriverUpscaling)(key);
+      // Through a completer of the exact type, so that the limit below applies to any runner's future
+      final answer = Completer<DriverProbeResult>();
+      unawaited((runner ?? probeDriverUpscaling)(key).then(answer.complete, onError: answer.completeError));
+      result = await answer.future.timeout(
+        limit,
+        onTimeout: () {
+          _log.warning('The probe of the driver upscaling took longer than ${limit.inSeconds} s: stopped waiting');
+          return DriverProbeResult(key: key, reason: DriverProbeReason.interrupted);
+        },
+      );
     } catch (error) {
       _log.warning('The probe of the driver upscaling failed: ${redactPlayerText('$error')}');
+      await VideoPictureStore.endProbing();
       return null;
     }
     _log.info('Driver upscaling on this computer: ${result.upscaler?.name ?? 'none (${result.reason})'}');

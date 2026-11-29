@@ -3,7 +3,8 @@
 // lot 2 of the video enhancement (store/m2/video-enhance-2026-11-28/lot2-menu-2026-11-29.md). The owner asked on
 // 29 November 2026 that every technology the project validates has its switch in the menu at the top right of the
 // viewer while a video plays, not only in the settings. A later technology (frame generation, SDR to HDR) is one more
-// [VideoEnhancement] in the list; the menus do not change.
+// [VideoEnhancement] in the list, with the notifiers of its own setting in [VideoEnhancement.sources] and its state
+// read from them; the menus do not change (the group listens to the sources of every entry).
 //
 // Each entry gives, for this computer and the video that plays, a switch (its value is the setting as it applies here,
 // the one the settings page shows), whether it can be used now, and one short line: on and what it does for this
@@ -124,6 +125,9 @@ abstract class VideoEnhancement {
   /// Its name in keys and logs
   String get id;
 
+  /// What its state is read from besides the video that plays: the group shows it again when one of them changes
+  List<Listenable> get sources;
+
   /// What the group shows of it now
   EnhanceEntryState state(Translations t, EnhanceInputs inputs);
 
@@ -148,11 +152,18 @@ bool driverSwitchOn(VideoPictureSettings settings, DriverProbeResult? offer) =>
 /// for that time only): accepted, it stays on as the user's choice; refused or unanswered, the setting goes back to
 /// its default (which follows a new driver), and the answer says why.
 Future<void> turnDriverUpscaling(bool on, {required bool windows}) async {
+  // The last turn wins: an off chosen while a turn on waits for the driver is not undone by its answer
+  final turn = ++_driverTurns;
   if (!on) {
     await VideoPictureStore.setDriverUpscaling(false);
     return;
   }
   await VideoPictureStore.load();
+  // Wanted from now: the default (on) while the driver is asked, so that the menu and the settings page say so and an
+  // off chosen meanwhile is the user's last word; the answer then makes it the user's own on, or leaves the default
+  if (VideoPictureStore.settings.value.driverUpscaling == false) {
+    await VideoPictureStore.setDriverUpscaling(null);
+  }
   String? key;
   try {
     key = await DriverUpscalingProbe.cardKey();
@@ -169,8 +180,13 @@ Future<void> turnDriverUpscaling(bool on, {required bool windows}) async {
       VideoPictureStore.probe.value = DriverProbeResult(key: key ?? '', reason: DriverProbeReason.failed);
     }
   }
+  if (turn != _driverTurns) {
+    return;
+  }
   await VideoPictureStore.setDriverUpscaling(offered ? true : null);
 }
+
+var _driverTurns = 0;
 
 /// "Sharper picture", on every computer (video_picture.dart)
 class SharperPictureEnhancement extends VideoEnhancement {
@@ -180,12 +196,17 @@ class SharperPictureEnhancement extends VideoEnhancement {
   String get id => 'sharper';
 
   @override
+  List<Listenable> get sources => [VideoPictureStore.settings];
+
+  @override
   EnhanceEntryState state(Translations t, EnhanceInputs inputs) {
     final title = t.video_picture_sharper_title;
     final plan = inputs.playing?.plan;
     if (inputs.system.gpu == PictureGpu.software || plan?.sharperOff == SharperOff.software) {
+      // The value the settings page shows, greyed with the reason
       return EnhanceEntryState(
         title: title,
+        on: sharperSwitchOn(inputs.settings, inputs.system.gpu),
         enabled: false,
         line: t.video_enhance_not_here(reason: t.video_enhance_reason_software),
       );
@@ -230,6 +251,9 @@ class DriverUpscalingEnhancement extends VideoEnhancement {
   String get id => 'driver';
 
   @override
+  List<Listenable> get sources => [VideoPictureStore.settings, VideoPictureStore.probe, DriverUpscalingProbe.running];
+
+  @override
   EnhanceEntryState state(Translations t, EnhanceInputs inputs) {
     if (!inputs.system.windows) {
       return EnhanceEntryState(
@@ -244,20 +268,20 @@ class DriverUpscalingEnhancement extends VideoEnhancement {
     // Named as the driver's feature it is, once the driver said which
     final title = accepted == null ? t.video_picture_driver_title : driverUpscalerName(accepted);
     final reason = driverProbeReasonText(t, offer?.reason);
-    if (offer != null && !offer.offered && (offer.lasting || !inputs.system.playerAvailable)) {
+    if (offer != null && (offer.refusedForGood || (!offer.offered && !inputs.system.playerAvailable))) {
       return EnhanceEntryState(
         title: title,
         enabled: false,
         line: t.video_enhance_not_here(reason: t.video_enhance_reason_not_offered(reason: reason)),
       );
     }
-    // Asked now: by a turn on of the menu or of the settings page (before the setting is written), or at the first
-    // video it suits while not set
-    if (inputs.asking) {
-      return EnhanceEntryState(title: title, on: true, enabled: false, line: t.video_enhance_asking);
-    }
     if (!settings.driverOn) {
       return EnhanceEntryState(title: title, line: t.video_enhance_off);
+    }
+    // Asked now: by a turn on of the menu or of the settings page (before the setting is written), or at the first
+    // video it suits while not set; it can still be turned off meanwhile
+    if (inputs.asking) {
+      return EnhanceEntryState(title: title, on: true, line: t.video_enhance_asking);
     }
     if (offer != null && !offer.offered) {
       // No answer that time: off for this session, turned on again to ask again
@@ -300,6 +324,15 @@ class DriverUpscalingEnhancement extends VideoEnhancement {
         line: t.video_enhance_not_for_video(reason: notFor),
       );
     }
+    if (plan?.driverOff == DriverOff.vendorApp) {
+      // On by default, waiting for RTX Video Super Resolution in the NVIDIA app: the user may still turn it off, or
+      // off and on again to have it as their own choice
+      return EnhanceEntryState(
+        title: title,
+        on: true,
+        line: t.video_enhance_not_now(reason: t.video_picture_off_nvidia_app),
+      );
+    }
     if (plan?.driverOff == DriverOff.headset) {
       return EnhanceEntryState(
         title: title,
@@ -319,10 +352,12 @@ class DriverUpscalingEnhancement extends VideoEnhancement {
   Future<void> turn(bool on, EnhanceSystem system) => turnDriverUpscaling(on, windows: system.windows);
 }
 
-/// The states of [videoEnhancements] for [inputs], in their order
-List<(VideoEnhancement, EnhanceEntryState)> enhanceStates(Translations t, EnhanceInputs inputs) => [
-  for (final enhancement in videoEnhancements) (enhancement, enhancement.state(t, inputs)),
-];
+/// The states of [enhancements] for [inputs], in their order
+List<(VideoEnhancement, EnhanceEntryState)> enhanceStates(
+  Translations t,
+  EnhanceInputs inputs, [
+  List<VideoEnhancement> enhancements = videoEnhancements,
+]) => [for (final enhancement in enhancements) (enhancement, enhancement.state(t, inputs))];
 
 /// Whether the video that plays is one of the views not enhanced yet: the picture of an AV2 companion (its plan says
 /// another content than a flat video)

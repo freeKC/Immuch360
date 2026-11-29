@@ -28,6 +28,7 @@ PictureInputs _inputs({
   String? gamma = 'bt.1886',
   bool headset = false,
   bool refused = false,
+  bool vendorAppReady = true,
 }) => PictureInputs(
   content: content,
   source: source,
@@ -41,6 +42,7 @@ PictureInputs _inputs({
   gamma: gamma,
   headset: headset,
   refused: refused,
+  vendorAppReady: vendorAppReady,
 );
 
 const _driverOn = VideoPictureSettings(driverUpscaling: true);
@@ -288,6 +290,7 @@ void main() {
       bool headset = false,
       PictureContent content = PictureContent.flat,
       bool windows = true,
+      bool vendorAppReady = true,
     }) => _inputs(
       content: content,
       source: source,
@@ -297,6 +300,7 @@ void main() {
       hwdec: hwdec,
       gamma: gamma,
       headset: headset,
+      vendorAppReady: vendorAppReady,
     );
 
     test('a flat SDR video the card decodes, of 144 to 1440 lines, enlarged: worth asking', () {
@@ -334,6 +338,20 @@ void main() {
       final sharperOff = notAsked(settings: const VideoPictureSettings(sharper: false));
       expect(driverWorthAsking(sharperOff), isTrue);
       expect(planPicture(sharperOff).texture, isNull, reason: 'no texture for a driver that did not answer');
+    });
+
+    test('an NVIDIA card whose NVIDIA app does not show Super Resolution as on: neither asked nor set by default, the '
+        'sharper picture kept', () {
+      final waiting = notAsked(vendorAppReady: false);
+      expect(driverWorthAsking(waiting), isFalse, reason: 'the driver is not asked for a filter it would not upscale');
+      expect(planPicture(waiting).driverOff, DriverOff.vendorApp);
+      final accepted = planPicture(waiting.withOffer(DriverUpscaler.nvidia));
+      expect(accepted.filter, isNull, reason: "the video processor's plain scaling is no better than spline36");
+      expect(accepted.sharper, isTrue);
+      expect(accepted.texture, (width: 3200, height: 1798));
+      expect(accepted.driverOff, DriverOff.vendorApp);
+      // A reason of the video itself is told first
+      expect(planPicture(notAsked(vendorAppReady: false, gamma: 'pq')).driverOff, DriverOff.hdr);
     });
 
     test('accepted: the filter, as for the setting turned on; refused: the video as before', () {
@@ -518,6 +536,67 @@ void main() {
         expect(VideoPictureStore.settings.value.driverUpscaling, isTrue, reason: 'true was always the user');
       },
     );
+
+    test('a probe the app did not live through: read at the next start as interrupted, kept for that card', () async {
+      await VideoPictureStore.setSharper(true);
+      await VideoPictureStore.markProbing('k');
+      final file = File(p.join(folder.path, VideoPictureStore.fileName));
+      expect(jsonDecode(file.readAsStringSync()), {'version': 2, 'sharper': true, 'probing': 'k'});
+
+      // The app closed there: the next start knows the probe did not finish
+      VideoPictureStore.forget();
+      await VideoPictureStore.load();
+      final interrupted = VideoPictureStore.probe.value!;
+      expect(interrupted, const DriverProbeResult(key: 'k', reason: 'interrupted'));
+      expect(interrupted.lasting, isTrue, reason: 'not asked again by default');
+      expect(interrupted.interrupted, isTrue);
+      expect(interrupted.refusedForGood, isFalse, reason: 'the user may still turn it on to ask again');
+      expect(VideoPictureStore.settings.value.sharper, isTrue);
+
+      // An answer clears the mark; a probe that ended without one too
+      await VideoPictureStore.markProbing('k');
+      await VideoPictureStore.remember(const DriverProbeResult(key: 'k', upscaler: DriverUpscaler.nvidia));
+      expect(jsonDecode(file.readAsStringSync()), contains('probe'));
+      expect(jsonDecode(file.readAsStringSync()), isNot(contains('probing')));
+      await VideoPictureStore.markProbing('k2');
+      await VideoPictureStore.endProbing();
+      expect(jsonDecode(file.readAsStringSync()), isNot(contains('probing')));
+      VideoPictureStore.forget();
+      await VideoPictureStore.load();
+      expect(VideoPictureStore.probe.value, const DriverProbeResult(key: 'k', upscaler: DriverUpscaler.nvidia));
+    });
+
+    test('saves asked at once are written one after the other, the last values on disk', () async {
+      await VideoPictureStore.load();
+      // Each write asks for the folder first; a slow folder shows whether two writes run at once
+      var writing = 0;
+      var most = 0;
+      VideoPictureStore.folder = () async {
+        most = writing + 1 > most ? writing + 1 : most;
+        writing++;
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        writing--;
+        return folder;
+      };
+      final saves = [
+        for (var i = 0; i < 20; i++) ...[
+          VideoPictureStore.setSharper(i.isEven),
+          VideoPictureStore.setDriverUpscaling(i.isOdd),
+          VideoPictureStore.remember(DriverProbeResult(key: 'k$i', upscaler: DriverUpscaler.nvidia)),
+        ],
+        VideoPictureStore.setDriverUpscaling(false),
+      ];
+      await Future.wait(saves);
+      final file = File(p.join(folder.path, VideoPictureStore.fileName));
+      expect(jsonDecode(file.readAsStringSync()), {
+        'version': 2,
+        'sharper': false,
+        'driverUpscaling': false,
+        'probe': {'key': 'k19', 'upscaler': 'nvidia', 'reason': null},
+      });
+      expect(File('${file.path}.tmp').existsSync(), isFalse);
+      expect(most, 1, reason: 'never two writes of the same temporary file at once');
+    });
 
     test('a damaged file gives the defaults', () async {
       File(p.join(folder.path, VideoPictureStore.fileName)).writeAsStringSync('{not json');
