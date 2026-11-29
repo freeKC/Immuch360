@@ -21,9 +21,11 @@
 
 import 'dart:io';
 
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:immich_mobile/constants/locales.dart';
 import 'package:immich_mobile/desktop/video/desktop_enhance_menu.dart';
 import 'package:immich_mobile/desktop/video/desktop_player.dart';
 import 'package:immich_mobile/desktop/video/desktop_video_setup.dart';
@@ -32,6 +34,7 @@ import 'package:immich_mobile/desktop/video/driver_upscaling_probe.dart';
 import 'package:immich_mobile/desktop/video/media_kit_controller_adapter.dart';
 import 'package:immich_mobile/desktop/video/player_pool.dart';
 import 'package:immich_mobile/desktop/video/video_picture.dart';
+import 'package:immich_mobile/generated/codegen_loader.g.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:native_video_player/native_video_player.dart';
 import 'package:path/path.dart' as p;
@@ -61,6 +64,8 @@ void main() {
     expect(File(clip).existsSync(), isTrue, reason: 'the clip $clip');
     setUpDesktopVideo();
     expect(desktopVideoAvailable, isTrue, reason: 'libmpv loaded');
+    // The texts of the Enhance group, as the app has them
+    await EasyLocalization.ensureInitialized();
     final settings = Directory.systemTemp.createTempSync('immuch360-picture-test');
     VideoPictureStore.folder = () async => settings;
     VideoPictureStore.forget();
@@ -76,26 +81,40 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        child: MaterialApp(
-          debugShowCheckedModeBanner: false,
-          home: Material(
-            color: Colors.black,
-            child: Stack(
-              children: [
-                Center(
-                  child: SizedBox(
-                    width: view.width / ratio,
-                    height: view.height / ratio,
-                    child: DesktopVideoView(
-                      pool: pool,
-                      resolve: (source) async => source.path,
-                      onViewReady: (ready) => controller = ready as MediaKitVideoPlayerController,
+        child: EasyLocalization(
+          supportedLocales: locales.values.toList(),
+          path: translationsPath,
+          startLocale: locales.values.first,
+          fallbackLocale: locales.values.first,
+          saveLocale: false,
+          useFallbackTranslations: true,
+          assetLoader: const CodegenLoader(),
+          child: Builder(
+            builder: (context) => MaterialApp(
+              debugShowCheckedModeBanner: false,
+              localizationsDelegates: context.localizationDelegates,
+              supportedLocales: context.supportedLocales,
+              locale: context.locale,
+              home: Material(
+                color: Colors.black,
+                child: Stack(
+                  children: [
+                    Center(
+                      child: SizedBox(
+                        width: view.width / ratio,
+                        height: view.height / ratio,
+                        child: DesktopVideoView(
+                          pool: pool,
+                          resolve: (source) async => source.path,
+                          onViewReady: (ready) => controller = ready as MediaKitVideoPlayerController,
+                        ),
+                      ),
                     ),
-                  ),
+                    // The Enhance group as the viewer's menu shows it, for the video that plays (activeDesktopVideo)
+                    const Align(alignment: Alignment.topRight, child: DesktopEnhanceGroup()),
+                  ],
                 ),
-                // The Enhance group as the viewer's menu shows it, for the video that plays (activeDesktopVideo)
-                const Align(alignment: Alignment.topRight, child: DesktopEnhanceGroup()),
-              ],
+              ),
             ),
           ),
         ),
