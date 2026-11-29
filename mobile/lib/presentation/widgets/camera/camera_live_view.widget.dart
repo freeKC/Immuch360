@@ -27,6 +27,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/desktop/video/camera_live_view.dart';
+import 'package:immich_mobile/desktop/window/video_double_click.dart';
 import 'package:immich_mobile/domain/services/tapo_camera.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/platform_extensions.dart';
@@ -526,15 +527,21 @@ class _CameraLiveTileState extends State<CameraLiveTile> {
         fit: StackFit.expand,
         children: [
           if (CurrentPlatform.isDesktop)
-            DesktopCameraLiveView(
-              key: ValueKey(_attempt),
-              url: ipStreams == null
-                  ? cameraRtspUrl(widget.host, widget.port, hd: _isHd)
-                  : cameraStreamUrl(secure: ipStreams.secure, host: host, port: port, pathAndQuery: path!),
-              user: widget.user,
-              password: widget.password ?? '',
-              muted: _muted,
-              onEvent: (event) => _onEvent(route, event),
+            // A double click on the picture does what the full screen button does, which takes the window full screen
+            // on a computer (video_double_click.dart)
+            DesktopVideoDoubleClick(
+              enabled: !failed,
+              onDoubleClick: () => widget.onFullScreen(!widget.fullScreen),
+              child: DesktopCameraLiveView(
+                key: ValueKey(_attempt),
+                url: ipStreams == null
+                    ? cameraRtspUrl(widget.host, widget.port, hd: _isHd)
+                    : cameraStreamUrl(secure: ipStreams.secure, host: host, port: port, pathAndQuery: path!),
+                user: widget.user,
+                password: widget.password ?? '',
+                muted: _muted,
+                onEvent: (event) => _onEvent(route, event),
+              ),
             )
           else
             CameraLiveView(

@@ -1894,6 +1894,15 @@ jobs:
         timeout-minutes: 20
         run: flutter test integration_test/desktop_trackpad_pinch_test.dart -d windows --reporter expanded
 
+      # A double click on a video in a built app (29 November 2026): two clicks of the left button by SendInput over
+      # the share page's layer and over PhotoView as the asset viewer gives it a video; the window read back from
+      # Windows: full screen covers its monitor without a title bar nor a resizable frame, a second double click gives
+      # the window back where, as large and as maximised as it was. A session that takes no input skips and says so
+      - name: A double click on a video makes the window full screen in a built app
+        working-directory: mobile
+        timeout-minutes: 20
+        run: flutter test integration_test/desktop_video_double_click_test.dart -d windows --reporter expanded
+
       # The app of the ZIP started on a database an older build left behind: the tables and indexes of schema 35 at
       # user_version 34, as a build at 34 leaves a database a build at 35 had migrated (desktop builds 6 to 8 failed
       # every start on it with "duplicate column name: group_date"). It must bring the database to 35 and keep running

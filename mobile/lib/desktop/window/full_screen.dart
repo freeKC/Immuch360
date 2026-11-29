@@ -1,6 +1,7 @@
-// Full screen on a computer (design 4.4): F11 anywhere, F and the full screen button in the viewers, Escape and the
-// back button of the mouse to leave (DesktopShell). The window itself goes full screen through window_manager; no full
-// screen route of a player is used, so the viewers keep their own controls.
+// Full screen on a computer (design 4.4): F11 anywhere, F and the full screen button in the viewers, a double click on
+// a video (video_double_click.dart), Escape and the back button of the mouse to leave (DesktopShell). The window
+// itself goes full screen through window_manager; no full screen route of a player is used, so the viewers keep their
+// own controls.
 //
 // Leaving the viewer that went full screen leaves full screen too, so that the grid never stays full screen by
 // surprise. A viewer that gives way to another one (the next photo of a network folder replaces its page, the 360°
@@ -25,11 +26,34 @@ final _log = Logger('DesktopFullScreen');
 /// What the app tells the runner of its window (windows/runner/flutter_window.cpp)
 const _windowChannel = MethodChannel('immuch360/window');
 
+/// Whether the window was maximised when it went full screen, on Windows (see [DesktopWindow.setFullScreen])
+bool _maximizedBeforeFullScreen = false;
+
 /// The window of the app, behind a class of its own so that the tests replace window_manager, which needs the runner
 class DesktopWindow {
   const DesktopWindow();
 
-  Future<void> setFullScreen(bool fullScreen) => windowManager.setFullScreen(fullScreen);
+  /// Windows: window_manager 0.5.2 leaves a maximised window maximised, its title bar drawn, when it makes it full
+  /// screen (SetFullScreen keeps WS_CAPTION and skips the frameless step then), which looks like a maximised window:
+  /// the window is restored first, and maximised again as it leaves full screen (29 November 2026). macOS and Linux
+  /// go full screen from a maximised window as they do from another one.
+  Future<void> setFullScreen(bool fullScreen) async {
+    if (!CurrentPlatform.isWindows) {
+      return windowManager.setFullScreen(fullScreen);
+    }
+    if (fullScreen) {
+      if (!await windowManager.isFullScreen() && await windowManager.isMaximized()) {
+        _maximizedBeforeFullScreen = true;
+        await windowManager.unmaximize();
+      }
+      return windowManager.setFullScreen(true);
+    }
+    await windowManager.setFullScreen(false);
+    if (_maximizedBeforeFullScreen) {
+      _maximizedBeforeFullScreen = false;
+      await windowManager.maximize();
+    }
+  }
 
   /// While true, the close button of the window only tells the listeners (onWindowClose), see close_guard.dart
   Future<void> setPreventClose(bool preventClose) => windowManager.setPreventClose(preventClose);
@@ -81,8 +105,9 @@ const desktopViewerRouteNames = {
 /// Whether full screen is on. Changed through [toggle], [enter] and [leave]; also follows the window when the system
 /// takes it out of full screen (the green button of macOS).
 class DesktopFullScreen extends Notifier<bool> {
-  /// The routes of the viewers that show a full screen button now
-  final _viewers = <ModalRoute<Object?>>{};
+  /// The routes of the viewers that show a full screen button (or a double click on a video) now, with how many of
+  /// them each one has: a widget rebuilt elsewhere on a page counts its route before the old one takes it away
+  final _viewers = <ModalRoute<Object?>, int>{};
 
   /// The viewer that went full screen: leaving it leaves full screen
   ModalRoute<Object?>? _viewer;
@@ -92,12 +117,22 @@ class DesktopFullScreen extends Notifier<bool> {
 
   /// Whether [route] is the route of a viewer
   bool isViewer(ModalRoute<Object?>? route) =>
-      route != null && (_viewers.contains(route) || desktopViewerRouteNames.contains(route.settings.name));
+      route != null && (_viewers.containsKey(route) || desktopViewerRouteNames.contains(route.settings.name));
 
   /// Called by [DesktopFullScreenButton]: [route] is a viewer as long as the button is there
-  void attachViewer(ModalRoute<Object?> route) => _viewers.add(route);
+  void attachViewer(ModalRoute<Object?> route) => _viewers.update(route, (count) => count + 1, ifAbsent: () => 1);
 
-  void detachViewer(ModalRoute<Object?> route) => _viewers.remove(route);
+  void detachViewer(ModalRoute<Object?> route) {
+    final count = _viewers[route];
+    if (count == null) {
+      return;
+    }
+    if (count > 1) {
+      _viewers[route] = count - 1;
+    } else {
+      _viewers.remove(route);
+    }
+  }
 
   /// Full screen on or off; [from] is the route of the page that asked, for the rule at the top of this file
   Future<void> toggle({ModalRoute<Object?>? from}) => state ? leave() : enter(from: from);
@@ -158,7 +193,7 @@ class DesktopFullScreen extends Notifier<bool> {
     if (_viewer != gone) {
       return;
     }
-    final next = _viewers.where((route) => route != gone && route.isCurrent).firstOrNull;
+    final next = _viewers.keys.where((route) => route != gone && route.isCurrent).firstOrNull;
     if (next != null) {
       _follow(next);
       return;
