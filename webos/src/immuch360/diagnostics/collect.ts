@@ -171,7 +171,7 @@ export async function collectDiagnostics(repository: PhotoRepository | null): Pr
 	];
 	const errors = lastErrors();
 	const closing: DiagnosticsLine[] = [{label: t('webos_diagnostics_last_errors'), value: errors.length > 0 ? errors.join(' | ') : 'none'}];
-	if (onTizen) closing.push({label: t('webos_not_on_samsung_title'), value: t('webos_not_on_samsung_body')});
+	if (onTizen) closing.push({label: t('webos_not_on_samsung_title'), value: t('webos_not_on_samsung_body_plex')});
 	return lines.concat(await decoderLines(), closing);
 }
 

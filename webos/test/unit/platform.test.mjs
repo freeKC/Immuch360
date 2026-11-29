@@ -97,6 +97,7 @@ describe('the platform', () => {
 			turnSidewaysVideo: true,
 			reportedVideoSizeTellsTurn: false,
 			avplayForTurn: true,
+			plexDirect: true,
 		});
 		// webOS keeps its behaviour: every Samsung only answer is off there, and LG's Back to Photos on
 		for (const on of ['webos', 'browser']) {
@@ -114,6 +115,7 @@ describe('the platform', () => {
 					turnSidewaysVideo: false,
 					reportedVideoSizeTellsTurn: true,
 					avplayForTurn: false,
+					plexDirect: false,
 				},
 				on
 			);
