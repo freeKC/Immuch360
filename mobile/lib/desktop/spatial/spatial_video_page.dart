@@ -41,6 +41,7 @@ import 'package:immich_mobile/desktop/spatial/spatial_viewpoint.dart';
 import 'package:immich_mobile/desktop/spatial/viewer_position.dart';
 import 'package:immich_mobile/desktop/spatial/viewer_position_sources.dart';
 import 'package:immich_mobile/desktop/video/desktop_audio_track_button.dart' show DesktopNoSoundMark;
+import 'package:immich_mobile/desktop/video/desktop_enhance_menu.dart';
 import 'package:immich_mobile/desktop/video/desktop_player.dart';
 import 'package:immich_mobile/desktop/video/desktop_video_setup.dart';
 import 'package:immich_mobile/desktop/video/desktop_video_view.dart'
@@ -1130,6 +1131,8 @@ class SpatialVideoPageState extends ConsumerState<SpatialVideoPage> with SingleT
             tooltip: t.desktop_spatial_depth_view,
             onPressed: () => unawaited(_toggleDisparity()),
           ),
+          // The Enhance group, which says the Spatial 2.5D view is not enhanced yet (desktop_enhance_menu.dart)
+          ?desktopEnhanceButton(tv: false, view: EnhanceView.notYet, color: Colors.white),
         ],
       ),
     );

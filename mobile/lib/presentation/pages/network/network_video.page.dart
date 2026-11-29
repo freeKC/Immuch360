@@ -19,6 +19,7 @@ import 'package:immich_mobile/desktop/clipboard/viewer_copy.dart';
 import 'package:immich_mobile/desktop/video/android_mpv.dart';
 import 'package:immich_mobile/desktop/video/av2_gate.dart';
 import 'package:immich_mobile/desktop/video/desktop_audio_track_button.dart';
+import 'package:immich_mobile/desktop/video/desktop_enhance_menu.dart';
 import 'package:immich_mobile/desktop/video/desktop_video_view.dart';
 import 'package:immich_mobile/desktop/video/external_player_closed.provider.dart';
 import 'package:immich_mobile/desktop/video/media_kit_controller_adapter.dart';
@@ -2091,6 +2092,8 @@ class NetworkVideoPageState extends ConsumerState<NetworkVideoPage> with Widgets
       ),
     );
     final isUploading = ref.watch(networkUploadProvider.select((upload) => upload.isRunning));
+    // Immuch360 Desktop: the Enhance group of the menu while the video plays here (not on a linked screen)
+    final enhance = enhanceGroupOffered(tv: tvMode) && remote == null;
     // The other versions of the film, for a link slower than the file (see _slowActions)
     ref.watch(filmVersionOffersProvider((sourceId: widget.sourceId, path: widget.path)));
     // The page covers the screen, under the app bar too: from the menu, Left would land on it rather than on the Back
@@ -2192,6 +2195,7 @@ class NetworkVideoPageState extends ConsumerState<NetworkVideoPage> with Widgets
                     ),
                   if (video != null &&
                       (menu360 ||
+                          enhance ||
                           menuSpatial ||
                           canUpload ||
                           canDownload ||
@@ -2284,6 +2288,9 @@ class NetworkVideoPageState extends ConsumerState<NetworkVideoPage> with Widgets
                               contentPadding: EdgeInsets.zero,
                             ),
                           ),
+                        // Immuch360 Desktop: the Enhance group, its switches turned for the video that plays
+                        // (lib/desktop/video/desktop_enhance_menu.dart)
+                        ...desktopEnhancePopupEntries<void>(isVideo: enhance, tv: tvMode),
                       ],
                     ),
                 ],

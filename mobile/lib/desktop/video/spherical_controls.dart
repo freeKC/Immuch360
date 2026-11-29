@@ -12,6 +12,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:immich_mobile/desktop/video/desktop_audio_track_button.dart';
+import 'package:immich_mobile/desktop/video/desktop_enhance_menu.dart';
 import 'package:immich_mobile/desktop/video/media_kit_controller_adapter.dart';
 import 'package:immich_mobile/desktop/video/xr/headset_view_button.dart';
 import 'package:immich_mobile/desktop/window/full_screen.dart';
@@ -329,6 +330,8 @@ class SphericalControls extends StatelessWidget {
             icon: Icon(Icons.video_stable, color: on ? Colors.white : Colors.white54, shadows: _shadows),
           ),
         DesktopAudioTrackButton(controller: model.controller, shadows: _shadows),
+        // The Enhance group, which says the 360° view is not enhanced yet (desktop_enhance_menu.dart)
+        ?desktopEnhanceButton(tv: false, view: EnhanceView.notYet, color: Colors.white, shadows: _shadows),
         // View in headset, where a PC VR runtime is registered (xr/headset_view_button.dart)
         const HeadsetViewButton(shadows: _shadows),
         const DesktopFullScreenButton(),

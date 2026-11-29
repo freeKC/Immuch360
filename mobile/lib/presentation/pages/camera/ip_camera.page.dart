@@ -4,6 +4,7 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:immich_mobile/desktop/video/desktop_enhance_menu.dart';
 import 'package:immich_mobile/domain/models/ip_camera_info.dart';
 import 'package:immich_mobile/domain/services/ip_camera.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
@@ -123,6 +124,9 @@ class _IpCameraPageState extends ConsumerState<IpCameraPage> {
                     icon: const Icon(Icons.edit_outlined),
                     onPressed: () => context.pushRoute(networkSourceEditRoute(source)),
                   ),
+                  // Immuch360 Desktop: the Enhance group, which says camera views are not enhanced yet
+                  // (lib/desktop/video/desktop_enhance_menu.dart); nothing on a phone, a tablet, a TV and the Quest
+                  ?desktopEnhanceButton(tv: tvMode, view: EnhanceView.notYet),
                 ],
               ),
               body: SafeArea(
