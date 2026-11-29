@@ -1,0 +1,624 @@
+// The picture of a flat video as the controller of the flat view asks it (video_picture.dart, MediaKitVideoPlayerController
+// .setPictureView): after the view's size rests, for the player held; nothing for a controller whose view never tells
+// a size (the 360° player, the Spatial page, the Quest's films) nor for an AV2 video; given back before the player goes
+// to the pool or to the headset view; on Windows the driver's filter where the probe found it and the settings ask for
+// it, with what mpv says of it, and taken off when the driver refuses it.
+
+import 'dart:async';
+import 'dart:io';
+
+import 'package:fake_async/fake_async.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:immich_mobile/desktop/video/desktop_player.dart';
+import 'package:immich_mobile/desktop/video/driver_upscaling_probe.dart';
+import 'package:immich_mobile/desktop/video/media_kit_controller_adapter.dart';
+import 'package:immich_mobile/desktop/video/nvidia_app_setting.dart';
+import 'package:immich_mobile/desktop/video/player_pool.dart';
+import 'package:immich_mobile/desktop/video/player_resource_options.dart';
+import 'package:immich_mobile/desktop/video/video_picture.dart';
+import 'package:native_video_player/native_video_player.dart';
+
+import 'fake_playback_engine.dart';
+
+class _PictureEngine extends FakePlaybackEngine implements PictureEngine {
+  _PictureEngine(int number) : super(PlayerKind.playback, number);
+
+  final applied = <(PicturePlan, PictureContent)>[];
+  final properties = <String, String>{'video-params/gamma': 'bt.1886'};
+  final signals = StreamController<DriverSignal>.broadcast(sync: true);
+  PicturePlan _plan = PicturePlan.original;
+
+  @override
+  Future<void> applyPicture(PicturePlan plan, PictureContent content) async {
+    applied.add((plan, content));
+    _plan = content == PictureContent.flat ? plan : PicturePlan.original;
+    // mpv's vf as a run time set leaves it
+    properties['vf'] = _plan.filter ?? '';
+  }
+
+  @override
+  PicturePlan get appliedPicture => _plan;
+
+  @override
+  Stream<DriverSignal> get driverSignals => signals.stream;
+
+  @override
+  final ValueNotifier<bool> softwareRenderer = ValueNotifier(false);
+
+  @override
+  Future<String> mpvProperty(String name) async => properties[name] ?? '';
+
+  @override
+  Future<void> dispose() async {
+    await signals.close();
+    await super.dispose();
+  }
+}
+
+Future<String> _asIs(VideoSource source) async => source.path;
+
+/// The media bridge's address of a video (VideoSource.init of a file reads the disk, which fake time never sees end)
+const _bridge = 'http://127.0.0.1:41000/token/smb-1';
+
+void main() {
+  late List<_PictureEngine> made;
+
+  setUp(() {
+    made = [];
+    // No file: the settings stay in memory, without a read or a write of the disk that fake time would never see end
+    VideoPictureStore.folder = () async => throw const FileSystemException('no folder in this test');
+    VideoPictureStore.forget();
+    MediaKitVideoPlayerController.pictureGpu = () async => PictureGpu.dedicated;
+    DriverUpscalingProbe.forget();
+    DriverUpscalingProbe.cardKey = () async => 'card';
+    DriverUpscalingProbe.runner = (key) async => DriverProbeResult(key: key, upscaler: DriverUpscaler.nvidia);
+  });
+
+  tearDown(() {
+    debugDefaultTargetPlatformOverride = null;
+    desktopResourceOptions.clear();
+    VideoPictureStore.forget();
+    DriverUpscalingProbe.forget();
+    DriverUpscalingProbe.runner = null;
+    NvidiaAppSetting.forget();
+  });
+
+  /// A controller over a pool of picture engines, made in the zone of the test's fake time as the pool's own futures
+  /// must be
+  MediaKitVideoPlayerController controller() {
+    final pool = PlayerPool(
+      create: (kind) async {
+        final engine = _PictureEngine(made.length + 1)..autoLoad = const Duration(seconds: 10);
+        engine.autoSize = (width: 640, height: 360);
+        made.add(engine);
+        return engine;
+      },
+      maxIdle: 1,
+    );
+    return MediaKitVideoPlayerController(pool: pool, resolve: _asIs, positionInterval: Duration.zero);
+  }
+
+  /// Loads [path], a URL, in [video] and lets the view's size rest
+  void load(FakeAsync async, MediaKitVideoPlayerController video, String path) {
+    unawaited(
+      VideoSource.init(path: path, type: VideoSourceType.network).then((source) => video.loadVideoSource(source)),
+    );
+    async.flushMicrotasks();
+    async.elapse(MediaKitVideoPlayerController.pictureDelay * 2);
+    async.flushMicrotasks();
+  }
+
+  test('a video smaller than the view: the texture at its size on screen with the sharper scaler', () {
+    fakeAsync((async) {
+      final video = controller();
+      video.setPictureView((width: 1920, height: 1080));
+      load(async, video, '$_bridge/small.mp4');
+
+      final engine = made.single;
+      final (plan, content) = engine.applied.single;
+      expect(content, PictureContent.flat);
+      expect(plan.texture, (width: 1920, height: 1080));
+      expect(plan.mpvOptions(content), {'scale': 'spline36', 'vf': ''});
+      expect(video.picture.value?.plan, plan);
+
+      // The window resized: one new texture once its size rests
+      video.setPictureView((width: 1280, height: 720));
+      async.elapse(const Duration(milliseconds: 100));
+      video.setPictureView((width: 1600, height: 900));
+      async.elapse(MediaKitVideoPlayerController.pictureDelay * 2);
+      async.flushMicrotasks();
+      expect(engine.applied.map((entry) => entry.$1.texture), [
+        (width: 1920, height: 1080),
+        (width: 1600, height: 900),
+      ]);
+
+      // Given back before the player goes back to the pool
+      video.dispose();
+      async.flushMicrotasks();
+      expect(engine.applied.last.$1, PicturePlan.original);
+      expect(engine.appliedPicture.isOriginal, isTrue);
+    });
+  });
+
+  test('a controller whose view tells no size (360°, Spatial, the Quest) leaves its player as it is', () {
+    fakeAsync((async) {
+      final video = controller();
+      load(async, video, '$_bridge/small.mp4');
+      expect(made.single.applied, isEmpty);
+      expect(video.picture.value, isNull);
+      video.dispose();
+      async.flushMicrotasks();
+      expect(made.single.applied, isEmpty);
+    });
+  });
+
+  test('a video as large as the view, or an AV2 video, is drawn as before', () {
+    fakeAsync((async) {
+      final video = controller();
+      video.setPictureView((width: 640, height: 360));
+      load(async, video, '$_bridge/small.mp4');
+      expect(made.single.applied, isEmpty);
+      expect(video.picture.value?.plan.sharperOff, SharperOff.notLarger);
+
+      const companion = 'http://127.0.0.1:50123/token/video.y4m';
+      desktopResourceOptions[companion] = {'vf': 'format=yuv420p'};
+      video.setPictureView((width: 1920, height: 1080));
+      unawaited(
+        VideoSource.init(
+          path: companion,
+          type: VideoSourceType.network,
+        ).then((source) => video.loadVideoSource(source)),
+      );
+      async.flushMicrotasks();
+      async.elapse(MediaKitVideoPlayerController.pictureDelay * 2);
+      async.flushMicrotasks();
+      expect(made.single.applied, isEmpty);
+      expect(video.picture.value?.plan.sharperOff, SharperOff.content);
+      video.dispose();
+      async.flushMicrotasks();
+    });
+  });
+
+  test('the headset view takes the player: the picture of the pool meanwhile, the sharper one after', () {
+    fakeAsync((async) {
+      final video = controller();
+      video.setPictureView((width: 1920, height: 1080));
+      load(async, video, '$_bridge/small.mp4');
+      final engine = made.single;
+      expect(engine.appliedPicture.sharper, isTrue);
+
+      unawaited(video.holdPicture(true));
+      async.flushMicrotasks();
+      expect(engine.appliedPicture.isOriginal, isTrue);
+      expect(video.picture.value?.plan.sharperOff, SharperOff.headset);
+
+      unawaited(video.holdPicture(false));
+      async.flushMicrotasks();
+      expect(engine.appliedPicture.texture, (width: 1920, height: 1080));
+      video.dispose();
+      async.flushMicrotasks();
+    });
+  });
+
+  test('mpv says it draws through a software OpenGL renderer: the player given back, the reason told', () {
+    fakeAsync((async) {
+      final video = controller();
+      video.setPictureView((width: 1920, height: 1080));
+      load(async, video, '$_bridge/small.mp4');
+      final engine = made.single;
+      expect(engine.appliedPicture.sharper, isTrue);
+
+      // As DesktopPlayer marks it on mpv's warning (isSoftwareRendererLine)
+      engine.softwareRenderer.value = true;
+      async.elapse(MediaKitVideoPlayerController.pictureDelay * 2);
+      async.flushMicrotasks();
+      expect(engine.appliedPicture.isOriginal, isTrue);
+      expect(video.picture.value?.plan.sharperOff, SharperOff.software);
+      video.dispose();
+      async.flushMicrotasks();
+    });
+  });
+
+  test('turned off in the settings: the player as before', () {
+    fakeAsync((async) {
+      final video = controller();
+      video.setPictureView((width: 1920, height: 1080));
+      load(async, video, '$_bridge/small.mp4');
+      final engine = made.single;
+      unawaited(VideoPictureStore.setSharper(false));
+      async.flushMicrotasks();
+      async.elapse(MediaKitVideoPlayerController.pictureDelay * 2);
+      async.flushMicrotasks();
+      expect(engine.appliedPicture.isOriginal, isTrue);
+      expect(video.picture.value?.plan.sharperOff, SharperOff.setting);
+      video.dispose();
+      async.flushMicrotasks();
+    });
+  });
+
+  group("on Windows, the graphics driver's upscaling", () {
+    setUp(() => debugDefaultTargetPlatformOverride = TargetPlatform.windows);
+
+    /// The calls of [engine] that would restart or move the video: a new open, a stop, a seek, a pause
+    List<String> restarts(FakePlaybackEngine engine, int from) => engine.calls
+        .skip(from)
+        .where((call) => call.startsWith('open') || call == 'stop' || call.startsWith('seek') || call == 'pause')
+        .toList();
+
+    test('on by default: asked of the driver at the first video it suits, in the background, the video as it is '
+        'until the driver accepts', () {
+      fakeAsync((async) {
+        final answer = Completer<DriverProbeResult>();
+        var probes = 0;
+        DriverUpscalingProbe.runner = (key) {
+          probes++;
+          return answer.future;
+        };
+        final video = controller();
+        video.setPictureView((width: 1920, height: 1080));
+        load(async, video, '$_bridge/small.mp4');
+        final engine = made.single..hwdec.value = 'd3d11va';
+        unawaited(video.play());
+        async.elapse(MediaKitVideoPlayerController.pictureDelay * 2);
+        async.flushMicrotasks();
+        expect(probes, 1, reason: 'the first video it suits asks the driver');
+        expect(
+          engine.calls.where((call) => call.startsWith('open')),
+          hasLength(1),
+          reason: 'the video opened as today',
+        );
+        expect(engine.calls.last, 'play', reason: 'nothing waited for the driver');
+        expect(engine.appliedPicture.sharper, isTrue);
+        expect(engine.appliedPicture.filter, isNull, reason: 'nothing asked of mpv before the driver answers');
+        expect(video.picture.value?.plan.driverOff, DriverOff.notAsked);
+
+        // The driver answers a long while later: the filter comes in at run time, the video not opened again
+        final calls = engine.calls.length;
+        async.elapse(const Duration(seconds: 20));
+        answer.complete(const DriverProbeResult(key: 'card', upscaler: DriverUpscaler.nvidia));
+        async.flushMicrotasks();
+        async.elapse(MediaKitVideoPlayerController.pictureDelay * 2);
+        async.flushMicrotasks();
+        expect(engine.appliedPicture.filter, 'd3d11vpp=scaling-mode=nvidia:scale=3.0000');
+        expect(restarts(engine, calls), isEmpty);
+        expect(probes, 1);
+        expect(VideoPictureStore.settings.value.driverUpscaling, isNull, reason: 'still the default, not a choice');
+        video.dispose();
+        async.flushMicrotasks();
+      });
+    });
+
+    test('on by default: a refusal, or no answer, leaves the video untouched, and is not asked again this session', () {
+      for (final refusal in [
+        const DriverProbeResult(key: 'card', reason: 'E_INVALIDARG'),
+        const DriverProbeResult(key: 'card', reason: DriverProbeReason.noAnswer),
+      ]) {
+        fakeAsync((async) {
+          VideoPictureStore.forget();
+          DriverUpscalingProbe.forget();
+          made.clear();
+          var probes = 0;
+          DriverUpscalingProbe.runner = (key) async {
+            probes++;
+            return refusal;
+          };
+          final video = controller();
+          video.setPictureView((width: 1920, height: 1080));
+          load(async, video, '$_bridge/small.mp4');
+          final engine = made.single..hwdec.value = 'd3d11va';
+          async.elapse(MediaKitVideoPlayerController.pictureDelay * 4);
+          async.flushMicrotasks();
+          expect(probes, 1, reason: refusal.reason);
+          expect(engine.appliedPicture.filter, isNull, reason: refusal.reason);
+          expect(engine.appliedPicture.sharper, isTrue, reason: refusal.reason);
+          expect(video.picture.value?.plan.driverOff, DriverOff.notOffered, reason: refusal.reason);
+
+          // The next video of the session: not asked again
+          unawaited(
+            VideoSource.init(path: '$_bridge/next.mp4', type: VideoSourceType.network).then(video.loadVideoSource),
+          );
+          async.flushMicrotasks();
+          async.elapse(const Duration(seconds: 12));
+          async.elapse(MediaKitVideoPlayerController.pictureDelay * 2);
+          async.flushMicrotasks();
+          expect(probes, 1, reason: refusal.reason);
+          video.dispose();
+          async.flushMicrotasks();
+        });
+      }
+    });
+
+    test('on by default: a driver that never answers holds nothing back, and is given up after the limit', () {
+      fakeAsync((async) {
+        var probes = 0;
+        DriverUpscalingProbe.runner = (key) {
+          probes++;
+          return Completer<DriverProbeResult>().future;
+        };
+        final video = controller();
+        video.setPictureView((width: 1920, height: 1080));
+        load(async, video, '$_bridge/small.mp4');
+        final engine = made.single..hwdec.value = 'd3d11va';
+        unawaited(video.play());
+        async.elapse(const Duration(seconds: 5));
+        async.flushMicrotasks();
+        expect(probes, 1);
+        expect(DriverUpscalingProbe.running.value, isTrue);
+        expect(video.picture.value?.plan.driverOff, DriverOff.notAsked);
+        async.elapse(const Duration(minutes: 2));
+        async.flushMicrotasks();
+        expect(probes, 1, reason: 'not asked again by default');
+        expect(DriverUpscalingProbe.running.value, isFalse, reason: 'the menu no longer says it is asking');
+        expect(VideoPictureStore.probe.value?.reason, DriverProbeReason.interrupted);
+        expect(engine.calls.last, 'play');
+        expect(engine.appliedPicture.sharper, isTrue);
+        expect(engine.appliedPicture.filter, isNull);
+        expect(video.picture.value?.plan.driverOff, DriverOff.notOffered);
+        video.dispose();
+        async.flushMicrotasks();
+        expect(engine.appliedPicture.isOriginal, isTrue);
+      });
+    });
+
+    test('on by default with an NVIDIA card: only where the NVIDIA app shows RTX Video Super Resolution as on; a '
+        "user's own on is not held back", () {
+      const key = '10de:28e0:32.0.15.6094:NVIDIA GeForce RTX 4060 Laptop GPU';
+      for (final (setting, settings, asked, filter) in [
+        (VendorAppSetting.unknown, const VideoPictureSettings(), 0, false),
+        (VendorAppSetting.off, const VideoPictureSettings(), 0, false),
+        (VendorAppSetting.on, const VideoPictureSettings(), 1, true),
+        (VendorAppSetting.off, const VideoPictureSettings(driverUpscaling: true), 1, true),
+      ]) {
+        fakeAsync((async) {
+          final name = '$setting, ${settings.driverUpscaling}';
+          VideoPictureStore.forget();
+          DriverUpscalingProbe.forget();
+          NvidiaAppSetting.forget();
+          made.clear();
+          var reads = 0;
+          NvidiaAppSetting.reader = (device) async {
+            reads++;
+            expect(device, 0x28e0);
+            return setting;
+          };
+          DriverUpscalingProbe.cardKey = () async => key;
+          var probes = 0;
+          DriverUpscalingProbe.runner = (key) async {
+            probes++;
+            return DriverProbeResult(key: key, upscaler: DriverUpscaler.nvidia);
+          };
+          VideoPictureStore.settings.value = settings;
+          final video = controller();
+          video.setPictureView((width: 1920, height: 1080));
+          load(async, video, '$_bridge/small.mp4');
+          final engine = made.single..hwdec.value = 'd3d11va';
+          async.elapse(MediaKitVideoPlayerController.pictureDelay * 4);
+          async.flushMicrotasks();
+          expect(probes, asked, reason: name);
+          expect(engine.appliedPicture.filter != null, filter, reason: name);
+          expect(engine.appliedPicture.sharper, isTrue, reason: name);
+          if (!filter) {
+            expect(video.picture.value?.plan.driverOff, DriverOff.vendorApp, reason: name);
+          }
+          expect(reads > 0, settings.driverUpscaling == null, reason: '$name: read only for the default');
+          video.dispose();
+          async.flushMicrotasks();
+        });
+      }
+      DriverUpscalingProbe.cardKey = () async => 'card';
+    });
+
+    test('on by default: never asked for a video it would not suit, nor once the user turned it off', () {
+      fakeAsync((async) {
+        var probes = 0;
+        DriverUpscalingProbe.runner = (key) async {
+          probes++;
+          return DriverProbeResult(key: key, upscaler: DriverUpscaler.nvidia);
+        };
+        final video = controller();
+        video.setPictureView((width: 1920, height: 1080));
+        // Decoded by the processor, then HDR: neither asks the driver
+        load(async, video, '$_bridge/small.mp4');
+        final engine = made.single..hwdec.value = 'no';
+        async.elapse(MediaKitVideoPlayerController.pictureDelay * 2);
+        async.flushMicrotasks();
+        expect(video.picture.value?.plan.driverOff, DriverOff.decoding);
+        engine.properties['video-params/gamma'] = 'pq';
+        unawaited(
+          VideoSource.init(path: '$_bridge/hdr.mp4', type: VideoSourceType.network).then(video.loadVideoSource),
+        );
+        async.flushMicrotasks();
+        engine.hwdec.value = 'd3d11va';
+        async.elapse(MediaKitVideoPlayerController.pictureDelay * 2);
+        async.flushMicrotasks();
+        expect(video.picture.value?.plan.driverOff, DriverOff.hdr);
+        expect(probes, 0);
+
+        // Turned off by the user, then a video it suits: still nothing asked, nothing set
+        unawaited(VideoPictureStore.setDriverUpscaling(false));
+        async.flushMicrotasks();
+        engine.properties['video-params/gamma'] = 'bt.1886';
+        unawaited(
+          VideoSource.init(path: '$_bridge/sdr.mp4', type: VideoSourceType.network).then(video.loadVideoSource),
+        );
+        async.flushMicrotasks();
+        async.elapse(MediaKitVideoPlayerController.pictureDelay * 2);
+        async.flushMicrotasks();
+        video.setPictureView((width: 1920, height: 1078));
+        async.elapse(MediaKitVideoPlayerController.pictureDelay * 2);
+        async.flushMicrotasks();
+        expect(probes, 0);
+        expect(engine.appliedPicture.filter, isNull);
+        expect(video.picture.value?.plan.driverOff, DriverOff.setting);
+        video.dispose();
+        async.flushMicrotasks();
+      });
+    });
+
+    test('a switch turned while the video plays applies to it at once: no new open, no seek, no pause', () {
+      fakeAsync((async) {
+        VideoPictureStore.probe.value = const DriverProbeResult(key: 'card', upscaler: DriverUpscaler.nvidia);
+        final video = controller();
+        video.setPictureView((width: 1920, height: 1080));
+        load(async, video, '$_bridge/small.mp4');
+        final engine = made.single..hwdec.value = 'd3d11va';
+        unawaited(video.play());
+        async.elapse(MediaKitVideoPlayerController.pictureDelay * 2);
+        async.flushMicrotasks();
+        expect(engine.appliedPicture.mpvOptions(PictureContent.flat), {
+          'scale': 'spline36',
+          'vf': 'd3d11vpp=scaling-mode=nvidia:scale=3.0000',
+        });
+        final calls = engine.calls.length;
+
+        // The sharper picture off, as the Enhance group of the menu writes it: the scaler back, the driver's filter kept
+        unawaited(VideoPictureStore.setSharper(false));
+        async.flushMicrotasks();
+        async.elapse(MediaKitVideoPlayerController.pictureDelay * 2);
+        async.flushMicrotasks();
+        expect(engine.appliedPicture.mpvOptions(PictureContent.flat), {
+          'scale': 'bilinear',
+          'vf': 'd3d11vpp=scaling-mode=nvidia:scale=3.0000',
+        });
+        // The driver's upscaling off: the filter chain rebuilt by mpv at run time, nothing else
+        unawaited(VideoPictureStore.setDriverUpscaling(false));
+        async.flushMicrotasks();
+        async.elapse(MediaKitVideoPlayerController.pictureDelay * 2);
+        async.flushMicrotasks();
+        expect(engine.appliedPicture.isOriginal, isTrue);
+        // Both on again
+        unawaited(VideoPictureStore.setSharper(true));
+        unawaited(VideoPictureStore.setDriverUpscaling(true));
+        async.flushMicrotasks();
+        async.elapse(MediaKitVideoPlayerController.pictureDelay * 2);
+        async.flushMicrotasks();
+        expect(engine.appliedPicture.mpvOptions(PictureContent.flat), {
+          'scale': 'spline36',
+          'vf': 'd3d11vpp=scaling-mode=nvidia:scale=3.0000',
+        });
+        expect(restarts(engine, calls), isEmpty, reason: 'the position and the pause stay as mpv has them');
+        video.dispose();
+        async.flushMicrotasks();
+      });
+    });
+
+    test('turned on: the probe asked once, the filter set at run time, what mpv says of it told', () {
+      fakeAsync((async) {
+        var probes = 0;
+        DriverUpscalingProbe.runner = (key) async {
+          probes++;
+          return DriverProbeResult(key: key, upscaler: DriverUpscaler.nvidia);
+        };
+        unawaited(VideoPictureStore.setDriverUpscaling(true));
+        async.flushMicrotasks();
+        final video = controller();
+        video.setPictureView((width: 1920, height: 1080));
+        load(async, video, '$_bridge/small.mp4');
+        final engine = made.single..hwdec.value = 'd3d11va';
+        async.elapse(MediaKitVideoPlayerController.pictureDelay * 2);
+        async.flushMicrotasks();
+        expect(probes, 1);
+        expect(engine.appliedPicture.filter, 'd3d11vpp=scaling-mode=nvidia:scale=3.0000');
+        expect(video.picture.value?.driver, isNull, reason: 'asked, mpv has not said yet');
+
+        engine.signals.add(const DriverSignal(DriverSignalKind.enabled, upscaler: DriverUpscaler.nvidia));
+        expect(video.picture.value?.driver?.kind, DriverSignalKind.enabled);
+        // mpv's vf holds the filter: not taken for a refusal
+        async.elapse(MediaKitVideoPlayerController.filterCheckDelay * 2);
+        async.flushMicrotasks();
+        expect(engine.appliedPicture.filter, isNotNull);
+        expect(probes, 1);
+
+        // A smaller window: the filter follows at its new scale (on battery as on the mains: the app does not read
+        // the power state for it, the user's choice decides)
+        video.setPictureView((width: 1280, height: 720));
+        async.elapse(MediaKitVideoPlayerController.pictureDelay * 2);
+        async.flushMicrotasks();
+        expect(engine.appliedPicture.filter, 'd3d11vpp=scaling-mode=nvidia:scale=2.0000');
+        expect(video.picture.value?.plan.driverOff, isNull);
+        video.dispose();
+        async.flushMicrotasks();
+        expect(engine.appliedPicture.isOriginal, isTrue);
+      });
+    });
+
+    test('refused by the driver: taken off for this video, the sharper picture left, the reason told', () {
+      fakeAsync((async) {
+        VideoPictureStore.probe.value = const DriverProbeResult(key: 'card', upscaler: DriverUpscaler.nvidia);
+        unawaited(VideoPictureStore.setDriverUpscaling(true));
+        async.flushMicrotasks();
+        final video = controller();
+        video.setPictureView((width: 1920, height: 1080));
+        load(async, video, '$_bridge/small.mp4');
+        final engine = made.single..hwdec.value = 'd3d11va';
+        async.elapse(MediaKitVideoPlayerController.pictureDelay * 2);
+        async.flushMicrotasks();
+        expect(engine.appliedPicture.filter, isNotNull);
+
+        engine.signals.add(
+          const DriverSignal(DriverSignalKind.refused, upscaler: DriverUpscaler.nvidia, reason: 'E_INVALIDARG'),
+        );
+        async.elapse(MediaKitVideoPlayerController.pictureDelay * 2);
+        async.flushMicrotasks();
+        expect(engine.appliedPicture.filter, isNull);
+        expect(engine.appliedPicture.sharper, isTrue);
+        expect(video.picture.value?.plan.driverOff, DriverOff.refused);
+        expect(video.picture.value?.driver?.reason, 'E_INVALIDARG');
+        video.dispose();
+        async.flushMicrotasks();
+      });
+    });
+
+    test('a filter mpv did not keep (its vf read back without it) counts as refused', () {
+      fakeAsync((async) {
+        VideoPictureStore.probe.value = const DriverProbeResult(key: 'card', upscaler: DriverUpscaler.nvidia);
+        unawaited(VideoPictureStore.setDriverUpscaling(true));
+        async.flushMicrotasks();
+        final video = controller();
+        video.setPictureView((width: 1920, height: 1080));
+        load(async, video, '$_bridge/small.mp4');
+        final engine = made.single..hwdec.value = 'd3d11va';
+        async.elapse(MediaKitVideoPlayerController.pictureDelay * 2);
+        async.flushMicrotasks();
+        expect(engine.appliedPicture.filter, isNotNull);
+        engine.properties['vf'] = '';
+        async.elapse(MediaKitVideoPlayerController.filterCheckDelay + MediaKitVideoPlayerController.pictureDelay * 2);
+        async.flushMicrotasks();
+        expect(engine.appliedPicture.filter, isNull);
+        expect(video.picture.value?.plan.driverOff, DriverOff.refused);
+        video.dispose();
+        async.flushMicrotasks();
+      });
+    });
+
+    test('an HDR video, or one the card does not decode: not asked', () {
+      fakeAsync((async) {
+        VideoPictureStore.probe.value = const DriverProbeResult(key: 'card', upscaler: DriverUpscaler.nvidia);
+        unawaited(VideoPictureStore.setDriverUpscaling(true));
+        async.flushMicrotasks();
+        final video = controller();
+        video.setPictureView((width: 1920, height: 1080));
+        load(async, video, '$_bridge/small.mp4');
+        final engine = made.single..hwdec.value = 'no';
+        async.elapse(MediaKitVideoPlayerController.pictureDelay * 2);
+        async.flushMicrotasks();
+        expect(engine.appliedPicture.filter, isNull);
+        expect(video.picture.value?.plan.driverOff, DriverOff.decoding);
+
+        engine.properties['video-params/gamma'] = 'pq';
+        unawaited(
+          VideoSource.init(path: '$_bridge/hdr.mp4', type: VideoSourceType.network).then(video.loadVideoSource),
+        );
+        async.flushMicrotasks();
+        engine.hwdec.value = 'd3d11va';
+        async.elapse(MediaKitVideoPlayerController.pictureDelay * 2);
+        async.flushMicrotasks();
+        expect(engine.appliedPicture.filter, isNull);
+        expect(video.picture.value?.plan.driverOff, DriverOff.hdr);
+        video.dispose();
+        async.flushMicrotasks();
+      });
+    });
+  });
+}

@@ -29,6 +29,13 @@
 // - an audio track this libmpv does not decode (TrueHD in the app's builds, release 47): another track of the file
 //   plays, in the same language first, when the tracks are listed and again when mpv says a decoder failed to open or
 //   no track plays a while after the first frame; [audioSwitch] tells the page, which says so (film_audio_choice.dart);
+// - the picture of a flat video (video_picture.dart): once the view tells its size ([setPictureView], only the flat
+//   view of the computers does), the texture of a video smaller than the view takes the size it is shown at with
+//   mpv's sharper scaler, and on Windows the graphics driver's upscaling where mpv said the driver accepts it and the
+//   settings ask for it (on by default: the driver asked in the background at the first video it suits); a change of
+//   the settings (the Enhance group of the viewer's menu, the settings page) applies to the video that plays, without
+//   a new open or a seek; given back before the player leaves the controller. The 360° player, the Spatial page and
+//   the Quest's films never tell a size, so their players stay as they are.
 // - a video without any audio track: [noAudio], from mpv's own track list once the file is open, for the "No sound"
 //   mark of the controls (desktop_audio_track_button.dart), so that a silent file is not taken for a fault.
 
@@ -38,10 +45,16 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:immich_mobile/desktop/platform/linux_launch_hints.dart';
 import 'package:immich_mobile/desktop/video/desktop_player.dart';
+import 'package:immich_mobile/desktop/video/driver_upscaling_probe.dart';
+import 'package:immich_mobile/desktop/video/gpu_decoders.dart';
+import 'package:immich_mobile/desktop/video/nvidia_app_setting.dart';
 import 'package:immich_mobile/desktop/video/player_pool.dart';
+import 'package:immich_mobile/desktop/video/player_resource_options.dart';
+import 'package:immich_mobile/desktop/video/video_picture.dart';
 import 'package:immich_mobile/domain/services/film_player/film_audio_choice.dart';
 import 'package:immich_mobile/domain/services/film_player/film_decoders.dart';
 import 'package:immich_mobile/domain/services/video_link_rule.dart';
+import 'package:immich_mobile/extensions/platform_extensions.dart';
 import 'package:logging/logging.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:native_video_player/native_video_player.dart';
@@ -253,6 +266,213 @@ class MediaKitVideoPlayerController with ChangeNotifier implements NativeVideoPl
   @visibleForTesting
   PlaybackEngine? get engine => _engine;
 
+  /// What the picture of the video is now (video_picture.dart), for the video details; null while none is asked
+  ValueListenable<PictureState?> get picture => _picture;
+  final _picture = ValueNotifier<PictureState?>(null);
+
+  /// The card the picture is planned for: by default what the decoder probe says (Windows), unknown elsewhere; the
+  /// tests and the integration test on a runner without a GPU give their own
+  @visibleForTesting
+  static Future<PictureGpu> Function() pictureGpu = _pictureGpuOfSystem;
+
+  /// The card the picture is planned for now ([pictureGpu]), for the settings page's default of the sharper picture
+  static Future<PictureGpu> pictureGpuInUse() => pictureGpu();
+
+  static Future<PictureGpu> _pictureGpuOfSystem() async =>
+      CurrentPlatform.isWindows ? pictureGpuOf(await DesktopGpuDecoders.adapter()) : PictureGpu.unknown;
+
+  /// How long the view's size rests before the picture follows it: a window being resized or going full screen asks
+  /// for one new texture, not one per frame
+  static const pictureDelay = Duration(milliseconds: 300);
+
+  /// How long after the driver's filter is set mpv's vf is read back: a filter mpv refuses at run time leaves the
+  /// chain as it was, without a line in the log of the app's level
+  static const filterCheckDelay = Duration(milliseconds: 1500);
+
+  /// The view's size in physical pixels, null until the view tells it ([setPictureView])
+  VideoFrameSize? _pictureView;
+
+  /// The headset view draws this player (renderer C's flat pass): the picture is the pool's meanwhile
+  bool _pictureHeld = false;
+  Timer? _pictureTimer;
+  bool _pictureListening = false;
+
+  /// What mpv said of the driver's filter since it was set last
+  DriverSignal? _driverSignal;
+
+  /// The driver's filter was refused for the video loaded now: not asked again for it
+  bool _driverRefused = false;
+  StreamSubscription<DriverSignal>? _driverSignals;
+
+  /// mpv's video-params/gamma of the video loaded now, read once its frames are sized
+  ({int generation, String gamma})? _gamma;
+
+  /// The view of this controller is laid out at [view] physical pixels (DesktopVideoView): the picture of its video
+  /// follows once that size rests ([pictureDelay])
+  void setPictureView(VideoFrameSize? view) {
+    if (_disposed || view == _pictureView) {
+      return;
+    }
+    _pictureView = view;
+    if (!_pictureListening) {
+      _pictureListening = true;
+      VideoPictureStore.settings.addListener(_schedulePicture);
+      VideoPictureStore.probe.addListener(_schedulePicture);
+      unawaited(VideoPictureStore.load());
+    }
+    _schedulePicture();
+  }
+
+  /// The headset view takes this player ([held] true, before renderer C attaches) or gives it back: the picture is
+  /// the pool's while it is held, so that renderer C sizes its frame from the video and never from a fixed texture
+  Future<void> holdPicture(bool held) async {
+    if (_pictureHeld == held) {
+      return;
+    }
+    _pictureHeld = held;
+    _pictureTimer?.cancel();
+    await _updatePicture();
+  }
+
+  void _schedulePicture() {
+    if (_disposed || _pictureView == null) {
+      return;
+    }
+    _pictureTimer?.cancel();
+    _pictureTimer = Timer(pictureDelay, () => unawaited(_updatePicture()));
+  }
+
+  Future<void> _updatePicture() async {
+    final engine = _engine;
+    final resource = _resource;
+    if (_disposed || _pictureView == null || engine == null || engine is! PictureEngine || resource == null) {
+      return;
+    }
+    final pictureEngine = engine as PictureEngine;
+    final generation = _generation;
+    try {
+      await VideoPictureStore.load();
+      final windows = CurrentPlatform.isWindows;
+      final settings = VideoPictureStore.settings.value;
+      // mpv's own word wins: a software OpenGL renderer under it gets no sharper picture (isSoftwareRendererLine)
+      final gpu = pictureEngine.softwareRenderer.value ? PictureGpu.software : await pictureGpu();
+      final wantsDriver = windows && settings.driverOn;
+      DriverUpscaler? offered;
+      var known = true;
+      var vendorAppReady = true;
+      if (wantsDriver) {
+        // Kept for this card (or answered this session), else not known yet: asked below
+        final key = await DriverUpscalingProbe.cardKey();
+        final answer = VideoPictureStore.probe.value;
+        if (answer != null && answer.key == key) {
+          offered = answer.upscaler;
+        } else {
+          known = false;
+        }
+        // On by default with an NVIDIA card: only where the NVIDIA app shows RTX Video Super Resolution as on
+        // (nvidia_app_setting.dart); neither the filter nor the driver's question before that
+        final card = cardIdsOf(key);
+        if (settings.driverUpscaling == null && card != null && card.vendor == nvidiaVendorId) {
+          vendorAppReady = await NvidiaAppSetting.superResolution(card.device) == VendorAppSetting.on;
+        }
+      }
+      final size = engine.videoSize.value;
+      final gamma = wantsDriver && size != null ? await _gammaOf(pictureEngine, generation) : null;
+      if (_disposed || generation != _generation || !identical(_engine, engine)) {
+        return;
+      }
+      final av2 = desktopResourceOptions.containsKey(resource) || _decodingOf?.call(resource) != null;
+      final content = av2 ? PictureContent.av2 : PictureContent.flat;
+      final inputs = PictureInputs(
+        content: content,
+        source: size,
+        view: _pictureView,
+        gpu: gpu,
+        settings: settings,
+        windows: windows,
+        offered: offered,
+        known: known,
+        hwdec: engine.hwdec.value,
+        gamma: gamma,
+        headset: _pictureHeld,
+        refused: _driverRefused,
+        vendorAppReady: vendorAppReady,
+      );
+      final plan = planPicture(inputs);
+      // Nothing known for this card: the driver is asked of mpv in the background while the video plays as it is, and
+      // the plan follows the answer (VideoPictureStore.probe). Turned on by the user, at once; on by default, only
+      // at the first video it suits, so that a video it would not suit never asks it
+      if (!known && (settings.driverUpscaling == true || driverWorthAsking(inputs))) {
+        unawaited(DriverUpscalingProbe.ensure(windows: windows));
+      }
+      if (!plan.sameDrawingAs(pictureEngine.appliedPicture)) {
+        if (!await _onEngine(engine, () => pictureEngine.applyPicture(plan, content))) {
+          return;
+        }
+        _log.fine('Picture: $plan');
+        if (plan.filter != null) {
+          _driverSignal = null;
+          unawaited(_checkFilter(pictureEngine, plan, generation));
+        }
+      }
+      if (!_disposed && identical(_engine, engine)) {
+        _picture.value = (plan: plan, driver: _driverSignal);
+      }
+    } catch (error, stackTrace) {
+      _log.warning('The picture of the video could not be set', error, stackTrace);
+    }
+  }
+
+  Future<String?> _gammaOf(PictureEngine engine, int generation) async {
+    final known = _gamma;
+    if (known != null && known.generation == generation) {
+      return known.gamma;
+    }
+    final gamma = (await engine.mpvProperty('video-params/gamma')).trim();
+    if (gamma.isEmpty) {
+      return null;
+    }
+    _gamma = (generation: generation, gamma: gamma);
+    return gamma;
+  }
+
+  /// mpv's vf read back once the driver's filter had time to be made: not there, mpv refused it at run time (and kept
+  /// the chain it had, which is the video as before)
+  Future<void> _checkFilter(PictureEngine engine, PicturePlan plan, int generation) async {
+    await Future<void>.delayed(filterCheckDelay);
+    if (_disposed || generation != _generation || !identical(_engine, engine) || engine.appliedPicture != plan) {
+      return;
+    }
+    final vf = await engine.mpvProperty('vf');
+    if (!vf.contains('d3d11vpp') && _driverSignal?.kind != DriverSignalKind.enabled) {
+      _onDriverSignal(const DriverSignal(DriverSignalKind.filterFailed, reason: 'vf'));
+    }
+  }
+
+  void _onDriverSignal(DriverSignal signal) {
+    final state = _picture.value;
+    if (_disposed || state == null || state.plan.upscaler == null) {
+      return;
+    }
+    _driverSignal = signal;
+    _picture.value = (plan: state.plan, driver: signal);
+    if (signal.kind != DriverSignalKind.enabled) {
+      // Refused, the filter would scale as a plain video processor, no better than mpv's own scaler: taken off for
+      // this video, the sharper picture left
+      _log.warning('The graphics driver refused its upscaling for this video: ${signal.reason ?? signal.kind.name}');
+      _driverRefused = true;
+      _schedulePicture();
+    }
+  }
+
+  /// The player as the pool gave it: the texture at the video's size, media_kit's scaler, no driver filter
+  Future<void> _resetPicture(PlaybackEngine engine) async {
+    _pictureTimer?.cancel();
+    if (engine is PictureEngine && !(engine as PictureEngine).appliedPicture.isOriginal) {
+      await (engine as PictureEngine).applyPicture(PicturePlan.original, PictureContent.flat);
+    }
+  }
+
   /// The language last picked in the audio track menu, chosen first for the next videos of the session
   static String? preferredAudioLanguage;
 
@@ -358,6 +578,8 @@ class MediaKitVideoPlayerController with ChangeNotifier implements NativeVideoPl
     _subtitleChoice = null;
     _externalSubtitles.value = const [];
     _pausedWhenReady = start > Duration.zero;
+    _driverRefused = false;
+    _driverSignal = null;
     onLinkChanged.value = null;
     _resumeWaitMs = null;
     // A load that fails the same way twice is still told to the page
@@ -664,6 +886,11 @@ class MediaKitVideoPlayerController with ChangeNotifier implements NativeVideoPl
     _silenceTimer?.cancel();
     _positionTimer?.cancel();
     _linkTimer?.cancel();
+    _pictureTimer?.cancel();
+    if (_pictureListening) {
+      VideoPictureStore.settings.removeListener(_schedulePicture);
+      VideoPictureStore.probe.removeListener(_schedulePicture);
+    }
     final engine = _engine;
     final resource = _resource;
     _unbind();
@@ -814,6 +1041,11 @@ class MediaKitVideoPlayerController with ChangeNotifier implements NativeVideoPl
 
   Future<void> _undoPrepare(PlaybackEngine engine) async {
     try {
+      await _resetPicture(engine);
+    } catch (error, stackTrace) {
+      _log.warning('Could not give the picture of the player back', error, stackTrace);
+    }
+    try {
       await _unprepare?.call(engine);
     } catch (error, stackTrace) {
       _log.warning('Could not give the player back as the pool gave it', error, stackTrace);
@@ -855,6 +1087,12 @@ class MediaKitVideoPlayerController with ChangeNotifier implements NativeVideoPl
     engine.subtitleTrack.addListener(_onSubtitleTrack);
     engine.hwdec.addListener(_onDecoding);
     engine.videoSize.addListener(_onDecoding);
+    engine.hwdec.addListener(_schedulePicture);
+    engine.videoSize.addListener(_schedulePicture);
+    if (engine is PictureEngine) {
+      _driverSignals = (engine as PictureEngine).driverSignals.listen(_onDriverSignal);
+      (engine as PictureEngine).softwareRenderer.addListener(_schedulePicture);
+    }
     _events = engine.events.listen(_onEvent);
     _audioFailures = engine.audioDecoderFailures.listen(_onAudioDecoderFailure);
     _videoController.value = engine.videoController;
@@ -886,6 +1124,14 @@ class MediaKitVideoPlayerController with ChangeNotifier implements NativeVideoPl
     engine.subtitleTrack.removeListener(_onSubtitleTrack);
     engine.hwdec.removeListener(_onDecoding);
     engine.videoSize.removeListener(_onDecoding);
+    engine.hwdec.removeListener(_schedulePicture);
+    engine.videoSize.removeListener(_schedulePicture);
+    if (engine is PictureEngine) {
+      (engine as PictureEngine).softwareRenderer.removeListener(_schedulePicture);
+    }
+    unawaited(_driverSignals?.cancel());
+    _driverSignals = null;
+    _picture.value = null;
     unawaited(_events?.cancel());
     _events = null;
     unawaited(_audioFailures?.cancel());

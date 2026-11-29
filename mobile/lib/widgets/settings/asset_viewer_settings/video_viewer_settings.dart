@@ -7,6 +7,7 @@ import 'package:immich_mobile/constants/enums.dart';
 import 'package:immich_mobile/desktop/spatial/spatial_head_setting.dart';
 import 'package:immich_mobile/desktop/spatial/spatial_view_settings.dart';
 import 'package:immich_mobile/desktop/video/av2_setting.dart';
+import 'package:immich_mobile/desktop/video/video_picture_setting.dart';
 import 'package:immich_mobile/desktop/video/xr/headset_view_setting.dart';
 import 'package:immich_mobile/domain/services/video_source_policy.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
@@ -132,6 +133,9 @@ class VideoViewerSettings extends HookConsumerWidget {
             title: context.t.setting_immersive_reverse_turn_title,
             subtitle: context.t.setting_immersive_reverse_turn_subtitle,
           ),
+        // Immuch360 Desktop: the picture of the flat videos, sharper, and on Windows the graphics driver's upscaling
+        // (lib/desktop/video/video_picture.dart)
+        if (CurrentPlatform.isDesktop) const VideoPictureSetting(),
         // Immuch360 Desktop: the AV2 videos, decoded by the processor (lib/desktop/video/av2_setting.dart)
         if (CurrentPlatform.isDesktop) const Av2VideoSetting(),
         // Immuch360 Desktop: View in headset, a PC VR headset through OpenXR, Windows only for now

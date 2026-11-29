@@ -755,6 +755,9 @@ class HeadsetFlatPlayer {
     }
     // Another player of the pool: renderer C off on the one before
     await detach();
+    // The texture back at the video's size and mpv's filters as the pool gives them before renderer C takes the
+    // player (video_picture.dart): renderer C sizes its frame from the video
+    await controller.holdPicture(true);
     final renderer = _renderer = PluginRenderer.forController(videoController);
     _rendererOf = videoController;
     final size = controller.decoding.value.size;
@@ -769,6 +772,7 @@ class HeadsetFlatPlayer {
       _renderer = null;
       _rendererOf = null;
       await renderer.dispose();
+      await controller.holdPicture(false);
     }
     return attached.ok;
   }
@@ -778,6 +782,9 @@ class HeadsetFlatPlayer {
     _renderer = null;
     _rendererOf = null;
     await renderer?.dispose();
+    if (renderer != null) {
+      await controller.holdPicture(false);
+    }
   }
 
   /// The frame's subtitles off ([hidden]) or back as they were

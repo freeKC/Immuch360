@@ -15,6 +15,9 @@ import 'package:immich_mobile/constants/locales.dart';
 import 'package:immich_mobile/desktop/ai/sbs_view_modes.dart';
 import 'package:immich_mobile/desktop/ai/scene_preview/scene_preview.dart'
     show DesktopScenePreviewButton, SceneFile, sceneFileOfAssetProvider;
+import 'package:immich_mobile/desktop/video/desktop_enhance_menu.dart';
+import 'package:immich_mobile/desktop/video/media_kit_controller_adapter.dart';
+import 'package:immich_mobile/desktop/video/video_picture.dart';
 import 'package:immich_mobile/domain/models/ai_immersive/ai_components_manifest.dart';
 import 'package:immich_mobile/domain/models/ai_immersive/immersive_format.dart';
 import 'package:immich_mobile/domain/models/ai_immersive/immersive_xmp.dart';
@@ -4467,6 +4470,92 @@ void main() {
         ],
       );
       expect(exploreButton, findsNothing);
+    });
+  });
+
+  group('ViewerTopAppBar Enhance group of a video on a computer (lot 2 of the video enhancement)', () {
+    final group = find.byKey(const Key('video_enhance_group'));
+    final ownButton = find.byKey(const Key('video_enhance_button'));
+
+    setUp(() {
+      VideoPictureStore.folder = () async => throw const FileSystemException('no folder in this test');
+      VideoPictureStore.forget();
+      MediaKitVideoPlayerController.pictureGpu = () async => PictureGpu.dedicated;
+    });
+
+    tearDown(VideoPictureStore.forget);
+
+    /// [body] on [platform], the override given back before the test ends, as the framework asks
+    Future<void> on(TargetPlatform platform, Future<void> Function() body) async {
+      debugDefaultTargetPlatformOverride = platform;
+      try {
+        await body();
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    }
+
+    Future<void> openMenu(WidgetTester tester) async {
+      await tester.tap(kebabMenu);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets("a video's menu holds the group, its switch turned without closing the menu", (tester) async {
+      await on(TargetPlatform.windows, () async {
+        await pumpTopBar(tester, owned(type: .video, width: 854, height: 480));
+        expect(group, findsNothing, reason: 'in the menu, not in the bar');
+        await openMenu(tester);
+        expect(group, findsOneWidget);
+        expect(find.text('Enhance'), findsOneWidget);
+        final sharper = find.byKey(const Key('video_enhance_sharper'));
+        expect(tester.widget<SwitchListTile>(sharper).value, isTrue, reason: 'on by default with a card of its own');
+        await tester.tap(sharper);
+        await tester.pumpAndSettle();
+        expect(VideoPictureStore.settings.value.sharper, isFalse);
+        expect(group, findsOneWidget, reason: 'the menu stays open');
+        expect(tester.widget<SwitchListTile>(sharper).value, isFalse);
+        expect(find.byKey(const Key('video_enhance_driver')), findsOneWidget);
+      });
+    });
+
+    testWidgets('no group for a photo, on a phone, a tablet, a TV layout, or the Quest', (tester) async {
+      await on(TargetPlatform.windows, () async {
+        await pumpTopBar(tester, owned(width: 4000, height: 3000));
+        await openMenu(tester);
+        expect(group, findsNothing, reason: 'a photo');
+        expect(desktopEnhanceMenuChildren(isVideo: true, tv: true), isEmpty, reason: 'the remote control layout');
+        expect(desktopEnhancePopupEntries<void>(isVideo: true, tv: true), isEmpty);
+        expect(desktopEnhanceButton(tv: true), isNull);
+        expect(desktopEnhanceMenuChildren(isVideo: true, tv: false), hasLength(2));
+      });
+      for (final (platform, quest) in [
+        (TargetPlatform.android, false),
+        (TargetPlatform.android, true),
+        (TargetPlatform.iOS, false),
+      ]) {
+        await on(platform, () async {
+          await pumpTopBar(tester, owned(type: .video, width: 854, height: 480), horizonOs: quest);
+          await openMenu(tester);
+          expect(group, findsNothing, reason: '$platform, Quest $quest');
+          expect(ownButton, findsNothing, reason: '$platform, Quest $quest');
+          expect(desktopEnhanceMenuChildren(isVideo: true, tv: false), isEmpty);
+          expect(desktopEnhancePopupEntries<void>(isVideo: true, tv: false), isEmpty);
+          expect(desktopEnhanceButton(tv: false), isNull);
+        });
+      }
+    });
+
+    testWidgets('the read only mode of a computer, which has no menu: a button of its own for a video', (tester) async {
+      await on(TargetPlatform.windows, () async {
+        await pumpTopBar(tester, owned(type: .video, width: 854, height: 480), readonly: true);
+        expect(kebabMenu, findsNothing);
+        expect(ownButton, findsOneWidget);
+        await tester.tap(ownButton);
+        await tester.pumpAndSettle();
+        expect(group, findsOneWidget);
+        await pumpTopBar(tester, owned(width: 4000, height: 3000), readonly: true);
+        expect(ownButton, findsNothing, reason: 'a photo');
+      });
     });
   });
 }

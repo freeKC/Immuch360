@@ -8,7 +8,9 @@
 // streams in desktop_decoder_measures.json in the app's support folder (no file name, path or address: only what
 // describes the video format). A later question about the same kind of video (DesktopVideoDecoderApi.canDecode)
 // answers from the measure: a video that dropped frames there plays the server's transcoded stream next time, with the
-// message the phones show.
+// message the phones show. A playback whose picture the player draws otherwise than before (the sharper picture or the
+// graphics driver's upscaling, video_picture.dart) is not measured: what it drops may be the drawing's, not the
+// decoder's.
 //
 // Beside the measures of this computer, the measures made on the laptop the desktop app was developed on
 // (phase 2a and 2b of plan 20: an i9-13980HX with an Intel UHD and an RTX 4060 Laptop) answer until this computer has
@@ -27,6 +29,7 @@ import 'package:flutter/widgets.dart';
 import 'package:immich_mobile/desktop/video/av2_playback.dart';
 import 'package:immich_mobile/desktop/video/desktop_player.dart';
 import 'package:immich_mobile/desktop/video/gpu_decoders.dart';
+import 'package:immich_mobile/desktop/video/video_picture.dart';
 import 'package:immuch_desktop_video/immuch_desktop_video.dart';
 import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
@@ -597,8 +600,19 @@ class PlaybackDecodeSampler {
     }
   }
 
+  /// Whether the player draws the picture otherwise than the pool gives it (video_picture.dart): a texture at the
+  /// view's size with mpv's spline36 scaler, or the graphics driver's filter. Its cost, or a new texture when the
+  /// window is resized, is the drawing's and not the decoder's, so such a window is no measure of the decoder.
+  bool get _pictureChanged {
+    final engine = _engine;
+    return engine is PictureEngine && !(engine as PictureEngine).appliedPicture.isOriginal;
+  }
+
   /// The measure of the try [attempt], null when the playback was not steady enough to say anything
   Future<DecodeMeasure?> _take(int attempt) async {
+    if (_pictureChanged) {
+      return null;
+    }
     final positionBefore = _engine.position.value;
     final dropsBefore = await _int('frame-drop-count') + await _int('decoder-frame-drop-count');
     final started = _now();
@@ -610,7 +624,7 @@ class PlaybackDecodeSampler {
     final dropsAfter = await _int('frame-drop-count') + await _int('decoder-frame-drop-count');
     final played = (_engine.position.value - positionBefore).inMicroseconds / Duration.microsecondsPerSecond;
     // A seek inside the window (the position jumped, either way) or the window hidden: not a measure
-    if (attempt != _try || elapsed <= 0 || played < 0 || played > elapsed * 1.1 || !_appShown()) {
+    if (attempt != _try || elapsed <= 0 || played < 0 || played > elapsed * 1.1 || !_appShown() || _pictureChanged) {
       return null;
     }
     // Another speed than normal, or two streams stacked by a filter (raw two lens files, whose player measures
