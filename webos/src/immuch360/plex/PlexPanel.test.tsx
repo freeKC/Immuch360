@@ -212,3 +212,26 @@ test("a Samsung TV: AVPlay plays the Matroska film as it is, Plex's track names,
 		delete (window as {webapis?: unknown}).webapis;
 	}
 });
+
+test('a Samsung TV: AVPlay failing on the Matroska film hands it to the server conversion at the same place', async () => {
+	// eslint-disable-next-line @typescript-eslint/no-require-imports
+	const {fakeAvplay} = require('../video/fakeAvplay');
+	const avplay = fakeAvplay({durationMs: 7320000});
+	(window as {tizen?: unknown}).tizen = {application: {}};
+	(window as {webapis?: unknown}).webapis = {avplay: avplay.api, appcommon: {AppCommonScreenSaverState: {SCREEN_SAVER_OFF: 0, SCREEN_SAVER_ON: 1}, setScreenSaver: () => {}}};
+	try {
+		await signInAndOpenServer();
+		fireEvent.click(screen.getAllByText('A Made Up Film')[0]!);
+		fireEvent.click(await screen.findByText('Resume at 1:12:03'));
+		await waitFor(() => expect(avplay.names()).toContain('prepareAsync'), {timeout: 3000});
+		act(() => avplay.prepareFail('PLAYER_ERROR_NOT_SUPPORTED_FILE'));
+		await waitFor(() => expect(document.querySelector('[data-plex-player]')?.getAttribute('data-plex-player')).toBe('convert'));
+		await waitFor(() => expect(document.querySelector('[data-plex-engine]')?.getAttribute('data-plex-engine')).toBe('html'));
+		await waitFor(() => expect(document.querySelector('video source')?.getAttribute('src')).toMatch(/start\.m3u8/));
+		const decision = fake.requests().find((r: {path: string}) => r.path === '/video/:/transcode/universal/decision');
+		expect(decision.query.offset).toBe('4323.000');
+	} finally {
+		delete (window as {tizen?: unknown}).tizen;
+		delete (window as {webapis?: unknown}).webapis;
+	}
+});

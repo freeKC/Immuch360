@@ -5147,6 +5147,7 @@
   "webos_plex_no_secure_address": "This Plex server has no secure address this TV can use. In Plex, check that the server is claimed and that its secure connections are on (Settings, Network).",
   "webos_plex_no_server": "This Plex account has no server this TV can reach.",
   "webos_plex_no_shows": "This library has no shows yet.",
+  "webos_plex_not_found": "The Plex server no longer has this item. It may have been moved or removed: go back and open it again.",
   "webos_plex_on_deck": "On Deck",
   "webos_plex_open_show": "All the episodes",
   "webos_plex_play": "Play",

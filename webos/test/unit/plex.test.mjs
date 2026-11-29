@@ -531,3 +531,17 @@ describe('sign out', () => {
 		assert.equal(plexIdentity(store).clientId.length, 32);
 	});
 });
+
+describe('what the Plex screens say', () => {
+	test('a sleeping server, a refused token, a missing item, an unreadable file, a server with no secure address; never the address', async () => {
+		const {plexErrorText, signInErrorText} = await import('../../src/immuch360/plex/messages.ts');
+		assert.match(plexErrorText(new PlexError('stopped')), /stopped answering/);
+		assert.match(plexErrorText(new PlexError('unreachable')), /NAS may be asleep/);
+		assert.match(plexErrorText(new PlexError('refused', 401)), /refused this token/);
+		assert.match(plexErrorText(new PlexError('not_found', 404)), /no longer has this item/);
+		assert.match(plexErrorText(new PlexError('not_found', 404), {file: true}), /cannot read this film's file/);
+		assert.match(plexErrorText(new PlexError('no_connection')), /no secure address/);
+		assert.match(signInErrorText(new PlexError('unreachable')), /plex\.tv does not answer/);
+		assert.match(signInErrorText(new PlexError('refused', 401)), /refused the sign in/);
+	});
+});

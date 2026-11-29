@@ -4,8 +4,8 @@
 import {t} from '../i18n';
 import {PlexError} from './client';
 
-/** The words of a failure of a Plex server (not plex.tv: signInErrorText) */
-export function plexErrorText(error: unknown): string {
+/** The words of a failure of a Plex server (not plex.tv: signInErrorText); file: the failure of a film's file */
+export function plexErrorText(error: unknown, {file = false}: {file?: boolean} = {}): string {
 	const code = error instanceof PlexError ? error.code : 'unreachable';
 	switch (code) {
 		case 'stopped':
@@ -17,7 +17,7 @@ export function plexErrorText(error: unknown): string {
 		case 'other_server':
 			return t('plex_server_other');
 		case 'not_found':
-			return t('plex_film_file_unreadable');
+			return file ? t('plex_film_file_unreadable') : t('webos_plex_not_found');
 		case 'no_connection':
 			return t('webos_plex_no_secure_address');
 		case 'unreachable':

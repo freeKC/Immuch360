@@ -156,7 +156,7 @@ export const PlexPlayer: React.FC<{nav: PlexNavigation; request: PlayRequest}> =
 			(error) => {
 				clearTimeout(waitingTimer);
 				if (!alive || (error instanceof PlexError && error.code === 'cancelled')) return;
-				const text = convert && error instanceof PlexError && error.code === 'status' ? t('webos_plex_cannot_convert') : plexErrorText(error);
+				const text = convert && error instanceof PlexError && error.code === 'status' ? t('webos_plex_cannot_convert') : plexErrorText(error, {file: true});
 				setPhase({kind: 'failed', text});
 			}
 		);
@@ -178,10 +178,15 @@ export const PlexPlayer: React.FC<{nav: PlexNavigation; request: PlayRequest}> =
 	}, [source]); // eslint-disable-line react-hooks/exhaustive-deps
 
 	// AVPlay failing: the HTML element at the same time; the HTML element failing: the server converts it
-	const onAvplayFailed = useCallback((failure: AvplayFailure) => {
-		setStartAt(failure.at || 0);
-		setEngine('html');
-	}, []);
+	const onAvplayFailed = useCallback(
+		(failure: AvplayFailure) => {
+			setStartAt(failure.at || 0);
+			setEngine('html');
+			// A file the video element cannot play either goes to the server's conversion at once
+			if (media && planPlayback(media, decodersFor('html')).mode === 'convert') setConvert(true);
+		},
+		[media]
+	);
 	// (a <source> the element cannot play raises its error on the <source>, the element's own error stays null; a file
 	// that never starts within VIDEO_STALL_MS fails the same way)
 	const handOver = useCallback(() => {
