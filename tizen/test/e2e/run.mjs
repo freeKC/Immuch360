@@ -601,6 +601,8 @@ async function main() {
 	const inScreen = (id) => `(function () { var a = document.activeElement; return !!(a && a.closest && a.closest('[data-plex-screen="${id}"]')); })()`;
 	const inside = (selector) => `(function () { var a = document.activeElement; return !!(a && a.closest && a.closest(${JSON.stringify(selector)})); })()`;
 	const inPlayer = inside('[data-plex-player]');
+	// The films page with posters (the rows far from the view hold none: a poster deep in the library is not in the page)
+	const filmsShown = `!!document.querySelector('[data-plex-screen="plex-grid"] [data-plex-key^="item:"]')`;
 	const inPlayerTop = inside('[data-spotlight-id="plex-player-top"]');
 	// The data-plex-key of the focused poster, and the index of its row among the rows of the page
 	const focusedPoster = `(function () {
@@ -635,14 +637,15 @@ async function main() {
 	let played = null;
 	await step('Plex: a film library, a film page, the player as it is or converted by the server, the timeline reports, Back to the poster', async () => {
 		await click(await waitFor(leafByText('Movies'), 'the Movies library'));
-		await waitFor(hasText('Made Up Film 0001'), 'the films page', 20000);
+		await waitFor(filmsShown, 'the films page', 20000);
 		// The focus on the first poster, not on the header's Back
 		await waitFor(`(function () { var f = ${focusedPoster}; var first = document.querySelector('[data-plex-key^="item:"]'); return !!f && !!first && f.key === first.getAttribute('data-plex-key'); })()`, 'the focus on the first poster', 10000);
 		// The pictures of the posters near the screen only, from the server's photo transcoder
 		await waitFor(`(function () { var i = document.querySelector('[data-plex-key^="item:"] img'); return !!i && i.complete && i.naturalWidth > 0; })()`, 'the posters of the photo transcoder', 20000);
 		if (!plexRequests('/photo/:/transcode').every((r) => r.query['X-Plex-Token'] === 'transient')) throw new Error('a poster without the transient token');
 		await shot('07-plex-films');
-		await click(await waitFor(centreOf('[data-plex-key="item:10001"]'), 'a poster'));
+		// A film of the newest year (in the first rows), with no position to resume from
+		await click(await waitFor(centreOf('[data-plex-key="item:10023"]'), 'a poster'));
 		await waitFor(`!!document.querySelector('[data-plex-key="play"]')`, 'the film page', 20000);
 		await waitFor(inScreen('plex-item'), 'the focus on the film page (Play)', 10000);
 		await shot('07b-plex-film');
@@ -697,7 +700,7 @@ async function main() {
 		}
 		await waitFor(`!!document.querySelector('[data-plex-key="play"]')`, 'the film page again', 10000);
 		await key(KEY.back);
-		await waitFor(hasText('Made Up Film 0001'), 'Back to the films page', 10000);
+		await waitFor(filmsShown, 'Back to the films page', 10000);
 		await waitFor(inScreen('plex-grid'), 'the focus back in the films page', 10000);
 		return {played, h264: h264 || 'no', timeline: plexRequests('/:/timeline').map((r) => r.query.state), keys};
 	});
@@ -717,7 +720,7 @@ async function main() {
 		if (!(await evaluate(leafByText('Retry')))) throw new Error('no Retry with the error');
 		// The breaker of the server probes it by itself: the page comes back without a key once it answers
 		plex.fake.state.down = false;
-		await waitFor(`!document.querySelector('[data-plex-error]') && ${hasText('Made Up Film 0001')}`, 'the films again once the server answers', 60000);
+		await waitFor(`!document.querySelector('[data-plex-error]') && ${filmsShown}`, 'the films again once the server answers', 60000);
 		return {said};
 	});
 
@@ -745,7 +748,7 @@ async function main() {
 			// The 60 films again, for the steps after this one
 			plex.fake.state.films = fakePlex.madeUpFilms(60);
 			await click(await waitFor(centreOf('[aria-label="Refresh"]'), 'the Refresh button')).catch(() => {});
-			await waitFor(`document.querySelectorAll('[data-plex-row]').length < 30 && ${hasText('Made Up Film 0001')}`, 'the 60 films again', 20000).catch(() => {});
+			await waitFor(`document.querySelectorAll('[data-plex-row]').length < 30 && ${filmsShown}`, 'the 60 films again', 20000).catch(() => {});
 		}
 	});
 
