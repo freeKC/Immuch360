@@ -45,13 +45,13 @@ PictureInputs _inputs({
 
 const _driverOn = VideoPictureSettings(driverUpscaling: true);
 
-GpuAdapter _adapter({bool integrated = false, bool software = false}) => GpuAdapter(
+GpuAdapter _adapter({bool integrated = false, bool software = false, int? dedicatedMB}) => GpuAdapter(
   index: -1,
   name: integrated ? 'Intel(R) UHD Graphics' : 'NVIDIA GeForce RTX 4060 Laptop GPU',
   vendorId: integrated ? 0x8086 : 0x10DE,
   deviceId: integrated ? 0xa788 : 0x28e0,
   driver: '32.0.16.1656',
-  dedicatedMB: integrated ? 128 : 7956,
+  dedicatedMB: dedicatedMB ?? (integrated ? 128 : 7956),
   sharedMB: 8000,
   integrated: integrated,
   software: software,
@@ -65,6 +65,9 @@ void main() {
       expect(pictureGpuOf(_adapter(integrated: true)), PictureGpu.integrated);
       expect(pictureGpuOf(null), PictureGpu.unknown);
       expect(pictureGpuOf(_adapter(software: true)), PictureGpu.software);
+      // A card of 2 GB counts as an integrated chip: the 4K budget and the default want 4 GB of its own
+      expect(pictureGpuOf(_adapter(dedicatedMB: 2048)), PictureGpu.integrated);
+      expect(pictureGpuOf(_adapter(dedicatedMB: 4096)), PictureGpu.dedicated);
       expect(sharperBudgetFor(PictureGpu.dedicated), (maxHeight: 2160, maxPixels: 3840 * 2160));
       // What the 1440 line cap of every texture already allowed
       expect(sharperBudgetFor(PictureGpu.integrated), (maxHeight: 1440, maxPixels: 2560 * 1440));
@@ -179,9 +182,24 @@ void main() {
       expect(planPicture(_inputs(view: null)).isOriginal, isTrue);
     });
 
-    test('an integrated chip: within the 1440 line cap', () {
-      expect(planPicture(_inputs(gpu: PictureGpu.integrated)).texture, (width: 2560, height: 1438));
-      expect(planPicture(_inputs(gpu: PictureGpu.unknown)).texture, (width: 2560, height: 1438));
+    test('an integrated chip, or Linux and macOS: off by default, within the 1440 line cap once turned on', () {
+      for (final gpu in [PictureGpu.integrated, PictureGpu.unknown]) {
+        final plan = planPicture(_inputs(gpu: gpu));
+        expect(plan.isOriginal, isTrue, reason: '$gpu');
+        expect(plan.sharperOff, SharperOff.byDefault);
+        expect(plan.mpvOptions(PictureContent.flat), {'scale': 'bilinear', 'vf': ''});
+        final on = planPicture(_inputs(gpu: gpu, settings: const VideoPictureSettings(sharper: true)));
+        expect(on.texture, (width: 2560, height: 1438));
+        expect(on.sharper, isTrue);
+      }
+      // On by default only on a card with memory of its own, the kind it was measured on
+      expect(planPicture(_inputs()).texture, (width: 3200, height: 1798));
+      expect(planPicture(_inputs()).sharper, isTrue);
+      expect(planPicture(_inputs(settings: const VideoPictureSettings(sharper: false))).sharperOff, SharperOff.setting);
+      expect(
+        planPicture(_inputs(gpu: PictureGpu.software, settings: const VideoPictureSettings(sharper: true))).sharperOff,
+        SharperOff.software,
+      );
     });
   });
 
@@ -234,7 +252,11 @@ void main() {
 
     test('off by default, and each reason it is not asked', () {
       expect(const VideoPictureSettings().driverUpscaling, isFalse);
-      expect(const VideoPictureSettings().sharper, isTrue);
+      expect(const VideoPictureSettings().sharper, isNull);
+      expect(const VideoPictureSettings().sharperOn(PictureGpu.dedicated), isTrue);
+      expect(const VideoPictureSettings().sharperOn(PictureGpu.integrated), isFalse);
+      expect(const VideoPictureSettings().sharperOn(PictureGpu.unknown), isFalse);
+      expect(const VideoPictureSettings().sharperOn(PictureGpu.software), isFalse);
       expect(driver(settings: const VideoPictureSettings()).driverOff, DriverOff.setting);
       expect(driver(windows: false).driverOff, DriverOff.notWindows);
       expect(driver(offered: null).driverOff, DriverOff.notOffered);
@@ -342,11 +364,46 @@ void main() {
       await folder.delete(recursive: true);
     });
 
-    test('the defaults without a file: the sharper picture on, the driver upscaling off, no probe', () async {
+    test('the defaults without a file: the sharper picture not set, the driver upscaling off, no probe', () async {
       await VideoPictureStore.load();
       expect(VideoPictureStore.settings.value, const VideoPictureSettings());
+      expect(VideoPictureStore.settings.value.sharper, isNull);
       expect(VideoPictureStore.probe.value, isNull);
     });
+
+    test(
+      'the sharper picture not set is not written, and an answer that only held that time stays in memory',
+      () async {
+        await VideoPictureStore.setDriverUpscaling(false);
+        for (final reason in ['decoding', 'no-answer', 'failed']) {
+          await VideoPictureStore.remember(DriverProbeResult(key: 'k', reason: reason));
+          expect(VideoPictureStore.probe.value!.lasting, isFalse, reason: reason);
+          final json = jsonDecode(File(p.join(folder.path, VideoPictureStore.fileName)).readAsStringSync());
+          expect(json, {'driverUpscaling': false}, reason: reason);
+          expect(VideoPictureStore.probe.value?.reason, reason, reason: 'kept for the session');
+        }
+        // A refusal with mpv's own reason, or the filter mpv could not make, holds until the card or driver changes
+        await VideoPictureStore.remember(const DriverProbeResult(key: 'k', reason: 'E_INVALIDARG'));
+        expect(VideoPictureStore.probe.value!.lasting, isTrue);
+        expect(const DriverProbeResult(key: 'k', reason: 'filter').lasting, isTrue);
+        VideoPictureStore.forget();
+        await VideoPictureStore.load();
+        expect(VideoPictureStore.probe.value, const DriverProbeResult(key: 'k', reason: 'E_INVALIDARG'));
+        expect(VideoPictureStore.settings.value.sharper, isNull);
+
+        // A file of the first builds of the lot, with an answer that only held that time: not believed
+        File(p.join(folder.path, VideoPictureStore.fileName)).writeAsStringSync(
+          jsonEncode({
+            'sharper': true,
+            'probe': {'key': 'k', 'upscaler': null, 'reason': 'no-answer'},
+          }),
+        );
+        VideoPictureStore.forget();
+        await VideoPictureStore.load();
+        expect(VideoPictureStore.probe.value, isNull);
+        expect(VideoPictureStore.settings.value.sharper, isTrue);
+      },
+    );
 
     test('kept and read again, with what the probe found for the card', () async {
       await VideoPictureStore.setSharper(false);

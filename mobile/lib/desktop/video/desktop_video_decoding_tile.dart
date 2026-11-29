@@ -115,7 +115,8 @@ String driverUpscalerName(DriverUpscaler upscaler) => switch (upscaler) {
 /// The words for a reason the probe kept (driver_upscaling_probe.dart): its own codes, else mpv's words as they are
 String driverProbeReasonText(Translations t, String? reason) => switch (reason) {
   'decoding' => t.video_picture_reason_decoding,
-  'filter' || 'vf' => t.video_picture_reason_filter,
+  'filter' => t.video_picture_reason_filter,
+  'vf' => t.video_picture_reason_not_kept,
   'failed' => t.video_picture_reason_failed,
   null || 'no-answer' => t.video_picture_reason_no_answer,
   _ => reason,
@@ -131,6 +132,7 @@ List<String> videoPictureLines(Translations t, PictureState state) {
     null when texture != null => t.video_picture_sharper_on(width: '${texture.width}', height: '${texture.height}'),
     null || SharperOff.noSize => null,
     SharperOff.setting => t.video_picture_sharper_off_setting,
+    SharperOff.byDefault => t.video_picture_sharper_off_default,
     SharperOff.content => t.video_picture_sharper_off_content,
     SharperOff.headset => t.video_picture_sharper_off_headset,
     SharperOff.notLarger => t.video_picture_sharper_off_larger,
@@ -142,26 +144,22 @@ List<String> videoPictureLines(Translations t, PictureState state) {
   lines.add(sharper);
   final upscaler = plan.upscaler;
   final driver = state.driver;
+  // A refusal is the driver's; a filter mpv could not make, or did not keep, never reached the driver
+  String offLine(String name, DriverSignal signal) => signal.kind == DriverSignalKind.refused
+      ? t.video_picture_driver_refused(name: name, reason: driverProbeReasonText(t, signal.reason))
+      : t.video_picture_driver_not_set_up(name: name, reason: driverProbeReasonText(t, signal.reason));
   if (upscaler != null) {
     final name = driverUpscalerName(upscaler);
     lines.add(switch (driver?.kind) {
       null => t.video_picture_driver_asked(name: name),
       DriverSignalKind.enabled => t.video_picture_driver_on(name: name),
-      DriverSignalKind.refused || DriverSignalKind.filterFailed => t.video_picture_driver_refused(
-        name: name,
-        reason: driverProbeReasonText(t, driver?.reason),
-      ),
+      DriverSignalKind.refused || DriverSignalKind.filterFailed => offLine(name, driver!),
     });
     return lines;
   }
   final refusedBy = driver?.upscaler;
   if (plan.driverOff == DriverOff.refused && driver != null && driver.kind != DriverSignalKind.enabled) {
-    lines.add(
-      t.video_picture_driver_refused(
-        name: refusedBy == null ? t.video_picture_driver_title : driverUpscalerName(refusedBy),
-        reason: driverProbeReasonText(t, driver.reason),
-      ),
-    );
+    lines.add(offLine(refusedBy == null ? t.video_picture_driver_title : driverUpscalerName(refusedBy), driver));
     return lines;
   }
   final reason = switch (plan.driverOff) {

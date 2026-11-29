@@ -5,10 +5,12 @@
 // reads what mpv says of it. mpv's VERBOSE line "NVIDIA RTX Super Resolution enabled." (or Intel's) means the driver
 // took the vendor's extension; its WARN "Failed to enable ..." that it refused it; "Creating filter 'd3d11vpp' failed."
 // that mpv could not make the filter at all (no Direct3D 11 video device). A clip the card's decoder did not decode
-// (d3d11va) gives no answer: the filter takes the card's own frames. The answer is kept with the card's model and
-// driver version (gpuKeyOf), so the probe runs again after a driver update. It runs when the video settings show the
-// setting, and before a video plays with the setting on when nothing is kept for this card: about a second of work
-// for the graphics card, once.
+// (d3d11va) gives no answer: the filter takes the card's own frames. A lasting answer (accepted, or refused with mpv's
+// reason) is kept with the card's model and driver version (gpuKeyOf), so the probe runs again after a driver update;
+// an answer that may only hold for that time (no player, no answer, the clip not decoded) is kept for the session
+// only, and asked again when the user turns the setting on. It runs only once the user asked for the driver's
+// upscaling: when the setting is turned on, and before a video plays with the setting on when nothing is known for
+// this card (a driver updated since). About a second of work for the graphics card, in the app's process.
 //
 // The clip: libx264 at its slowest preset on FFmpeg's gradients source, its SEI and metadata taken out, made on
 // 28 November 2026 for this probe (store/m2/video-enhance-2026-11-28/lot1-sharper-2026-11-28.md).
@@ -26,7 +28,8 @@ import 'package:path/path.dart' as p;
 
 final _log = Logger('DriverUpscalingProbe');
 
-/// Why the probe found no upscaler, kept as [DriverProbeResult.reason] when mpv said nothing of its own
+/// Why the probe found no upscaler, kept as [DriverProbeResult.reason] when mpv said nothing of its own; all but
+/// [filter] are transientProbeReasons (video_picture.dart)
 abstract final class DriverProbeReason {
   /// The card's decoder did not decode the clip (hwdec-current was not d3d11va)
   static const decoding = 'decoding';
@@ -55,15 +58,16 @@ abstract final class DriverUpscalingProbe {
   /// Whether the probe is running now
   static final running = ValueNotifier(false);
 
-  /// The answer for the card in use: the one kept, or the probe's once it ran (once at a time); null off Windows
-  static Future<DriverProbeResult?> ensure({bool windows = false}) async {
+  /// The answer for the card in use: the one known, or the probe's once it ran (once at a time); null off Windows.
+  /// [retry] asks again when what is known for this card may only have held for that time (DriverProbeResult.lasting).
+  static Future<DriverProbeResult?> ensure({bool windows = false, bool retry = false}) async {
     if (!windows && !Platform.isWindows) {
       return null;
     }
     await VideoPictureStore.load();
     final key = await cardKey();
     final known = VideoPictureStore.probe.value;
-    if (known != null && known.key == key) {
+    if (known != null && known.key == key && (known.lasting || !retry)) {
       return known;
     }
     return _running ??= _run(key).whenComplete(() {

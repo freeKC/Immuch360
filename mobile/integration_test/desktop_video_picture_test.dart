@@ -2,7 +2,8 @@
 // (DesktopVideoView), its controller and real players of the app (DesktopPlayer, libmpv and media_kit_video of
 // media_kit_360). On the Windows build job of the desktop workflow, whose runner has no GPU (ANGLE draws with WARP,
 // Windows' software renderer): the budget is the one of a card nothing tells about, given by the test, since on WARP
-// itself the app asks for no sharper picture. Checked:
+// itself the app asks for no sharper picture, with the setting turned on as the user would (off by default on such a
+// card). Checked:
 // - the clip test/fixtures/video/flat-6s.mp4 (320 x 180) in a view of 960 x 540 physical pixels: the texture of the
 //   player takes 960 x 540, mpv draws into it (osd-width and osd-height) with its spline36 scaler, the frames still
 //   320 x 180 (no filter), and the video plays on;
@@ -59,8 +60,10 @@ void main() {
     VideoPictureStore.folder = () async => settings;
     VideoPictureStore.forget();
     // WARP is Windows' software renderer, for which the app asks no sharper picture: the budget of a card nothing
-    // tells about (at most 1440 lines) stands in for a real card here
+    // tells about (at most 1440 lines) stands in for a real card here, where the sharper picture is off by default
+    // (sharperByDefault): turned on as the user would
     MediaKitVideoPlayerController.pictureGpu = () async => PictureGpu.unknown;
+    await VideoPictureStore.setSharper(true);
     final pool = PlayerPool(create: (kind) => DesktopPlayer.create(kind, measureDecoding: false));
     MediaKitVideoPlayerController? controller;
     final ratio = tester.view.devicePixelRatio;

@@ -1,6 +1,9 @@
 // The mpv options of the app's players (DesktopPlayerOptions) that were measured, kept from changing unnoticed:
 // - the players on screen stay in mpv's "dumb mode" (media_kit's bilinear scaling, nothing that needs an intermediate
-//   pass): leaving it doubled the GPU memory of a 5.7K video on the Intel UHD, for no faster frame (REV-GPU of 2a);
+//   pass): leaving it doubled the GPU memory of a 5.7K video on the Intel UHD, for no faster frame (REV-GPU of 2a).
+//   These are the options a player is made and opened with; the sharper picture (video_picture.dart) sets scale at
+//   run time on a flat video smaller than its view, which this test does not see: its default (only on a card with
+//   memory of its own) is checked in video_picture_test.dart, its options in desktop_player_picture_test.dart;
 // - the caches stay in memory and bounded, and no file is opened next to the video.
 
 import 'package:flutter_test/flutter_test.dart';

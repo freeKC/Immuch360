@@ -267,6 +267,9 @@ class MediaKitVideoPlayerController with ChangeNotifier implements NativeVideoPl
   @visibleForTesting
   static Future<PictureGpu> Function() pictureGpu = _pictureGpuOfSystem;
 
+  /// The card the picture is planned for now ([pictureGpu]), for the settings page's default of the sharper picture
+  static Future<PictureGpu> pictureGpuInUse() => pictureGpu();
+
   static Future<PictureGpu> _pictureGpuOfSystem() async =>
       CurrentPlatform.isWindows ? pictureGpuOf(await DesktopGpuDecoders.adapter()) : PictureGpu.unknown;
 

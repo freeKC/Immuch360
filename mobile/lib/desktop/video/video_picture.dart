@@ -6,10 +6,15 @@
 //   bilinear filter, so that a 480p or 720p film on a 3200 x 2000 panel was blurred. Now, for a video smaller than the
 //   view, the texture takes the size the video is shown at (the view, in physical pixels, fitted to the video's shape)
 //   and mpv draws it with its spline36 scaler instead of media_kit's bilinear one. Bounded by a budget: at most 4K
-//   (3840 x 2160) on a graphics card with memory of its own, at most what the 1440 line cap already allowed (2560 x
-//   1440) on an integrated chip or a card nothing tells about, never on a software renderer (Windows' WARP, or the
-//   software OpenGL mpv says it draws with, as on a Linux computer without a GPU driver). A video as large
-//   as the view or larger (a 4K film, an 8K or 360° video) is drawn as before. Only the flat player of the viewer and of
+//   (3840 x 2160) on a graphics card with 4 GB or more of memory of its own, at most what the 1440 line cap already
+//   allowed (2560 x 1440) on an integrated chip, a smaller card or a card nothing tells about, never on a software
+//   renderer (Windows' WARP, or the software OpenGL mpv says it draws with, as on a Linux computer without a GPU
+//   driver). On by default only on such a card (Windows, where the app knows the card): spline36 takes mpv out of its
+//   "dumb mode" into passes over 16 bit copies of the frame, which the owner's RTX 4060 Laptop paid with about 470 MiB
+//   more board memory at 1080p and no dropped frame (test-laptop-2026-11-28.md, pass B), and which nothing measured on
+//   an integrated chip (where the same passes, at 5.7K, doubled the memory and slowed the app's frames, see
+//   DesktopPlayerOptions.common), on Linux with a real GPU driver or on macOS. Elsewhere it is off until the user
+//   turns it on. A video as large as the view or larger (a 4K film, an 8K or 360° video) is drawn as before. Only the flat player of the viewer and of
 //   the network page asks for it (DesktopVideoView): the 360° player, the Spatial 2.5D page, the headset view while it
 //   draws the video, the live cameras and the thumbnails keep their own sizes, and an AV2 video (the y4m of its
 //   companion, decoded by the processor) plays as before.
@@ -47,12 +52,12 @@ const sharperScaler = 'spline36';
 /// media_kit's scaler on every player (scale=bilinear in its real.dart), which the sharper picture gives back
 const defaultScaler = 'bilinear';
 
-/// What the app knows of the graphics card it draws with, for the budget of the sharper picture
+/// What the app knows of the graphics card it draws with, for the budget and the default of the sharper picture
 enum PictureGpu {
-  /// A card with memory of its own (the RTX of a laptop that runs the app on it)
+  /// A card with [dedicatedPictureMB] or more of memory of its own (the RTX of a laptop that runs the app on it)
   dedicated,
 
-  /// A chip that shares the computer's memory (an Intel UHD, an AMD APU)
+  /// A chip that shares the computer's memory (an Intel UHD, an AMD APU), or a card with less memory of its own
   integrated,
 
   /// Nothing tells: Linux and macOS for now, or a probe that failed
@@ -63,6 +68,10 @@ enum PictureGpu {
   software,
 }
 
+/// The memory of its own a card needs for the 4K budget and the sharper picture by default: the owner's RTX took about
+/// 470 MiB more at 1080p (see the top of this file), which a card of 2 GB would feel
+const dedicatedPictureMB = 4096;
+
 /// The kind of [inUse], the card the app draws and decodes with (DesktopGpuDecoders.adapter)
 PictureGpu pictureGpuOf(GpuAdapter? inUse) {
   if (inUse == null) {
@@ -71,17 +80,22 @@ PictureGpu pictureGpuOf(GpuAdapter? inUse) {
   if (inUse.software) {
     return PictureGpu.software;
   }
-  return inUse.integrated ? PictureGpu.integrated : PictureGpu.dedicated;
+  return inUse.integrated || inUse.dedicatedMB < dedicatedPictureMB ? PictureGpu.integrated : PictureGpu.dedicated;
 }
+
+/// Whether the sharper picture is on while the user has not set it: only on a [PictureGpu.dedicated] card, the one
+/// kind of graphics card it was measured on (see the top of this file)
+bool sharperByDefault(PictureGpu gpu) => gpu == PictureGpu.dedicated;
 
 /// The largest texture the sharper picture asks for: [maxHeight] lines and [maxPixels] pixels at most
 typedef SharperBudget = ({int maxHeight, int maxPixels});
 
 /// The budget on [gpu], null where the sharper picture is never asked (the software renderer):
 /// - a dedicated card: 4K, the frame size the app already plays at the view's size on such a card;
-/// - an integrated chip, or a card nothing tells about: what the 1440 line cap of every texture already allowed
-///   (DesktopPlayerOptions.maxRenderHeight, 2560 x 1440 for a 16:9 video), so that its memory and its 3D engine, which
-///   the app's own drawing shares, are never asked for more than an 8K video asks of them today.
+/// - an integrated chip, or a card nothing tells about: no larger texture than the 1440 line cap of every texture
+///   already allowed (DesktopPlayerOptions.maxRenderHeight, 2560 x 1440 for a 16:9 video). The texture is not the
+///   whole cost: spline36 also takes mpv out of its dumb mode, which an 8K video today does not, so such a chip is
+///   asked for more than before when the user turns the sharper picture on there (off by default, sharperByDefault).
 SharperBudget? sharperBudgetFor(PictureGpu gpu) => switch (gpu) {
   PictureGpu.dedicated => (maxHeight: 2160, maxPixels: 3840 * 2160),
   PictureGpu.integrated || PictureGpu.unknown => (
@@ -156,6 +170,9 @@ enum SharperOff {
   /// Turned off in the settings
   setting,
 
+  /// Not set by the user, and off by default on this graphics chip (sharperByDefault)
+  byDefault,
+
   /// Not a flat video drawn by mpv (360°, Spatial 2.5D, AV2)
   content,
 
@@ -165,7 +182,7 @@ enum SharperOff {
   /// The video is as large as the view, or larger (or the budget leaves no room above its own size)
   notLarger,
 
-  /// Windows' software renderer
+  /// A software renderer: Windows' WARP, or the software OpenGL mpv says it draws with
   software,
 
   /// The size of the video or of the view is not known yet
@@ -212,10 +229,14 @@ enum DriverOff {
 /// The settings of the picture, see the top of this file
 @immutable
 class VideoPictureSettings {
-  const VideoPictureSettings({this.sharper = true, this.driverUpscaling = false});
+  const VideoPictureSettings({this.sharper, this.driverUpscaling = false});
 
-  /// "Sharper picture": on by default, the lab rule (bounded by [sharperBudgetFor])
-  final bool sharper;
+  /// "Sharper picture" as the user set it, null while not set: then on where [sharperByDefault] (bounded by
+  /// [sharperBudgetFor])
+  final bool? sharper;
+
+  /// Whether the sharper picture is on with [gpu]
+  bool sharperOn(PictureGpu gpu) => sharper ?? sharperByDefault(gpu);
 
   /// "Upscaling by the graphics driver": off by default, offered once mpv said the driver accepts it (see the top of
   /// this file)
@@ -232,6 +253,10 @@ class VideoPictureSettings {
   int get hashCode => Object.hash(sharper, driverUpscaling);
 }
 
+/// The probe's own reasons that may only hold for the time it ran (DriverProbeReason of driver_upscaling_probe.dart):
+/// the clip not decoded by the card, no answer within the wait, no player made
+const transientProbeReasons = {'decoding', 'no-answer', 'failed', null};
+
 /// What mpv said of the driver upscaling on this computer (driver_upscaling_probe.dart)
 @immutable
 class DriverProbeResult {
@@ -247,6 +272,11 @@ class DriverProbeResult {
   final String? reason;
 
   bool get offered => upscaler != null;
+
+  /// Whether this answer holds until the card or its driver changes: an upscaler accepted, or refused with mpv's own
+  /// reason; not the probe's answers that may only hold for this time (no player, no answer within the wait, the clip
+  /// not decoded by the card that time), which are asked again ([transientProbeReasons])
+  bool get lasting => offered || !transientProbeReasons.contains(reason);
 
   Map<String, Object?> toJson() => {'key': key, 'upscaler': upscaler?.name, 'reason': reason};
 
@@ -403,6 +433,8 @@ PicturePlan planPicture(PictureInputs inputs) {
   final flat = inputs.content == PictureContent.flat;
   final wantsDriver = inputs.windows && settings.driverUpscaling && inputs.offered != null && !inputs.refused;
   final budget = sharperBudgetFor(inputs.gpu);
+  final sharperOn = settings.sharperOn(inputs.gpu);
+  final settingOff = settings.sharper == false ? SharperOff.setting : SharperOff.byDefault;
 
   SharperOff? sharperOff;
   VideoFrameSize? texture;
@@ -414,15 +446,15 @@ PicturePlan planPicture(PictureInputs inputs) {
     sharperOff = SharperOff.noSize;
   } else if (budget == null) {
     sharperOff = SharperOff.software;
-  } else if (!settings.sharper && !wantsDriver) {
-    sharperOff = SharperOff.setting;
+  } else if (!sharperOn && !wantsDriver) {
+    sharperOff = settingOff;
   } else {
     // The driver's output too is drawn at the view's size, so the texture is the same with the sharper picture off
     texture = sharperTextureSize(source, view, budget);
     if (texture == null) {
       sharperOff = SharperOff.notLarger;
-    } else if (!settings.sharper) {
-      sharperOff = SharperOff.setting;
+    } else if (!sharperOn) {
+      sharperOff = settingOff;
     }
   }
 
@@ -454,7 +486,7 @@ PicturePlan planPicture(PictureInputs inputs) {
   final scale = upscaler == null || texture == null || source == null ? null : texture.height / source.height;
   return PicturePlan(
     texture: texture,
-    sharper: texture != null && settings.sharper,
+    sharper: texture != null && sharperOn,
     upscaler: upscaler,
     driverScale: scale,
     sharperOff: sharperOff,
@@ -607,10 +639,11 @@ abstract final class VideoPictureStore {
       final sharper = json['sharper'];
       final driver = json['driverUpscaling'];
       settings.value = VideoPictureSettings(
-        sharper: sharper is bool ? sharper : true,
-        driverUpscaling: driver is bool ? driver : false,
+        sharper: sharper is bool ? sharper : null,
+        driverUpscaling: driver is bool && driver,
       );
-      probe.value = DriverProbeResult.fromJson(json['probe']);
+      final kept = DriverProbeResult.fromJson(json['probe']);
+      probe.value = kept != null && kept.lasting ? kept : null;
     } catch (error) {
       // A damaged file gives the defaults rather than an error at each video
       _log.warning('The picture settings could not be read, defaults instead: $error');
@@ -625,9 +658,10 @@ abstract final class VideoPictureStore {
       final temporary = File('${file.path}.tmp');
       await temporary.writeAsString(
         jsonEncode({
-          'sharper': settings.value.sharper,
+          if (settings.value.sharper != null) 'sharper': settings.value.sharper,
           'driverUpscaling': settings.value.driverUpscaling,
-          if (probe.value != null) 'probe': probe.value!.toJson(),
+          // An answer that may only hold for this time stays in memory: the next session asks again
+          if (probe.value?.lasting ?? false) 'probe': probe.value!.toJson(),
         }),
         flush: true,
       );

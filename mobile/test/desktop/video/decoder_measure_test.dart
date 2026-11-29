@@ -6,14 +6,38 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:fake_async/fake_async.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/desktop/video/decoder_measure.dart';
 import 'package:immich_mobile/desktop/video/desktop_player.dart';
+import 'package:immich_mobile/desktop/video/video_picture.dart';
 import 'package:immuch_desktop_video/immuch_desktop_video.dart';
 
 import 'fake_playback_engine.dart';
 
 const _mpv = 'mpv v0.39.0-179-g0f78584518';
+
+/// A player whose picture the test sets (video_picture.dart)
+class _PictureEngine extends FakePlaybackEngine implements PictureEngine {
+  _PictureEngine() : super(PlayerKind.playback, 1);
+
+  PicturePlan plan = PicturePlan.original;
+
+  @override
+  Future<void> applyPicture(PicturePlan plan, PictureContent content) async => this.plan = plan;
+
+  @override
+  PicturePlan get appliedPicture => plan;
+
+  @override
+  Stream<DriverSignal> get driverSignals => const Stream.empty();
+
+  @override
+  final ValueNotifier<bool> softwareRenderer = ValueNotifier(false);
+
+  @override
+  Future<String> mpvProperty(String name) async => '';
+}
 
 DecodeMeasure _measure(
   String codec,
@@ -381,6 +405,50 @@ void main() {
         playFile();
         async.elapse(const Duration(seconds: 7));
         expect(recorded.single.codec, VideoMime.avc);
+        ticking.cancel();
+        watch.dispose();
+      });
+    });
+
+    test('no measure while the picture is drawn otherwise: what it drops may be the drawing, not the decoder', () {
+      fakeAsync((async) {
+        final pictured = _PictureEngine();
+        engine = pictured;
+        final watch = sampler(async);
+        final ticking = clock();
+        const sharper = PicturePlan(texture: (width: 3200, height: 1800), sharper: true);
+        const driver = PicturePlan(
+          texture: (width: 3200, height: 1800),
+          sharper: true,
+          upscaler: DriverUpscaler.nvidia,
+          driverScale: 2.5,
+        );
+        void playFile() {
+          engine.load(const Duration(minutes: 1));
+          unawaited(engine.play());
+        }
+
+        // The sharper picture, then the driver's filter, through a whole window: frames dropped, nothing stored
+        for (final plan in [sharper, driver]) {
+          pictured.plan = plan;
+          playFile();
+          async.elapse(const Duration(seconds: 2));
+          properties['frame-drop-count'] = '${int.parse(properties['frame-drop-count']!) + 30}';
+          async.elapse(const Duration(seconds: 5));
+          expect(recorded, isEmpty, reason: '$plan');
+        }
+        // Set in the middle of the window (the window made larger): nothing either
+        pictured.plan = PicturePlan.original;
+        playFile();
+        async.elapse(const Duration(seconds: 3));
+        pictured.plan = sharper;
+        async.elapse(const Duration(seconds: 4));
+        expect(recorded, isEmpty);
+        // As the pool gives it: measured
+        pictured.plan = PicturePlan.original;
+        playFile();
+        async.elapse(const Duration(seconds: 7));
+        expect(recorded, hasLength(1));
         ticking.cancel();
         watch.dispose();
       });
