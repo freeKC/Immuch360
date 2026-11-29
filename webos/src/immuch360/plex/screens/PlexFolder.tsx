@@ -3,7 +3,7 @@
 // (360° photos included), and each video as a tile that opens its page (Play, Resume, the server's conversion). Pages
 // of 200, 20 000 entries per folder at most, as the Flutter app reads them.
 
-import React, {useCallback, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {AssetGridView} from '../../../components/AssetGridView';
 import {RepositoryProvider} from '../../../domain/RepositoryContext';
 import type {DayGroup} from '../../../domain/types';
@@ -14,10 +14,9 @@ import type {BridgeInfo, ListedFile} from '../../sources/types';
 import {PlexError, type PlexServerClient} from '../client';
 import {parseFolder, type FolderEntry, type PlexItem} from '../parse';
 import {directUrl, pictureUrl} from '../playback';
-import {Poster, useLoad, useScreenFocus, useServer, type OpenServer, useComeBack} from '../ui';
+import {PosterRows, RowWindow, focusPlexKey, useLoad, useScreenFocus, useServer, type OpenServer, useComeBack} from '../ui';
 import type {PlexNavigation} from '../PlexPanel';
 import {ErrorLine, Notice, Page, pageCss as css} from './Page';
-import plex from '../plex.module.less';
 
 export const FOLDER_ID = 'plex-folder';
 const PAGE = 200;
@@ -65,6 +64,9 @@ function photoRepository(server: OpenServer, photos: FolderEntry[]): SourceRepos
 	});
 }
 
+const videoKey = (item: PlexItem) => `video:${item.ratingKey}`;
+const noSecondary = () => null;
+
 const asItem = (entry: FolderEntry): PlexItem => ({
 	ratingKey: entry.ratingKey ?? entry.ref,
 	type: 'clip',
@@ -97,7 +99,20 @@ export const PlexFolder: React.FC<{nav: PlexNavigation; sourceId: string; folder
 	const folders = useMemo(() => (entries ?? []).filter((e) => e.kind === 'folder'), [entries]);
 	const photos = useMemo(() => (entries ?? []).filter((e) => e.kind === 'photo'), [entries]);
 	const videos = useMemo(() => (entries ?? []).filter((e) => e.kind === 'video' && e.ratingKey).map(asItem), [entries]);
-	useScreenFocus(FOLDER_ID, (!!entries || !!listing.error || !!server.error) && !photosOpen, focusKey);
+	const firstKey = photos.length ? 'photos' : folders[0] ? `folder:${folders[0].ref}` : videos[0] ? videoKey(videos[0]) : null;
+	useScreenFocus(FOLDER_ID, (!!entries || !!listing.error || !!server.error) && !photosOpen, focusKey, firstKey);
+	// Back from the photos: the focus on their tile again
+	const photosWereOpen = useRef(false);
+	useEffect(() => {
+		if (photosOpen) {
+			photosWereOpen.current = true;
+			return undefined;
+		}
+		if (!photosWereOpen.current) return undefined;
+		photosWereOpen.current = false;
+		const raf = requestAnimationFrame(() => focusPlexKey('photos'));
+		return () => cancelAnimationFrame(raf);
+	}, [photosOpen]);
 
 	const openFolder = useCallback(
 		(ref: string) => {
@@ -158,11 +173,9 @@ export const PlexFolder: React.FC<{nav: PlexNavigation; sourceId: string; folder
 			{open && videos.length > 0 && (
 				<>
 					<div className={css.section}>{t('webos_plex_videos')}</div>
-					<div className={plex.posterGrid}>
-						{videos.map((item) => (
-							<Poster key={item.ratingKey} server={open} item={item} plexKey={`video:${item.ratingKey}`} onSelect={openVideo} wide secondary={null} />
-						))}
-					</div>
+					<RowWindow>
+						<PosterRows server={open} items={videos} keyOf={videoKey} onSelect={openVideo} wide secondary={noSecondary} pinnedKey={focusKey} />
+					</RowWindow>
 				</>
 			)}
 		</Page>

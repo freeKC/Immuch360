@@ -38,7 +38,7 @@ export const PlexServerPage: React.FC<{nav: PlexNavigation; sourceId: string; fo
 			.catch(() => [] as PlexItem[])
 	);
 	const [confirm, setConfirm] = useState(false);
-	useScreenFocus(SERVER_ID, !!sections.data || !!server.error || !!sections.error, focusKey);
+	useScreenFocus(SERVER_ID, !!sections.data || !!server.error || !!sections.error, focusKey, sections.data?.[0] ? `section:${sections.data[0].key}` : null);
 
 	const list = sections.data;
 	const openSection = useCallback(

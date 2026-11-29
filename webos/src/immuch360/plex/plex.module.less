@@ -13,6 +13,17 @@
 	row-gap: 48px;
 }
 
+// A row of a long grid (ui.tsx, PosterRows): the gap of the grid's rows between them; an empty row keeps the height of
+// a row of posters (set by the page), else that of a poster
+.posterRow {
+	margin-bottom: 48px;
+	min-height: 120px;
+
+	&:last-child {
+		margin-bottom: 0;
+	}
+}
+
 @supports not (display: grid) {
 	.posterGrid {
 		display: flex;

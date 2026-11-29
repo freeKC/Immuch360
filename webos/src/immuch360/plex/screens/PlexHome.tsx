@@ -40,7 +40,7 @@ export const PlexHome: React.FC<{nav: PlexNavigation; focusKey: string | null}> 
 	return (
 		<Page
 			spotlightId={HOME_ID}
-			title={t('webos_plex_title')}
+			title={t('network_share_scan_type_plex')}
 			subtitle={t('webos_plex_home_subtitle')}
 			actions={
 				servers.length > 0 ? (

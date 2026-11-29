@@ -599,6 +599,17 @@ async function main() {
 	// Plex, through the page's own requests (webos/src/immuch360/plex/), against the fake Plex
 	const plexRequests = (path) => plex.fake.requests().filter((r) => (typeof path === 'string' ? r.path === path : path.test(r.path)));
 	const inScreen = (id) => `(function () { var a = document.activeElement; return !!(a && a.closest && a.closest('[data-plex-screen="${id}"]')); })()`;
+	const inside = (selector) => `(function () { var a = document.activeElement; return !!(a && a.closest && a.closest(${JSON.stringify(selector)})); })()`;
+	const inPlayer = inside('[data-plex-player]');
+	const inPlayerTop = inside('[data-spotlight-id="plex-player-top"]');
+	// The data-plex-key of the focused poster, and the index of its row among the rows of the page
+	const focusedPoster = `(function () {
+		var a = document.activeElement;
+		var poster = a && a.closest ? a.closest('[data-plex-key^="item:"]') : null;
+		if (!poster) return null;
+		var rows = Array.prototype.slice.call(document.querySelectorAll('[data-plex-row]'));
+		return {key: poster.getAttribute('data-plex-key'), row: rows.indexOf(poster.closest('[data-plex-row]'))};
+	})()`;
 
 	await step('Plex: Network shares on the rail, sign in with the code of plex.tv/link (shown with its QR code, linked), the server reached at its remote address after a dead local one', async () => {
 		await click(await waitFor(leafByText('Network shares'), 'the Network shares item of the rail'));
@@ -625,6 +636,8 @@ async function main() {
 	await step('Plex: a film library, a film page, the player as it is or converted by the server, the timeline reports, Back to the poster', async () => {
 		await click(await waitFor(leafByText('Movies'), 'the Movies library'));
 		await waitFor(hasText('Made Up Film 0001'), 'the films page', 20000);
+		// The focus on the first poster, not on the header's Back
+		await waitFor(`(function () { var f = ${focusedPoster}; var first = document.querySelector('[data-plex-key^="item:"]'); return !!f && !!first && f.key === first.getAttribute('data-plex-key'); })()`, 'the focus on the first poster', 10000);
 		// The pictures of the posters near the screen only, from the server's photo transcoder
 		await waitFor(`(function () { var i = document.querySelector('[data-plex-key^="item:"] img'); return !!i && i.complete && i.naturalWidth > 0; })()`, 'the posters of the photo transcoder', 20000);
 		if (!plexRequests('/photo/:/transcode').every((r) => r.query['X-Plex-Token'] === 'transient')) throw new Error('a poster without the transient token');
@@ -654,6 +667,22 @@ async function main() {
 		}
 		// A file played as it is: its first bytes awaited before the player opens it (the NAS waking up)
 		if (played === 'as it is' && !plexRequests(/^\/library\/parts\/\d+\//).some((r) => r.range === 'bytes=0-65535')) throw new Error('the first bytes were not awaited');
+		// The remote with the film open: the focus stays inside the player, never on the rail behind it
+		await waitFor(inPlayer, 'the focus inside the player', 10000);
+		const keys = [];
+		if (played === 'as it is') {
+			await key(KEY.up);
+			await waitFor(inPlayerTop, 'Up to the top bar of the player', 5000);
+			await key(KEY.down);
+			await waitFor(`${inPlayer} && !${inPlayerTop}`, 'Down back to the video', 5000);
+			keys.push('up: top bar', 'down: video');
+		}
+		for (const [code, name] of [[KEY.left, 'left'], [KEY.up, 'up'], [KEY.left, 'left']]) {
+			await key(code);
+			await sleep(200);
+			if (!(await evaluate(inPlayer)) || !(await evaluate(`!!document.querySelector('[data-plex-player]')`))) throw new Error(`${name} took the focus out of the player`);
+			keys.push(`${name}: in the player`);
+		}
 		await shot('07c-plex-player');
 		await key(KEY.back);
 		await waitFor(`!document.querySelector('[data-plex-player]')`, 'Back to close the player', 10000);
@@ -670,7 +699,7 @@ async function main() {
 		await key(KEY.back);
 		await waitFor(hasText('Made Up Film 0001'), 'Back to the films page', 10000);
 		await waitFor(inScreen('plex-grid'), 'the focus back in the films page', 10000);
-		return {played, h264: h264 || 'no', timeline: plexRequests('/:/timeline').map((r) => r.query.state)};
+		return {played, h264: h264 || 'no', timeline: plexRequests('/:/timeline').map((r) => r.query.state), keys};
 	});
 
 	await step('Plex: the server stops answering, the page says so with Retry, and comes back by itself once it answers', async () => {
@@ -690,6 +719,34 @@ async function main() {
 		plex.fake.state.down = false;
 		await waitFor(`!document.querySelector('[data-plex-error]') && ${hasText('Made Up Film 0001')}`, 'the films again once the server answers', 60000);
 		return {said};
+	});
+
+	await step('Plex: a library of 1500 films, only the rows near the view hold posters, Down goes from row to row', async () => {
+		plex.fake.state.films = fakePlex.madeUpFilms(1500);
+		try {
+			await click(await waitFor(centreOf('[aria-label="Refresh"]'), 'the Refresh button'));
+			await waitFor(`document.querySelectorAll('[data-plex-row]').length > 200`, 'the rows of 1500 films', 30000);
+			const rows = await evaluate(`document.querySelectorAll('[data-plex-row]').length`);
+			const mounted = await evaluate(`document.querySelectorAll('[data-plex-key^="item:"]').length`);
+			if (mounted >= 400) throw new Error(`${mounted} posters mounted for ${rows} rows`);
+			const seen = [];
+			for (let i = 0; i < 16; i++) {
+				await key(KEY.down);
+				await sleep(250);
+				const at = await evaluate(focusedPoster);
+				if (at) seen.push(at.row);
+			}
+			const last = seen[seen.length - 1] ?? -1;
+			if (last < 10) throw new Error(`Down stopped at row ${last} (${seen.join(', ')})`);
+			const after = await evaluate(`document.querySelectorAll('[data-plex-key^="item:"]').length`);
+			if (after >= 400) throw new Error(`${after} posters mounted after Down`);
+			return {rows, mounted, afterDown: after, lastRow: last};
+		} finally {
+			// The 60 films again, for the steps after this one
+			plex.fake.state.films = fakePlex.madeUpFilms(60);
+			await click(await waitFor(centreOf('[aria-label="Refresh"]'), 'the Refresh button')).catch(() => {});
+			await waitFor(`document.querySelectorAll('[data-plex-row]').length < 30 && ${hasText('Made Up Film 0001')}`, 'the 60 films again', 20000).catch(() => {});
+		}
 	});
 
 	await step('Plex: a show down to an episode, Back on each screen', async () => {

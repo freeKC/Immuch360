@@ -28,7 +28,7 @@ export function addressProblem(addressText: string, tokenText: string, now: numb
 	if (address === 'ipv6') return t('plex_server_ipv6');
 	const token = parseToken(tokenText) ?? address.token;
 	if (!token) return t('webos_plex_token_needed');
-	if (token.expires !== null && token.expires <= now) return t('plex_token_expired');
+	if (token.expires !== null && token.expires <= now) return t('webos_plex_token_expired');
 	return null;
 }
 
@@ -125,7 +125,7 @@ export const PlexAddServer: React.FC<{nav: PlexNavigation}> = ({nav}) => {
 					<span className={css.label}>{t('plex_token')}</span>
 					<FieldRow value={token} onChange={setToken} type="password" />
 					<Notice>{t('plex_token_rights')}</Notice>
-					<Notice>{t('plex_token_guide')}</Notice>
+					<Notice>{t('webos_plex_token_guide')}</Notice>
 				</div>
 				{status && (
 					<div className={status.error ? css.error : css.notice} data-plex-error={status.error ? '' : undefined}>
@@ -134,7 +134,7 @@ export const PlexAddServer: React.FC<{nav: PlexNavigation}> = ({nav}) => {
 				)}
 				<div className={`${css.row} ${css.buttons}`}>
 					<Button disabled={busy} onClick={connect} data-plex-key="connect">
-						{t('webos_plex_connect')}
+						{t('webos_connect')}
 					</Button>
 					<Button onClick={nav.back}>{t('cancel')}</Button>
 				</div>

@@ -8,9 +8,9 @@ import {useWebOSKeys} from '../../hooks/useWebOSKeys';
 import type {RoutePanelProps} from '../../types/navigation';
 import {probeAllNow} from './breaker';
 import {PlexError} from './client';
-import {playToken} from './playback';
+import {playToken, readTransientToken} from './playback';
 import {openServer, plexServers} from './servers';
-import {PlexContext, focusedPlexKey, forgetLoaded, type OpenServer, type PlexScreensContext} from './ui';
+import {PlexContext, focusedPlexKey, forgetLoaded, loadedValue, replaceLoaded, type OpenServer, type PlexScreensContext} from './ui';
 import {PlexAddServer} from './screens/PlexAddServer';
 import {PlexChildren} from './screens/PlexChildren';
 import {PlexFolder} from './screens/PlexFolder';
@@ -53,6 +53,9 @@ export interface PlexNavigation {
 const PlexPanel: React.FC<RoutePanelProps> = () => {
 	const [stack, setStack] = useState<Entry[]>([{screen: {kind: 'home'}, focusKey: null}]);
 	const opened = useRef(new Map<string, Promise<OpenServer>>());
+	// The readings of a transient token on their way, and those made once for a server whose picture failed
+	const renewing = useRef(new Map<OpenServer, Promise<OpenServer>>());
+	const checkedOnce = useRef(new WeakMap<OpenServer, Promise<OpenServer>>());
 
 	const context = useMemo<PlexScreensContext>(
 		() => ({
@@ -61,7 +64,7 @@ const PlexPanel: React.FC<RoutePanelProps> = () => {
 				if (!pending) {
 					const source = plexServers().find((s) => s.id === sourceId);
 					pending = source
-						? openServer(source).then(async ({client, source: current}) => ({source: current, client, mediaToken: await playToken(client)}))
+						? openServer(source).then(async ({client, source: current}) => ({source: current, client, mediaToken: await playToken(client), tokenAt: Date.now()}))
 						: Promise.reject(new PlexError('no_connection'));
 					opened.current.set(sourceId, pending);
 					pending.catch(() => opened.current.delete(sourceId));
@@ -72,6 +75,38 @@ const PlexPanel: React.FC<RoutePanelProps> = () => {
 				opened.current.delete(sourceId);
 				forgetLoaded(`server:${sourceId}`);
 				probeAllNow();
+			},
+			renew(sourceId, stale, {once = false} = {}) {
+				if (once) {
+					const checked = checkedOnce.current.get(stale);
+					if (checked) return checked;
+				}
+				let pending = renewing.current.get(stale);
+				if (!pending) {
+					// A server that does not answer now keeps its token: only a new one read from it takes its place
+					pending = readTransientToken(stale.client).then((token) => {
+						renewing.current.delete(stale);
+						const key = `server:${sourceId}`;
+						const current = loadedValue<OpenServer>(key);
+						// Signed out, removed, or opened again in the meantime: nothing to replace
+						if (current !== null && current !== stale) return current;
+						if (!token || token === stale.mediaToken) {
+							stale.tokenAt = Date.now();
+							return stale;
+						}
+						const next: OpenServer = {...stale, mediaToken: token, tokenAt: Date.now()};
+						if (opened.current.has(sourceId)) opened.current.set(sourceId, Promise.resolve(next));
+						if (current === stale) replaceLoaded(key, next);
+						return next;
+					});
+					pending = pending.catch(() => {
+						renewing.current.delete(stale);
+						return loadedValue<OpenServer>(`server:${sourceId}`) ?? stale;
+					});
+					renewing.current.set(stale, pending);
+				}
+				if (once) checkedOnce.current.set(stale, pending);
+				return pending;
 			},
 		}),
 		[]

@@ -2,7 +2,8 @@
 // row, under year headers with their counts when the order is by year (newest first by default, as the Android TV
 // app); the order (year newest or oldest, title, recently added), the filters (not watched, decades, years, audience
 // bands from the content ratings) and the search (accents and apostrophes ignored, 300 ms after the last key). Back
-// closes the filters, then clears the search, then goes back. Posters load near the screen only (ui.tsx).
+// closes the filters, then clears the search, then goes back. The focus comes on the first poster, or back on the one
+// left; the rows of posters are mounted near the screen only, their pictures too (ui.tsx, PosterRows).
 
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import Button from '@enact/sandstone/Button';
@@ -12,7 +13,7 @@ import {i18nKey, t} from '../../i18n';
 import {ChoiceButton} from '../../sources/SourceTile';
 import {FILM_SORTS, NO_FILTERS, filterChoices, filterFilms, groupByYear, isFiltered, loadLibraryItems, sortFilms, type AudienceBand, type FilmFilters, type FilmSort} from '../films';
 import type {PlexItem} from '../parse';
-import {Poster, focusPlexKey, forgetLoaded, useLoad, useScreenFocus, useServer, useComeBack} from '../ui';
+import {EAGER_ROWS, POSTER_COLUMNS, PosterRows, RowWindow, focusPlexKey, forgetLoaded, useLoad, useScreenFocus, useServer, useComeBack} from '../ui';
 import type {PlexNavigation, PlexScreen} from '../PlexPanel';
 import {ErrorLine, Notice, Page, pageCss as css} from './Page';
 import plex from '../plex.module.less';
@@ -46,6 +47,8 @@ const toggled = <T,>(list: T[], value: T): T[] => (list.indexOf(value) >= 0 ? li
 
 type GridScreen = Extract<PlexScreen, {kind: 'grid'}>;
 
+const itemKey = (item: PlexItem) => `item:${item.ratingKey}`;
+
 export const PlexGrid: React.FC<{nav: PlexNavigation; screen: GridScreen; focusKey: string | null}> = ({nav, screen, focusKey}) => {
 	const {sourceId, section} = screen;
 	const shows = section.type === 'show';
@@ -71,6 +74,11 @@ export const PlexGrid: React.FC<{nav: PlexNavigation; screen: GridScreen; focusK
 	const all = items.data;
 	const shown = useMemo(() => (all ? sortFilms(filterFilms(all, state.filters, state.search), state.sort) : []), [all, state]);
 	const groups = useMemo(() => (state.sort === 'yearNewest' || state.sort === 'yearOldest' ? groupByYear(shown) : [{year: null, items: shown, flat: true}]), [shown, state.sort]);
+	// The rows of posters above each group, for the first rows mounted from the start
+	const rowsBefore = useMemo(
+		() => groups.reduce<number[]>((out, _group, index) => out.concat([index ? out[index - 1]! + Math.ceil(groups[index - 1]!.items.length / POSTER_COLUMNS) : 0]), []),
+		[groups]
+	);
 
 	const closeFilters = useCallback(() => setFiltersOpen(false), []);
 	const clearSearch = useCallback(() => {
@@ -79,7 +87,7 @@ export const PlexGrid: React.FC<{nav: PlexNavigation; screen: GridScreen; focusK
 	}, []);
 	useWebOSKeys({onBack: filtersOpen ? closeFilters : state.search ? clearSearch : undefined});
 
-	useScreenFocus(GRID_ID, !!all || !!items.error || !!server.error, focusKey);
+	useScreenFocus(GRID_ID, !!all || !!items.error || !!server.error, focusKey, shown[0] ? itemKey(shown[0]) : null);
 	// The filters take the focus on their "Show the films"; closed, it goes back to the Filters button
 	const filtersWereOpen = useRef(false);
 	useEffect(() => {
@@ -136,22 +144,21 @@ export const PlexGrid: React.FC<{nav: PlexNavigation; screen: GridScreen; focusK
 			<ErrorLine error={server.error || items.error} onRetry={retry} />
 			{all && all.length === 0 && <Notice>{shows ? t('webos_plex_no_shows') : t('plex_films_empty')}</Notice>}
 			{all && all.length > 0 && count === 0 && <Notice>{state.search ? t('plex_films_no_results', {text: state.search}) : t('plex_films_filter_empty')}</Notice>}
-			{open &&
-				groups.map((group, index) => (
-					<div key={`${group.year ?? 'none'}:${index}`}>
-						{!('flat' in group) && (
-							<div className={plex.yearHeader}>
-								{group.year === null ? t('plex_films_year_unknown') : String(group.year)}
-								{` · ${shows ? t('webos_plex_shows_count', {count: group.items.length}) : t('plex_films_count', {count: group.items.length})}`}
-							</div>
-						)}
-						<div className={plex.posterGrid}>
-							{group.items.map((item) => (
-								<Poster key={item.ratingKey} server={open} item={item} plexKey={`item:${item.ratingKey}`} onSelect={openItem} />
-							))}
+			{open && (
+				<RowWindow>
+					{groups.map((group, index) => (
+						<div key={`${group.year ?? 'none'}:${index}`}>
+							{!('flat' in group) && (
+								<div className={plex.yearHeader}>
+									{group.year === null ? t('plex_films_year_unknown') : String(group.year)}
+									{` · ${shows ? t('webos_plex_shows_count', {count: group.items.length}) : t('plex_films_count', {count: group.items.length})}`}
+								</div>
+							)}
+							<PosterRows server={open} items={group.items} keyOf={itemKey} onSelect={openItem} pinnedKey={focusKey} eagerRows={Math.max(0, EAGER_ROWS - rowsBefore[index]!)} />
 						</div>
-					</div>
-				))}
+					))}
+				</RowWindow>
+			)}
 		</Page>
 	);
 };

@@ -397,6 +397,20 @@ describe('the play decision', () => {
 		assert.equal(planPlayback(big, decoders).mode, 'convert', 'above the decoder of a 4K TV');
 	});
 
+	test('the HTML element cannot pick the audio track of a file: a first track it cannot decode goes to the conversion', () => {
+		const stream = (id, codec, extra = {}) => ({id, type: 'audio', index: id, key: null, codec, profile: null, language: null, languageCode: null, languageTag: null, title: null, displayTitle: codec, extendedDisplayTitle: null, channels: 6, isDefault: false, selected: false, forced: false, colorTrc: null, doviProfile: null, ...extra});
+		const media = {id: 1, videoResolution: '1080', videoCodec: 'h264', audioCodec: 'dca', audioChannels: 6, container: 'mp4', bitrate: 9000, width: 1920, height: 1080, parts: [{id: 9, key: '/library/parts/9/f.mp4', file: null, size: 1, container: 'mp4', durationMs: 1, streams: [{...stream(0, 'h264'), type: 'video'}, stream(1, 'dca', {selected: true}), stream(2, 'aac')]}]};
+		const html = tvDecoders('html', (type) => /avc1|mp4a/.test(type));
+		assert.equal(html.canSwitchAudio, false);
+		const plan = planPlayback(media, html);
+		assert.equal(plan.mode, 'convert', 'the element would play the DTS track the file starts with');
+		assert.equal(plan.audioSwitched, null);
+		assert.deepEqual(plan.missing, ['audio dca']);
+		const avplay = planPlayback(media, tvDecoders('avplay', () => false));
+		assert.equal(avplay.mode, 'direct', 'AVPlay picks the AAC track itself');
+		assert.equal(avplay.audio.id, 2);
+	});
+
 	test('the conversion: decision first with the profile extra, then start.m3u8 with the transient token, stop on leaving', async () => {
 		const fake = createFakePlex();
 		const client = serverClient(fake);
@@ -413,6 +427,13 @@ describe('the play decision', () => {
 		assert.match(started.url, /X-Plex-Platform=Chrome/);
 		assert.doesNotMatch(started.url, new RegExp(SERVER_TOKEN), 'the player never gets the server token');
 		assert.equal(conversionQuery(request).session, 'sess1');
+		// The playback's id, the one of the timeline reports, names the session of the conversion on the server
+		const tied = conversionQuery({...request, playbackSession: 'play1'});
+		assert.equal(tied.session, 'sess1', 'the conversion keeps its own id for session= and stop');
+		assert.equal(tied['X-Plex-Session-Identifier'], 'play1');
+		const withPlayback = await startConversion(client, {...request, playbackSession: 'play1'}, TRANSIENT_TOKEN);
+		assert.match(withPlayback.url, /X-Plex-Session-Identifier=play1/);
+		assert.equal(fake.requests().filter((r) => r.path === '/video/:/transcode/universal/decision').at(-1).query['X-Plex-Session-Identifier'], 'play1');
 		assert.equal(profileExtra([]), '');
 		await stopConversion(client, 'sess1');
 		assert.equal(fake.requests().at(-1).path, '/video/:/transcode/universal/stop');

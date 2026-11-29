@@ -25,6 +25,11 @@ export interface TvDecoders {
 	hevcContainers: string[];
 	/** The most pixels of a picture the TV decodes (its panel and the session's decoder record) */
 	maxPixels: number;
+	/**
+	 * Whether the player picks the audio track of a file it plays as it is: AVPlay does (setSelectTrack), the HTML element
+	 * does not (no audioTracks on the engines of Samsung TVs): there a track it cannot decode goes to the conversion
+	 */
+	canSwitchAudio?: boolean;
 }
 
 export type PlayerEngine = 'avplay' | 'html';
@@ -62,7 +67,7 @@ export function tvDecoders(engine: PlayerEngine, canPlay: (type: string) => bool
 		if (yes('audio/flac') || yes('audio/mp4; codecs="flac"')) audio.push('flac');
 	}
 	const containers = engine === 'avplay' ? ['mkv', 'matroska', 'mp4', 'm4v', 'mov', 'mpegts', 'ts', 'avi', 'webm'] : ['mp4', 'm4v', 'mov'].concat(yes('video/webm') ? ['webm'] : []);
-	return {containers, video, audio, hevcContainers: ['mkv', 'matroska', 'mp4', 'm4v', 'mpegts', 'ts'], maxPixels};
+	return {containers, video, audio, hevcContainers: ['mkv', 'matroska', 'mp4', 'm4v', 'mpegts', 'ts'], maxPixels, canSwitchAudio: engine === 'avplay'};
 }
 
 const embedded = (part: PlexPart, type: 'audio' | 'subtitle'): PlexStream[] =>
@@ -115,14 +120,17 @@ export interface PlayPlan {
 	missing: string[];
 }
 
-/** Direct when the TV decodes the version (with another audio track if need be), else the server's conversion */
+/**
+ * Direct when the TV decodes the version (with another audio track if need be, on a player that can pick the track),
+ * else the server's conversion
+ */
 export function planPlayback(media: PlexMedia, decoders: TvDecoders, {canConvert = true}: {canConvert?: boolean} = {}): PlayPlan {
 	const part = media.parts[0]!;
 	const first = audioThatPlays(part);
 	let audio = first;
 	let switched: PlayPlan['audioSwitched'] = null;
 	let missing = missingFor(media, part, decoders, first);
-	if (first && missing.some((m) => m.startsWith('audio '))) {
+	if (first && decoders.canSwitchAudio !== false && missing.some((m) => m.startsWith('audio '))) {
 		const other = part.streams.filter((s) => s.type === 'audio' && s !== first).find((s) => decoders.audio.indexOf((s.codec ?? '').toLowerCase()) >= 0);
 		if (other) {
 			const rest = missingFor(media, part, decoders, other);
@@ -161,7 +169,13 @@ export const MAX_VIDEO_BITRATE_KBPS = 20000;
 
 export interface ConversionRequest {
 	ratingKey: string;
+	/** The id of this conversion on the server (session= and stop) */
 	session: string;
+	/**
+	 * The id of the playback (X-Plex-Session-Identifier), the same in the timeline reports, so that the server ties
+	 * them to its conversion; the conversion's id when not given
+	 */
+	playbackSession?: string;
 	mediaIndex: number;
 	offsetSeconds: number;
 	/** The audio codecs the converted stream may carry besides AAC */
@@ -200,7 +214,7 @@ export function conversionQuery(request: ConversionRequest): QueryParams {
 		videoResolution: request.videoResolution ?? '1920x1080',
 		offset: request.offsetSeconds.toFixed(3),
 		session: request.session,
-		'X-Plex-Session-Identifier': request.session,
+		'X-Plex-Session-Identifier': request.playbackSession ?? request.session,
 	};
 }
 
@@ -217,10 +231,15 @@ export function parseDecision(json: unknown): ConversionDecision {
 	return {code, canConvert: code !== null && code >= 1000 && code < 2000};
 }
 
+/** The server's transient token now, null when it gives none in its answer; a failed request throws */
+export async function readTransientToken(client: PlexServerClient, signal?: AbortSignal): Promise<string | null> {
+	return parseTransientToken(await client.json('/security/token', {type: 'delegation', scope: 'all'}, {signal, timeoutMs: 10000}));
+}
+
 /** The token the player's URLs carry: the server's transient one when it gives one, else its own */
 export async function playToken(client: PlexServerClient, signal?: AbortSignal): Promise<string | null> {
 	try {
-		const token = parseTransientToken(await client.json('/security/token', {type: 'delegation', scope: 'all'}, {signal, timeoutMs: 10000}));
+		const token = await readTransientToken(client, signal);
 		if (token) return token;
 	} catch {
 		// an older server, a shared user: the server's own token

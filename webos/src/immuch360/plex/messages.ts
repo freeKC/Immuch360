@@ -9,7 +9,7 @@ export function plexErrorText(error: unknown, {file = false}: {file?: boolean} =
 	const code = error instanceof PlexError ? error.code : 'unreachable';
 	switch (code) {
 		case 'stopped':
-			return t('plex_server_stopped_answering');
+			return t('webos_plex_server_stopped_answering');
 		case 'refused':
 			return t('plex_token_refused');
 		case 'forbidden':

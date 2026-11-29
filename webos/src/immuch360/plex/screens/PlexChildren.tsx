@@ -5,12 +5,14 @@
 import React, {useCallback} from 'react';
 import {t} from '../../i18n';
 import {parseItems, type PlexItem} from '../parse';
-import {Poster, useLoad, useScreenFocus, useServer, useComeBack} from '../ui';
+import {PosterRows, RowWindow, useLoad, useScreenFocus, useServer, useComeBack} from '../ui';
 import type {PlexNavigation} from '../PlexPanel';
 import {ErrorLine, Notice, Page} from './Page';
-import plex from '../plex.module.less';
 
 export const CHILDREN_ID = 'plex-children';
+
+const childKey = (item: PlexItem) => `child:${item.ratingKey}`;
+const isEpisode = (item: PlexItem) => item.type === 'episode';
 
 /** "S2 E5" of an episode, the season's title of a season */
 export function childLabel(item: PlexItem): string | null {
@@ -26,7 +28,7 @@ export const PlexChildren: React.FC<{nav: PlexNavigation; sourceId: string; rati
 		open!.client.json(`/library/metadata/${encodeURIComponent(ratingKey)}/children`, undefined, {signal}).then((json) => parseItems(json).items)
 	);
 	useComeBack(open, children.error, children.retry);
-	useScreenFocus(CHILDREN_ID, !!children.data || !!children.error || !!server.error, focusKey);
+	useScreenFocus(CHILDREN_ID, !!children.data || !!children.error || !!server.error, focusKey, children.data?.[0] ? childKey(children.data[0]) : null);
 	const select = useCallback(
 		(item: PlexItem) =>
 			item.type === 'season' || item.type === 'show'
@@ -46,19 +48,9 @@ export const PlexChildren: React.FC<{nav: PlexNavigation; sourceId: string; rati
 			<ErrorLine error={server.error || children.error} onRetry={retry} />
 			{list && list.length === 0 && <Notice>{t('network_share_empty_folder')}</Notice>}
 			{open && list && (
-				<div className={plex.posterGrid}>
-					{list.map((item) => (
-						<Poster
-							key={item.ratingKey}
-							server={open}
-							item={item}
-							plexKey={`child:${item.ratingKey}`}
-							onSelect={select}
-							wide={item.type === 'episode'}
-							secondary={childLabel(item)}
-						/>
-					))}
-				</div>
+				<RowWindow>
+					<PosterRows server={open} items={list} keyOf={childKey} onSelect={select} wide={isEpisode} secondary={childLabel} pinnedKey={focusKey} />
+				</RowWindow>
 			)}
 		</Page>
 	);

@@ -147,11 +147,14 @@ function createFakePlex(options = {}) {
 		pinExpires: !!options.pinExpires,
 		down: !!options.down,
 		decision: options.decision ?? 1001,
+		// The transient token the server gives now; restart() forgets it, as a restarted Plex Media Server does
+		transient: TRANSIENT_TOKEN,
+		restarts: 0,
 		polls: 0,
 		requests: [],
 	};
 
-	const tokenKind = (token) => (token === SERVER_TOKEN ? 'server' : token === TRANSIENT_TOKEN ? 'transient' : token === ACCOUNT_TOKEN ? 'account' : token ? 'other' : null);
+	const tokenKind = (token) => (token === SERVER_TOKEN ? 'server' : token === state.transient ? 'transient' : token === ACCOUNT_TOKEN ? 'account' : token ? 'other' : null);
 	const json = (body, status = 200) => ({status, headers: {'content-type': 'application/json'}, body: JSON.stringify(body)});
 	const text = (body, type = 'text/plain', status = 200) => ({status, headers: {'content-type': type}, body});
 	const empty = (status = 200) => ({status, headers: {}, body: ''});
@@ -199,7 +202,7 @@ function createFakePlex(options = {}) {
 		if (path === '/identity') return json(fixture('identity.json'));
 		if (kind !== 'server' && kind !== 'transient') return text('<html><body>401 Unauthorized</body></html>', 'text/html', 401);
 		if (path === '/') return json(fixture('server_root.json'));
-		if (path === '/security/token') return json({MediaContainer: {size: 0, token: TRANSIENT_TOKEN}});
+		if (path === '/security/token') return json({MediaContainer: {size: 0, token: state.transient}});
 		if (path === '/library/sections') return json(fixture('sections.json'));
 		if (path === '/library/onDeck') return json({MediaContainer: {size: 2, Metadata: [{...filmDetails(FILM_MKV).MediaContainer.Metadata[0], Media: undefined}, episodeElement('522', 2, {viewOffset: 900000, duration: 2400000})]}});
 		const all = /^\/library\/sections\/(\d+)\/all$/.exec(path);
@@ -230,6 +233,11 @@ function createFakePlex(options = {}) {
 				return json(details);
 			}
 			return empty(404);
+		}
+		// The photo library's folder: two made up photos and an album
+		if (path === '/library/sections/2/folder') {
+			const photo = (n) => ({ratingKey: `30${n}`, key: `/library/metadata/30${n}`, type: 'photo', title: `Made Up Photo ${n}`, thumb: `/library/metadata/30${n}/thumb/1`, addedAt: 1600000300 + n, Media: [{width: 1920, height: 1080, Part: [{key: `/library/parts/30${n}/1700000000/file.jpg`, file: `/photos/made-up-${n}.jpg`, size: 1000}]}]});
+			return json({MediaContainer: {size: 3, totalSize: 3, offset: 0, Metadata: [{key: '/library/sections/2/folder?parent=501', title: 'Made Up Album'}, photo(1), photo(2)]}});
 		}
 		if (path.indexOf('/library/sections/') === 0 && /\/folder$/.test(path)) return json(fixture('folder_root.json'));
 		if (/^\/library\/parts\/\d+$/.test(path) && method === 'PUT') return empty(200);
@@ -272,7 +280,14 @@ function createFakePlex(options = {}) {
 		};
 	}
 
-	return {state, handle, asFetch, requests: () => state.requests};
+	/** The server restarted: the transient tokens it gave are gone, the next one is another (made up) */
+	function restart() {
+		state.restarts += 1;
+		state.transient = `fake-transient-token-r${state.restarts}`;
+		return state.transient;
+	}
+
+	return {state, handle, asFetch, restart, requests: () => state.requests};
 }
 
 /** A throwaway certificate for 127.0.0.1, made by openssl in a new folder */

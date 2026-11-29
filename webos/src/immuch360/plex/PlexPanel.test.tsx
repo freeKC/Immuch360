@@ -2,6 +2,7 @@
 // (hand written answers, made up values): the sign in with the code shown, linked, the server reached at its remote
 // address after a dead local one, the libraries and On Deck, a film library down to a film and its player (played as
 // it is, or converted by the server), a show down to an episode, Back on each screen with the focus coming back,
+// the focus on the first tile of a screen and held inside the player, a server restarted (its transient token gone),
 // a server that does not answer, and sign out clearing the token.
 import React from 'react';
 import {act, fireEvent, render, screen, waitFor} from '@testing-library/react';
@@ -42,6 +43,9 @@ afterEach(() => {
 });
 
 const paths = () => fake.requests().map((r: {path: string}) => r.path);
+const focusedKey = () => document.activeElement?.closest('[data-plex-key]')?.getAttribute('data-plex-key') ?? null;
+const firstKey = (prefix: string) => document.querySelector(`[data-plex-key^="${prefix}"]`)?.getAttribute('data-plex-key') ?? null;
+const arrow = (key: 'ArrowUp' | 'ArrowDown' | 'ArrowLeft') => fireEvent.keyDown(window, {key, keyCode: {ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37}[key]});
 
 async function signInAndOpenServer() {
 	render(<PlexPanel contentWidth={1920} />);
@@ -74,6 +78,9 @@ test('a film library down to a film page and its player; Back closes each screen
 	fireEvent.click(screen.getByText('Movies'));
 	await screen.findByText('Made Up Film 0001');
 	expect(screen.getByText(/Order: Year, newest first/)).toBeTruthy();
+	// The focus comes on the first poster, not on the header's Back
+	await waitFor(() => expect(focusedKey()).toBe(firstKey('item:')));
+	expect(focusedKey()).not.toBeNull();
 	// OK on the poster with the remote: the focus is on it
 	const poster = screen.getByText('Made Up Film 0001').closest('.spottable') as HTMLElement;
 	act(() => poster.focus());
@@ -98,6 +105,10 @@ test('the film the HTML player cannot play is converted by the server: decision,
 	const decision = fake.requests().find((r: {path: string}) => r.path === '/video/:/transcode/universal/decision');
 	expect(decision.query.offset).toBe('4323.000');
 	expect(document.querySelector('video source')?.getAttribute('src')).toContain(`X-Plex-Token=${fakePlex.TRANSIENT_TOKEN}`);
+	// The playback's id (that of the timeline reports) names the conversion's session, not the conversion's own id
+	expect(decision.query['X-Plex-Session-Identifier']).toMatch(/^[0-9a-f]{32}$/);
+	expect(decision.query['X-Plex-Session-Identifier']).not.toBe(decision.query.session);
+	expect(document.querySelector('video source')?.getAttribute('src')).toContain(`X-Plex-Session-Identifier=${decision.query['X-Plex-Session-Identifier']}`);
 	back();
 	await screen.findByText('Play from the start');
 	await waitFor(() => expect(paths()).toContain('/video/:/transcode/universal/stop'));
@@ -194,6 +205,8 @@ test("a Samsung TV: AVPlay plays the Matroska film as it is, Plex's track names,
 		fireEvent.click(screen.getByText('Français (AC3 5.1)'));
 		fireEvent.click(await screen.findByText('English (AC3 5.1)'));
 		await waitFor(() => expect(avplay.calls.some((c: unknown[]) => c[0] === 'setSelectTrack' && c[1] === 'AUDIO' && c[2] === 2)).toBe(true));
+		// The menu closed by the pick, the focus is back on its button, inside the player
+		await waitFor(() => expect(focusedKey()).toBe('audio'));
 		const put = fake.requests().find((r: {method: string; path: string}) => r.method === 'PUT' && r.path === '/library/parts/4010');
 		expect(put.query.audioStreamID).toBe('40103');
 		// The subtitle menu: Off, the one inside the file AVPlay matched, the text file beside it; the picture one left out
@@ -234,4 +247,54 @@ test('a Samsung TV: AVPlay failing on the Matroska film hands it to the server c
 		delete (window as {tizen?: unknown}).tizen;
 		delete (window as {webapis?: unknown}).webapis;
 	}
+});
+
+test('the player holds the focus: inside it once the film plays, Up to its top bar, Down back to the video, never the rail', async () => {
+	await signInAndOpenServer();
+	fireEvent.click(screen.getByText('Series'));
+	fireEvent.click(await screen.findByText('A Made Up Show'));
+	fireEvent.click(await screen.findByText('Season 1'));
+	fireEvent.click(await screen.findByText('Made Up Episode 1'));
+	fireEvent.click(await screen.findByText('Play'));
+	await waitFor(() => expect(document.querySelector('video source')?.getAttribute('src')).toMatch(/\/library\/parts\/4020\//));
+	const layer = document.querySelector('[data-plex-player]')!;
+	await waitFor(() => expect(layer.contains(document.activeElement)).toBe(true));
+	const top = () => document.querySelector('[data-spotlight-id="plex-player-top"]')!;
+	expect(top().contains(document.activeElement)).toBe(false);
+	arrow('ArrowUp');
+	await waitFor(() => expect(top().contains(document.activeElement)).toBe(true));
+	arrow('ArrowDown');
+	await waitFor(() => expect(layer.contains(document.activeElement) && !top().contains(document.activeElement)).toBe(true));
+	back();
+	await screen.findByText('Play');
+});
+
+test('a server restarted since the screens opened: the film reads a transient token of its own, a poster refused reads a new one', async () => {
+	await signInAndOpenServer();
+	const fresh = fake.restart();
+	// A poster of On Deck refused (the old token): the screens get the new token and the picture is asked again
+	const picture = document.querySelector('[data-plex-key^="deck:"] img') as HTMLImageElement;
+	expect(picture.getAttribute('src')).toContain(`X-Plex-Token=${fakePlex.TRANSIENT_TOKEN}`);
+	fireEvent.error(picture);
+	await waitFor(() => expect((document.querySelector('[data-plex-key^="deck:"] img') as HTMLImageElement | null)?.getAttribute('src')).toContain(`X-Plex-Token=${fresh}`));
+	const second = fake.restart();
+	fireEvent.click(screen.getByText('Series'));
+	fireEvent.click(await screen.findByText('A Made Up Show'));
+	fireEvent.click(await screen.findByText('Season 1'));
+	fireEvent.click(await screen.findByText('Made Up Episode 1'));
+	fireEvent.click(await screen.findByText('Play'));
+	await waitFor(() => expect(document.querySelector('video source')?.getAttribute('src')).toMatch(/\/library\/parts\/4020\//));
+	expect(document.querySelector('video source')?.getAttribute('src')).toContain(`X-Plex-Token=${second}`);
+});
+
+test('a photo folder: the focus on its photos tile, and back on it after the photos', async () => {
+	await signInAndOpenServer();
+	fireEvent.click(document.querySelector('[data-plex-key="section:2"] .spottable') as HTMLElement);
+	await screen.findByText('Made Up Album');
+	await waitFor(() => expect(focusedKey()).toBe('photos'));
+	fireEvent.click(document.querySelector('[data-plex-key="photos"] .spottable') as HTMLElement);
+	await waitFor(() => expect(screen.queryByText('Made Up Album')).toBeNull());
+	back();
+	await screen.findByText('Made Up Album');
+	await waitFor(() => expect(focusedKey()).toBe('photos'));
 });

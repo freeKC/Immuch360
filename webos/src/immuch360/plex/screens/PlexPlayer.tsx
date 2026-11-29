@@ -8,17 +8,20 @@
 // file now. AVPlay failing hands over to the HTML element at the same time, the HTML element failing to the server's
 // conversion, as the Android TV app hands over from its device player.
 //
-// While it plays: Up reaches the top bar with the audio and subtitle menus (Plex's names, the account's pick first,
-// the user's pick written back to Plex); subtitles beside the film and those AVPlay gives from inside the file are
-// drawn by the page; the position goes to Plex every 10 s, at each pause and when it stops (timeline). Back closes
-// the player, the conversion stopped on the server.
+// While it plays: the focus stays in the player (its own Spotlight layer, as the viewer's), on the video once it
+// plays; Up reaches the top bar with the audio and subtitle menus (Plex's names, the account's pick first, the user's
+// pick written back to Plex, the focus back on the menu's button), Down goes back to the video; subtitles beside the
+// film and those AVPlay gives from inside the file are drawn by the page; the position goes to Plex every 10 s, at
+// each pause and when it stops (timeline), with the playback's id that the conversion carries too. Back closes the
+// player, the conversion stopped on the server. Every film reads a transient token of its own as it starts (a server
+// restarted since the screens opened has forgotten theirs).
 
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import Button from '@enact/sandstone/Button';
 import Spotlight from '@enact/spotlight';
-import {VideoPlayer, VIDEO_MARK, type VideoPlayerApi} from '../../../components/MediaViewer/VideoPlayer';
+import {PLAYER_SPOTLIGHT_ID, VideoPlayer, VIDEO_MARK, type VideoPlayerApi} from '../../../components/MediaViewer/VideoPlayer';
 import {useWebOSKeys} from '../../../hooks/useWebOSKeys';
-import {createSpotlightContainer} from '../../../utils/spotlight';
+import {createSpotlightContainer, forceFocus} from '../../../utils/spotlight';
 import {t} from '../../i18n';
 import {playPauseWantsPlay, remoteAction, SEEK_STEP_SECONDS, VIDEO_STALL_MS} from '../../keys';
 import {ChoiceButton} from '../../sources/SourceTile';
@@ -35,6 +38,7 @@ import {
 	formatNames,
 	newSession,
 	planPlayback,
+	readTransientToken,
 	reportTimeline,
 	selectStreams,
 	startConversion,
@@ -44,7 +48,7 @@ import {
 } from '../playback';
 import {cueAt, parseSubtitles, subtitleFormatOf, type Cue} from '../subtitles';
 import {audioChoices, initialSubtitle, subtitleChoices, type TrackChoice} from '../tracks';
-import {useServer, type OpenServer} from '../ui';
+import {focusPlexKey, useServer, type OpenServer} from '../ui';
 import type {PlexNavigation} from '../PlexPanel';
 import plex from '../plex.module.less';
 
@@ -57,7 +61,21 @@ export interface PlayRequest {
 }
 
 export const PLAYER_TOP_ID = 'plex-player-top';
+/** The player's layer: the focus cannot leave it for the rail or the page behind the film */
+export const PLAYER_LAYER_ID = 'plex-player';
+const Layer = createSpotlightContainer({enterTo: 'last-focused'});
 const Top = createSpotlightContainer({enterTo: 'last-focused'});
+
+/** The focus into a container of the player; the first spottable of it when Spotlight cannot (not laid out yet) */
+function focusInPlayer(spotlightId: string): void {
+	forceFocus(spotlightId);
+	const layer = document.querySelector('[data-plex-player]');
+	if (!layer) return;
+	const inside = spotlightId === PLAYER_LAYER_ID ? layer : (layer.querySelector(`[data-spotlight-id="${spotlightId}"]`) ?? layer);
+	if (inside.contains(document.activeElement)) return;
+	const first = (inside.classList.contains('spottable') ? inside : inside.querySelector('.spottable')) as HTMLElement | null;
+	first?.focus();
+}
 const Menu = createSpotlightContainer({enterTo: 'default-element'});
 
 /** How long the first bytes of a film may take (a NAS waking up), and when "Waiting for the server…" shows */
@@ -131,10 +149,13 @@ export const PlexPlayer: React.FC<{nav: PlexNavigation; request: PlayRequest}> =
 		setPhase({kind: 'preparing'});
 		const waitingTimer = setTimeout(() => alive && setPhase((p) => (p.kind === 'preparing' ? {kind: 'waiting'} : p)), WAITING_NOTICE_MS);
 		const run = async () => {
+			// A transient token of the film's own (the screens' one is gone when the server restarted since)
+			const token = (await readTransientToken(open.client, controller?.signal).catch(() => null)) ?? open.mediaToken;
+			if (!alive) throw new PlexError('cancelled');
 			if (!convert) {
 				await open.client.text(part.key, undefined, {headers: {Range: 'bytes=0-65535'}, expect: [200, 206], timeoutMs: FIRST_BYTES_MS, signal: controller?.signal, maxBytes: 64 * 1024 * 1024});
 				const container = (part.container ?? media.container ?? '').toLowerCase();
-				return {url: directUrl(open.client, part, open.mediaToken), type: MIME[container] ?? 'video/mp4', startAt, offset: 0};
+				return {url: directUrl(open.client, part, token), type: MIME[container] ?? 'video/mp4', startAt, offset: 0};
 			}
 			// The account's audio pick is what the conversion takes
 			if (plan.audio && plan.audioSwitched) await selectStreams(open.client, part.id, {audioStreamID: plan.audio.id});
@@ -142,7 +163,12 @@ export const PlexPlayer: React.FC<{nav: PlexNavigation; request: PlayRequest}> =
 			const id = newSession();
 			conversion.current = id;
 			const audioCodecs = ['eac3', 'ac3'].filter((c) => decoders.audio.indexOf(c) >= 0);
-			const begun = await startConversion(open.client, {ratingKey: details.ratingKey, session: id, mediaIndex: Math.max(0, details.medias.indexOf(media)), offsetSeconds: startAt, audioCodecs}, open.mediaToken, controller?.signal);
+			const begun = await startConversion(
+				open.client,
+				{ratingKey: details.ratingKey, session: id, playbackSession: session.current, mediaIndex: Math.max(0, details.medias.indexOf(media)), offsetSeconds: startAt, audioCodecs},
+				token,
+				controller?.signal
+			);
 			if (!begun) throw new PlexError('status');
 			return {url: begun.url, type: HLS, startAt: 0, offset: startAt};
 		};
@@ -329,9 +355,16 @@ export const PlexPlayer: React.FC<{nav: PlexNavigation; request: PlayRequest}> =
 	const closeMenu = useCallback(() => setMenu(null), []);
 	const openAudio = useCallback(() => setMenu('audio'), []);
 	const openSubtitles = useCallback(() => setMenu('subtitles'), []);
+	// The menu takes the focus; closed (a pick, Back), the focus goes back to its button in the top bar
+	const menuWas = useRef<'audio' | 'subtitles' | null>(null);
 	useEffect(() => {
-		if (!menu) return undefined;
-		const raf = requestAnimationFrame(() => Spotlight.focus('plex-player-menu'));
+		const was = menuWas.current;
+		menuWas.current = menu;
+		if (!menu && !was) return undefined;
+		const raf = requestAnimationFrame(() => {
+			if (menu) Spotlight.focus('plex-player-menu');
+			else if (was && !focusPlexKey(was)) focusInPlayer(PLAYER_TOP_ID);
+		});
 		return () => cancelAnimationFrame(raf);
 	}, [menu]);
 	const pickAudio = useCallback(
@@ -362,8 +395,28 @@ export const PlexPlayer: React.FC<{nav: PlexNavigation; request: PlayRequest}> =
 		[open, plan, subtitles, applySubtitle]
 	);
 
+	// The focus in the player from the start (its top bar while it prepares), on the video once it has a source
+	useEffect(() => {
+		const raf = requestAnimationFrame(() => focusInPlayer(PLAYER_LAYER_ID));
+		return () => cancelAnimationFrame(raf);
+	}, []);
+	const hasFailure = !!server.error || phase.kind === 'failed';
+	useEffect(() => {
+		if (!source || hasFailure) return undefined;
+		const raf = requestAnimationFrame(() => focusInPlayer(PLAYER_SPOTLIGHT_ID));
+		return () => cancelAnimationFrame(raf);
+	}, [source, hasFailure]);
+
+	// The top bar shows with the player's controls, and while it has the focus
+	const [controls, setControls] = useState(false);
+	const [topFocused, setTopFocused] = useState(false);
+	// Up from the video, its controls closed: the top bar; Down from there: the video again
+	const toTop = useCallback(() => focusInPlayer(PLAYER_TOP_ID), []);
+	const toVideo = useCallback(() => focusInPlayer(PLAYER_SPOTLIGHT_ID), []);
+	const playing = !!source && !hasFailure && !menu && !controls;
+
 	// The keys of the remote: play and pause, rewind and fast forward 10 s, Stop closes; Back closes a menu first
-	useWebOSKeys({onBack: menu ? closeMenu : undefined});
+	useWebOSKeys({onBack: menu ? closeMenu : undefined, onArrowUp: playing && !topFocused ? toTop : undefined, onArrowDown: playing && topFocused ? toVideo : undefined});
 	useEffect(() => {
 		const onKeyDown = (event: KeyboardEvent) => {
 			const api = apiRef.current;
@@ -383,9 +436,6 @@ export const PlexPlayer: React.FC<{nav: PlexNavigation; request: PlayRequest}> =
 		return () => window.removeEventListener('keydown', onKeyDown, {capture: true});
 	}, [nav]);
 
-	// The top bar shows with the player's controls, and while it has the focus
-	const [controls, setControls] = useState(false);
-	const [topFocused, setTopFocused] = useState(false);
 	const onControls = useCallback(() => setControls(!!apiRef.current?.areControlsVisible()), []);
 	const onTopFocus = useCallback(() => setTopFocused(true), []);
 	const onTopBlur = useCallback((event: React.FocusEvent<HTMLDivElement>) => {
@@ -409,7 +459,14 @@ export const PlexPlayer: React.FC<{nav: PlexNavigation; request: PlayRequest}> =
 	const picked = menu === 'audio' ? audioId : subtitleId;
 	const failure = server.error ? plexErrorText(server.error) : phase.kind === 'failed' ? phase.text : null;
 	return (
-		<div className={plex.player} data-plex-player={convert ? 'convert' : 'direct'} data-plex-engine={engine} data-plex-source={source ? (source.type === HLS ? 'conversion' : 'part') : ''}>
+		<Layer
+			spotlightId={PLAYER_LAYER_ID}
+			spotlightRestrict="self-only"
+			className={plex.player}
+			data-plex-player={convert ? 'convert' : 'direct'}
+			data-plex-engine={engine}
+			data-plex-source={source ? (source.type === HLS ? 'conversion' : 'part') : ''}
+		>
 			{source && !failure && (
 				<VideoPlayer
 					key={`${engine}:${source.url}`}
@@ -433,7 +490,7 @@ export const PlexPlayer: React.FC<{nav: PlexNavigation; request: PlayRequest}> =
 				)}
 				{subtitles.length > 1 && (
 					<Button size="small" icon="subtitle" onClick={openSubtitles} data-plex-key="subtitles">
-						{subtitleLabel ?? t('webos_plex_subtitles')}
+						{subtitleLabel ?? t('video_subtitles')}
 					</Button>
 				)}
 			</Top>
@@ -467,7 +524,7 @@ export const PlexPlayer: React.FC<{nav: PlexNavigation; request: PlayRequest}> =
 					)}
 				</Center>
 			)}
-		</div>
+		</Layer>
 	);
 };
 
