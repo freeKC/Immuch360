@@ -165,6 +165,8 @@ void main() {
       'the switch of the sharper picture, on, in the Enhance group',
     );
     final path = await engine.mpvProperty('path');
+    // No seek: the position never goes back from where it was at the tap (a jump to the start would)
+    final atTapOff = engine.position.value;
     await tester.tap(sharperSwitch);
     await _until(tester, () => !switchOn(), 'the switch turned off');
     expect(VideoPictureStore.settings.value.sharper, isFalse);
@@ -181,8 +183,10 @@ void main() {
     expect(await engine.mpvProperty('path'), path, reason: 'no new open');
     expect(await engine.mpvProperty('pause'), 'no');
     final off = engine.position.value;
+    expect(off, greaterThanOrEqualTo(atTapOff), reason: 'no seek back when the sharper picture went off');
     await tester.pump(const Duration(seconds: 1));
-    expect(engine.position.value, isNot(off), reason: 'the video plays on with the sharper picture off');
+    expect(engine.position.value, greaterThan(off), reason: 'the video plays on with the sharper picture off');
+    final atTapOn = engine.position.value;
     await tester.tap(sharperSwitch);
     await _until(tester, () => switchOn(), 'the switch turned on again');
     expect(VideoPictureStore.settings.value.sharper, isTrue);
@@ -197,8 +201,9 @@ void main() {
     expect(await engine.mpvProperty('path'), path, reason: 'no new open');
     expect(await engine.mpvProperty('pause'), 'no');
     final on = engine.position.value;
+    expect(on, greaterThanOrEqualTo(atTapOn), reason: 'no seek back when the sharper picture came on again');
     await tester.pump(const Duration(seconds: 1));
-    expect(engine.position.value, isNot(on), reason: 'the video plays on with the sharper picture on again');
+    expect(engine.position.value, greaterThan(on), reason: 'the video plays on with the sharper picture on again');
     // ignore: avoid_print
     print(
       'from the Enhance group: scale $scaleOff, texture ${rectOff?.width} x ${rectOff?.height}, then $scaleOn, '
