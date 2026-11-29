@@ -6,7 +6,11 @@
 // card). Checked:
 // - the clip test/fixtures/video/flat-6s.mp4 (320 x 180) in a view of 960 x 540 physical pixels: the texture of the
 //   player takes 960 x 540, mpv draws into it (osd-width and osd-height) with its spline36 scaler, the frames still
-//   320 x 180 (no filter), and the video plays on;
+//   320 x 180 (no filter), and the video plays on; the driver's upscaling, on by default, is not asked of a video the
+//   card does not decode (WARP decodes none): the reason is told and nothing is asked of the driver;
+// - the sharper picture turned off, then on again, from the Enhance group of the viewer's menu (desktop_enhance_menu
+//   .dart) while the video plays: the setting written, mpv's scaler and the texture follow at once, the same file
+//   open (no new open), not paused, and the video plays on;
 // - the probe of the graphics driver's upscaling (driver_upscaling_probe.dart) answers within its wait, with its
 //   reason when the driver does not offer it, and leaves no folder behind;
 // - the driver's upscaling turned on as if the probe had found it: asked only of a video the card decodes (d3d11va),
@@ -20,6 +24,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:immich_mobile/desktop/video/desktop_enhance_menu.dart';
 import 'package:immich_mobile/desktop/video/desktop_player.dart';
 import 'package:immich_mobile/desktop/video/desktop_video_setup.dart';
 import 'package:immich_mobile/desktop/video/desktop_video_view.dart';
@@ -73,18 +78,24 @@ void main() {
       ProviderScope(
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
-          home: ColoredBox(
+          home: Material(
             color: Colors.black,
-            child: Center(
-              child: SizedBox(
-                width: view.width / ratio,
-                height: view.height / ratio,
-                child: DesktopVideoView(
-                  pool: pool,
-                  resolve: (source) async => source.path,
-                  onViewReady: (ready) => controller = ready as MediaKitVideoPlayerController,
+            child: Stack(
+              children: [
+                Center(
+                  child: SizedBox(
+                    width: view.width / ratio,
+                    height: view.height / ratio,
+                    child: DesktopVideoView(
+                      pool: pool,
+                      resolve: (source) async => source.path,
+                      onViewReady: (ready) => controller = ready as MediaKitVideoPlayerController,
+                    ),
+                  ),
                 ),
-              ),
+                // The Enhance group as the viewer's menu shows it, for the video that plays (activeDesktopVideo)
+                const Align(alignment: Alignment.topRight, child: DesktopEnhanceGroup()),
+              ],
             ),
           ),
         ),
@@ -108,7 +119,11 @@ void main() {
     final plan = video.picture.value!.plan;
     expect(plan.texture, view);
     expect(plan.sharper, isTrue);
-    expect(plan.driverOff, DriverOff.setting, reason: 'off by default');
+    // On by default, but WARP decodes nothing on a card: the reason told, the driver not asked
+    expect(plan.driverOff, DriverOff.decoding, reason: 'on by default, the video not decoded by the card');
+    expect(VideoPictureStore.settings.value.driverUpscaling, isNull);
+    expect(DriverUpscalingProbe.running.value, isFalse);
+    expect(VideoPictureStore.probe.value, isNull, reason: 'nothing asked of the driver for a video it would not suit');
     expect(await engine.mpvProperty('scale'), sharperScaler);
     await tester.pump(const Duration(seconds: 1));
     expect(await engine.mpvProperty('osd-width'), '${view.width}', reason: 'mpv draws at the size of the texture');
@@ -120,6 +135,56 @@ void main() {
     expect(engine.position.value, isNot(before), reason: 'the video plays on');
     // ignore: avoid_print
     print('picture: $plan, hwdec ${await engine.mpvProperty('hwdec-current')}');
+
+    // The sharper picture turned off from the Enhance group while the video plays, then on again: mpv's options
+    // follow at once, on the same open file, not paused, and the video plays on
+    final sharperSwitch = find.byKey(const Key('video_enhance_sharper'));
+    bool switchOn() => tester.widget<SwitchListTile>(sharperSwitch).value;
+    await _until(
+      tester,
+      () => sharperSwitch.evaluate().isNotEmpty && switchOn(),
+      'the switch of the sharper picture, on, in the Enhance group',
+    );
+    final path = await engine.mpvProperty('path');
+    await tester.tap(sharperSwitch);
+    await _until(tester, () => !switchOn(), 'the switch turned off');
+    expect(VideoPictureStore.settings.value.sharper, isFalse);
+    await _until(tester, () => !engine.appliedPicture.sharper, 'the sharper picture taken off the playing video');
+    await _until(
+      tester,
+      () => (texture.rect.value?.width ?? view.width) < view.width,
+      "the texture back at the video's own size",
+    );
+    final rectOff = texture.rect.value;
+    await tester.pump(const Duration(milliseconds: 500));
+    final scaleOff = await engine.mpvProperty('scale');
+    expect(scaleOff, defaultScaler);
+    expect(await engine.mpvProperty('path'), path, reason: 'no new open');
+    expect(await engine.mpvProperty('pause'), 'no');
+    final off = engine.position.value;
+    await tester.pump(const Duration(seconds: 1));
+    expect(engine.position.value, isNot(off), reason: 'the video plays on with the sharper picture off');
+    await tester.tap(sharperSwitch);
+    await _until(tester, () => switchOn(), 'the switch turned on again');
+    expect(VideoPictureStore.settings.value.sharper, isTrue);
+    await _until(
+      tester,
+      () => texture.rect.value?.width == view.width && texture.rect.value?.height == view.height,
+      'the texture of ${view.width} x ${view.height} again',
+    );
+    await tester.pump(const Duration(milliseconds: 500));
+    final scaleOn = await engine.mpvProperty('scale');
+    expect(scaleOn, sharperScaler);
+    expect(await engine.mpvProperty('path'), path, reason: 'no new open');
+    expect(await engine.mpvProperty('pause'), 'no');
+    final on = engine.position.value;
+    await tester.pump(const Duration(seconds: 1));
+    expect(engine.position.value, isNot(on), reason: 'the video plays on with the sharper picture on again');
+    // ignore: avoid_print
+    print(
+      'from the Enhance group: scale $scaleOff, texture ${rectOff?.width} x ${rectOff?.height}, then $scaleOn, '
+      'path kept, not paused, playing on',
+    );
 
     // The probe of the driver's upscaling: an answer, and nothing left behind
     final temporary = Directory.systemTemp.listSync().map((entry) => entry.path).toSet();
