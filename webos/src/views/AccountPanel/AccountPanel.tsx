@@ -34,6 +34,8 @@ interface AccountPanelProps {
 	// Immuch360: why the active account did not start, and how to start it again
 	startError?: string;
 	onRetry?: () => void;
+	// Immuch360: a Samsung TV used without an Immich server, its own Plex only (features.ts plexDirect)
+	onUseWithoutServer?: () => void;
 }
 
 export const AccountPanel: React.FC<AccountPanelProps> = ({
@@ -50,6 +52,7 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
 	onCloseOverlay,
 	startError,
 	onRetry,
+	onUseWithoutServer,
 }) => {
 	// Both modes start on 'grid'. In first-launch mode 'grid' renders the welcome screen
 	// (since accounts.length === 0 means no cards to draw); the user clicks the CTA
@@ -161,6 +164,14 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
 				<Button autoFocus size="large" icon="plus" onClick={goForm} backgroundOpacity="opaque">
 					{t('webos_add_account')}
 				</Button>
+				{onUseWithoutServer && (
+					<>
+						<Button size="large" icon="movies" onClick={onUseWithoutServer} backgroundOpacity="opaque" data-without-server="">
+							{t('login_form_use_without_server')}
+						</Button>
+						<p className={css.welcomeSub}>{t('webos_without_server_body')}</p>
+					</>
+				)}
 				<PrivacyPolicyButton className={css.privacy} />
 			</div>
 		);

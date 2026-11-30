@@ -263,18 +263,24 @@ function observe(element: Element, watcher: Watcher): () => void {
 	};
 }
 
+/** How long OK is held on a poster before its menu opens (the Android TV app's long press) */
+export const HOLD_MS = 600;
+const ENTER = 13;
+
 interface PosterProps {
 	server: OpenServer;
 	item: PlexItem;
 	plexKey: string;
 	onSelect: (item: PlexItem) => void;
+	/** OK held on the poster: its menu (Play) */
+	onHold?: (item: PlexItem) => void;
 	/** A still (an episode, On Deck) rather than a poster */
 	wide?: boolean;
 	secondary?: string | null;
 }
 
 /** A poster of a film, a show, a season or an episode, its picture at tile size, its watched part along the bottom */
-export const Poster: React.FC<PosterProps> = React.memo(({server, item, plexKey, onSelect, wide, secondary}) => {
+export const Poster: React.FC<PosterProps> = React.memo(({server, item, plexKey, onSelect, onHold, wide, secondary}) => {
 	const node = useRef<HTMLDivElement | null>(null);
 	const context = useContext(PlexContext);
 	const [near, setNear] = useState(false);
@@ -285,7 +291,39 @@ export const Poster: React.FC<PosterProps> = React.memo(({server, item, plexKey,
 	const [failedSrc, setFailedSrc] = useState<string | null>(null);
 	const failed = failedSrc !== null && failedSrc === src;
 	useEffect(() => (node.current ? observe(node.current, setNear) : undefined), []);
-	const click = useCallback(() => onSelect(item), [onSelect, item]);
+	// OK held: the menu opens once the time passed, and the release that follows does not open the page too
+	const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+	const held = useRef(false);
+	useEffect(
+		() => () => {
+			if (holdTimer.current) clearTimeout(holdTimer.current);
+		},
+		[]
+	);
+	const keyDown = useCallback(
+		(event: React.KeyboardEvent) => {
+			if (!onHold || event.keyCode !== ENTER || event.repeat || holdTimer.current) return;
+			held.current = false;
+			holdTimer.current = setTimeout(() => {
+				holdTimer.current = null;
+				held.current = true;
+				onHold(item);
+			}, HOLD_MS);
+		},
+		[onHold, item]
+	);
+	const keyUp = useCallback((event: React.KeyboardEvent) => {
+		if (event.keyCode !== ENTER || !holdTimer.current) return;
+		clearTimeout(holdTimer.current);
+		holdTimer.current = null;
+	}, []);
+	const click = useCallback(() => {
+		if (held.current) {
+			held.current = false;
+			return;
+		}
+		onSelect(item);
+	}, [onSelect, item]);
 	// A picture refused may be a token the server no longer knows (it restarted): read once again for this server
 	const fail = useCallback(() => {
 		setFailedSrc(src);
@@ -294,7 +332,7 @@ export const Poster: React.FC<PosterProps> = React.memo(({server, item, plexKey,
 	const part = watchedPart(item);
 	const second = secondary === undefined ? (item.year ? String(item.year) : null) : secondary;
 	return (
-		<SpottableDiv className={wide ? `${css.poster} ${css.wide}` : css.poster} onClick={click} data-plex-key={plexKey}>
+		<SpottableDiv className={wide ? `${css.poster} ${css.wide}` : css.poster} onClick={click} onKeyDown={onHold ? keyDown : undefined} onKeyUp={onHold ? keyUp : undefined} data-plex-key={plexKey}>
 			<div className={css.posterCover} ref={node}>
 				{src && near && !failed ? <img className={css.posterImage} src={src} alt="" onError={fail} /> : <span className={css.posterLetter}>{(item.title || '?').slice(0, 1).toUpperCase()}</span>}
 				{part !== null && <span className={css.progress} style={{width: `${Math.round(part * 100)}%`}} />}
@@ -373,6 +411,7 @@ interface PosterRowsProps {
 	/** The data-plex-key of a poster */
 	keyOf: (item: PlexItem) => string;
 	onSelect: (item: PlexItem) => void;
+	onHold?: (item: PlexItem) => void;
 	wide?: boolean | ((item: PlexItem) => boolean);
 	secondary?: (item: PlexItem) => string | null;
 	/** The poster the screen comes back to: its row is mounted from the start */
@@ -382,7 +421,7 @@ interface PosterRowsProps {
 }
 
 /** The posters of a grid, 7 a row, each row mounted only near the view (inside a RowWindow) */
-export const PosterRows: React.FC<PosterRowsProps> = ({server, items, keyOf, onSelect, wide, secondary, pinnedKey, eagerRows = EAGER_ROWS}) => {
+export const PosterRows: React.FC<PosterRowsProps> = ({server, items, keyOf, onSelect, onHold, wide, secondary, pinnedKey, eagerRows = EAGER_ROWS}) => {
 	const rows = useMemo(() => {
 		const out: PlexItem[][] = [];
 		for (let i = 0; i < items.length; i += POSTER_COLUMNS) out.push(items.slice(i, i + POSTER_COLUMNS));
@@ -398,6 +437,7 @@ export const PosterRows: React.FC<PosterRowsProps> = ({server, items, keyOf, onS
 					items={row}
 					keyOf={keyOf}
 					onSelect={onSelect}
+					onHold={onHold}
 					wide={wide}
 					secondary={secondary}
 					eager={index < eagerRows || (pinnedRow >= 0 && Math.abs(index - pinnedRow) <= 1)}
@@ -411,7 +451,7 @@ interface PosterRowProps extends Omit<PosterRowsProps, 'pinnedKey' | 'eagerRows'
 	eager: boolean;
 }
 
-const PosterRow: React.FC<PosterRowProps> = React.memo(({server, items, keyOf, onSelect, wide, secondary, eager}) => {
+const PosterRow: React.FC<PosterRowProps> = React.memo(({server, items, keyOf, onSelect, onHold, wide, secondary, eager}) => {
 	const windowed = useContext(RowWindowContext);
 	const active = !!windowed && typeof IntersectionObserver !== 'undefined';
 	const node = useRef<HTMLDivElement | null>(null);
@@ -448,6 +488,7 @@ const PosterRow: React.FC<PosterRowProps> = React.memo(({server, items, keyOf, o
 							item={item}
 							plexKey={keyOf(item)}
 							onSelect={onSelect}
+							onHold={onHold}
 							wide={typeof wide === 'function' ? wide(item) : wide}
 							secondary={secondary ? secondary(item) : undefined}
 						/>

@@ -6,7 +6,7 @@ import Dropdown from '@enact/sandstone/Dropdown';
 import {QrCode} from '../../components/QrCode/QrCode';
 import {privacyPolicyUrl, PrivacyPolicyButton} from '../privacy/PrivacyPolicy';
 import {isTizen} from '../../platform/detect';
-import {useRepository} from '../../domain/RepositoryContext';
+import {useOptionalRepository} from '../../domain/RepositoryContext';
 import {SpottableDiv} from '../../utils/spotlight';
 import {availableLocales, chosenLocale, localeName, setChosenLocale, t} from '../i18n';
 import {BASE_VERSION, collectDiagnostics, diagnosticsText, probeVideoTexture, type DiagnosticsLine} from './collect';
@@ -24,7 +24,8 @@ const handleLanguage = ({selected}: {selected: number}) => {
 };
 
 const DiagnosticsPanel: React.FC = () => {
-	const repository = useRepository();
+	// None on a Samsung TV used without an Immich server (its Plex only): the server line says "?"
+	const repository = useOptionalRepository();
 	const [lines, setLines] = useState<DiagnosticsLine[]>([]);
 	const [videoTexture, setVideoTexture] = useState<string>(t('webos_diagnostics_testing'));
 

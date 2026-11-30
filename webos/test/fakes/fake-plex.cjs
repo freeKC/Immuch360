@@ -31,6 +31,12 @@ const PIN_CODE = 'TV42';
 const FILM_MKV = '401';
 const FILM_MP4 = '402';
 const SHOW = '501';
+// A film of On Deck with two versions: a 4K one that needs more than any link brings (the slow link's offer), Dolby
+// Vision profile 5, a picture subtitle inside the file; and a lighter 1080p one
+const FILM_EXTRA = '403';
+// The IMDb number of the fixture's film (metadata_film.json) and the Wikidata item of the fake Wikimedia
+const WIKIDATA_ITEM = 'Q401';
+const PUBLIC_ADDRESS = '203.0.113.7';
 const SEASON = '511';
 const EPISODE = '521';
 
@@ -41,21 +47,22 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 
 const SRT = '1\n00:00:00,500 --> 00:00:04,000\nUne ligne inventée\n\n2\n00:00:05,000 --> 00:00:08,000\n<i>Deuxième</i> ligne\n';
 
-/** n made up films for the light pass, years 1995 to 2006, a few without a year, ratings of several systems */
-function madeUpFilms(count) {
+/** n made up films for the light pass, years 1995 to 2006, a few without a year, ratings of several systems; base: the
+ * first ratingKey (another after a rescan, which gives new ids) */
+function madeUpFilms(count, base = 10000) {
 	const ratings = ['PG-13', 'fr/12', 'de/16', 'R', 'G', 'NR', 'TV-MA', 'gb/15'];
 	const films = [];
 	for (let i = 0; i < count; i++) {
 		const year = i % 97 === 0 ? undefined : 1995 + (i % 12);
 		films.push({
-			ratingKey: String(10000 + i),
-			key: `/library/metadata/${10000 + i}`,
+			ratingKey: String(base + i),
+			key: `/library/metadata/${base + i}`,
 			type: 'movie',
 			title: i === 3 ? 'L’Été Élan' : `Made Up Film ${String(i).padStart(4, '0')}`,
 			titleSort: i === 3 ? 'Ete Elan' : `Made Up Film ${String(i).padStart(4, '0')}`,
 			year,
 			contentRating: ratings[i % ratings.length],
-			thumb: `/library/metadata/${10000 + i}/thumb/1700000000`,
+			thumb: `/library/metadata/${base + i}/thumb/1700000000`,
 			addedAt: 1600000000 + i,
 			duration: 5400000,
 			viewCount: i % 5 === 0 ? 1 : undefined,
@@ -97,6 +104,30 @@ function filmDetails(ratingKey) {
 			},
 		];
 	}
+	return json;
+}
+
+/** The extra film: two versions of the clip, the first said to be 4K at an absurd rate, Dolby Vision 5, a PGS inside */
+function extraFilm() {
+	const json = filmDetails(FILM_MP4);
+	const element = json.MediaContainer.Metadata[0];
+	const clip = element.Media[0];
+	const heavy = JSON.parse(JSON.stringify(clip));
+	Object.assign(heavy, {id: 4030, bitrate: 900000000, videoResolution: '4k', width: 256, height: 128});
+	heavy.Part[0].id = 4030;
+	heavy.Part[0].Stream[0].DOVIProfile = 5;
+	heavy.Part[0].Stream.push({id: 40306, streamType: 3, index: 2, codec: 'pgs', languageCode: 'deu', language: 'Deutsch', displayTitle: 'Deutsch (PGS)'});
+	const light = JSON.parse(JSON.stringify(clip));
+	Object.assign(light, {id: 4031, bitrate: 800, videoResolution: '1080'});
+	light.Part[0].id = 4031;
+	Object.assign(element, {ratingKey: FILM_EXTRA, key: `/library/metadata/${FILM_EXTRA}`, title: 'A Made Up Extra Film', Guid: undefined, guid: undefined, Media: [heavy, light]});
+	return json;
+}
+
+/** A video of the folder view (the fixture's Test Pattern and Two Parts) as the clip, under its own key and title */
+function folderVideo(ratingKey, title) {
+	const json = filmDetails(FILM_MP4);
+	Object.assign(json.MediaContainer.Metadata[0], {ratingKey, key: `/library/metadata/${ratingKey}`, title, Guid: undefined, guid: undefined, viewOffset: 0});
 	return json;
 }
 
@@ -152,6 +183,16 @@ function createFakePlex(options = {}) {
 		restarts: 0,
 		polls: 0,
 		requests: [],
+		// What the server says of its address outside home (/myplex/account); null: nothing
+		publicAddress: options.publicAddress === undefined ? PUBLIC_ADDRESS : options.publicAddress,
+		// The start of the page of the library that fails (a server that stops in the middle of the light pass)
+		failPageAt: null,
+		// The folder view after a rescan: the folder "Holidays" under another key, the old one gone
+		folderRescan: false,
+		// Wikimedia asking to slow down
+		wikimediaBusy: false,
+		// The address at home where the server answers /identity over plain http, for the scan of the home network
+		lanAddress: options.lanAddress || null,
 	};
 
 	const tokenKind = (token) => (token === SERVER_TOKEN ? 'server' : token === state.transient ? 'transient' : token === ACCOUNT_TOKEN ? 'account' : token ? 'other' : null);
@@ -198,13 +239,30 @@ function createFakePlex(options = {}) {
 			]);
 		}
 
+		// Wikimedia (the end to end test and the jest tests point the app's Wikimedia hosts at /<host>/ of this fake)
+		const wiki = /^\/(www\.wikidata\.org|[a-z-]+\.wikipedia\.org)\/w\/api\.php$/.exec(path);
+		if (wiki) {
+			if (state.wikimediaBusy) return {status: 429, headers: {'retry-after': '120'}, body: ''};
+			if (wiki[1] === 'www.wikidata.org' && query.list === 'search') return json({query: {search: query.srsearch === 'haswbstatement:P345=tt0000401' ? [{title: WIKIDATA_ITEM}] : []}});
+			if (wiki[1] === 'www.wikidata.org' && query.action === 'wbgetentities') return json({entities: {[WIKIDATA_ITEM]: {sitelinks: {enwiki: {title: 'A Made Up Film'}, frwiki: {title: 'Un film inventé'}}}}});
+			const lead = wiki[1] === 'fr.wikipedia.org' ? 'Un film inventé est un film inventé pour les tests.' : 'A Made Up Film is a film made up for the tests.\n\nIt never existed.';
+			return json({query: {pages: [{title: query.titles, extract: lead}]}});
+		}
+
 		// The Plex Media Server
 		if (path === '/identity') return json(fixture('identity.json'));
 		if (kind !== 'server' && kind !== 'transient') return text('<html><body>401 Unauthorized</body></html>', 'text/html', 401);
 		if (path === '/') return json(fixture('server_root.json'));
 		if (path === '/security/token') return json({MediaContainer: {size: 0, token: state.transient}});
 		if (path === '/library/sections') return json(fixture('sections.json'));
-		if (path === '/library/onDeck') return json({MediaContainer: {size: 2, Metadata: [{...filmDetails(FILM_MKV).MediaContainer.Metadata[0], Media: undefined}, episodeElement('522', 2, {viewOffset: 900000, duration: 2400000})]}});
+		if (path === '/library/onDeck') return json({MediaContainer: {size: 3, Metadata: [{...filmDetails(FILM_MKV).MediaContainer.Metadata[0], Media: undefined}, episodeElement('522', 2, {viewOffset: 900000, duration: 2400000}), {...extraFilm().MediaContainer.Metadata[0], Media: undefined}]}});
+		if (path === '/myplex/account') return state.publicAddress ? json({MyPlex: {publicAddress: state.publicAddress, publicPort: 32400, mappingState: 'mapped', authToken: 'never-read'}}) : json({MyPlex: {}});
+		if (path === '/:/prefs') return json({MediaContainer: {size: 2, Setting: [{id: 'ManualPortMappingMode', value: false}, {id: 'customConnections', value: ''}]}});
+		if (path === '/hubs/search') {
+			// The server's search finds film 0007 by an original title its own title does not hold
+			const hit = /secret/i.test(query.query || '') ? state.films.filter((f) => f.title === 'Made Up Film 0007') : [];
+			return json({MediaContainer: {size: 1, Hub: [{type: 'movie', hubIdentifier: 'movie', Metadata: hit.map((f) => ({...f, librarySectionID: Number(query.sectionId)}))}, {type: 'actor', Metadata: [{type: 'actor', ratingKey: '9', title: 'Secret Actor'}]}]}});
+		}
 		const all = /^\/library\/sections\/(\d+)\/all$/.exec(path);
 		if (all) {
 			const start = Number(lower['x-plex-container-start'] ?? query['X-Plex-Container-Start'] ?? 0);
@@ -213,6 +271,7 @@ function createFakePlex(options = {}) {
 				const shows = [{ratingKey: SHOW, key: `/library/metadata/${SHOW}/children`, type: 'show', title: 'A Made Up Show', year: 2020, thumb: `/library/metadata/${SHOW}/thumb/1`, leafCount: 2}];
 				return json({MediaContainer: {size: shows.length, totalSize: shows.length, offset: 0, Metadata: shows}});
 			}
+			if (state.failPageAt !== null && start >= state.failPageAt) return empty(500);
 			const list = state.films.slice(start, start + size);
 			return json({MediaContainer: {size: list.length, totalSize: state.films.length, offset: start, Metadata: list}});
 		}
@@ -226,6 +285,9 @@ function createFakePlex(options = {}) {
 		if (metadata) {
 			if (metadata[1] === FILM_MKV || metadata[1] === FILM_MP4) return json(filmDetails(metadata[1]));
 			if (metadata[1] === EPISODE) return json(episodeDetails());
+			if (metadata[1] === FILM_EXTRA) return json(extraFilm());
+			if (metadata[1] === '201') return json(folderVideo('201', 'Test Pattern'));
+			if (metadata[1] === '202') return json(folderVideo('202', 'Two Parts'));
 			const film = state.films.find((f) => f.ratingKey === metadata[1]);
 			if (film) {
 				const details = filmDetails(FILM_MP4);
@@ -239,7 +301,16 @@ function createFakePlex(options = {}) {
 			const photo = (n) => ({ratingKey: `30${n}`, key: `/library/metadata/30${n}`, type: 'photo', title: `Made Up Photo ${n}`, thumb: `/library/metadata/30${n}/thumb/1`, addedAt: 1600000300 + n, Media: [{width: 1920, height: 1080, Part: [{key: `/library/parts/30${n}/1700000000/file.jpg`, file: `/photos/made-up-${n}.jpg`, size: 1000}]}]});
 			return json({MediaContainer: {size: 3, totalSize: 3, offset: 0, Metadata: [{key: '/library/sections/2/folder?parent=501', title: 'Made Up Album'}, photo(1), photo(2)]}});
 		}
-		if (path.indexOf('/library/sections/') === 0 && /\/folder$/.test(path)) return json(fixture('folder_root.json'));
+		if (path.indexOf('/library/sections/') === 0 && /\/folder$/.test(path)) {
+			if (state.folderRescan && query.parent === '101') return empty(404);
+			const root = fixture('folder_root.json');
+			if (query.parent === '101' || query.parent === '901') {
+				root.MediaContainer.Metadata = root.MediaContainer.Metadata.filter((e) => !/folder\?parent=/.test(e.key || ''));
+				root.MediaContainer.size = root.MediaContainer.totalSize = root.MediaContainer.Metadata.length;
+			}
+			else if (state.folderRescan) root.MediaContainer.Metadata.forEach((e) => (e.key = (e.key || '').replace('parent=101', 'parent=901')));
+			return json(root);
+		}
 		if (/^\/library\/parts\/\d+$/.test(path) && method === 'PUT') return empty(200);
 		if (/^\/library\/parts\/4020\//.test(path)) {
 			const bytes = readFileSync(CLIP);
@@ -270,6 +341,13 @@ function createFakePlex(options = {}) {
 	function asFetch() {
 		return async (url, init = {}) => {
 			if (init.signal?.aborted) throw Object.assign(new Error('aborted'), {name: 'AbortError'});
+			// The scan of the home network: /identity at the server's address at home, the one request without a token
+			if (state.lanAddress && !state.down && url.indexOf(`http://${state.lanAddress}:32400/identity`) === 0) {
+				const sent = init.headers?.['X-Plex-Token'] || /X-Plex-Token=/.test(url);
+				state.requests.push({method: init.method || 'GET', path: '/identity', query: {}, token: sent ? 'sent' : null, scheme: 'http', lan: true, carriedToken: !!sent});
+				const identity = JSON.stringify(fixture('identity.json'));
+				return {status: 200, headers: {get: (name) => (name.toLowerCase() === 'content-length' ? String(identity.length) : null)}, text: async () => identity};
+			}
 			if (state.down || url.indexOf(state.deadLocal) === 0 || url.indexOf('http://') === 0) {
 				state.requests.push({method: init.method || 'GET', path: new URL(url).pathname, query: {}, token: null, scheme: url.split(':')[0], failed: true, carriedToken: !!(init.headers?.['X-Plex-Token'] || /X-Plex-Token=/.test(url))});
 				throw new TypeError('Failed to fetch');
@@ -280,6 +358,11 @@ function createFakePlex(options = {}) {
 		};
 	}
 
+	/** The library rescanned: every film gets a new ratingKey, the old ones answer 404 (row B8) */
+	function rescan() {
+		state.films = madeUpFilms(state.films.length, 60000);
+	}
+
 	/** The server restarted: the transient tokens it gave are gone, the next one is another (made up) */
 	function restart() {
 		state.restarts += 1;
@@ -287,7 +370,7 @@ function createFakePlex(options = {}) {
 		return state.transient;
 	}
 
-	return {state, handle, asFetch, restart, requests: () => state.requests};
+	return {state, handle, asFetch, restart, rescan, requests: () => state.requests};
 }
 
 /** A throwaway certificate for 127.0.0.1, made by openssl in a new folder */
@@ -337,4 +420,4 @@ async function startFakePlex(options = {}) {
 	return {url, deadLocal: fake.state.deadLocal, fake, close: () => new Promise((done) => server.close(() => done()))};
 }
 
-module.exports = {MACHINE_ID, ACCOUNT_TOKEN, SERVER_TOKEN, TRANSIENT_TOKEN, PIN_CODE, FILM_MKV, FILM_MP4, SHOW, SEASON, EPISODE, madeUpFilms, createFakePlex, startFakePlex};
+module.exports = {MACHINE_ID, ACCOUNT_TOKEN, SERVER_TOKEN, TRANSIENT_TOKEN, PIN_CODE, FILM_MKV, FILM_MP4, FILM_EXTRA, PUBLIC_ADDRESS, SHOW, SEASON, EPISODE, madeUpFilms, createFakePlex, startFakePlex};

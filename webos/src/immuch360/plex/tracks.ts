@@ -18,6 +18,8 @@ export interface TrackChoice {
 	avplayIndex: number | null;
 	/** A subtitle file beside the film, drawn by the page */
 	sidecar: boolean;
+	/** A picture subtitle inside the file, drawn into the picture by the server's conversion */
+	burn?: boolean;
 }
 
 const LANGUAGE_ALIASES: Record<string, string> = {fre: 'fra', ger: 'deu', dut: 'nld', chi: 'zho', cze: 'ces', gre: 'ell', per: 'fas', rum: 'ron', slo: 'slk', alb: 'sqi', arm: 'hye', baq: 'eus', bur: 'mya', geo: 'kat', ice: 'isl', mac: 'mkd', mao: 'mri', may: 'msa', tib: 'bod', wel: 'cym'};
@@ -74,6 +76,16 @@ export function subtitleChoices(part: PlexPart, tracks: AvplayTrack[], offLabel:
 		.slice(0, MAX_SIDECARS)
 		.map((s) => ({id: `s:${s.id}`, label: streamLabel(s), stream: s, avplayIndex: null, sidecar: true}));
 	return [{id: 'off', label: offLabel, stream: null, avplayIndex: null, sidecar: false} as TrackChoice].concat(inside, beside);
+}
+
+/**
+ * The picture subtitles inside the file (PGS, VobSub): no TV player draws them from a page, so picking one has the
+ * Plex server draw it into the picture of its conversion (row F13; the Android TV app's libmpv draws them itself)
+ */
+export function pictureSubtitleChoices(part: PlexPart): TrackChoice[] {
+	return embeddedOf(part, 'subtitle')
+		.filter((s) => !isTextSubtitle(s))
+		.map((s) => ({id: `s:${s.id}`, label: streamLabel(s), stream: s, avplayIndex: null, sidecar: false, burn: true}));
 }
 
 /** The subtitle Plex has for the account, else Off ("off") */

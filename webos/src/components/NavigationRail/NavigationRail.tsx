@@ -14,6 +14,8 @@ interface NavigationRailProps {
 	onOpenAccount: () => void;
 	accountLetter: string;
 	accountGradient: string;
+	/** Immuch360: the pages a Samsung TV used without an Immich server has (Network shares for Plex, About) */
+	views?: View[];
 }
 
 // Immuch360: labels from the fork's i18n/ files
@@ -41,8 +43,8 @@ const navItems = () => {
 	return sources || plexDirect ? NAV_ITEMS : NAV_ITEMS.filter(({view}) => view !== 'sources');
 };
 
-export const NavigationRail: React.FC<NavigationRailProps> = React.memo(({activeView, onNavigate, onOpenAccount, accountLetter, accountGradient}) => {
-	const items = useMemo(() => navItems(), []);
+export const NavigationRail: React.FC<NavigationRailProps> = React.memo(({activeView, onNavigate, onOpenAccount, accountLetter, accountGradient, views}) => {
+	const items = useMemo(() => navItems().filter(({view}) => !views || views.indexOf(view) >= 0), [views]);
 	const navHandlers = useMemo(
 		() => Object.fromEntries(items.map(({view}) => [view, () => onNavigate(view)])),
 		[items, onNavigate]

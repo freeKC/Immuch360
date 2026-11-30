@@ -118,6 +118,8 @@ export interface PlayPlan {
 	audioSwitched: {from: PlexStream; codec: string} | null;
 	/** What the TV cannot play, for "converted by the server (this device cannot play ...)" */
 	missing: string[];
+	/** Played as it is with no audio track the TV decodes (the conversion off): "This film has no sound this device can play" */
+	noSound: boolean;
 }
 
 /**
@@ -141,7 +143,34 @@ export function planPlayback(media: PlexMedia, decoders: TvDecoders, {canConvert
 			}
 		}
 	}
-	return {mode: missing.length && canConvert ? 'convert' : 'direct', media, part, audio, audioSwitched: switched, missing};
+	const mode = missing.length && canConvert ? 'convert' : 'direct';
+	const noSound = mode === 'direct' && missing.some((m) => m.startsWith('audio '));
+	return {mode, media, part, audio, audioSwitched: switched, missing, noSound};
+}
+
+/** A Dolby Vision profile 5 video: no HDR10 or SDR picture under it, its colours wrong on a TV without Dolby Vision */
+export const isDolbyVision5 = (part: PlexPart | null | undefined): boolean => part?.streams.find((s) => s.type === 'video')?.doviProfile === 5;
+
+/** The share of a slow link the conversion may use, and the bounds of the rate asked (film_slow_link.dart) */
+export const SLOW_LINK_SHARE = 0.7;
+export const CONVERSION_MIN_KBPS = 1500;
+export const CONVERSION_MAX_KBPS = 20000;
+
+/** The video rate to ask of the conversion for a link of linkBps bits per second, in kbit/s */
+export const conversionKbpsFor = (linkBps: number): number => Math.min(CONVERSION_MAX_KBPS, Math.max(CONVERSION_MIN_KBPS, Math.round((linkBps * SLOW_LINK_SHARE) / 1000)));
+
+/** The bits per second a version needs (its bit rate), null when the server does not tell it */
+export const neededBps = (media: PlexMedia): number | null => (media.bitrate && media.bitrate > 0 ? media.bitrate * 1000 : null);
+
+/**
+ * The version to offer for a link of linkBps while the one playing needs needBps: of the other versions lighter than
+ * it, the richest the link carries with its margin, else the lightest; null when none is known to be lighter
+ */
+export function lighterVersion(medias: PlexMedia[], current: PlexMedia, linkBps: number, needBps: number): PlexMedia | null {
+	const lighter = medias.filter((m) => m !== current && m.parts.length > 0 && neededBps(m) !== null && neededBps(m)! < needBps).sort((a, b) => neededBps(a)! - neededBps(b)!);
+	if (!lighter.length) return null;
+	const carried = lighter.filter((m) => neededBps(m)! <= linkBps * SLOW_LINK_SHARE);
+	return carried.length ? carried[carried.length - 1]! : lighter[0]!;
 }
 
 /** A short name of each format the TV cannot play, for the conversion line ("DTS", "VC-1") */
@@ -182,6 +211,8 @@ export interface ConversionRequest {
 	audioCodecs: string[];
 	maxVideoBitrateKbps?: number;
 	videoResolution?: string;
+	/** 'burn': the subtitle picked for the film (a picture one inside the file) drawn into the picture by the server */
+	subtitles?: 'auto' | 'burn';
 }
 
 /** The client profile extra: the TV takes these audio codecs in 5.1 (plex_transcode.dart) */
@@ -203,7 +234,7 @@ export function conversionQuery(request: ConversionRequest): QueryParams {
 		directPlay: 0,
 		directStream: 1,
 		directStreamAudio: 1,
-		subtitles: 'auto',
+		subtitles: request.subtitles ?? 'auto',
 		subtitleSize: 100,
 		audioBoost: 100,
 		location: 'lan',

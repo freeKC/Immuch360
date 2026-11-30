@@ -113,8 +113,18 @@ export interface WebapisAvplay {
 	setSilentSubtitle?: (silent: boolean) => void;
 }
 
+/**
+ * Samsung's Network API (webapis.network): the TV's own address and mask, behind the public privilege
+ * http://developer.samsung.com/privilege/network.public (tizen/config.xml). Both throw without it.
+ */
+export interface WebapisNetwork {
+	getIp?: () => string;
+	getSubnetMask?: () => string;
+}
+
 export interface Webapis {
 	productinfo?: WebapisProductInfo;
+	network?: WebapisNetwork;
 	appcommon?: WebapisAppCommon;
 	avinfo?: WebapisAvInfo;
 	avplay?: WebapisAvplay;

@@ -297,3 +297,123 @@
 		margin-bottom: 12px;
 	}
 }
+
+// The menu of a poster held with OK (PlexGrid): over the page, in the middle of the screen
+.heldMenu {
+	position: fixed;
+	z-index: 20;
+	top: 50%;
+	left: 50%;
+	transform: translate(-50%, -50%);
+	min-width: 640px;
+	padding: 40px 48px;
+	border-radius: @radius-card;
+	background: @surface-raised;
+	box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6);
+}
+
+// The backdrop of a film page, under a scrim (PlexItemPage)
+.backdrop {
+	position: fixed;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	left: 0;
+	z-index: -1;
+	background-size: cover;
+	background-position: center top;
+	opacity: 0.35;
+	pointer-events: none;
+
+	&::after {
+		content: '';
+		position: absolute;
+		top: 0;
+		right: 0;
+		bottom: 0;
+		left: 0;
+		background: linear-gradient(to bottom, rgba(0, 0, 0, 0.2), rgba(0, 0, 0, 0.9) 70%);
+	}
+}
+
+// The cast of a film page: a circle with the initials, the name and the role under it
+.cast {
+	display: flex;
+	flex-wrap: wrap;
+	margin-top: 16px;
+}
+
+.castPerson {
+	width: 180px;
+	margin: 0 24px 24px 0;
+	text-align: center;
+}
+
+.castInitials {
+	width: 96px;
+	height: 96px;
+	margin: 0 auto 8px;
+	border-radius: 50%;
+	background: @surface-raised;
+	line-height: 96px;
+	font-size: 36px;
+	font-weight: 600;
+	color: @text-muted;
+}
+
+.castName {
+	font-size: var(--font-caption);
+	line-height: 1.25;
+	color: @text;
+	max-height: 2.5em;
+	overflow: hidden;
+}
+
+.castRole {
+	font-size: var(--font-caption);
+	color: @text-subtle;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.wikipedia {
+	margin-top: 32px;
+}
+
+.languageChip {
+	display: inline-block;
+	margin-left: 16px;
+	padding: 2px 12px;
+	border-radius: 12px;
+	background: @surface-raised;
+	font-size: var(--font-caption);
+}
+
+.qrDialog {
+	display: flex;
+	align-items: center;
+	margin-top: 16px;
+
+	> * + * {
+		margin-left: 32px;
+	}
+}
+
+// The offer of a slow link and the Dolby Vision notice in the player (PlexPlayer): over the video, low on the screen
+.playerOffer {
+	position: absolute;
+	z-index: 6;
+	left: 50%;
+	bottom: 160px;
+	transform: translateX(-50%);
+	max-width: 1400px;
+	padding: 24px 32px;
+	border-radius: @radius-card;
+	background: rgba(0, 0, 0, 0.85);
+	text-align: center;
+
+	> div + div {
+		margin-top: 16px;
+	}
+}

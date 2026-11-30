@@ -306,7 +306,8 @@ describe('the libraries, a show down to an episode', () => {
 		assert.equal(episode.grandparentRatingKey, SHOW);
 		assert.equal(partsOf(episode)[0].key, '/library/parts/4020/1700000000/file.mp4');
 		const deck = parseItems(await client.json('/library/onDeck')).items;
-		assert.deepEqual(deck.map((i) => i.type), ['movie', 'episode']);
+		// A film, an episode, and the extra film of the 0.5.0 rows (Dolby Vision 5, two versions)
+		assert.deepEqual(deck.map((i) => i.type), ['movie', 'episode', 'movie']);
 	});
 
 	test('the film page: streams, ratings as text, external ids, the version that fits and plays', async () => {

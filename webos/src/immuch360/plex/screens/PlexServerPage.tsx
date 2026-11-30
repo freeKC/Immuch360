@@ -2,9 +2,11 @@
 // account), then its libraries: a film library opens on its films page, a show library on its shows, photos and other
 // videos on their folders. Connecting tries the remembered address first, then the others (at home first). A server
 // that does not answer says so plainly, with Retry; one that answered earlier in this run "stopped answering" (the
-// sleeping NAS of the Flutter app's release 46). Remove forgets it and its token on the TV.
+// sleeping NAS of the Flutter app's release 46). Edit opens its form (name, the library it opens on, its address
+// outside home, its address and token); Remove forgets it and its token on the TV. A server given a library to open on
+// (the Flutter app's start folder) shows that library when it is opened from the servers, its page staying behind it.
 
-import React, {useCallback, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import Button from '@enact/sandstone/Button';
 import {t} from '../../i18n';
 import {SourceTile} from '../../sources/SourceTile';
@@ -26,7 +28,7 @@ export function sectionKind(section: PlexSection): string {
 	return section.films ? t('plex_films_button') : t('webos_plex_library_videos');
 }
 
-export const PlexServerPage: React.FC<{nav: PlexNavigation; sourceId: string; focusKey: string | null}> = ({nav, sourceId, focusKey}) => {
+export const PlexServerPage: React.FC<{nav: PlexNavigation; sourceId: string; started?: boolean; focusKey: string | null}> = ({nav, sourceId, started = false, focusKey}) => {
 	const server = useServer(sourceId);
 	const open = server.data;
 	const sections = useLoad(open ? `server:${sourceId}:sections` : null, (signal) => open!.client.json('/library/sections', undefined, {signal}).then(parseSections));
@@ -51,6 +53,18 @@ export const PlexServerPage: React.FC<{nav: PlexNavigation; sourceId: string; fo
 		},
 		[list, nav, sourceId]
 	);
+	// The library the server opens on, once, when it is opened from the servers (not when coming back from it)
+	const startDone = useRef(started);
+	const start = open?.source.startSection ?? null;
+	useEffect(() => {
+		if (startDone.current || !start || !list) return;
+		startDone.current = true;
+		if (!list.some((s) => s.key === start)) return;
+		// Kept with the screen, so that coming back to it does not open the library again
+		nav.keep({kind: 'server', sourceId, started: true});
+		openSection(start);
+	}, [start, list, openSection, nav, sourceId]);
+	const edit = useCallback(() => nav.push({kind: 'address', sourceId}), [nav, sourceId]);
 	const openItem = useCallback((item: PlexItem) => nav.push({kind: 'item', sourceId, ratingKey: item.ratingKey}), [nav, sourceId]);
 	const toggle = useCallback(() => setConfirm((on) => !on), []);
 	const remove = useCallback(() => {
@@ -71,9 +85,14 @@ export const PlexServerPage: React.FC<{nav: PlexNavigation; sourceId: string; fo
 			subtitle={open ? t('network_share_type_plex') : null}
 			onBack={nav.back}
 			actions={
-				<Button size="small" icon="trash" onClick={toggle} data-plex-key="remove">
-					{t('remove')}
-				</Button>
+				<>
+					<Button size="small" icon="edit" onClick={edit} data-plex-key="edit">
+						{t('edit')}
+					</Button>
+					<Button size="small" icon="trash" onClick={toggle} data-plex-key="remove">
+						{t('remove')}
+					</Button>
+				</>
 			}
 		>
 			{confirm && (

@@ -5,8 +5,8 @@
 // without paging the grid. The audience bands, the sort orders and the accentless title search are those of the
 // Flutter app (plex_films.dart audienceBandOf, plex_film_list.dart plexTitleFold).
 
-import type {PlexServerClient} from './client';
-import {parseItems, type PlexItem} from './parse';
+import {PlexError, type PlexServerClient} from './client';
+import {parseHubResults, parseItems, type PlexItem} from './parse';
 
 export const FILMS_PAGE_SIZE = 1000;
 /** A library larger than this keeps its first films (a TV has 120 MB for a test install) */
@@ -19,21 +19,46 @@ const LIGHT = {
 	excludeFields: 'summary,tagline,file',
 };
 
-/** Every film of a library, light, in pages; type 2 reads the shows of a show library the same way */
-export async function loadLibraryItems(client: PlexServerClient, sectionKey: string, {type = 1, signal}: {type?: 1 | 2; signal?: AbortSignal} = {}): Promise<PlexItem[]> {
-	const all: PlexItem[] = [];
+/** The films of a library; failed: why a page after the first could not be read (the films before it are there) */
+export type LibraryItems = PlexItem[] & {failed?: PlexError | null};
+
+/**
+ * Every film of a library, light, in pages; type 2 reads the shows of a show library the same way. The first page
+ * failing fails the whole; a later one gives the films read so far with failed set, for "Some films could not be
+ * loaded" and Retry (plex_films_library.page.dart)
+ */
+export async function loadLibraryItems(client: PlexServerClient, sectionKey: string, {type = 1, signal}: {type?: 1 | 2; signal?: AbortSignal} = {}): Promise<LibraryItems> {
+	const all: LibraryItems = [];
 	let start = 0;
 	for (;;) {
-		const json = await client.json(
-			`/library/sections/${encodeURIComponent(sectionKey)}/all`,
-			{...LIGHT, type, 'X-Plex-Container-Start': start, 'X-Plex-Container-Size': FILMS_PAGE_SIZE},
-			{signal}
-		);
+		let json: unknown;
+		try {
+			json = await client.json(`/library/sections/${encodeURIComponent(sectionKey)}/all`, {...LIGHT, type, 'X-Plex-Container-Start': start, 'X-Plex-Container-Size': FILMS_PAGE_SIZE}, {signal});
+		} catch (error) {
+			if (!all.length || (error instanceof PlexError && error.code === 'cancelled')) throw error;
+			all.failed = error instanceof PlexError ? error : new PlexError('unreachable');
+			return all;
+		}
 		const page = parseItems(json);
 		all.push(...page.items);
 		start += page.count;
 		const more = page.totalSize === null ? page.count >= FILMS_PAGE_SIZE : start < page.totalSize;
 		if (!page.count || !more || start >= FILMS_MAX) return all;
+	}
+}
+
+/**
+ * The films (or shows) of a library the server's own search finds for a text, besides those whose title holds it: its
+ * search reads the original titles and other spellings too (/hubs/search, as plex_film_list.dart); [] when it fails
+ */
+export async function searchLibrary(client: PlexServerClient, sectionKey: string, text: string, {type = 1, signal}: {type?: 1 | 2; signal?: AbortSignal} = {}): Promise<PlexItem[]> {
+	const query = text.trim();
+	if (query.length < 2) return [];
+	try {
+		const json = await client.json('/hubs/search', {query, sectionId: sectionKey, limit: 30}, {signal, timeoutMs: 10000});
+		return parseHubResults(json, sectionKey, type === 2 ? 'show' : 'movie');
+	} catch {
+		return [];
 	}
 }
 
@@ -122,8 +147,11 @@ export function sortFilms(items: PlexItem[], sort: FilmSort): PlexItem[] {
 	});
 }
 
-/** The films that pass the filters and the search; between kinds the filters narrow, within a kind they add up */
-export function filterFilms(items: PlexItem[], filters: FilmFilters, search: string): PlexItem[] {
+/**
+ * The films that pass the filters and the search; between kinds the filters narrow, within a kind they add up. found:
+ * the ratingKeys the server's search gave for that text, which pass the search too
+ */
+export function filterFilms(items: PlexItem[], filters: FilmFilters, search: string, found?: Set<string> | null): PlexItem[] {
 	const query = titleFold(search);
 	const years = filters.years;
 	const decades = filters.decades;
@@ -138,7 +166,7 @@ export function filterFilms(items: PlexItem[], filters: FilmFilters, search: str
 			const band = audienceBandOf(item.contentRating);
 			if (!band || filters.bands.indexOf(band) < 0) return false;
 		}
-		if (query && titleFold(item.title).indexOf(query) < 0) return false;
+		if (query && titleFold(item.title).indexOf(query) < 0 && !(found && found.has(item.ratingKey))) return false;
 		return true;
 	});
 }

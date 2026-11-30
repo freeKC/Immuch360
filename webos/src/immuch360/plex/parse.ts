@@ -44,6 +44,8 @@ export interface PlexSection {
 	type: SectionType;
 	/** A movie section whose agent looks the films up: it opens on the films page */
 	films: boolean;
+	/** The language of the library ("fr-FR", "xn" for none), for the Wikipedia chain */
+	language: string | null;
 }
 
 /** The libraries the TV shows: films and other videos, shows, photos (music left out), in the server's order */
@@ -54,7 +56,7 @@ export function parseSections(json: unknown): PlexSection[] {
 		const type = e.type;
 		if (!key || (type !== 'movie' && type !== 'show' && type !== 'photo')) continue;
 		const agent = str(e.agent);
-		out.push({key, title: str(e.title) ?? key, type, films: type === 'movie' && (agent === null || PERSONAL_MEDIA_AGENTS.indexOf(agent) < 0)});
+		out.push({key, title: str(e.title) ?? key, type, films: type === 'movie' && (agent === null || PERSONAL_MEDIA_AGENTS.indexOf(agent) < 0), language: str(e.language)});
 	}
 	return out;
 }
@@ -139,6 +141,28 @@ export function parseItems(json: unknown): ItemsPage {
 	}
 	const total = container(json)?.totalSize;
 	return {items, count: list.length, totalSize: typeof total === 'number' && total >= 0 ? total : null};
+}
+
+/**
+ * The items of a library found by the server's own search (/hubs/search): the titles its search matches besides the
+ * one typed (original titles, other spellings), as the Flutter app adds them (plex_film_list.dart); only those of the
+ * section and of the kind asked
+ */
+export function parseHubResults(json: unknown, sectionKey: string, type: ItemType): PlexItem[] {
+	const c = container(json);
+	const out: PlexItem[] = [];
+	const hubs = c && Array.isArray(c.Hub) ? (c.Hub as Json[]) : [];
+	for (const hub of hubs) {
+		if (!hub || typeof hub !== 'object' || !Array.isArray(hub.Metadata)) continue;
+		for (const e of hub.Metadata as Json[]) {
+			if (!e || typeof e !== 'object' || e.type !== type) continue;
+			const section = str(e.librarySectionID);
+			if (section !== null && section !== sectionKey) continue;
+			const item = parseItem(e);
+			if (item && !out.some((o) => o.ratingKey === item.ratingKey)) out.push(item);
+		}
+	}
+	return out;
 }
 
 /** The kind of a stream of a part (Plex streamType) */

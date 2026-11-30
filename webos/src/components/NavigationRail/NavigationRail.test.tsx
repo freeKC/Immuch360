@@ -50,6 +50,22 @@ describe('NavigationRail', () => {
 		}
 	});
 
+	// Immuch360: a Samsung TV used without an Immich server has its Plex and About only
+	test('shows only the pages it is given (Network shares and About without an Immich server)', () => {
+		(window as {tizen?: unknown}).tizen = {application: {}};
+		try {
+			render(
+				<NavigationRail activeView="sources" onNavigate={() => {}} onOpenAccount={() => {}} accountLetter="+" accountGradient="#123456" views={['sources', 'about']} />
+			);
+			// Network shares, About, Account
+			expect(screen.getAllByRole('button')).toHaveLength(3);
+			expect(screen.queryByText('Photos')).toBeNull();
+			expect(screen.getByText('Network shares')).not.toBeNull();
+		} finally {
+			delete (window as {tizen?: unknown}).tizen;
+		}
+	});
+
 	test('keeps the replacement rail focusable when an account switch remounts the layout', () => {
 		const accountLayout = (account: string) => (
 			<div key={account}>
