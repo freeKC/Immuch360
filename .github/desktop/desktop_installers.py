@@ -36,7 +36,7 @@ and videos, each extension with a one line description. This script turns that l
       checked by the SHA-256 of packaging/linux/appimage/appimage.lock.json (a file already there with the right sum
       is kept)
   desktop_installers.py appimage --bundle DIR --label LABEL --out DIR --tools DIR [--patchelf FILE] [--appdir-only]
-                                 [--bundle-libraries] [--zsyncmake FILE]
+                                 [--bundle-libraries [--upgrade-bundled]] [--zsyncmake FILE]
       the same bundle staged as for the packages, laid out as an AppDir (the bundle in immuch360/, the AppRun of
       packaging/linux/appimage that checks the libraries of the system before the start, the desktop entry, the icons,
       the MIME types, the AppStream description, the licences, the notice and the source of the runtime), then made
@@ -47,7 +47,8 @@ and videos, each extension with a one line description. This script turns that l
       catalogue asks for App-1.0-x86_64.AppImage). With --bundle-libraries (the build on Ubuntu 22.04), WebKitGTK 4.1,
       its JavaScriptCore, libsoup 3 and the libraries of theirs that are not of the system go into usr/lib/fallback,
       each for the systems that lack it (packaging/linux/appimage/bundled-libraries.json, AppRun), with the processes
-      of WebKitGTK, their licences and the list of their Debian packages (usr/share/doc/immuch360/bundled). With
+      of WebKitGTK, their licences and the list of their Debian packages (usr/share/doc/immuch360/bundled), at the
+      newest version of the archive (--upgrade-bundled upgrades an older one first, with sudo apt-get). With
       --appdir-only, the AppDir only (<out>/AppDir)
   desktop_installers.py appimage-sources --appdir DIR --label LABEL --out DIR
       the corresponding source of the bundled libraries whose licence asks for it (the LGPL ones), as Ubuntu publishes
@@ -801,9 +802,25 @@ def debian_package(path: str) -> dict:
     return {'package': package, 'version': query[0], 'source': query[1], 'source_version': query[2]}
 
 
-def bundle_libraries(appdir: pathlib.Path, config: dict) -> list:
+def outdated_packages(packages: list) -> list:
+    """The packages whose installed version is older than the one apt would install (a runner image of some days)"""
+    result = subprocess.run(['apt-cache', 'policy', *packages], capture_output=True, text=True, check=True,
+                            env=dict(os.environ, LC_ALL='C'))
+    outdated = []
+    for block in re.split(r'^(?=\S)', result.stdout, flags=re.MULTILINE):
+        name = re.match(r'^(\S+):', block)
+        installed = re.search(r'^\s+Installed: (\S+)', block, re.MULTILINE)
+        candidate = re.search(r'^\s+Candidate: (\S+)', block, re.MULTILINE)
+        if name and installed and candidate and installed.group(1) != candidate.group(1):
+            outdated.append(f'{name.group(1)} {installed.group(1)} -> {candidate.group(1)}')
+    return outdated
+
+
+def bundle_libraries(appdir: pathlib.Path, config: dict, upgrade: bool = False) -> list:
     """WebKitGTK 4.1, its JavaScriptCore, libsoup 3 and the libraries of theirs that are not of the system, each in a
-    folder of its own under usr/lib/fallback, with the processes of WebKitGTK, their licences and their list"""
+    folder of its own under usr/lib/fallback, with the processes of WebKitGTK, their licences and their list. The
+    libraries go in at the newest version of the archive (the corresponding source of an older one may be gone from
+    it): with upgrade, the outdated packages are brought up to it first (sudo apt-get), otherwise the build stops"""
     app = appdir / 'immuch360'
     inside = {path.name for path in (app / 'lib').iterdir()}
     webkit = config['webkit']
@@ -840,6 +857,15 @@ def bundle_libraries(appdir: pathlib.Path, config: dict) -> list:
                             for entry in bundled.values())
         raise Problem(f'source packages without a licence in {APPIMAGE_BUNDLED.name}: {", ".join(unknown)}; '
                       f'the libraries to bundle:\n{listing}')
+    outdated = outdated_packages(sorted({entry['package'] for entry in bundled.values()}))
+    if outdated:
+        if not upgrade:
+            raise Problem('packages older than the archive\'s, whose libraries would be bundled: ' + ', '.join(outdated))
+        print('brought up to the version of the archive before they are bundled: ' + ', '.join(outdated))
+        subprocess.run(['sudo', '-n', 'apt-get', 'install', '-y', '-q', '--only-upgrade',
+                        *(line.split()[0] for line in outdated)], check=True,
+                       env=dict(os.environ, DEBIAN_FRONTEND='noninteractive'))
+        return bundle_libraries(appdir, config, upgrade=False)
 
     fallback = appdir / APPIMAGE_FALLBACK
     for name, entry in bundled.items():
@@ -937,6 +963,21 @@ def ubuntu_source(source: str, version: str, folder: pathlib.Path) -> list:
                 print(f'{url}: attempt {attempt} of 3 failed ({error})')
         raise Problem(f'{url}: not downloaded')
 
+    def save(dsc: bytes, base: str) -> list:
+        text = dsc.decode('utf-8', 'replace')
+        listed = re.search(r'^Checksums-Sha256:\n((?: .+\n)+)', text, re.MULTILINE)
+        if not listed:
+            raise Problem(f'{dsc_name}: no Checksums-Sha256')
+        (folder / dsc_name).write_bytes(dsc)
+        names = [dsc_name]
+        for digest, _, name in (line.split() for line in listed.group(1).splitlines()):
+            data = fetch(f'{base}/{name}')
+            if hashlib.sha256(data).hexdigest() != digest:
+                raise Problem(f'{name}: not the SHA-256 its .dsc gives')
+            (folder / name).write_bytes(data)
+            names.append(name)
+        return names
+
     for pool in UBUNTU_POOLS:
         for component in ('main', 'universe'):
             base = f'{pool}/{component}/{prefix}/{source}'
@@ -944,20 +985,16 @@ def ubuntu_source(source: str, version: str, folder: pathlib.Path) -> list:
                 dsc = fetch(f'{base}/{dsc_name}')
             except urllib.error.HTTPError:
                 continue
-            text = dsc.decode('utf-8', 'replace')
-            listed = re.search(r'^Checksums-Sha256:\n((?: .+\n)+)', text, re.MULTILINE)
-            if not listed:
-                raise Problem(f'{dsc_name}: no Checksums-Sha256')
-            (folder / dsc_name).write_bytes(dsc)
-            names = [dsc_name]
-            for digest, _, name in (line.split() for line in listed.group(1).splitlines()):
-                data = fetch(f'{base}/{name}')
-                if hashlib.sha256(data).hexdigest() != digest:
-                    raise Problem(f'{name}: not the SHA-256 its .dsc gives')
-                (folder / name).write_bytes(data)
-                names.append(name)
-            return names
-    raise Problem(f'{dsc_name}: in no pool of the Ubuntu archive (main, universe)')
+            return save(dsc, base)
+    # Launchpad keeps the files of every version it published, a superseded one too
+    for name_version in dict.fromkeys((version, bare)):
+        base = f'https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/{source}/{name_version}'
+        try:
+            dsc = fetch(f'{base}/{dsc_name}')
+        except urllib.error.HTTPError:
+            continue
+        return save(dsc, base)
+    raise Problem(f'{dsc_name}: in no pool of the Ubuntu archive (main, universe) and not on Launchpad')
 
 
 def appimage_sources(args) -> int:
@@ -1037,7 +1074,7 @@ def stage_appimage(args, types: dict) -> pathlib.Path:
     for path in doc.iterdir():
         path.chmod(0o644)
     if getattr(args, 'bundle_libraries', False):
-        bundle_libraries(appdir, bundled_config(args.bundled))
+        bundle_libraries(appdir, bundled_config(args.bundled), upgrade=args.upgrade_bundled)
     print(f'AppDir in {appdir}: the bundle in immuch360/, AppRun asking glibc {glibc} or later')
     return appdir
 
@@ -1136,6 +1173,8 @@ def main(argv=None) -> int:
     image.add_argument('--bundle-libraries', action='store_true',
                        help='bring WebKitGTK, libsoup 3 and their libraries for the systems that lack them')
     image.add_argument('--bundled', type=pathlib.Path, default=APPIMAGE_BUNDLED, help=argparse.SUPPRESS)
+    image.add_argument('--upgrade-bundled', action='store_true',
+                       help='with --bundle-libraries: upgrade the outdated packages of the bundled libraries first')
     image.add_argument('--zsyncmake', help='the zsyncmake program, for the .zsync of the AppImage')
     sources = commands.add_parser('appimage-sources', help='the source of the bundled LGPL libraries, in one archive')
     sources.add_argument('--appdir', type=pathlib.Path, required=True, help='the AppDir of appimage --appdir-only')

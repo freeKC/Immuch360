@@ -43,7 +43,8 @@ jobs:
           LABEL="3.4.8-desktop.37-${GITHUB_SHA::7}"
           python3 .github/desktop/desktop_installers.py appimage-tools --out "$RUNNER_TEMP/appimage-tools"
           python3 .github/desktop/desktop_installers.py appimage --bundle "$RUNNER_TEMP/squashfs-root/immuch360" \
-            --label "$LABEL" --out "$RUNNER_TEMP/appimage" --tools "$RUNNER_TEMP/appimage-tools" --bundle-libraries
+            --label "$LABEL" --out "$RUNNER_TEMP/appimage" --tools "$RUNNER_TEMP/appimage-tools" \
+            --bundle-libraries --upgrade-bundled
           mkdir -p dist
           name="Immuch360-Desktop-$LABEL-x86_64.AppImage"
           mv "$RUNNER_TEMP/appimage/$name" "$RUNNER_TEMP/appimage/$name.zsync" dist/
@@ -56,6 +57,14 @@ jobs:
           echo "::notice title=AppImage size::$(stat -c %s "dist/$name") bytes, desktop build 37 $(stat -c %s "$RUNNER_TEMP/37.AppImage") bytes"
           ./"dist/$name" --appimage-extract-and-run --immuch360-check
 
+      - name: Upload the AppImage
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          path: ${{ steps.appimage.outputs.appimage }}
+          archive: false
+          retention-days: 7
+          if-no-files-found: error
+
       - name: Sources
         timeout-minutes: 15
         env:
@@ -66,14 +75,6 @@ jobs:
             --out "$RUNNER_TEMP/appimage-sources"
           ls -l "$RUNNER_TEMP/appimage-sources"
           cat "$APPDIR/usr/share/doc/immuch360/bundled/LIBRARIES.txt"
-
-      - name: Upload the AppImage
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          path: ${{ steps.appimage.outputs.appimage }}
-          archive: false
-          retention-days: 7
-          if-no-files-found: error
 
   linux-appimage-catalogue:
     name: Linux AppImage in the test of the AppImage catalogue

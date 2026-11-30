@@ -891,7 +891,8 @@ jobs:
         run: |
           python3 .github/desktop/desktop_installers.py appimage-tools --out "$RUNNER_TEMP/appimage-tools"
           python3 .github/desktop/desktop_installers.py appimage --bundle mobile/build/linux/x64/release/bundle \
-            --label "$LABEL" --out "$RUNNER_TEMP/appimage" --tools "$RUNNER_TEMP/appimage-tools" --bundle-libraries
+            --label "$LABEL" --out "$RUNNER_TEMP/appimage" --tools "$RUNNER_TEMP/appimage-tools" \
+            --bundle-libraries --upgrade-bundled
           mkdir -p dist
           name="Immuch360-Desktop-$LABEL-x86_64.AppImage"
           mv "$RUNNER_TEMP/appimage/$name" "$RUNNER_TEMP/appimage/$name.zsync" dist/
