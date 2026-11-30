@@ -51,7 +51,8 @@ and videos, each extension with a one line description. This script turns that l
       --appdir-only, the AppDir only (<out>/AppDir)
   desktop_installers.py appimage-sources --appdir DIR --label LABEL --out DIR
       the corresponding source of the bundled libraries whose licence asks for it (the LGPL ones), as Ubuntu publishes
-      it (apt-get source --download-only, the deb-src lines of the build system), in one archive:
+      it (the .dsc and the files it lists, from the pool of the Ubuntu archive, each checked by the SHA-256 the
+      .dsc gives), in one archive:
       <out>/Immuch360-Desktop-<label>-appimage-sources.tar, an asset of each desktop release
   desktop_installers.py versions --label LABEL
       the version of the Linux packages for a label of desktop_version.py
@@ -73,6 +74,7 @@ import re
 import shutil
 import subprocess
 import sys
+import urllib.error
 import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -911,6 +913,53 @@ def bundle_libraries(appdir: pathlib.Path, config: dict) -> list:
     return rows
 
 
+UBUNTU_POOLS = ('https://mirrors.edge.kernel.org/ubuntu/pool', 'http://archive.ubuntu.com/ubuntu/pool')
+
+
+def ubuntu_source(source: str, version: str, folder: pathlib.Path) -> list:
+    """The .dsc of a source package of Ubuntu at a version and the files it lists, from the pool of the archive (main or
+    universe), each file checked by the SHA-256 of the .dsc; the names of the files"""
+    prefix = source[:4] if source.startswith('lib') else source[0]
+    bare = version.split(':', 1)[-1]
+    dsc_name = f'{source}_{bare}.dsc'
+
+    def fetch(url: str) -> bytes:
+        for attempt in range(1, 4):
+            try:
+                request = urllib.request.Request(url, headers={'User-Agent': 'immuch360-desktop-installers'})
+                with urllib.request.urlopen(request, timeout=300) as response:
+                    return response.read()
+            except urllib.error.HTTPError as error:
+                if error.code == 404:
+                    raise
+                print(f'{url}: attempt {attempt} of 3 failed ({error})')
+            except OSError as error:
+                print(f'{url}: attempt {attempt} of 3 failed ({error})')
+        raise Problem(f'{url}: not downloaded')
+
+    for pool in UBUNTU_POOLS:
+        for component in ('main', 'universe'):
+            base = f'{pool}/{component}/{prefix}/{source}'
+            try:
+                dsc = fetch(f'{base}/{dsc_name}')
+            except urllib.error.HTTPError:
+                continue
+            text = dsc.decode('utf-8', 'replace')
+            listed = re.search(r'^Checksums-Sha256:\n((?: .+\n)+)', text, re.MULTILINE)
+            if not listed:
+                raise Problem(f'{dsc_name}: no Checksums-Sha256')
+            (folder / dsc_name).write_bytes(dsc)
+            names = [dsc_name]
+            for digest, _, name in (line.split() for line in listed.group(1).splitlines()):
+                data = fetch(f'{base}/{name}')
+                if hashlib.sha256(data).hexdigest() != digest:
+                    raise Problem(f'{name}: not the SHA-256 its .dsc gives')
+                (folder / name).write_bytes(data)
+                names.append(name)
+            return names
+    raise Problem(f'{dsc_name}: in no pool of the Ubuntu archive (main, universe)')
+
+
 def appimage_sources(args) -> int:
     """The corresponding source of the bundled libraries whose licence asks for it, in one tar archive"""
     rows = json.loads((args.appdir / APPIMAGE_BUNDLED_DOC / 'libraries.json').read_text(encoding='utf-8'))
@@ -922,22 +971,12 @@ def appimage_sources(args) -> int:
     for source, version in wanted:
         folder = work / f'{source}_{version}'
         folder.mkdir()
-        for attempt in range(1, 4):
-            result = subprocess.run(['apt-get', 'source', '--download-only', '-q', f'{source}={version}'], cwd=folder)
-            if result.returncode == 0:
-                break
-            print(f'{source} {version}: attempt {attempt} of 3 failed')
-            if attempt == 3:
-                raise Problem(f'apt-get source {source}={version} failed: deb-src lines of jammy, jammy-updates and '
-                              f'jammy-security are needed')
-        files = sorted(path.name for path in folder.iterdir())
-        if not any(name.endswith('.dsc') for name in files):
-            raise Problem(f'{source} {version}: no .dsc downloaded')
+        files = ubuntu_source(source, version, folder)
         print(f'{source} {version}: {", ".join(files)}')
     (work / 'README.txt').write_text(
         'The corresponding source of the libraries under the LGPL that the Immuch360 Desktop AppImage brings\n\n'
-        'Each folder is a source package of Ubuntu 22.04 as `apt-get source --download-only` gives it (the .dsc,\n'
-        'the original archive and the Debian changes); `dpkg-source -x <name>.dsc` unpacks it, and its debian/rules\n'
+        'Each folder is a source package of Ubuntu 22.04 as the archive of Ubuntu publishes it (the .dsc, the\n'
+        'original archive and the Debian changes); `dpkg-source -x <name>.dsc` unpacks it, and its debian/rules\n'
         'builds the libraries. The AppImage lists every library it brings, with its package and licence, in\n'
         f'{APPIMAGE_BUNDLED_DOC}/LIBRARIES.txt.\n', encoding='utf-8')
     target = args.out / f'Immuch360-Desktop-{args.label}-appimage-sources.tar'

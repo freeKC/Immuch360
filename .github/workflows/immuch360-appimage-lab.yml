@@ -62,11 +62,6 @@ jobs:
           LABEL: ${{ steps.appimage.outputs.label }}
           APPDIR: ${{ steps.appimage.outputs.appdir }}
         run: |
-          mirror=$(sed -n 's/^deb \(http[^ ]*\) jammy main.*/\1/p' /etc/apt/sources.list | head -n 1)
-          mirror=${mirror:-http://archive.ubuntu.com/ubuntu/}
-          printf 'deb-src %s jammy main universe\ndeb-src %s jammy-updates main universe\ndeb-src %s jammy-security main universe\n' \
-            "$mirror" "$mirror" "$mirror" | sudo tee /etc/apt/sources.list.d/immuch360-sources.list
-          sudo apt-get update -q -o Acquire::Retries=3 > /dev/null
           python3 .github/desktop/desktop_installers.py appimage-sources --appdir "$APPDIR" --label "$LABEL" \
             --out "$RUNNER_TEMP/appimage-sources"
           ls -l "$RUNNER_TEMP/appimage-sources"
@@ -117,11 +112,11 @@ jobs:
             fonts-wqy-microhei libfile-mimeinfo-perl tesseract-ocr tesseract-ocr-eng tesseract-ocr-chi-sim \
             tesseract-ocr-ara tesseract-ocr-rus tesseract-ocr-ell libfuse2 stalonetray
           for library in libwebkit2gtk-4.1.so.0 libjavascriptcoregtk-4.1.so.0 libsoup-3.0.so.0 libmpv.so.1 libmpv.so.2; do
-            if ldconfig -p | grep -q " $library "; then
+            if ldconfig -p | grep -qE "^[[:space:]]+$library "; then
               echo "::error::$library is on the runner: not the system of the catalogue's test"; exit 1
             fi
           done
-          ldconfig -p | grep -q ' libgtk-3.so.0 ' || { echo "::error::no GTK 3 on the runner"; exit 1; }
+          ldconfig -p | grep -qE '^[[:space:]]+libgtk-3\.so\.0 ' || { echo "::error::no GTK 3 on the runner"; exit 1; }
           echo "GTK 3 there; WebKitGTK 4.1, libsoup 3 and libmpv not, as in the catalogue's test"
           cd catalogue
           bash code/fetch-deps.sh

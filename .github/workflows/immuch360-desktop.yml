@@ -900,9 +900,9 @@ jobs:
           echo "appdir=$RUNNER_TEMP/appimage/AppDir" >> "$GITHUB_OUTPUT"
 
       # The corresponding source of the bundled libraries under the LGPL, as Ubuntu publishes it (the .dsc, the
-      # original archive and the Debian changes of each source package, at the version in the AppImage), one archive
-      # that every desktop release attaches next to the AppImage. The deb-src lines of the runner's mirror are added
-      # for it only
+      # original archive and the Debian changes of each source package, at the version in the AppImage, from the pool
+      # of the Ubuntu archive and checked by the SHA-256 of the .dsc), one archive that every desktop release attaches
+      # next to the AppImage
       - name: The source of the libraries the AppImage brings
         id: appimage_sources
         timeout-minutes: 15
@@ -910,11 +910,6 @@ jobs:
           LABEL: ${{ needs.codegen.outputs.label }}
           APPDIR: ${{ steps.appimage.outputs.appdir }}
         run: |
-          mirror=$(sed -n 's/^deb \(http[^ ]*\) jammy main.*/\1/p' /etc/apt/sources.list | head -n 1)
-          mirror=${mirror:-http://archive.ubuntu.com/ubuntu/}
-          printf 'deb-src %s jammy main universe\ndeb-src %s jammy-updates main universe\ndeb-src %s jammy-security main universe\n' \
-            "$mirror" "$mirror" "$mirror" | sudo tee /etc/apt/sources.list.d/immuch360-sources.list
-          sudo apt-get update -q -o Acquire::Retries=3 > /dev/null
           python3 .github/desktop/desktop_installers.py appimage-sources --appdir "$APPDIR" --label "$LABEL" \
             --out "$RUNNER_TEMP/appimage-sources"
           mv "$RUNNER_TEMP/appimage-sources/Immuch360-Desktop-$LABEL-appimage-sources.tar" dist/
@@ -1443,11 +1438,11 @@ jobs:
             fonts-wqy-microhei libfile-mimeinfo-perl tesseract-ocr tesseract-ocr-eng tesseract-ocr-chi-sim \
             tesseract-ocr-ara tesseract-ocr-rus tesseract-ocr-ell libfuse2 stalonetray
           for library in libwebkit2gtk-4.1.so.0 libjavascriptcoregtk-4.1.so.0 libsoup-3.0.so.0 libmpv.so.1 libmpv.so.2; do
-            if ldconfig -p | grep -q " $library "; then
+            if ldconfig -p | grep -qE "^[[:space:]]+$library "; then
               echo "::error::$library is on the runner: not the system of the catalogue's test"; exit 1
             fi
           done
-          ldconfig -p | grep -q ' libgtk-3.so.0 ' || { echo "::error::no GTK 3 on the runner"; exit 1; }
+          ldconfig -p | grep -qE '^[[:space:]]+libgtk-3\.so\.0 ' || { echo "::error::no GTK 3 on the runner"; exit 1; }
           echo "GTK 3 there; WebKitGTK 4.1, libsoup 3 and libmpv not, as in the catalogue's test"
           cd catalogue
           bash code/fetch-deps.sh
