@@ -1,8 +1,18 @@
 #!/bin/sh
 # Immuch360 Desktop @LABEL@, the AppImage (.github/desktop/desktop_installers.py appimage). The AppImage carries the
 # bundle of `flutter build linux` (the program, its plugins, the Flutter engine, libsmb2 built on Ubuntu 22.04, the
-# JPEG codec of the AI features) and takes the desktop libraries from the system, as the .deb and the .rpm do: glibc
-# @GLIBC@ or later, GTK 3, WebKitGTK 4.1 with libsoup 3, libsecret, libepoxy, and libmpv for the videos.
+# JPEG codec of the AI features), and WebKitGTK 4.1 with its JavaScriptCore, libsoup 3 and the libraries of theirs
+# that GTK 3 does not bring, taken from Ubuntu 22.04 (usr/lib/fallback, their licences and list in
+# usr/share/doc/immuch360/bundled). It takes the desktop libraries from the system, as the .deb and the .rpm do:
+# glibc @GLIBC@ or later, GTK 3, libsecret, libepoxy, the graphics libraries, and libmpv for the videos.
+#
+# A library of usr/lib/fallback is used only where the system lacks it: each one has a folder of its own, which joins
+# LD_LIBRARY_PATH only when the system's loader does not find that library, so that the system's own libraries always
+# win and the programs the app starts never see one of the AppImage's in place of theirs. WebKitGTK and its
+# JavaScriptCore go together (both from the system or both from the AppImage). When the AppImage's WebKitGTK is used,
+# its processes are looked for under usr/lib/x86_64-linux-gnu/webkit2gtk-4.1, a path relative to the folder usr of
+# the AppImage (its library was changed for it): the app runs from that folder, and the files given on the command line
+# are made absolute first.
 #
 # Before the program starts, the libraries it links are looked for with the system's loader. When one is missing the
 # program could not start: this says which packages bring them, with the command of the distribution named by
@@ -14,7 +24,8 @@
 #   Immuch360.AppImage [FILE...]          the app, with the files to open
 #   Immuch360.AppImage --version          the version, as the launcher of the packages answers
 #   Immuch360.AppImage --immuch360-check  every library of every program and library of the AppImage, and libmpv,
-#                                         looked for and printed; exit 0 when all are found, 1 otherwise
+#                                         looked for and printed, with those the AppImage brings for this system;
+#                                         exit 0 when all are found, 1 otherwise
 #
 # Without FUSE (a container, some immutable systems), add --appimage-extract-and-run after the name of the AppImage.
 
@@ -64,6 +75,14 @@ package_of() {
     libsoup-3.0*) set -- "$1" libsoup3 libsoup3 libsoup-3.0-0 libsoup-3_0-0 ;;
     libsecret-1*) set -- "$1" libsecret libsecret libsecret-1-0 libsecret-1-0 ;;
     libepoxy*) set -- "$1" libepoxy libepoxy libepoxy0 libepoxy0 ;;
+    # The graphics libraries, which the AppImage never brings (they go with the system's drivers)
+    libgbm*) set -- "$1" mesa mesa-libgbm libgbm1 libgbm1 ;;
+    libdrm.so*) set -- "$1" libdrm libdrm libdrm2 libdrm2 ;;
+    libEGL*) set -- "$1" libglvnd libglvnd-egl libegl1 libglvnd ;;
+    libGLESv2*) set -- "$1" libglvnd libglvnd-gles libgles2 libglvnd ;;
+    libGLX* | libGL.so*) set -- "$1" libglvnd libglvnd-glx libgl1 libglvnd ;;
+    libOpenGL*) set -- "$1" libglvnd libglvnd-opengl libopengl0 libglvnd ;;
+    libGLdispatch*) set -- "$1" libglvnd libglvnd libglvnd0 libglvnd ;;
     libstdc++* | libgcc_s*) set -- "$1" gcc-libs libstdc++ libstdc++6 libstdc++6 ;;
     libmpv*)
       if [ "$jammy" = yes ]; then
@@ -100,9 +119,68 @@ install_command() {
 # The libraries the loader does not find for one file, one name a line ("libfoo.so.1"), and the versions of glibc or of
 # libstdc++ it lacks ("GLIBC_2.35", "GLIBCXX_3.4.30"): the loader lists them as ldd has it list them, nothing run
 missing_of() {
-  LD_TRACE_LOADED_OBJECTS=1 LD_LIBRARY_PATH="$app/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$loader" "$1" 2>&1 \
+  LD_TRACE_LOADED_OBJECTS=1 LD_LIBRARY_PATH="$app/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}$extra" "$loader" "$1" 2>&1 \
     | sed -n -e 's/^[[:space:]]*\([^[:space:]]*\) => not found.*/\1/p' \
       -e "s/.*version \`\([A-Z]*_[0-9.]*\)' not found.*/\1/p"
+}
+
+# The libraries of the AppImage for a system that lacks them (see the top): $extra is the list of their folders in use,
+# each after a colon, and webkit=bundled once the AppImage's WebKitGTK is one of them
+fallback="$here/usr/lib/fallback"
+webkit_dir="$here/usr/lib/x86_64-linux-gnu/webkit2gtk-4.1"
+extra=
+webkit=system
+
+add_fallback() {
+  [ -e "$fallback/$1/$1" ] || return 1
+  case ":$extra:" in *":$fallback/$1:"*) return 1 ;; esac
+  extra="$extra:$fallback/$1"
+}
+
+# What the processes of the AppImage's WebKitGTK lack, once it is used
+webkit_missing() {
+  [ "$webkit" = bundled ] || return 0
+  for file in "$webkit_dir"/WebKit*Process "$webkit_dir"/injected-bundle/*.so; do
+    if [ -f "$file" ]; then
+      missing_of "$file"
+    fi
+  done
+}
+
+# The folders of the libraries the system lacks, round after round: a library taken from the AppImage may need others
+# the system lacks, which the loader names only once it reads that library
+use_fallback() {
+  [ -d "$fallback" ] || return 0
+  round=0
+  while [ "$round" -lt 16 ]; do
+    round=$((round + 1))
+    added=no
+    for name in $(missing_of "$app/immuch360") $(webkit_missing); do
+      if add_fallback "$name"; then
+        added=yes
+        case "$name" in
+          libwebkit2gtk-4.1.so.* | libjavascriptcoregtk-4.1.so.*)
+            webkit=bundled
+            add_fallback libwebkit2gtk-4.1.so.0 || true
+            add_fallback libjavascriptcoregtk-4.1.so.0 || true
+            ;;
+        esac
+      fi
+    done
+    [ "$added" = yes ] || break
+  done
+}
+
+# The names of the libraries in use from the AppImage, on one line
+fallback_names() {
+  old_ifs=$IFS
+  IFS=:
+  names=
+  for folder in $extra; do
+    [ -n "$folder" ] && names="${names:+$names }${folder##*/}"
+  done
+  IFS=$old_ifs
+  echo "$names"
 }
 
 # libmpv, which media_kit opens when the app starts (libmpv.so, .so.2 or .so.1), never linked: the loader's cache, the
@@ -159,7 +237,7 @@ advice() {
   if [ -n "$unknown" ] || [ "$family" = other ]; then
     echo "Install the packages of your distribution that provide:${unknown:+ $unknown}"
     if [ "$family" = other ]; then
-      echo "GTK 3, WebKitGTK 4.1, libsecret, libepoxy and libmpv."
+      echo "GTK 3, libsecret, libepoxy, Mesa and libmpv."
     fi
   fi
 }
@@ -201,10 +279,19 @@ fi
 if [ "${1:-}" = "--immuch360-check" ]; then
   echo "Immuch360 Desktop $label, the AppImage in $here"
   echo "system: $(. /etc/os-release 2>/dev/null && echo "${PRETTY_NAME:-unknown}") (family $family), loader $loader"
+  use_fallback
+  if [ -n "$extra" ]; then
+    echo "from the AppImage, which this system lacks: $(fallback_names)"
+  else
+    echo "from the AppImage: none, this system has them all"
+  fi
+  echo "WebKitGTK: the $([ "$webkit" = bundled ] && echo "AppImage's" || echo "system's")"
   all=
   count=0
-  # Each file with what it lacks beyond the files before it (the plugins lack what the program lacks)
-  for file in "$app/immuch360" "$app"/lib/*.so*; do
+  # Each file with what it lacks beyond the files before it (the plugins lack what the program lacks), then the
+  # processes of the AppImage's WebKitGTK when it is the one used
+  for file in "$app/immuch360" "$app"/lib/*.so* "$webkit_dir"/WebKit*Process "$webkit_dir"/injected-bundle/*.so; do
+    case "$file" in "$webkit_dir"/*) [ "$webkit" = bundled ] || continue ;; esac
     [ -f "$file" ] || continue
     count=$((count + 1))
     new=
@@ -235,7 +322,8 @@ if [ "${1:-}" = "--immuch360-check" ]; then
 fi
 
 # libmpv is offered with the libraries the program needs, so that one command brings all of them
-missing=$(missing_of "$app/immuch360" | sort -u)
+use_fallback
+missing=$( { missing_of "$app/immuch360"; webkit_missing; } | sort -u)
 mpv=
 libmpv_found || mpv=libmpv.so.2
 if [ -n "$missing" ]; then
@@ -250,5 +338,27 @@ fi
 if ! command -v xdg-user-dir >/dev/null 2>&1; then
   PATH="${PATH:+$PATH:}$here/fallback"
   export PATH
+fi
+if [ -n "$extra" ]; then
+  if [ -n "${LD_LIBRARY_PATH:-}" ]; then
+    LD_LIBRARY_PATH="$LD_LIBRARY_PATH$extra"
+  else
+    LD_LIBRARY_PATH=${extra#:}
+  fi
+  export LD_LIBRARY_PATH
+fi
+if [ "$webkit" = bundled ]; then
+  # The files and folders given by a path relative to where the AppImage was started, made absolute before the app
+  # runs from the folder usr of the AppImage (see the top)
+  launch_dir=$(pwd)
+  for argument; do
+    shift
+    case "$argument" in
+      /* | -*) ;;
+      *) [ -e "$argument" ] && argument="$launch_dir/$argument" ;;
+    esac
+    set -- "$@" "$argument"
+  done
+  cd "$here/usr" || exit 127
 fi
 exec "$app/immuch360" "$@"

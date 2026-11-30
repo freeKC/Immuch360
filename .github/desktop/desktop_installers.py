@@ -36,11 +36,23 @@ and videos, each extension with a one line description. This script turns that l
       checked by the SHA-256 of packaging/linux/appimage/appimage.lock.json (a file already there with the right sum
       is kept)
   desktop_installers.py appimage --bundle DIR --label LABEL --out DIR --tools DIR [--patchelf FILE] [--appdir-only]
+                                 [--bundle-libraries] [--zsyncmake FILE]
       the same bundle staged as for the packages, laid out as an AppDir (the bundle in immuch360/, the AppRun of
       packaging/linux/appimage that checks the libraries of the system before the start, the desktop entry, the icons,
       the MIME types, the AppStream description, the licences, the notice and the source of the runtime), then made
-      into <out>/Immuch360-Desktop-<label>-linux-x86_64.AppImage by appimagetool with the pinned runtime, zstd
-      compressed. With --appdir-only, the AppDir only (<out>/AppDir)
+      into <out>/Immuch360-Desktop-<label>-x86_64.AppImage by appimagetool with the pinned runtime, zstd compressed,
+      with its update information (gh-releases-zsync, the release appimage-update of the repository, which
+      desktop_release.py keeps on the newest desktop build) and <out>/Immuch360-Desktop-<label>-x86_64.AppImage.zsync
+      (zsyncmake), which AppImageUpdate reads. No "linux" in the name: every AppImage is for Linux (the AppImage
+      catalogue asks for App-1.0-x86_64.AppImage). With --bundle-libraries (the build on Ubuntu 22.04), WebKitGTK 4.1,
+      its JavaScriptCore, libsoup 3 and the libraries of theirs that are not of the system go into usr/lib/fallback,
+      each for the systems that lack it (packaging/linux/appimage/bundled-libraries.json, AppRun), with the processes
+      of WebKitGTK, their licences and the list of their Debian packages (usr/share/doc/immuch360/bundled). With
+      --appdir-only, the AppDir only (<out>/AppDir)
+  desktop_installers.py appimage-sources --appdir DIR --label LABEL --out DIR
+      the corresponding source of the bundled libraries whose licence asks for it (the LGPL ones), as Ubuntu publishes
+      it (apt-get source --download-only, the deb-src lines of the build system), in one archive:
+      <out>/Immuch360-Desktop-<label>-appimage-sources.tar, an asset of each desktop release
   desktop_installers.py versions --label LABEL
       the version of the Linux packages for a label of desktop_version.py
 
@@ -199,6 +211,15 @@ ICON_SIZES = (16, 32, 64, 128, 256, 512)
 APPIMAGE_TEMPLATES = LINUX_TEMPLATES / 'appimage'
 APPIMAGE_LOCK = APPIMAGE_TEMPLATES / 'appimage.lock.json'
 APPIMAGE_RUNTIME_DOC = 'usr/share/doc/immuch360/appimage-runtime'
+# The libraries the AppImage brings for the systems that lack them (AppRun), and where their notices and list go
+APPIMAGE_BUNDLED = APPIMAGE_TEMPLATES / 'bundled-libraries.json'
+APPIMAGE_BUNDLED_DOC = 'usr/share/doc/immuch360/bundled'
+APPIMAGE_FALLBACK = 'usr/lib/fallback'
+# What AppImageUpdate reads in the AppImage: the .zsync of the release appimage-update of the repository, which
+# desktop_release.py replaces with that of each new desktop build. Not "latest": the Latest release of the repository
+# is the one of the phones, which has no AppImage
+APPIMAGE_UPDATE_TAG = 'appimage-update'
+APPIMAGE_UPDATE_INFORMATION = f'gh-releases-zsync|freeKC|Immuch360|{APPIMAGE_UPDATE_TAG}|Immuch360-Desktop-*-x86_64.AppImage.zsync'
 # The glibc the AppImage says it needs when objdump cannot read the bundle: that of Ubuntu 22.04, where it is built
 APPIMAGE_GLIBC = '2.35'
 
@@ -715,6 +736,220 @@ def appimage_desktop_entry(text: str, label: str) -> str:
     return '\n'.join(lines) + f'\nX-AppImage-Version={label}\n'
 
 
+def appimage_name(label: str) -> str:
+    return f'Immuch360-Desktop-{label}-x86_64.AppImage'
+
+
+def bundled_config(path: pathlib.Path = APPIMAGE_BUNDLED) -> dict:
+    config = json.loads(path.read_text(encoding='utf-8'))
+    for key in ('required', 'host', 'licences', 'webkit'):
+        if key not in config:
+            raise Problem(f'{path.name}: no {key}')
+    for name, entry in config['licences'].items():
+        if not isinstance(entry.get('licence'), str) or not isinstance(entry.get('source'), bool):
+            raise Problem(f'{path.name}: {name} needs its licence and whether its source travels')
+        terms = re.split(r'\s+(?:AND|OR)\s+', entry['licence'])
+        if ' OR ' not in entry['licence'] and any(term.startswith('GPL-') for term in terms):
+            raise Problem(f'{path.name}: {name} is under the GPL only, which the AppImage does not bundle')
+    return config
+
+
+def is_host(name: str, config: dict) -> bool:
+    import fnmatch
+    return any(fnmatch.fnmatchcase(name, pattern) for pattern in config['host'])
+
+
+def elf_needed(path: pathlib.Path) -> list:
+    result = subprocess.run(['objdump', '-p', str(path)], capture_output=True, text=True, check=True)
+    return re.findall(r'^\s*NEEDED\s+(\S+)', result.stdout, re.MULTILINE)
+
+
+def resolved_paths(paths: list, library_path: str) -> dict:
+    """The path of every library the files link, as the loader of the build system finds it (ldd)"""
+    found = {}
+    env = dict(os.environ, LD_LIBRARY_PATH=library_path)
+    for path in paths:
+        result = subprocess.run(['ldd', str(path)], capture_output=True, text=True, env=env)
+        for name, target in re.findall(r'^\s*(\S+) => (/\S+) \(0x', result.stdout, re.MULTILINE):
+            found.setdefault(name, target)
+        missing = re.findall(r'^\s*(\S+) => not found', result.stdout, re.MULTILINE)
+        if missing:
+            raise Problem(f'{path.name}: the build system lacks {", ".join(sorted(set(missing)))}')
+    return found
+
+
+def debian_package(path: str) -> dict:
+    """The Debian package of a file of the build system, with its version and its source package"""
+    real = os.path.realpath(path)
+    candidates = [path, real]
+    for candidate in list(candidates):
+        if candidate.startswith('/usr/lib/'):
+            candidates.append(candidate[len('/usr'):])
+        elif candidate.startswith('/lib/'):
+            candidates.append('/usr' + candidate)
+    for candidate in candidates:
+        result = subprocess.run(['dpkg', '-S', candidate], capture_output=True, text=True)
+        if result.returncode == 0:
+            package = result.stdout.split(':', 1)[0].strip()
+            break
+    else:
+        raise Problem(f'{path}: no Debian package holds it')
+    query = subprocess.run(['dpkg-query', '-W', '-f=${Version}\t${source:Package}\t${source:Version}', package],
+                           capture_output=True, text=True, check=True).stdout.split('\t')
+    return {'package': package, 'version': query[0], 'source': query[1], 'source_version': query[2]}
+
+
+def bundle_libraries(appdir: pathlib.Path, config: dict) -> list:
+    """WebKitGTK 4.1, its JavaScriptCore, libsoup 3 and the libraries of theirs that are not of the system, each in a
+    folder of its own under usr/lib/fallback, with the processes of WebKitGTK, their licences and their list"""
+    app = appdir / 'immuch360'
+    inside = {path.name for path in (app / 'lib').iterdir()}
+    webkit = config['webkit']
+    webkit_folder = pathlib.Path(webkit['folder'])
+    helpers = sorted(path for path in webkit_folder.rglob('*') if path.is_file() and not path.is_symlink()
+                     and path.read_bytes()[:4] == b'\x7fELF' and path.name != 'MiniBrowser')
+    if not helpers:
+        raise Problem(f'no processes of WebKitGTK in {webkit_folder}: install libwebkit2gtk-4.1-0 on the build system')
+    roots = [app / 'immuch360', *sorted(path for path in (app / 'lib').glob('*.so*') if path.is_file()), *helpers]
+    paths = resolved_paths(roots, str(app / 'lib'))
+    bundled = {}
+    queue = []
+    for root in roots:
+        queue += elf_needed(root)
+    while queue:
+        name = queue.pop(0)
+        if name in bundled or name in inside or is_host(name, config):
+            continue
+        if name not in paths:
+            # A library a bundled library needs that the files above do not link themselves
+            paths.update(resolved_paths([pathlib.Path(bundled_path) for bundled_path in
+                                         (entry['path'] for entry in bundled.values())], str(app / 'lib')))
+            if name not in paths:
+                raise Problem(f'{name}: the loader of the build system does not find it')
+        bundled[name] = {'name': name, 'path': paths[name], **debian_package(paths[name])}
+        queue += elf_needed(pathlib.Path(paths[name]))
+    missing = [name for name in config['required'] if name not in bundled]
+    if missing:
+        raise Problem(f'not followed from the bundle: {", ".join(missing)} (the host list of '
+                      f'{APPIMAGE_BUNDLED.name} holds it, or no plugin links it any more)')
+    unknown = sorted({entry['source'] for entry in bundled.values() if entry['source'] not in config['licences']})
+    if unknown:
+        listing = '\n'.join(f'  {entry["name"]}: {entry["package"]} {entry["version"]} (source {entry["source"]})'
+                            for entry in bundled.values())
+        raise Problem(f'source packages without a licence in {APPIMAGE_BUNDLED.name}: {", ".join(unknown)}; '
+                      f'the libraries to bundle:\n{listing}')
+
+    fallback = appdir / APPIMAGE_FALLBACK
+    for name, entry in bundled.items():
+        target = fallback / name / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(entry['path'], target)
+        target.chmod(0o755)
+    # The processes of WebKitGTK at the path the library of the AppImage reads, relative to the folder usr
+    library = fallback / webkit['library'] / webkit['library']
+    data = library.read_bytes()
+    old, new = webkit['folder'].encode(), webkit['relative'].encode()
+    if len(old) != len(new):
+        raise Problem(f'{webkit["relative"]} must be as long as {webkit["folder"]}')
+    count = data.count(old)
+    if count == 0:
+        raise Problem(f'{webkit["library"]} does not name {webkit["folder"]}: the processes would not be found')
+    library.write_bytes(data.replace(old, new))
+    for helper in helpers:
+        target = appdir / 'usr' / helper.relative_to('/usr')
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(helper, target)
+        target.chmod(0o755)
+    print(f'{webkit["library"]}: {count} mentions of {webkit["folder"]} made relative to usr/ of the AppImage; '
+          f'{len(helpers)} files of WebKitGTK: {", ".join(str(h.relative_to(webkit_folder)) for h in helpers)}')
+
+    # The licence of each Debian package, and the list, which appimage-sources reads
+    doc = appdir / APPIMAGE_BUNDLED_DOC
+    packages = {}
+    for entry in bundled.values():
+        packages.setdefault(entry['package'], entry)
+    for package in sorted(packages):
+        copyright_file = pathlib.Path('/usr/share/doc') / package / 'copyright'
+        if not copyright_file.is_file():
+            raise Problem(f'{package}: no {copyright_file}')
+        target = doc / package / 'copyright'
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(copyright_file, target)
+        target.chmod(0o644)
+    rows = []
+    for name in sorted(bundled):
+        entry = bundled[name]
+        licence = config['licences'][entry['source']]
+        rows.append({'library': name, 'package': entry['package'], 'version': entry['version'],
+                     'source': entry['source'], 'source_version': entry['source_version'],
+                     'licence': licence['licence'], 'source_with_release': licence['source'],
+                     'bytes': (fallback / name / name).stat().st_size})
+    (doc / 'libraries.json').write_text(json.dumps(rows, indent=2) + '\n', encoding='utf-8')
+    width = max(len(row['library']) for row in rows)
+    lines = [
+        'The libraries the Immuch360 Desktop AppImage brings for the systems that lack them',
+        '',
+        'Each one is used only where the system does not have it (AppRun, at the top of the AppImage). They are the',
+        'libraries of Ubuntu 22.04 (jammy, with its updates) that WebKitGTK 4.1, its JavaScriptCore and libsoup 3 need,',
+        'with the files of WebKitGTK in usr/lib/x86_64-linux-gnu/webkit2gtk-4.1; their library was changed in one',
+        f'place only: the folder of those files, {webkit["folder"]}, is read as {webkit["relative"]}, relative to the',
+        'folder usr of the AppImage. The copyright file of each Debian package is in the folder of its name next to this',
+        'file. The corresponding source of the libraries under the LGPL (source: yes below), as Ubuntu publishes it,',
+        'is the asset Immuch360-Desktop-<label>-appimage-sources.tar of the release of this AppImage on',
+        f'{HOMEPAGE}/releases, and Ubuntu keeps it at https://launchpad.net/ubuntu/+source/<source>.',
+        '',
+        f'{"library".ljust(width)}  package (version), source package, licence, source',
+    ]
+    for row in rows:
+        lines.append(f'{row["library"].ljust(width)}  {row["package"]} ({row["version"]}), {row["source"]}, '
+                     f'{row["licence"]}, {"yes" if row["source_with_release"] else "no"}')
+    (doc / 'LIBRARIES.txt').write_text('\n'.join(lines) + '\n', encoding='utf-8')
+    total = sum(row['bytes'] for row in rows) + sum(helper.stat().st_size for helper in helpers)
+    print(f'bundled for the systems that lack them: {len(rows)} libraries, {total / 1e6:.1f} MB before compression')
+    for row in rows:
+        print(f'  {row["library"]}: {row["package"]} {row["version"]}, {row["licence"]}')
+    return rows
+
+
+def appimage_sources(args) -> int:
+    """The corresponding source of the bundled libraries whose licence asks for it, in one tar archive"""
+    rows = json.loads((args.appdir / APPIMAGE_BUNDLED_DOC / 'libraries.json').read_text(encoding='utf-8'))
+    wanted = sorted({(row['source'], row['source_version']) for row in rows if row['source_with_release']})
+    work = args.out / 'appimage-sources'
+    if work.exists():
+        shutil.rmtree(work)
+    work.mkdir(parents=True)
+    for source, version in wanted:
+        folder = work / f'{source}_{version}'
+        folder.mkdir()
+        for attempt in range(1, 4):
+            result = subprocess.run(['apt-get', 'source', '--download-only', '-q', f'{source}={version}'], cwd=folder)
+            if result.returncode == 0:
+                break
+            print(f'{source} {version}: attempt {attempt} of 3 failed')
+            if attempt == 3:
+                raise Problem(f'apt-get source {source}={version} failed: deb-src lines of jammy, jammy-updates and '
+                              f'jammy-security are needed')
+        files = sorted(path.name for path in folder.iterdir())
+        if not any(name.endswith('.dsc') for name in files):
+            raise Problem(f'{source} {version}: no .dsc downloaded')
+        print(f'{source} {version}: {", ".join(files)}')
+    (work / 'README.txt').write_text(
+        'The corresponding source of the libraries under the LGPL that the Immuch360 Desktop AppImage brings\n\n'
+        'Each folder is a source package of Ubuntu 22.04 as `apt-get source --download-only` gives it (the .dsc,\n'
+        'the original archive and the Debian changes); `dpkg-source -x <name>.dsc` unpacks it, and its debian/rules\n'
+        'builds the libraries. The AppImage lists every library it brings, with its package and licence, in\n'
+        f'{APPIMAGE_BUNDLED_DOC}/LIBRARIES.txt.\n', encoding='utf-8')
+    target = args.out / f'Immuch360-Desktop-{args.label}-appimage-sources.tar'
+    if target.exists():
+        target.unlink()
+    # No compression: the archives inside are compressed already
+    subprocess.run(['tar', '--sort=name', '--owner=0', '--group=0', '--numeric-owner', '--mtime=@0', '-cf',
+                    str(target), '-C', str(work), '.'], check=True)
+    print(f'{target.name}: {target.stat().st_size / 1e6:.1f} MB, {len(wanted)} source packages, SHA-256 {sha256(target)}')
+    return 0
+
+
 def stage_appimage(args, types: dict) -> pathlib.Path:
     """The AppDir of the AppImage, in <out>/AppDir, from the folder the packages are staged from"""
     lock = appimage_lock(args.lock)
@@ -746,7 +981,9 @@ def stage_appimage(args, types: dict) -> pathlib.Path:
     day = (datetime.datetime.fromtimestamp(epoch, datetime.timezone.utc) if epoch
            else datetime.datetime.now(datetime.timezone.utc)).strftime('%Y-%m-%d')
     metainfo = (APPIMAGE_TEMPLATES / f'{APP_ID}.metainfo.xml.in').read_text(encoding='utf-8')
-    write(f'usr/share/metainfo/{APP_ID}.metainfo.xml',
+    # Under the name the AppImage tools look for (the lint of the AppImage catalogue reads *.appdata.xml only), which
+    # AppStream reads as well as .metainfo.xml
+    write(f'usr/share/metainfo/{APP_ID}.appdata.xml',
           metainfo.replace('@VERSION@', linux_version(args.label)['version']).replace('@DATE@', day))
     # The notice and the corresponding source of the runtime, which statically links libfuse (LGPL-2.1-or-later)
     doc = appdir / APPIMAGE_RUNTIME_DOC
@@ -760,6 +997,8 @@ def stage_appimage(args, types: dict) -> pathlib.Path:
         shutil.copyfile(source, doc / entry['file'])
     for path in doc.iterdir():
         path.chmod(0o644)
+    if getattr(args, 'bundle_libraries', False):
+        bundle_libraries(appdir, bundled_config(args.bundled))
     print(f'AppDir in {appdir}: the bundle in immuch360/, AppRun asking glibc {glibc} or later')
     return appdir
 
@@ -776,14 +1015,16 @@ def appimage(args, types: dict) -> int:
     for entry, path in ((lock['appimagetool'], tool), (lock['runtime'], runtime)):
         if not path.is_file() or sha256(path) != entry['sha256']:
             raise Problem(f'{path} is not the file the lock pins: run appimage-tools --out {args.tools} first')
-    target = args.out / f'Immuch360-Desktop-{args.label}-linux-x86_64.AppImage'
-    if target.exists():
-        target.unlink()
-    # appimagetool is an AppImage itself: extracted and run, without FUSE; no update information (the Latest release
-    # of the repository is the Android one, which a gh-releases-zsync line would point at)
+    target = args.out / appimage_name(args.label)
+    zsync = target.with_name(target.name + '.zsync')
+    for old in (target, zsync):
+        if old.exists():
+            old.unlink()
+    # appimagetool is an AppImage itself: extracted and run, without FUSE. The update information points at the
+    # release appimage-update, not at the Latest release of the repository, which is the one of the phones
     env = dict(os.environ, APPIMAGE_EXTRACT_AND_RUN='1', ARCH='x86_64')
     result = subprocess.run([str(tool), '--no-appstream', '--comp', 'zstd', '--runtime-file', str(runtime),
-                             str(appdir), str(target)], env=env)
+                             '--updateinformation', APPIMAGE_UPDATE_INFORMATION, str(appdir), str(target)], env=env)
     if result.returncode != 0 or not target.is_file():
         print(f'appimagetool failed (exit {result.returncode})')
         return 1
@@ -791,7 +1032,23 @@ def appimage(args, types: dict) -> int:
     head = target.read_bytes()[:12]
     if head[:4] != b'\x7fELF' or head[8:11] != b'AI\x02':
         raise Problem(f'{target.name} does not start with the ELF header and the AI 2 mark of a type 2 AppImage')
+    # The .zsync of the final file, its URL the name of the AppImage next to it (desktop_release.py writes the full
+    # address into the copy of the release appimage-update); made here when appimagetool did not
+    def zsync_header() -> str:
+        return zsync.read_bytes().split(b'\n\n', 1)[0].decode('ascii', 'replace') if zsync.is_file() else ''
+
+    if f'\nURL: {target.name}\n' not in f'\n{zsync_header()}\n':
+        zsyncmake = args.zsyncmake or shutil.which('zsyncmake')
+        if not zsyncmake:
+            raise Problem('no zsyncmake (the zsync package) for the .zsync of the AppImage')
+        if zsync.exists():
+            zsync.unlink()
+        subprocess.run([zsyncmake, '-u', target.name, '-o', str(zsync), str(target)], check=True, cwd=args.out)
+    header = zsync_header()
+    if f'\nURL: {target.name}\n' not in f'\n{header}\n':
+        raise Problem(f'{zsync.name}: its URL is not {target.name}:\n{header}')
     print(f'{target.name}: {target.stat().st_size / 1e6:.1f} MB, SHA-256 {sha256(target)}')
+    print(f'{zsync.name}: {zsync.stat().st_size / 1e3:.0f} kB, update information {APPIMAGE_UPDATE_INFORMATION}')
     return 0
 
 
@@ -837,6 +1094,14 @@ def main(argv=None) -> int:
     image.add_argument('--lock', type=pathlib.Path, default=APPIMAGE_LOCK)
     image.add_argument('--patchelf', help='the patchelf program, for the RUNPATH of the libraries')
     image.add_argument('--appdir-only', action='store_true', help='lay out the AppDir only')
+    image.add_argument('--bundle-libraries', action='store_true',
+                       help='bring WebKitGTK, libsoup 3 and their libraries for the systems that lack them')
+    image.add_argument('--bundled', type=pathlib.Path, default=APPIMAGE_BUNDLED, help=argparse.SUPPRESS)
+    image.add_argument('--zsyncmake', help='the zsyncmake program, for the .zsync of the AppImage')
+    sources = commands.add_parser('appimage-sources', help='the source of the bundled LGPL libraries, in one archive')
+    sources.add_argument('--appdir', type=pathlib.Path, required=True, help='the AppDir of appimage --appdir-only')
+    sources.add_argument('--label', required=True)
+    sources.add_argument('--out', type=pathlib.Path, required=True)
     versions = commands.add_parser('versions', help='the version of the Linux packages')
     versions.add_argument('--label', required=True)
     args = parser.parse_args(argv)
@@ -848,6 +1113,8 @@ def main(argv=None) -> int:
             return 0
         if args.command == 'appimage-tools':
             return appimage_tools(args)
+        if args.command == 'appimage-sources':
+            return appimage_sources(args)
         types = load(args.associations)
         if args.command == 'check':
             # The plist is compared with a list whose every type is known

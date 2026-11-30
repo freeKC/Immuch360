@@ -308,7 +308,7 @@ void main() {
           expect(read('usr/share/applications/com.aprogsys.immuch360.desktop'), entry);
           expect(Link(p.join(dir, '.DirIcon')).targetSync(), 'com.aprogsys.immuch360.png');
           expect(File(p.join(dir, 'com.aprogsys.immuch360.png')).existsSync(), isTrue);
-          final metainfo = read('usr/share/metainfo/com.aprogsys.immuch360.metainfo.xml');
+          final metainfo = read('usr/share/metainfo/com.aprogsys.immuch360.appdata.xml');
           expect(metainfo, contains('<release version="3.4.7" date="'));
           expect(metainfo, contains('<launchable type="desktop-id">com.aprogsys.immuch360.desktop</launchable>'));
           expect(read('usr/share/doc/immuch360/copyright'), contains('GNU LESSER GENERAL PUBLIC LICENSE'));

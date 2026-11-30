@@ -1,0 +1,271 @@
+name: Immuch360 AppImage lab
+
+# Temporary (lot appimage-selfcontained, 30 November 2026): the AppImage made again from the bundle of the AppImage of
+# desktop build 37 with the packaging of this branch, then the jobs linux-appimage-catalogue and linux-appimage of
+# immuch360-desktop.yml on it, without the hour of the whole desktop workflow. Not for a release.
+
+on:
+  push:
+    branches: [feat-appimage-selfcontained]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: AppImage from the bundle of desktop build 37
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Packages
+        timeout-minutes: 10
+        run: |
+          sudo sh .github/desktop/packaging/linux/apt_install.sh libgtk-3-dev libsecret-1-dev libwebkit2gtk-4.1-dev \
+            libsoup-3.0-dev patchelf zsync libmpv-dev
+
+      - name: AppImage
+        id: appimage
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/37.AppImage" \
+            https://github.com/freeKC/Immuch360/releases/download/desktop-v3.4.8-37/Immuch360-Desktop-3.4.8-desktop.37-linux-x86_64.AppImage
+          chmod 755 "$RUNNER_TEMP/37.AppImage"
+          (cd "$RUNNER_TEMP" && ./37.AppImage --appimage-extract > /dev/null)
+          echo "desktop build 37: $(stat -c %s "$RUNNER_TEMP/37.AppImage") bytes"
+          LABEL="3.4.8-desktop.37-${GITHUB_SHA::7}"
+          python3 .github/desktop/desktop_installers.py appimage-tools --out "$RUNNER_TEMP/appimage-tools"
+          python3 .github/desktop/desktop_installers.py appimage --bundle "$RUNNER_TEMP/squashfs-root/immuch360" \
+            --label "$LABEL" --out "$RUNNER_TEMP/appimage" --tools "$RUNNER_TEMP/appimage-tools" --bundle-libraries
+          mkdir -p dist
+          name="Immuch360-Desktop-$LABEL-x86_64.AppImage"
+          mv "$RUNNER_TEMP/appimage/$name" "$RUNNER_TEMP/appimage/$name.zsync" dist/
+          echo "appimage=dist/$name" >> "$GITHUB_OUTPUT"
+          echo "zsync=dist/$name.zsync" >> "$GITHUB_OUTPUT"
+          echo "label=$LABEL" >> "$GITHUB_OUTPUT"
+          echo "appdir=$RUNNER_TEMP/appimage/AppDir" >> "$GITHUB_OUTPUT"
+          ./"dist/$name" --appimage-updateinformation
+          sed -n '1,/^$/p' "dist/$name.zsync"
+          echo "::notice title=AppImage size::$(stat -c %s "dist/$name") bytes, desktop build 37 $(stat -c %s "$RUNNER_TEMP/37.AppImage") bytes"
+          ./"dist/$name" --appimage-extract-and-run --immuch360-check
+
+      - name: Sources
+        timeout-minutes: 15
+        env:
+          LABEL: ${{ steps.appimage.outputs.label }}
+          APPDIR: ${{ steps.appimage.outputs.appdir }}
+        run: |
+          mirror=$(sed -n 's/^deb \(http[^ ]*\) jammy main.*/\1/p' /etc/apt/sources.list | head -n 1)
+          mirror=${mirror:-http://archive.ubuntu.com/ubuntu/}
+          printf 'deb-src %s jammy main universe\ndeb-src %s jammy-updates main universe\ndeb-src %s jammy-security main universe\n' \
+            "$mirror" "$mirror" "$mirror" | sudo tee /etc/apt/sources.list.d/immuch360-sources.list
+          sudo apt-get update -q -o Acquire::Retries=3 > /dev/null
+          python3 .github/desktop/desktop_installers.py appimage-sources --appdir "$APPDIR" --label "$LABEL" \
+            --out "$RUNNER_TEMP/appimage-sources"
+          ls -l "$RUNNER_TEMP/appimage-sources"
+          cat "$APPDIR/usr/share/doc/immuch360/bundled/LIBRARIES.txt"
+
+      - name: Upload the AppImage
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          path: ${{ steps.appimage.outputs.appimage }}
+          archive: false
+          retention-days: 7
+          if-no-files-found: error
+
+  linux-appimage-catalogue:
+    name: Linux AppImage in the test of the AppImage catalogue
+    runs-on: ubuntu-22.04
+    needs: build
+    if: ${{ !cancelled() }}
+    timeout-minutes: 30
+    env:
+      CATALOGUE_COMMIT: 9e8a3a7405e06a06a1fb0a83f250cfbe1bd5a997
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: AppImage/appimage.github.io
+          ref: ${{ env.CATALOGUE_COMMIT }}
+          path: catalogue
+          persist-credentials: false
+
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: Immuch360-Desktop-*-x86_64.AppImage
+          merge-multiple: true
+          skip-decompress: true
+          path: dist
+
+      # The packages of the catalogue's workflow, then the system checked: none of the libraries the AppImage brings
+      - name: The system of the catalogue's test
+        timeout-minutes: 15
+        run: |
+          sudo sh .github/desktop/packaging/linux/apt_install.sh sudo imagemagick libasound2-dev pulseaudio-utils \
+            alsa-utils alsa-oss libjack0 desktop-file-utils xmlstarlet xsel xterm xvfb icewm x11-utils x11-apps netpbm \
+            xdotool libgl1-mesa-dri libgl1-mesa-dev mesa-utils libosmesa6 libsdl1.2-dev libsdl2-2.0-0 \
+            fonts-wqy-microhei libfile-mimeinfo-perl tesseract-ocr tesseract-ocr-eng tesseract-ocr-chi-sim \
+            tesseract-ocr-ara tesseract-ocr-rus tesseract-ocr-ell libfuse2 stalonetray
+          for library in libwebkit2gtk-4.1.so.0 libjavascriptcoregtk-4.1.so.0 libsoup-3.0.so.0 libmpv.so.1 libmpv.so.2; do
+            if ldconfig -p | grep -q " $library "; then
+              echo "::error::$library is on the runner: not the system of the catalogue's test"; exit 1
+            fi
+          done
+          ldconfig -p | grep -q ' libgtk-3.so.0 ' || { echo "::error::no GTK 3 on the runner"; exit 1; }
+          echo "GTK 3 there; WebKitGTK 4.1, libsoup 3 and libmpv not, as in the catalogue's test"
+          cd catalogue
+          bash code/fetch-deps.sh
+          cp -a deps/. .
+          sudo bash code/prep-dummy-soundcard.sh
+          sudo gem install dupervisor -v 1.0.5
+          sudo npm install -g asar
+
+      - name: The test of the catalogue on the AppImage
+        env:
+          DISPLAY: ':99'
+          IS_PULLREQUEST: 'true'
+          STRICT: 'true'
+          WORKER_TIMEOUT: '600'
+        run: |
+          file=$(cd dist && ls ./*.AppImage)
+          file=${file#./}
+          python3 -m http.server 8123 --bind 127.0.0.1 --directory "$PWD/dist" > "$RUNNER_TEMP/http.log" 2>&1 &
+          cd catalogue
+          touch .test-start
+          mkdir -p "$HOME/.icewm"
+          printf '%s\n' 'ShowTaskBar = 0' 'TaskBarAutoHide = 1' 'TaskBarShowWorkspaces = 0' \
+            'TaskBarShowAllWindows = 0' 'TaskBarShowClock = 0' 'TaskBarShowMailboxStatus = 0' \
+            'TaskBarShowCPUStatus = 0' 'TaskBarShowWindowListMenu = 0' > "$HOME/.icewm/preferences"
+          Xvfb :99 -screen 0 800x600x24 > /dev/null 2>&1 &
+          sleep 2
+          echo "http://127.0.0.1:8123/$file" > data/Immuch360
+          status=0
+          timeout --kill-after=30 "$WORKER_TIMEOUT" bash -e code/worker.sh "$(readlink -f data/Immuch360)" > log.txt 2>&1 \
+            || status=$?
+          killall Xvfb || true
+          mkdir -p "$RUNNER_TEMP/catalogue"
+          cp log.txt "$RUNNER_TEMP/catalogue/worker.log"
+          find database -type f -path '*/screenshot.png' -newer .test-start -exec cp {} "$RUNNER_TEMP/catalogue/" \;
+          cp failure-screens/*.png "$RUNNER_TEMP/catalogue/" 2>/dev/null || true
+          echo "worker.sh: exit $status"
+          grep -E '^(ERROR|WARNING|NOTE|X-AppImage-[A-Za-z-]+)[:=]|cannot start|Test passed|Tray application' log.txt \
+            | sort -u || true
+          failed=0
+          if [ "$status" != 0 ]; then
+            echo "::error::the worker of the catalogue failed (exit $status)"; tail -n 60 log.txt; failed=1
+          fi
+          if grep -q 'cannot start' log.txt; then
+            echo "::error::the AppRun said it cannot start"; failed=1
+          fi
+          # The lines the worker prints (its own source is in the log too, set -v, indented or after an echo)
+          for remark in '^ERROR: ' "^WARNING: AppImage name .*should not contain 'Linux'" \
+            '^WARNING: The AppImage contains no update information' '^WARNING: The update information of the AppImage' \
+            '^WARNING: No appdata file present' '^WARNING: The screenshot may show an error message'; do
+            if grep -E "$remark" log.txt | grep -q .; then
+              echo "::error::a remark of the catalogue: $(grep -E "$remark" log.txt | head -n 1)"; failed=1
+            fi
+          done
+          # The entry the catalogue writes for the app, with the update information it read
+          cat database/Immuch360/*.desktop 2>/dev/null | grep '^X-AppImage-' || true
+          grep -qh '^X-AppImage-UpdateInformation=gh-releases-zsync|freeKC|Immuch360|appimage-update|' \
+            database/Immuch360/*.desktop 2>/dev/null \
+            || { echo "::error::the catalogue did not read the update information"; failed=1; }
+          cp database/Immuch360/*.desktop "$RUNNER_TEMP/catalogue/" 2>/dev/null || true
+          ls "$RUNNER_TEMP"/catalogue/screenshot.png > /dev/null 2>&1 \
+            || { echo "::error::no screenshot from the catalogue's test"; failed=1; }
+          grep -E '^WARNING: ' log.txt | sort -u | while IFS= read -r line; do echo "::warning::$line"; done
+          exit "$failed"
+
+      - name: Upload the screenshot and the log of the catalogue's test
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: linux-appimage-catalogue
+          path: ${{ runner.temp }}/catalogue/
+          retention-days: 14
+          if-no-files-found: ignore
+
+  linux-appimage:
+    name: Linux AppImage on ${{ matrix.image }}
+    runs-on: ubuntu-24.04
+    needs: build
+    if: ${{ !cancelled() }}
+    timeout-minutes: 30
+    # The two rolling images (archlinux:latest, opensuse/tumbleweed:latest) change under the release: in a release (a
+    # desktop-v* tag) a failure there shows as a failed job and a warning, without stopping the release; Fedora 44,
+    # Debian 12 and Ubuntu 22.04 still hold it, and every other run holds all five
+    continue-on-error: ${{ matrix.rolling && startsWith(github.ref, 'refs/tags/desktop-v') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: archlinux:latest
+            slug: archlinux
+            rolling: true
+          - image: fedora:44
+            slug: fedora-44
+            rolling: false
+          - image: debian:12
+            slug: debian-12
+            rolling: false
+          - image: ubuntu:22.04
+            slug: ubuntu-22.04
+            rolling: false
+          - image: opensuse/tumbleweed:latest
+            slug: opensuse-tumbleweed
+            rolling: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: Immuch360-Desktop-*-x86_64.AppImage
+          merge-multiple: true
+          skip-decompress: true
+          path: dist
+
+      - name: Run and check
+        env:
+          IMAGE: ${{ matrix.image }}
+          ROLLING: ${{ matrix.rolling }}
+        run: |
+          set -o pipefail
+          file=$(cd dist && ls ./*.AppImage)
+          mkdir -p video-smoke
+          echo '/tmp/core.%p' | sudo tee /proc/sys/kernel/core_pattern
+          status=0
+          docker run --rm --ulimit core=-1 -v "$PWD/dist:/pkgs:ro" \
+            -v "$PWD/.github/desktop/packaging/linux:/check:ro" -v "$PWD/mobile/test/fixtures/video:/clips:ro" \
+            -v "$PWD/mobile/test/fixtures/splat_viewer:/splats:ro" -e SPLAT=/splats/room_floor.spz \
+            -v "$PWD/video-smoke:/out" "$IMAGE" \
+            sh /check/check_appimage.sh "/pkgs/${file#./}" /clips/flat-6s.mp4 /out /clips/flat-6s-theora.mkv \
+            | tee "$RUNNER_TEMP/check.log" || status=$?
+          if grep -q 'the video check failed once: made once more' "$RUNNER_TEMP/check.log"; then
+            echo "::warning title=$IMAGE::the video check of the AppImage failed once and was made once more"
+          fi
+          if [ "$status" != 0 ] && [ "$ROLLING" = true ] && [ "${GITHUB_REF#refs/tags/desktop-v}" != "$GITHUB_REF" ]; then
+            echo "::warning title=$IMAGE::the AppImage check failed on this rolling image; the release goes on, look at it before the delivery reply"
+          fi
+          exit "$status"
+
+      - name: Upload the video start
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: linux-appimage-smoke-${{ matrix.slug }}
+          path: video-smoke/
+          retention-days: 14
+          if-no-files-found: ignore
+

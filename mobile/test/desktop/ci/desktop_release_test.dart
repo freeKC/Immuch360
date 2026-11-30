@@ -9,6 +9,11 @@ import 'ci_scripts.dart';
 
 const _token = 'test-token-not-a-secret';
 
+/// A .zsync as zsyncmake writes it: its header, the URL the name of the AppImage next to it, then its checksums
+const _zsync = 'zsync: 0.6.2\nFilename: Immuch360-Desktop-3.3.0-rc.0-desktop.5-x86_64.AppImage\n'
+    'Blocksize: 2048\nLength: 9\nHash-Lengths: 2,2,5\nURL: Immuch360-Desktop-3.3.0-rc.0-desktop.5-x86_64.AppImage\n'
+    'SHA-1: 0123456789abcdef0123456789abcdef01234567\n\nchecksums';
+
 /// The part of the GitHub releases API that desktop_release.py uses, kept in memory: releases by tag, assets with the
 /// digest GitHub gives them (or none, as for assets uploaded before GitHub kept digests), and their downloads
 class _FakeGitHub {
@@ -161,7 +166,9 @@ void main() {
     'Immuch360-Desktop-$label-windows-x64-setup.exe': 'setup',
     'Immuch360-Desktop-$label-linux-amd64.deb': 'deb',
     'Immuch360-Desktop-$label-linux-x86_64.rpm': 'rpm',
-    'Immuch360-Desktop-$label-linux-x86_64.AppImage': 'appimage',
+    'Immuch360-Desktop-$label-x86_64.AppImage': 'appimage',
+    'Immuch360-Desktop-$label-x86_64.AppImage.zsync': _zsync,
+    'Immuch360-Desktop-$label-appimage-sources.tar': 'sources of the bundled libraries',
     'Immuch360-Desktop-$label-macos.zip': 'app',
     'Immuch360-Desktop-$label-macos.dmg': 'dmg',
     'Immuch360-Desktop-$label-libsmb2-sources.tar.gz': 'sources',
@@ -169,7 +176,7 @@ void main() {
   String line(String name, String text) => '${sha256.convert(utf8.encode(text))}  $name';
 
   group('desktop_release.py', () {
-    test('a dry run checks the eight files of a build and writes their SHA256SUMS.txt', () {
+    test('a dry run checks the ten files of a build and writes their SHA256SUMS.txt', () {
       final root = tree(files);
       final paths = [for (final name in files.keys) p.join(root.path, name)];
       final sums = p.join(root.path, 'sums.txt');
@@ -224,19 +231,33 @@ void main() {
             for (final n in files.keys) p.join(root.path, n),
           ]);
           expect(run.exitCode, 0, reason: '$run');
-          expect(github.releases, hasLength(1));
-          final created = github.releases.single;
+          // The release of the tag, then appimage-update, which holds the .zsync AppImageUpdate reads
+          expect(github.releases, hasLength(2));
+          final created = github.releases.first;
           expect(created['name'], 'Immuch360 Desktop 3.3.0-rc.0, desktop build 5');
           expect(created['prerelease'], isFalse);
           expect(created['make_latest'], 'false');
           expect(created['target_commitish'], 'abc1234');
           expect(created['body'], contains('The release notes follow.'));
           expect(github.assetNames(created), containsAll([...files.keys, 'SHA256SUMS.txt']));
-          expect(github.assetNames(created), hasLength(9));
+          expect(github.assetNames(created), hasLength(11));
           final sums = github.assetText(created, 'SHA256SUMS.txt');
           for (final entry in files.entries) {
             expect(sums, contains('${line(entry.key, entry.value)}\n'));
           }
+          final holder = github.releases.last;
+          expect(holder['tag_name'], 'appimage-update');
+          expect(holder['prerelease'], isTrue);
+          expect(holder['make_latest'], 'false');
+          const zsyncName = 'Immuch360-Desktop-$label-x86_64.AppImage.zsync';
+          expect(github.assetNames(holder), [zsyncName]);
+          final appimageUrl = (created['assets'] as List)
+              .cast<Map<String, dynamic>>()
+              .firstWhere((a) => a['name'] == 'Immuch360-Desktop-$label-x86_64.AppImage')['browser_download_url'];
+          final held = github.assetText(holder, zsyncName);
+          expect(held, contains('\nURL: $appimageUrl\n'));
+          expect(held, endsWith('\n\nchecksums'));
+          expect(holder['body'], contains(tag));
           expect(run.output, isNot(contains(_token)));
         },
       );
@@ -255,13 +276,29 @@ void main() {
         expect(existing['name'], 'Desktop build 5');
         expect(existing['body'], 'Notes written by hand');
         expect(run.output, contains('replaced: Immuch360-Desktop-$label-windows-x64.zip'));
-        expect(github.assetNames(existing), hasLength(11));
+        expect(github.assetNames(existing), hasLength(13));
         final sums = github.assetText(existing, 'SHA256SUMS.txt');
         expect(sums, contains('${line('Immuch360-Desktop-$label-windows-x64.zip', 'zip')}\n'));
         expect(sums, contains('${line('Notes.pdf', 'pdf')}\n'));
         expect(sums, contains('${line('Older.txt', 'older')}\n'));
         expect(sums, isNot(contains('old zip')));
-        expect('\n'.allMatches(sums), hasLength(10));
+        expect('\n'.allMatches(sums), hasLength(12));
+      });
+
+      test('appimage-update keeps the .zsync of a newer build and replaces that of an older one', () async {
+        final holder = github.addRelease('appimage-update');
+        github.addAsset(holder, 'Immuch360-Desktop-3.3.0-rc.0-desktop.9-x86_64.AppImage.zsync', utf8.encode(_zsync));
+        final root = tree(files);
+        var run = await release(['--tag', tag, for (final n in files.keys) p.join(root.path, n)]);
+        expect(run.exitCode, 0, reason: '$run');
+        expect(run.output, contains('kept Immuch360-Desktop-3.3.0-rc.0-desktop.9-x86_64.AppImage.zsync'));
+        expect(github.assetNames(holder), ['Immuch360-Desktop-3.3.0-rc.0-desktop.9-x86_64.AppImage.zsync']);
+
+        (holder['assets'] as List).clear();
+        github.addAsset(holder, 'Immuch360-Desktop-3.3.0-rc.0-desktop.4-x86_64.AppImage.zsync', utf8.encode(_zsync));
+        run = await release(['--tag', tag, for (final n in files.keys) p.join(root.path, n)]);
+        expect(run.exitCode, 0, reason: '$run');
+        expect(github.assetNames(holder), ['Immuch360-Desktop-$label-x86_64.AppImage.zsync']);
       });
 
       test('the notes of the owner replace those of a release, the files stay', () async {
