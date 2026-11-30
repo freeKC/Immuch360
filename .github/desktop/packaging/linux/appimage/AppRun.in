@@ -187,12 +187,15 @@ fallback_names() {
   echo "$names"
 }
 
-# libmpv, which media_kit opens when the app starts (libmpv.so, .so.2 or .so.1), never linked: the loader's cache, the
-# folders of the libraries, then LD_LIBRARY_PATH
-libmpv_found() {
+# A library a program of the app opens itself (dlopen), never linked, by the names it tries ($1 the pattern of a line of
+# ldconfig -p, then the names): the loader's cache, then LD_LIBRARY_PATH and the folders of the libraries. libmpv,
+# which media_kit opens when the app starts (libmpv.so, .so.2 or .so.1), and libGLESv2
+library_found() {
+  pattern=$1
+  shift
   for ldconfig in ldconfig /sbin/ldconfig /usr/sbin/ldconfig; do
     if command -v "$ldconfig" >/dev/null 2>&1; then
-      if "$ldconfig" -p 2>/dev/null | grep -Eq 'libmpv\.so(\.[12])? '; then
+      if "$ldconfig" -p 2>/dev/null | grep -Eq "$pattern"; then
         return 0
       fi
       break
@@ -202,7 +205,7 @@ libmpv_found() {
   IFS=:
   for folder in ${LD_LIBRARY_PATH:-} /usr/lib/x86_64-linux-gnu /lib/x86_64-linux-gnu /usr/lib64 /lib64 /usr/lib \
     /usr/local/lib; do
-    for name in libmpv.so libmpv.so.2 libmpv.so.1; do
+    for name in "$@"; do
       if [ -n "$folder" ] && [ -e "$folder/$name" ]; then
         IFS=$old_ifs
         return 0
@@ -211,6 +214,16 @@ libmpv_found() {
   done
   IFS=$old_ifs
   return 1
+}
+
+libmpv_found() {
+  library_found 'libmpv\.so(\.[12])? ' libmpv.so libmpv.so.2 libmpv.so.1
+}
+
+# libGLESv2, which libepoxy opens for the drawing of Flutter and without which the app ends at once; never linked. On
+# Debian and Ubuntu it is a package of its own (libgles2), which a system's WebKitGTK used to bring
+gles_found() {
+  library_found 'libGLESv2\.so\.2 ' libGLESv2.so.2
 }
 
 # The text for libraries that are missing ($1: one name a line), with the packages and the command of this system
@@ -314,6 +327,13 @@ if [ "${1:-}" = "--immuch360-check" ]; then
   else
     echo "libraries: $count files, every library found"
   fi
+  if gles_found; then
+    echo "libGLESv2: found"
+  else
+    echo "libGLESv2: not found, the app cannot draw its window"
+    all="${all:+$all }libGLESv2.so.2"
+    status=1
+  fi
   if libmpv_found; then
     echo "libmpv: found"
   else
@@ -327,7 +347,7 @@ fi
 
 # libmpv is offered with the libraries the program needs, so that one command brings all of them
 use_fallback
-missing=$( { missing_of "$app/immuch360"; webkit_missing; } | sort -u)
+missing=$( { missing_of "$app/immuch360"; webkit_missing; gles_found || echo libGLESv2.so.2; } | sort -u)
 mpv=
 libmpv_found || mpv=libmpv.so.2
 if [ -n "$missing" ]; then
