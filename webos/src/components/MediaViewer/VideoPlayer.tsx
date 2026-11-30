@@ -58,6 +58,9 @@ interface VideoPlayerProps {
 	onAvplayFailed?: (failure: AvplayFailure) => void;
 	// Immuch360: how long AVPlay waits before it opens, so that the video element closed before frees the decoder
 	avplayOpenDelayMs?: number;
+	// Immuch360: the type of the source (an HLS playlist of a media server's conversion, a Matroska file), video/mp4 by
+	// default
+	type?: string;
 }
 
 /** What the player turns the picture by, once it knows the frames (VideoPlayer's onTurnShown) */
@@ -138,6 +141,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 	startAt = 0,
 	onAvplayFailed,
 	avplayOpenDelayMs = AVPLAY_OPEN_DELAY_MS,
+	type: sourceType = 'video/mp4',
 }) => {
 	const avplay = engine === 'avplay';
 	// Immuch360: the player's API for this component too (the pause below), and for the viewer through apiRef
@@ -297,7 +301,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 	const playerProps = {...PLAYER_PROPS, ...avplayProps, onControlsAvailable, ref: setApi, [VIDEO_MARK]: ''};
 	return (
 		<SandstoneVideoPlayer {...(playerProps as any)} className={css.viewerMedia}>
-			<source src={src} type="video/mp4" />
+			<source src={src} type={sourceType} />
 		</SandstoneVideoPlayer>
 	);
 };

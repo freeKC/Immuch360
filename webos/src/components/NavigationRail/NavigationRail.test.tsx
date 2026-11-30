@@ -33,17 +33,17 @@ describe('NavigationRail', () => {
 		buttons.forEach(button => expect(button.classList.contains(spottableClass)).toBe(true));
 	});
 
-	// Immuch360: the Samsung version does not read shares yet (src/platform/features.ts)
-	test('has no Network shares item on a Samsung TV', () => {
+	// Immuch360: on a Samsung TV "Network shares" holds the app's own Plex (src/platform/features.ts plexDirect)
+	test('has the Network shares item on a Samsung TV, for Plex', () => {
 		(window as {tizen?: unknown}).tizen = {application: {}};
 		try {
 			render(
 				<NavigationRail activeView="photos" onNavigate={() => {}} onOpenAccount={() => {}} accountLetter="Q" accountGradient="#123456" />
 			);
 			const buttons = screen.getAllByRole('button');
-			// Photos, Albums, Places, Search, About, Account
-			expect(buttons).toHaveLength(6);
-			expect(screen.queryByText('Network shares')).toBeNull();
+			// Photos, Albums, Places, Search, Network shares, About, Account
+			expect(buttons).toHaveLength(7);
+			expect(screen.getByText('Network shares')).not.toBeNull();
 			expect(screen.getByText('About')).not.toBeNull();
 		} finally {
 			delete (window as {tizen?: unknown}).tizen;

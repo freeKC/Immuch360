@@ -19,9 +19,11 @@
 // (ChannelDown pages down), a 360° photo (the sphere is drawn, the arrows turn it, ChannelUp zooms), a video (it plays
 // and holds the screen saver where the engine has H.264, else the "could not play" message shows), a flat photo (Up
 // zooms it in, Back out) and a slideshow started from its controls (the Play/Pause key of a Samsung remote pauses and
-// resumes it, the screen saver held), the rail (no Network shares), the
+// resumes it, the screen saver held), the rail (Network shares, for Plex), the
 // About page (Tizen lines, no policy block, no DUID), a locale file read under the policy, the remote keys asked for,
-// and Back on the first screen closing the app. An uncaught exception in the page fails the run too, unless
+// and Back on the first screen closing the app. Before the About page, Plex in Network shares against the fake plex.tv
+// and Plex Media Server of webos/test/fakes/fake-plex.cjs (HTTPS, a throwaway certificate): the sign in with the code,
+// the films, a film page and its player, the server stopping, a show down to an episode, sign out. An uncaught exception in the page fails the run too, unless
 // KNOWN_EXCEPTIONS names it. results.json lists the steps; the exit code is 1 when one failed.
 
 import {execFileSync, spawn} from 'node:child_process';
@@ -33,6 +35,7 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {decodePng} from './png.mjs';
 import {E2E_EMAIL, E2E_PASSWORD, startFakeImmich} from './server.mjs';
+import fakePlex from '../../../webos/test/fakes/fake-plex.cjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TIZEN = resolve(HERE, '..', '..');
@@ -53,7 +56,12 @@ const KEY = {enter: 13, left: 37, up: 38, right: 39, down: 40, back: 10009, chan
 // Uncaught exceptions of the page that do not fail the run, each with the reason (none known today)
 const KNOWN_EXCEPTIONS = [];
 // A viewer, a video or a slideshow is open over the timeline
-const OVERLAY_OPEN = `!!document.querySelector('canvas, video[data-immuch360-video], [data-spotlight-id="media-viewer"], [data-spotlight-id="slideshow"]')`;
+// (the QR code of the Plex sign in is a canvas too, on a page Back would leave: not an overlay)
+const OVERLAY_OPEN = `(function () {
+	var canvas = document.querySelector('canvas');
+	var sphere = !!canvas && !(canvas.closest && canvas.closest('[data-plex-screen]'));
+	return sphere || !!document.querySelector('video[data-immuch360-video], [data-spotlight-id="media-viewer"], [data-spotlight-id="slideshow"]');
+})()`;
 const KEY_NAME = {13: 'Enter', 37: 'ArrowLeft', 38: 'ArrowUp', 39: 'ArrowRight', 40: 'ArrowDown'};
 
 mkdirSync(OUT, {recursive: true});
@@ -142,6 +150,8 @@ async function launch(profile) {
 		'--autoplay-policy=no-user-gesture-required',
 		'--allow-file-access-from-files',
 		'--disable-web-security',
+		// The fake Plex Media Server and plex.tv of the Plex steps answer over HTTPS with a throwaway certificate
+		'--ignore-certificate-errors',
 		'--disable-dev-shm-usage',
 		'--disable-background-timer-throttling',
 		'--disable-renderer-backgrounding',
@@ -173,6 +183,8 @@ async function main() {
 	const {page, policy, version: appVersion} = preparePage();
 	const profile = mkdtempSync(join(tmpdir(), 'immuch360-e2e-profile-'));
 	const fake = SERVER ? null : await startFakeImmich();
+	// The fake plex.tv and Plex Media Server (webos/test/fakes/fake-plex.cjs): made up answers, never a real server
+	const plex = await fakePlex.startFakePlex({films: 60, linkAfter: 2});
 	const server = SERVER ?? fake.url;
 	const email = SERVER ? process.env.E2E_EMAIL : E2E_EMAIL;
 	const password = SERVER ? process.env.E2E_PASSWORD : E2E_PASSWORD;
@@ -194,9 +206,12 @@ async function main() {
 		if (/Content Security Policy|Refused to (load|connect|execute|apply)/.test(text)) blocked.push(text.slice(0, 300));
 	});
 	await devtools.send('Page.enable');
+	// The fake Plex's throwaway certificate: headless Chromium 69 ignores --ignore-certificate-errors, the protocol's
+	// switch works there (newer engines take both)
+	await devtools.send('Security.setIgnoreCertificateErrors', {ignore: true}).catch(() => {});
 	await devtools.send('Runtime.enable');
 	await devtools.send('Log.enable');
-	await devtools.send('Page.addScriptToEvaluateOnNewDocument', {source: `window.__e2eVersion = ${JSON.stringify(appVersion)};\n${readFileSync(join(HERE, 'fake-tizen.js'), 'utf8')}`});
+	await devtools.send('Page.addScriptToEvaluateOnNewDocument', {source: `window.__e2eVersion = ${JSON.stringify(appVersion)};\nwindow.__immuch360PlexTv = ${JSON.stringify({plexTv: plex.url, clients: plex.url})};\n${readFileSync(join(HERE, 'fake-tizen.js'), 'utf8')}`});
 	await devtools.send('Emulation.setDeviceMetricsOverride', {width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false});
 
 	const evaluate = async (expression) => {
@@ -581,8 +596,193 @@ async function main() {
 		return {asset: tile, screenSaver: after};
 	});
 
-	await step('rail: no Network shares; About page: Tizen lines, what Samsung TVs lack, no policy block, no DUID', async () => {
-		if (await evaluate(leafByText('Network shares'))) throw new Error('the rail offers Network shares');
+	// Plex, through the page's own requests (webos/src/immuch360/plex/), against the fake Plex
+	const plexRequests = (path) => plex.fake.requests().filter((r) => (typeof path === 'string' ? r.path === path : path.test(r.path)));
+	const inScreen = (id) => `(function () { var a = document.activeElement; return !!(a && a.closest && a.closest('[data-plex-screen="${id}"]')); })()`;
+	const inside = (selector) => `(function () { var a = document.activeElement; return !!(a && a.closest && a.closest(${JSON.stringify(selector)})); })()`;
+	const inPlayer = inside('[data-plex-player]');
+	// The films page with posters (the rows far from the view hold none: a poster deep in the library is not in the page)
+	const filmsShown = `!!document.querySelector('[data-plex-screen="plex-grid"] [data-plex-key^="item:"]')`;
+	const inPlayerTop = inside('[data-spotlight-id="plex-player-top"]');
+	// The data-plex-key of the focused poster, and the index of its row among the rows of the page
+	const focusedPoster = `(function () {
+		var a = document.activeElement;
+		var poster = a && a.closest ? a.closest('[data-plex-key^="item:"]') : null;
+		if (!poster) return null;
+		var rows = Array.prototype.slice.call(document.querySelectorAll('[data-plex-row]'));
+		return {key: poster.getAttribute('data-plex-key'), row: rows.indexOf(poster.closest('[data-plex-row]'))};
+	})()`;
+
+	await step('Plex: Network shares on the rail, sign in with the code of plex.tv/link (shown with its QR code, linked), the server reached at its remote address after a dead local one', async () => {
+		await click(await waitFor(leafByText('Network shares'), 'the Network shares item of the rail'));
+		await waitFor(hasText('Sign in with Plex'), 'the Plex page', 20000);
+		await shot('06-plex-home');
+		await click(await waitFor(leafByText('Sign in with Plex'), 'the Sign in with Plex tile'));
+		await waitFor(`!!document.querySelector('[data-plex-pin="${fakePlex.PIN_CODE}"]')`, 'the code of plex.tv/link', 20000);
+		const qr = await evaluate(`!!document.querySelector('canvas')`);
+		if (!qr) throw new Error('no QR code of plex.tv/link');
+		await shot('06b-plex-code');
+		await waitFor(hasText('Libraries'), 'the libraries once the code is linked', 30000);
+		const polls = plexRequests(/^\/api\/v2\/pins\/\d+$/).length;
+		if (polls < 2) throw new Error(`plex.tv asked ${polls} times`);
+		const kept = await evaluate(`JSON.parse(localStorage.getItem('immuch360_sources') || '[]').filter(function (s) { return s.kind === 'plex'; }).map(function (s) { return s.uri; })`);
+		if (kept.length !== 1 || kept[0] !== plex.url) throw new Error(`the connection kept is not the remote one (${kept.length} servers)`);
+		if (plex.fake.requests().some((r) => r.scheme === 'http')) throw new Error('a request went over plain http');
+		for (const name of ['Movies', 'Series', 'Photos', 'On Deck']) if (!(await evaluate(hasText(name)))) throw new Error(`no ${name}`);
+		if (await evaluate(hasText('Music'))) throw new Error('the music library shows');
+		await shot('06c-plex-server');
+		return {pinPolls: polls, connections: 'dead local, then remote kept'};
+	});
+
+	let played = null;
+	await step('Plex: a film library, a film page, the player as it is or converted by the server, the timeline reports, Back to the poster', async () => {
+		await click(await waitFor(leafByText('Movies'), 'the Movies library'));
+		await waitFor(filmsShown, 'the films page', 20000);
+		// The focus on the first poster, not on the header's Back
+		await waitFor(`(function () { var f = ${focusedPoster}; var first = document.querySelector('[data-plex-key^="item:"]'); return !!f && !!first && f.key === first.getAttribute('data-plex-key'); })()`, 'the focus on the first poster', 10000);
+		// The pictures of the posters near the screen only, from the server's photo transcoder
+		await waitFor(`(function () { var i = document.querySelector('[data-plex-key^="item:"] img'); return !!i && i.complete && i.naturalWidth > 0; })()`, 'the posters of the photo transcoder', 20000);
+		if (!plexRequests('/photo/:/transcode').every((r) => r.query['X-Plex-Token'] === 'transient')) throw new Error('a poster without the transient token');
+		await shot('07-plex-films');
+		// A film of the newest year (in the first rows), with no position to resume from
+		await click(await waitFor(centreOf('[data-plex-key="item:10023"]'), 'a poster'));
+		await waitFor(`!!document.querySelector('[data-plex-key="play"]')`, 'the film page', 20000);
+		await waitFor(inScreen('plex-item'), 'the focus on the film page (Play)', 10000);
+		await shot('07b-plex-film');
+		// OK on the focused Play, with the remote
+		await key(KEY.enter);
+		await waitFor(`!!document.querySelector('[data-plex-player]')`, 'the player', 20000);
+		const h264 = await evaluate(`document.createElement('video').canPlayType('video/mp4; codecs="avc1.42E01E"')`);
+		if (h264) {
+			await waitFor(`(function () { var v = document.querySelector('video[data-immuch360-video]'); return v && v.currentTime > 0; })()`, 'the film to play', 30000);
+			const deadline = Date.now() + 15000;
+			while (Date.now() < deadline && !plexRequests('/:/timeline').some((r) => r.query.state === 'playing')) await sleep(500);
+			if (!plexRequests('/:/timeline').some((r) => r.query.state === 'playing')) throw new Error('no timeline report while it played');
+			played = 'as it is';
+		} else {
+			// No H.264 in this engine: the player hands the film to the server's conversion
+			await waitFor(`document.querySelector('[data-plex-player]').getAttribute('data-plex-player') === 'convert'`, 'the conversion after the player failed', 30000);
+			if (!plexRequests('/video/:/transcode/universal/decision').length) throw new Error('no decision asked of the transcoder');
+			// The playlist of the conversion went to the player; an engine without HLS then says it cannot play it
+			await waitFor(`document.querySelector('[data-plex-player]').getAttribute('data-plex-source') === 'conversion'`, 'the conversion in the player', 10000);
+			await waitFor(`!!document.querySelector('[data-plex-player] [data-plex-error]') || !!document.querySelector('video[data-immuch360-video]')`, 'the player or its message', 30000);
+			played = 'converted';
+		}
+		// A file played as it is: its first bytes awaited before the player opens it (the NAS waking up)
+		if (played === 'as it is' && !plexRequests(/^\/library\/parts\/\d+\//).some((r) => r.range === 'bytes=0-65535')) throw new Error('the first bytes were not awaited');
+		// The remote with the film open: the focus stays inside the player, never on the rail behind it
+		await waitFor(inPlayer, 'the focus inside the player', 10000);
+		const keys = [];
+		if (played === 'as it is') {
+			await key(KEY.up);
+			await waitFor(inPlayerTop, 'Up to the top bar of the player', 5000);
+			await key(KEY.down);
+			await waitFor(`${inPlayer} && !${inPlayerTop}`, 'Down back to the video', 5000);
+			keys.push('up: top bar', 'down: video');
+		}
+		for (const [code, name] of [[KEY.left, 'left'], [KEY.up, 'up'], [KEY.left, 'left']]) {
+			await key(code);
+			await sleep(200);
+			if (!(await evaluate(inPlayer)) || !(await evaluate(`!!document.querySelector('[data-plex-player]')`))) throw new Error(`${name} took the focus out of the player`);
+			keys.push(`${name}: in the player`);
+		}
+		await shot('07c-plex-player');
+		await key(KEY.back);
+		await waitFor(`!document.querySelector('[data-plex-player]')`, 'Back to close the player', 10000);
+		if (played === 'as it is') {
+			const deadline = Date.now() + 5000;
+			while (Date.now() < deadline && !plexRequests('/:/timeline').some((r) => r.query.state === 'stopped')) await sleep(250);
+			if (!plexRequests('/:/timeline').some((r) => r.query.state === 'stopped')) throw new Error('no stopped report');
+		} else {
+			const deadline = Date.now() + 5000;
+			while (Date.now() < deadline && !plexRequests('/video/:/transcode/universal/stop').length) await sleep(250);
+			if (!plexRequests('/video/:/transcode/universal/stop').length) throw new Error('the conversion was not stopped');
+		}
+		await waitFor(`!!document.querySelector('[data-plex-key="play"]')`, 'the film page again', 10000);
+		await key(KEY.back);
+		await waitFor(filmsShown, 'Back to the films page', 10000);
+		await waitFor(inScreen('plex-grid'), 'the focus back in the films page', 10000);
+		return {played, h264: h264 || 'no', timeline: plexRequests('/:/timeline').map((r) => r.query.state), keys};
+	});
+
+	await step('Plex: the server stops answering, the page says so with Retry, and comes back by itself once it answers', async () => {
+		plex.fake.state.down = true;
+		// Scrolled into view first: the page scrolls smoothly on some engines, and a click on the way lands on a poster
+		await waitFor(centreOf('[aria-label="Refresh"]'), 'the Refresh button');
+		await sleep(1000);
+		await click(await waitFor(centreOf('[aria-label="Refresh"]'), 'the Refresh button'));
+		await waitFor(`!!document.querySelector('[data-plex-screen="plex-grid"]')`, 'the films page still there', 2000);
+		await waitFor(`!!document.querySelector('[data-plex-error]')`, 'the error line', 60000).catch((error) => {
+			throw new Error(`${error.message}; last requests: ${plex.fake.requests().slice(-6).map((r) => `${r.method} ${r.path}${r.failed ? ' failed' : ''}`).join(', ')}`);
+		});
+		const said = await evaluate(`document.querySelector('[data-plex-error]').textContent`);
+		await shot('07d-plex-down');
+		if (!(await evaluate(leafByText('Retry')))) throw new Error('no Retry with the error');
+		// The breaker of the server probes it by itself: the page comes back without a key once it answers
+		plex.fake.state.down = false;
+		await waitFor(`!document.querySelector('[data-plex-error]') && ${filmsShown}`, 'the films again once the server answers', 60000);
+		return {said};
+	});
+
+	await step('Plex: a library of 1500 films, only the rows near the view hold posters, Down goes from row to row', async () => {
+		plex.fake.state.films = fakePlex.madeUpFilms(1500);
+		try {
+			await click(await waitFor(centreOf('[aria-label="Refresh"]'), 'the Refresh button'));
+			await waitFor(`document.querySelectorAll('[data-plex-row]').length > 200`, 'the rows of 1500 films', 30000);
+			const rows = await evaluate(`document.querySelectorAll('[data-plex-row]').length`);
+			const mounted = await evaluate(`document.querySelectorAll('[data-plex-key^="item:"]').length`);
+			if (mounted >= 400) throw new Error(`${mounted} posters mounted for ${rows} rows`);
+			const seen = [];
+			for (let i = 0; i < 16; i++) {
+				await key(KEY.down);
+				await sleep(250);
+				const at = await evaluate(focusedPoster);
+				if (at) seen.push(at.row);
+			}
+			const last = seen[seen.length - 1] ?? -1;
+			if (last < 10) throw new Error(`Down stopped at row ${last} (${seen.join(', ')})`);
+			const after = await evaluate(`document.querySelectorAll('[data-plex-key^="item:"]').length`);
+			if (after >= 400) throw new Error(`${after} posters mounted after Down`);
+			return {rows, mounted, afterDown: after, lastRow: last};
+		} finally {
+			// The 60 films again, for the steps after this one
+			plex.fake.state.films = fakePlex.madeUpFilms(60);
+			await click(await waitFor(centreOf('[aria-label="Refresh"]'), 'the Refresh button')).catch(() => {});
+			await waitFor(`document.querySelectorAll('[data-plex-row]').length < 30 && ${filmsShown}`, 'the 60 films again', 20000).catch(() => {});
+		}
+	});
+
+	await step('Plex: a show down to an episode, Back on each screen', async () => {
+		await key(KEY.back);
+		await waitFor(hasText('Libraries'), 'the server page', 10000);
+		await click(await waitFor(leafByText('Series'), 'the Series library'));
+		await click(await waitFor(leafByText('A Made Up Show'), 'the show', 20000));
+		await click(await waitFor(leafByText('Season 1'), 'its first season', 20000));
+		await click(await waitFor(leafByText('Made Up Episode 1'), 'its first episode', 20000));
+		await waitFor(hasText('S1 E1'), 'the episode page', 20000);
+		await shot('08-plex-episode');
+		for (const [text, what] of [['Made Up Episode 2', 'the episodes'], ['Season 2', 'the seasons'], ['A Made Up Show', 'the shows'], ['Libraries', 'the server page']]) {
+			await key(KEY.back);
+			await waitFor(hasText(text), `Back to ${what}`, 10000);
+		}
+		return {screens: 'show, seasons, episodes, episode'};
+	});
+
+	await step('Plex: sign out forgets the server and its token on the TV', async () => {
+		await key(KEY.back);
+		await waitFor(hasText('Sign out'), 'the Plex page with its servers', 10000);
+		await click(await waitFor(leafByText('Sign out'), 'Sign out'));
+		await waitFor(`!!document.querySelector('[data-plex-key="sign-out-confirm"]')`, 'the question', 5000);
+		await click(await waitFor(centreOf('[data-plex-key="sign-out-confirm"]'), 'Sign out, confirmed'));
+		await waitFor(hasText('Signed out of Plex on this TV.'), 'the signed out line', 5000);
+		const left = await evaluate(`(localStorage.getItem('immuch360_sources') || '').indexOf(${JSON.stringify(fakePlex.SERVER_TOKEN)}) >= 0`);
+		if (left) throw new Error('the token is still kept');
+		await shot('09-plex-signed-out');
+		return {token: 'forgotten'};
+	});
+
+	await step('rail: Network shares (Plex); About page: Tizen lines, what Samsung TVs lack, no policy block, no DUID', async () => {
+		if (!(await evaluate(leafByText('Network shares')))) throw new Error('the rail has no Network shares');
 		await click(await waitFor(leafByText('About'), 'the About item of the rail'));
 		await waitFor(hasText('Not yet on Samsung TVs'), 'the About page', 30000);
 		await sleep(1500);
@@ -642,6 +842,7 @@ async function main() {
 	devtools.close();
 	browser.child.kill('SIGKILL');
 	if (fake) await fake.close();
+	await plex.close();
 	rmSync(page, {recursive: true, force: true});
 	rmSync(profile, {recursive: true, force: true});
 	return browser.version;

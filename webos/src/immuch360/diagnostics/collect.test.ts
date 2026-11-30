@@ -126,8 +126,8 @@ describe('on a Samsung TV', () => {
 		expect(text).toContain('Smart View: no answer on port 8001');
 		expect(text).toContain('JS memory: ');
 		expect(text).toContain('Last errors: policy: img-src blocked http://nas/api/assets/a1/thumbnail');
-		expect(text).toContain('Not yet on Samsung TVs: Sign in with a phone, network shares, Plex and Tapo cameras. On LG TVs these run');
-		expect(text).toContain('which the Samsung version does not have yet.');
+		expect(text).toContain('Not yet on Samsung TVs: Sign in with a phone, SMB, WebDAV and DLNA shares, and Tapo cameras. On LG TVs these run');
+		expect(text).toContain('which the Samsung version does not have. Plex is in Network shares.');
 		expect(text).not.toContain('webOS:');
 		expect(text).not.toContain('DUIDSECRET');
 	});

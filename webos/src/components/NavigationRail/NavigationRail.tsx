@@ -34,8 +34,12 @@ const RailContainer = createSpotlightContainer({enterTo: 'last-focused'});
 const withMarqueeOnFocus = MarqueeController as unknown as (config: {marqueeOnFocus: boolean}, wrapped: typeof SpottableButton) => typeof SpottableButton;
 const RailItem = withMarqueeOnFocus({marqueeOnFocus: true}, SpottableButton);
 
-// Immuch360: a Samsung TV has no "Network shares" item: the media bridge that reads them runs in the webOS service
-const navItems = () => (features().sources ? NAV_ITEMS : NAV_ITEMS.filter(({view}) => view !== 'sources'));
+// Immuch360: "Network shares" holds the media bridge's sources on webOS, the app's own Plex on a Samsung TV (the media
+// bridge runs in the webOS service, which a Samsung TV has not)
+const navItems = () => {
+	const {sources, plexDirect} = features();
+	return sources || plexDirect ? NAV_ITEMS : NAV_ITEMS.filter(({view}) => view !== 'sources');
+};
 
 export const NavigationRail: React.FC<NavigationRailProps> = React.memo(({activeView, onNavigate, onOpenAccount, accountLetter, accountGradient}) => {
 	const items = useMemo(() => navItems(), []);

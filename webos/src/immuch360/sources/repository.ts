@@ -40,6 +40,11 @@ interface Options {
 	/** The TV's screen, for the photos Plex makes at its size */
 	screen?: {width: number; height: number};
 	fetch?: (url: string, init?: {signal?: AbortSignal}) => Promise<{ok: boolean; status: number; arrayBuffer(): Promise<ArrayBuffer>; json(): Promise<unknown>}>;
+	/**
+	 * The address of a route of a file when the page reads the server itself (a Samsung TV's own Plex,
+	 * src/immuch360/plex/): 'thumb', 'photo', 'file', 'meta'; the bridge's address otherwise
+	 */
+	urlFor?: (route: string, file: ListedFile, extra?: Record<string, string | number | null | undefined>) => string;
 }
 
 export class SourceRepository implements PhotoRepository {
@@ -78,6 +83,7 @@ export class SourceRepository implements PhotoRepository {
 	}
 
 	private url(route: string, file: ListedFile, extra?: Record<string, string | number | null | undefined>): string {
+		if (this.options.urlFor) return this.options.urlFor(route, file, extra);
 		return bridgeUrl(this.info, route, {s: this.source.id, r: file.ref, ...(extra || {})});
 	}
 

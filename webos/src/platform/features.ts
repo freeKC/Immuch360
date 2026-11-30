@@ -1,8 +1,9 @@
 // Immuch360: what the TV offers beyond a web page. On webOS the app's JS service listens on the network (the phone
-// sign in) and reads shares, Plex and cameras (the media bridge). The Samsung version has no such service yet, so those
-// features are not offered there in this version: a Samsung app could reach some of them otherwise (Plex and WebDAV
-// over HTTP, sockets through Samsung's WebAssembly extension, a web service with a partner certificate), which is left
-// for later (design notes of 23 October 2026, section 6).
+// sign in) and reads shares, Plex and cameras (the media bridge). The Samsung version has no such service, so the
+// phone sign in, the shares and the cameras are not offered there: a Samsung app could reach some of them otherwise
+// (WebDAV over HTTP, sockets through Samsung's WebAssembly extension, a web service with a partner certificate), which
+// is left for later (design notes of 23 October 2026, section 6). Plex is offered on Samsung through the page's own
+// requests (plexDirect, study of 29 November 2026).
 
 import {platform, type Platform} from './detect';
 
@@ -52,6 +53,12 @@ export interface Features {
 	 * Samsung, when the TV has AVPlay; webOS and browsers keep the video element for every video.
 	 */
 	avplayForTurn: boolean;
+	/**
+	 * The "Network shares" page holds the app's own Plex, which the page talks to itself (src/immuch360/plex/): sign in
+	 * with the code of plex.tv/link, the libraries, films, shows, the film page and the player. Samsung, where no
+	 * service runs beside the page; webOS keeps its shares, Plex and cameras of the media bridge (sources).
+	 */
+	plexDirect: boolean;
 }
 
 /**
@@ -74,6 +81,7 @@ export function features(on: Platform = platform()): Features {
 			turnSidewaysVideo: true,
 			reportedVideoSizeTellsTurn: false,
 			avplayForTurn: true,
+			plexDirect: true,
 		};
 	}
 	// webOS, and a browser in development, where service/dev.js stands in for the service
@@ -89,5 +97,6 @@ export function features(on: Platform = platform()): Features {
 		turnSidewaysVideo: false,
 		reportedVideoSizeTellsTurn: true,
 		avplayForTurn: false,
+		plexDirect: false,
 	};
 }
