@@ -9,7 +9,7 @@
 
 **Your media. Any screen. Every perspective.**
 
-<p align="center">🌐 <a href="https://immuch360.com/"><b>immuch360.com</b></a></p>
+<p align="center">🌐 <a href="https://immuch360.com/"><b>immuch360.com</b></a> · ▶️ <a href="https://www.youtube.com/@immuch360"><b>videos on YouTube</b></a></p>
 
 Flat, 360° and 3D photos and videos from your device, your NAS, your Immich server, your cameras and your drone. No account needed. Immuch360 is a free and open source app that reads your photos and videos where they are and plays each one in the viewer that fits it: flat, as a sphere you look around in, in 3D, or all around you in a headset. It runs on phones, tablets, TVs, Meta Quest headsets and computers. Its website, [immuch360.com](https://immuch360.com/), shows what it does on each screen, in 89 languages.
 
@@ -665,6 +665,8 @@ Your photos on the big screen, with the remote. The TV apps all work the same wa
 
 The same Android app, in a dark theme from the first start, with the remote as the only input. In the viewer, Left and Right go to the previous or next photo or video, even while a video plays, and in a 360° photo or video the arrows look around.
 
+**Video**: [Your 360° photos and videos, from your NAS to your TV](https://youtu.be/X8KR8V6iTwg) (50 s, recorded on the Google TV emulator; [in French](https://youtu.be/zAZWev8KJfo)).
+
 <p align="center">
   <img src=".github/readme/tv-b21-sphere.jpg" width="440" alt="The sphere viewer on a Google TV: a 360° panorama of a lake shore, the close button at the top left, the Zoom out, Zoom in, 360° and 3D buttons at the top right, turned with the arrows of the remote">
 </p>
@@ -1281,6 +1283,8 @@ You watch a film or a clip on your computer and want it on the whole screen. Fro
 
 You have 3D photos, side by side or top and bottom, from a 3D camera or made by "Make 3D (AI)", and a computer with a flat screen. From desktop build 34, Spatial 2.5D shows them with depth on that screen: the app measures the depth from the two eyes and draws the scene from where you are, so it moves as if seen through a window when you move your head, followed by the webcam, or the mouse. Photos on Windows, Linux and macOS, from your library, a folder or a share, 360° and VR180 3D photos included, and 3D videos on Windows and macOS, VR180 and 360° 3D included.
 
+**Video**: [Your 3D photos with depth, on a flat screen](https://youtu.be/70Dmth7rwhs) (1 min 19 s, desktop build 36 on a Windows laptop, moved with the mouse; [in French](https://youtu.be/qTfu4uRxPlA)).
+
 **You need:** Immuch360 Desktop build 34; a webcam for your head, built in or on USB, or the mouse.
 
 1. Open a 3D photo or, on Windows and macOS, a 3D video, then "Spatial 2.5D" in the top bar (a turning 3D icon). It is there while "Spatial 2.5D", in Settings, Asset Viewer, Videos, is on, as it is by default; a half width photo of the library shows it once you pick its view mode.
@@ -1440,6 +1444,7 @@ The full list, with the device checks still pending for each feature, is in [Rel
 
 - [Features: the complete inventory and the feature by platform matrix](docs/immuch360/features.md)
 - [User guide: every function, step by step, with its options and messages](docs/immuch360/user-guide.md)
+- [Videos on YouTube: one function per video, recorded in the real app](https://www.youtube.com/@immuch360)
 - [Compatibility: formats, codecs, decoders, servers and devices checked, limits](docs/immuch360/compatibility.md)
 - [Platform support: what each system has, how it is installed, what differs](docs/immuch360/platform-support.md)
 - [Known issues](docs/immuch360/known-issues.md) and [Troubleshooting](docs/immuch360/troubleshooting.md), with the logs to attach to a report
