@@ -296,10 +296,6 @@ Future<void> showSplatViewer(
     }
     watch = false;
   }
-  // The chip of a computer for the page's info sheet, where WebKit masks the renderer (the cards are listed once a run)
-  final gpu = ref.read(splatDeviceClassProvider) == SplatDeviceClass.computer
-      ? splatGpuPageName((await ref.read(splatComputerNowProvider)())?.gpu)
-      : null;
   if (!context.mounted) {
     return;
   }
@@ -310,6 +306,9 @@ Future<void> showSplatViewer(
   final device = ref.read(splatDeviceClassProvider);
   final phone = device == SplatDeviceClass.phone;
   final reduced = head.gaussians > cap;
+  // The chip of a computer for the page's info sheet, where WebKit masks the renderer: the one the gate of this splat
+  // read (splatComputerLastProvider)
+  final gpu = device == SplatDeviceClass.computer ? splatGpuPageName(ref.read(splatComputerLastProvider)?.gpu) : null;
   final look = SplatViewerLook(
     texts: splatViewerPageTexts(
       t,
