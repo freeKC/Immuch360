@@ -5017,7 +5017,7 @@
   "video_picture_reason_no_answer": "pas de réponse du pilote",
   "video_picture_reason_not_kept": "le lecteur vidéo n’a pas gardé le filtre",
   "video_picture_sharper_off_content": "Image plus nette : pas pour ce type de vidéo",
-  "video_picture_sharper_off_default": "Image plus nette : désactivée par défaut avec cette puce graphique, elle peut être activée dans les paramètres",
+  "video_picture_sharper_off_default": "Image plus nette : désactivée par défaut sur cet ordinateur, elle peut être activée dans les paramètres",
   "video_picture_sharper_off_headset": "Image plus nette : pas quand le casque affiche la vidéo",
   "video_picture_sharper_off_larger": "Image plus nette : inutile, la vidéo n’est pas agrandie",
   "video_picture_sharper_off_setting": "Image plus nette : désactivée dans les paramètres",

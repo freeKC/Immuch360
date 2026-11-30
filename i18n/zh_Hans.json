@@ -5017,7 +5017,7 @@
   "video_picture_reason_no_answer": "驱动程序没有回应",
   "video_picture_reason_not_kept": "视频播放器没有保留该滤镜",
   "video_picture_sharper_off_content": "更清晰的画面：不适用于此类视频",
-  "video_picture_sharper_off_default": "更清晰的画面：此图形芯片上默认关闭，可在设置中开启",
+  "video_picture_sharper_off_default": "更清晰的画面：此电脑上默认关闭，可在设置中开启",
   "video_picture_sharper_off_headset": "更清晰的画面：头显显示视频时不适用",
   "video_picture_sharper_off_larger": "更清晰的画面：无需使用，视频没有被放大",
   "video_picture_sharper_off_setting": "更清晰的画面：已在设置中关闭",

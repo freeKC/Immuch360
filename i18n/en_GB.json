@@ -4963,7 +4963,7 @@
   "video_picture_reason_no_answer": "no answer from the driver",
   "video_picture_reason_not_kept": "the video player did not keep the filter",
   "video_picture_sharper_off_content": "Sharper picture: not for this kind of video",
-  "video_picture_sharper_off_default": "Sharper picture: off by default with this graphics chip, it can be turned on in the settings",
+  "video_picture_sharper_off_default": "Sharper picture: off by default on this computer, it can be turned on in the settings",
   "video_picture_sharper_off_headset": "Sharper picture: not while the headset shows the video",
   "video_picture_sharper_off_larger": "Sharper picture: not needed, the video is not enlarged",
   "video_picture_sharper_off_setting": "Sharper picture: turned off in the settings",

@@ -2695,7 +2695,7 @@
   "video_picture_reason_no_answer": "драйверден жауап жоқ",
   "video_picture_reason_not_kept": "бейне ойнатқыш сүзгіні сақтамады",
   "video_picture_sharper_off_content": "Айқынырақ сурет: бейненің бұл түрі үшін емес",
-  "video_picture_sharper_off_default": "Айқынырақ сурет: осы графикалық чипте әдепкі бойынша өшірулі, оны параметрлерде қосуға болады",
+  "video_picture_sharper_off_default": "Айқынырақ сурет: бұл компьютерде әдепкі бойынша өшірулі, оны параметрлерде қосуға болады",
   "video_picture_sharper_off_headset": "Айқынырақ сурет: бейнені шлем көрсеткенде емес",
   "video_picture_sharper_off_larger": "Айқынырақ сурет: қажет емес, бейне үлкейтілмейді",
   "video_picture_sharper_off_setting": "Айқынырақ сурет: параметрлерде өшірілген",
