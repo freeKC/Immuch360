@@ -296,6 +296,10 @@ Future<void> showSplatViewer(
     }
     watch = false;
   }
+  // The chip of a computer for the page's info sheet, where WebKit masks the renderer (the cards are listed once a run)
+  final gpu = ref.read(splatDeviceClassProvider) == SplatDeviceClass.computer
+      ? splatGpuPageName((await ref.read(splatComputerNowProvider)())?.gpu)
+      : null;
   if (!context.mounted) {
     return;
   }
@@ -322,6 +326,7 @@ Future<void> showSplatViewer(
     gyroscope: phone && ref.read(deviceFeaturesProvider).gyroscope,
     maxStdDev: phone ? splatPhoneMaxStdDev : splatComputerMaxStdDev,
     pixelRatioMax: phone ? splatPhonePixelRatioMax : splatComputerPixelRatioMax,
+    gpu: gpu,
   );
   // Save to Immich in the page; the scene of a splat photo is on the server already
   final onServer =

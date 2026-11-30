@@ -348,4 +348,21 @@ void main() {
     expect(splatGpuKindOfRenderer(null), SplatGpuKind.unknown);
     expect(splatGpuKindOfRenderer(''), SplatGpuKind.unknown);
   });
+
+  test('the info sheet names the chip of the list of the cards, never an unknown one or the Mac placeholder', () {
+    // 30 November 2026: under WebKitGTK the page said "Graphics: Apple GPU" for Mesa's software renderer
+    expect(
+      splatGpuPageName(const SplatGpu(SplatGpuKind.dedicated, name: 'NVIDIA GeForce RTX 4060 Laptop GPU')),
+      'NVIDIA GeForce RTX 4060 Laptop GPU',
+    );
+    expect(
+      splatGpuPageName(const SplatGpu(SplatGpuKind.integrated, name: ' Intel(R) UHD Graphics 620 ')),
+      'Intel(R) UHD Graphics 620',
+    );
+    expect(splatGpuPageName(SplatGpu.unknown), isNull);
+    expect(splatGpuPageName(const SplatGpu(SplatGpuKind.unknown, name: 'Apple GPU')), isNull);
+    expect(splatGpuPageName(const SplatGpu(SplatGpuKind.integrated, name: splatMacGpuName)), isNull);
+    expect(splatGpuPageName(const SplatGpu(SplatGpuKind.integrated)), isNull);
+    expect(splatGpuPageName(null), isNull);
+  });
 }

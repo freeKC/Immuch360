@@ -40,7 +40,29 @@ export function parseSession(data) {
     // Save to Immich (save.js): offered or not, the server, the album switch, the texts of its panel; null without
     save: data.save && typeof data.save === 'object' ? data.save : null,
     capture: typeof data.capture === 'string' ? data.capture : null,
+    // The chip the app found in its list of the cards (computers), for the info sheet where the web view hides its
+    // name; null when the app does not know it
+    gpu: typeof data.gpu === 'string' && data.gpu.trim() ? data.gpu.trim() : null,
   };
+}
+
+/** The names WebKit gives whatever draws (WebKitGTK and WKWebView: "Apple GPU"; the masked RENDERER of every web view) */
+const maskedRenderers = new Set(['apple gpu', 'webkit webgl']);
+
+/**
+ * The name of the info sheet's graphics line: the [renderer] WebGL told, unless WebKit masked it; then the chip the app
+ * knows ([known]), else the masked name on an Apple system ([apple]: "Apple GPU" is right there), else null (no line:
+ * under WebKitGTK on Linux "Apple GPU" was shown for Mesa's software renderer, 30 November 2026)
+ */
+export function gpuName(renderer, known, apple) {
+  const name = String(renderer ?? '').trim();
+  if (name && !maskedRenderers.has(name.toLowerCase())) {
+    return name;
+  }
+  if (typeof known === 'string' && known.trim()) {
+    return known.trim();
+  }
+  return apple && name ? name : null;
 }
 
 export async function readSession(url = 'session.json') {
