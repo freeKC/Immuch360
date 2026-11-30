@@ -1597,7 +1597,7 @@ If something goes wrong, please open an [issue](https://github.com/freeKC/Immuch
 
 ## Install it on a computer: Windows, Linux and macOS
 
-Immuch360 Desktop comes as desktop releases on the [Releases](https://github.com/freeKC/Immuch360/releases) page of GitHub; the current one is [desktop build 34](https://github.com/freeKC/Immuch360/releases/tag/desktop-v3.4.8-34). From desktop build 28, the App Version line of the profile menu names the desktop build, as `immuch360 --version` does on Linux, rather than the build of the phones. From desktop build 7, each desktop release has seven files (six in desktop builds 5 and 6, eight from desktop build 32 with the AppImage), with `SHA256SUMS.txt` to check them:
+Immuch360 Desktop comes as desktop releases on the [Releases](https://github.com/freeKC/Immuch360/releases) page of GitHub; the current one is [desktop build 34](https://github.com/freeKC/Immuch360/releases/tag/desktop-v3.4.8-34). From desktop build 28, the App Version line of the profile menu names the desktop build, as `immuch360 --version` does on Linux, rather than the build of the phones. From desktop build 7, each desktop release has seven files (six in desktop builds 5 and 6, eight from desktop build 32 with the AppImage, ten from desktop build 38 with the .zsync of the AppImage and the source of the libraries it brings), with `SHA256SUMS.txt` to check them:
 
 | Computer | File | What it is |
 |---|---|---|
@@ -1605,7 +1605,7 @@ Immuch360 Desktop comes as desktop releases on the [Releases](https://github.com
 | Windows 10 and 11, 64 bit | `Immuch360-Desktop-<version>-windows-x64.zip` | The same program as a folder, to unzip anywhere |
 | Ubuntu 22.04 or later, Debian 12 or later, 64 bit | `Immuch360-Desktop-<version>-linux-amd64.deb` | The package for Debian and Ubuntu |
 | Fedora 40 or later, 64 bit | `Immuch360-Desktop-<version>-linux-x86_64.rpm` | The package for Fedora |
-| Linux with glibc 2.35 or later, 64 bit (checked on Arch Linux, openSUSE Tumbleweed, Ubuntu 22.04, Debian 12 and Fedora 44) | `Immuch360-Desktop-<version>-linux-x86_64.AppImage` | The app in one file, to run without installing (from desktop build 32) |
+| Linux with glibc 2.35 or later, 64 bit (checked on Arch Linux, openSUSE Tumbleweed, Ubuntu 22.04, Debian 12 and Fedora 44) | `Immuch360-Desktop-<version>-x86_64.AppImage` | The app in one file, to run without installing (from desktop build 32; `-linux-x86_64.AppImage` until desktop build 37) |
 | macOS 12 or later, Apple silicon or Intel | `Immuch360-Desktop-<version>-macos.dmg` | The app in a disk image |
 | macOS 12 or later, Apple silicon or Intel | `Immuch360-Desktop-<version>-macos.zip` | The same app, zipped |
 | Every system | `Immuch360-Desktop-<version>-libsmb2-sources.tar.gz` | The corresponding source of libsmb2, the SMB library inside the app (from desktop build 7; the app carries the same archive), see [License and trademarks](platform-support.md#license-and-trademarks) |
@@ -1645,11 +1645,11 @@ sudo dnf swap ffmpeg-free ffmpeg --allowerasing
 **The AppImage**, from desktop build 32, runs on other distributions too, Arch Linux and openSUSE among them, without installing anything of the app. Make it executable and start it:
 
 ```bash
-chmod +x Immuch360-Desktop-<version>-linux-x86_64.AppImage
-./Immuch360-Desktop-<version>-linux-x86_64.AppImage
+chmod +x Immuch360-Desktop-<version>-x86_64.AppImage
+./Immuch360-Desktop-<version>-x86_64.AppImage
 ```
 
-It brings the app, its plugins and libsmb2, and takes the desktop libraries from your system: GTK 3, WebKitGTK 4.1, libsecret and libmpv for the videos. When one is missing, it says which packages to install and gives the command, in the terminal or in a window, for example on Arch Linux `sudo pacman -S --needed gtk3 libepoxy webkit2gtk-4.1 libsoup3 mpv` on a bare system; `--immuch360-check` checks them all and `--version` gives its version. Without libmpv the app starts, shows your photos and says which package brings the videos. Where FUSE is not installed, start it with `--appimage-extract-and-run`. To add it to your applications menu, use a tool such as Gear Lever or AppImageLauncher. It does not update itself yet: download the next one from the releases. On Arch Linux, the AUR package `immuch360-bin` installs the same files as the .deb, with the dependencies of Arch, once it is published there.
+It brings the app, its plugins and libsmb2, and from desktop build 38 WebKitGTK 4.1 and libsoup 3 (the windows of the splat viewer and of the OAuth sign in) with their libraries, which it uses only where your system lacks them; it takes the other desktop libraries from your system: GTK 3, libsecret and libmpv for the videos. When one is missing, it says which packages to install and gives the command, in the terminal or in a window, for example on Arch Linux `sudo pacman -S --needed gtk3 libepoxy mpv` on a bare system; `--immuch360-check` checks them all, names those it brings for your system, and `--version` gives its version. Without libmpv the app starts, shows your photos and says which package brings the videos. Where FUSE is not installed, start it with `--appimage-extract-and-run`. To add it to your applications menu, use a tool such as Gear Lever or AppImageLauncher. From desktop build 38 it carries the update information that AppImageUpdate reads, pointing at the newest desktop build. Earlier builds have none: download the next one from the releases. On Arch Linux, the AUR package `immuch360-bin` installs the same files as the .deb, with the dependencies of Arch, once it is published there.
 
 Start "Immuch360 Desktop" from your applications, or `immuch360` in a terminal (`immuch360 --version` gives its version); file managers offer it in "Open with" for the same photos and videos as on Windows. Remove it with `sudo apt remove immuch360` or `sudo dnf remove immuch360`; your data stays in `~/.local/share/immuch360` (on some systems `~/.local/share/com.aprogsys.immuch360`) and `~/.cache/immuch360`.
 
