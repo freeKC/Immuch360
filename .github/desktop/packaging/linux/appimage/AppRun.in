@@ -84,6 +84,9 @@ package_of() {
     libOpenGL*) set -- "$1" libglvnd libglvnd-opengl libopengl0 libglvnd ;;
     libGLdispatch*) set -- "$1" libglvnd libglvnd libglvnd0 libglvnd ;;
     libstdc++* | libgcc_s*) set -- "$1" gcc-libs libstdc++ libstdc++6 libstdc++6 ;;
+    libatomic*) set -- "$1" gcc-libs libatomic libatomic1 libatomic1 ;;
+    # Kerberos, which the libsoup of the AppImage links, takes it from the system as every program does
+    libcom_err*) set -- "$1" e2fsprogs libcom_err libcom-err2 libcom_err2 ;;
     libmpv*)
       if [ "$jammy" = yes ]; then
         set -- "$1" mpv mpv-libs libmpv1 libmpv2
@@ -91,9 +94,10 @@ package_of() {
         set -- "$1" mpv mpv-libs libmpv2 libmpv2
       fi
       ;;
-    # GTK 3 brings GDK, Pango, Cairo, GdkPixbuf, ATK, HarfBuzz and GLib with it
+    # GTK 3 brings GDK, Pango, Cairo, GdkPixbuf, ATK, HarfBuzz and GLib with it, and the libraries they link
     libgtk-3* | libgdk-3* | libgdk_pixbuf* | libpango* | libcairo* | libatk* | libharfbuzz* | libglib-2.0* | \
-      libgobject-2.0* | libgio-2.0* | libgmodule-2.0* | libfontconfig* | libfreetype* | libX11* | libxkbcommon*)
+      libgobject-2.0* | libgio-2.0* | libgmodule-2.0* | libfontconfig* | libfreetype* | libX11* | libxkbcommon* | \
+      libpng16* | libexpat* | libxcb* | libwayland-client* | libwayland-cursor* | libwayland-egl*)
       set -- "$1" gtk3 gtk3 libgtk-3-0 libgtk-3-0 ;;
     *) echo ""; return ;;
   esac
