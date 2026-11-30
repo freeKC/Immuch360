@@ -10,7 +10,8 @@ import 'ci_scripts.dart';
 const _token = 'test-token-not-a-secret';
 
 /// A .zsync as zsyncmake writes it: its header, the URL the name of the AppImage next to it, then its checksums
-const _zsync = 'zsync: 0.6.2\nFilename: Immuch360-Desktop-3.3.0-rc.0-desktop.5-x86_64.AppImage\n'
+const _zsync =
+    'zsync: 0.6.2\nFilename: Immuch360-Desktop-3.3.0-rc.0-desktop.5-x86_64.AppImage\n'
     'Blocksize: 2048\nLength: 9\nHash-Lengths: 2,2,5\nURL: Immuch360-Desktop-3.3.0-rc.0-desktop.5-x86_64.AppImage\n'
     'SHA-1: 0123456789abcdef0123456789abcdef01234567\n\nchecksums';
 
@@ -251,11 +252,10 @@ void main() {
           expect(holder['make_latest'], 'false');
           const zsyncName = 'Immuch360-Desktop-$label-x86_64.AppImage.zsync';
           expect(github.assetNames(holder), [zsyncName]);
-          final appimageUrl = (created['assets'] as List)
-              .cast<Map<String, dynamic>>()
-              .firstWhere((a) => a['name'] == 'Immuch360-Desktop-$label-x86_64.AppImage')['browser_download_url'];
+          final assets = (created['assets'] as List).cast<Map<String, dynamic>>();
+          final appimage = assets.firstWhere((a) => a['name'] == 'Immuch360-Desktop-$label-x86_64.AppImage');
           final held = github.assetText(holder, zsyncName);
-          expect(held, contains('\nURL: $appimageUrl\n'));
+          expect(held, contains('\nURL: ${appimage['browser_download_url']}\n'));
           expect(held, endsWith('\n\nchecksums'));
           expect(holder['body'], contains(tag));
           expect(run.output, isNot(contains(_token)));
