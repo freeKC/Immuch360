@@ -91,7 +91,7 @@ class DesktopSessionPresence {
       await _listenLogind(system);
     }
     if (session != null) {
-      _listenScreenSaver(session);
+      await _listenScreenSaver(session);
     }
   }
 
@@ -162,7 +162,15 @@ class DesktopSessionPresence {
     }
   }
 
-  void _listenScreenSaver(DBusClient bus) {
+  Future<void> _listenScreenSaver(DBusClient bus) async {
+    // The bus is reached first: a signal stream connects without awaiting it, so a bus that is not there (no session
+    // bus: a container, a session over SSH, Xvfb) threw a SocketException nobody caught (30 November 2026)
+    try {
+      await bus.ping();
+    } catch (error) {
+      _log.info('no session bus, the screen saver is not followed: $error');
+      return;
+    }
     try {
       for (final (interface, path) in [
         ('org.freedesktop.ScreenSaver', '/org/freedesktop/ScreenSaver'),
