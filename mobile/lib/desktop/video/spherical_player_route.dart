@@ -312,6 +312,9 @@ class DesktopSphericalPlayerPageState extends ConsumerState<DesktopSphericalPlay
 
   SphericalPlayerDependencies get _deps => widget.dependencies;
 
+  /// Whether renderer C exists here (PluginRenderer.supported: Windows only for now)
+  bool get _pluginHere => _deps.pluginSupported ?? PluginRenderer.supported;
+
   DateTime _now() => (_deps.now ?? DateTime.now)();
 
   /// How long after its last move the view counts as moving for the probe: it reads the memory once a second
@@ -557,7 +560,7 @@ class DesktopSphericalPlayerPageState extends ConsumerState<DesktopSphericalPlay
     if (rendering != null && rendering.isFlat) {
       return;
     }
-    final first = firstRendering(_settings, pluginSupported: _deps.pluginSupported ?? PluginRenderer.supported);
+    final first = firstRendering(_settings, pluginSupported: _pluginHere);
     if (first != null && first.isFlat) {
       _showFlat(first.flatReason!);
       return;
@@ -846,7 +849,8 @@ class DesktopSphericalPlayerPageState extends ConsumerState<DesktopSphericalPlay
       ),
       RawNotice.oneLensFile => t.raw_video_one_lens_file,
       RawNotice.lowResolutionCopy => t.raw_video_low_resolution_copy,
-      RawNotice.unstitched => t.raw_video_unstitched,
+      // No stitch failed where renderer C does not exist (Linux, macOS): the 360° view of videos is not there yet
+      RawNotice.unstitched => _pluginHere ? t.raw_video_unstitched : t.desktop_video_360_flat_system,
       // The server's transcoded pair, stacked like the originals: the word every 360° video gets for it
       null when step.fromFallback => t.desktop_video_360_transcoded,
       null => null,
@@ -1116,6 +1120,10 @@ class DesktopSphericalPlayerPageState extends ConsumerState<DesktopSphericalPlay
         break;
       case FlatReason.tooSlow:
         _setNotice(t.desktop_video_360_needs_gpu);
+      case FlatReason.unsupported when !_pluginHere && _flatEyeCrop == null:
+        // Linux and macOS (issue 26): renderer C is Windows only, so every 360° video plays flat there, raw files
+        // included; nothing failed on this computer, and its 360° photos still show as a sphere
+        _setNotice(t.desktop_video_360_flat_system);
       case FlatReason.unsupported || FlatReason.refused:
         // A raw file shows its lenses as the camera recorded them: the phones' words for it; a 3D video one eye
         _setNotice(
@@ -1912,7 +1920,7 @@ class DesktopSphericalPlayerPageState extends ConsumerState<DesktopSphericalPlay
 
   /// Whether the video shows flat: decided, or, before renderer C answered, where it does not exist (Linux, macOS). On
   /// Windows before it answered, the frame stays letterboxed as before release 51 ([sphereVideoFit])
-  bool get _showsFlat => _rendering?.isFlat ?? !(_deps.pluginSupported ?? PluginRenderer.supported);
+  bool get _showsFlat => _rendering?.isFlat ?? !_pluginHere;
 
   /// The eye of a 3D video shown flat, null for a video of one picture and the lenses of a raw file
   FlatEyeCrop? get _flatEyeCrop => _params.isRaw ? null : flatEyeCrop(_params.layout, _params.eye);
