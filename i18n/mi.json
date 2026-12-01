@@ -866,6 +866,7 @@
   "desktop_trusted_certificates_invalid": "Kāore he tiwhikete PEM i tēnei kōnae",
   "desktop_trusted_certificates_subtitle": "Ngā mana tiwhikete o ō ake tūmau, mō ngā wāhitau HTTPS kāore e whakawhirinakitia e tēnei rorohiko i a ia anō",
   "desktop_video_360_flat": "Kāore e taea e tēnei rorohiko te whakaatu i te tirohanga 360° o tēnei ataata: ka whakatangihia papatahi.",
+  "desktop_video_360_flat_system": "I tēnei pūnaha, ka whakatangihia papatahitia ngā ataata 360° mō nāianei. Ka whakaaturia ngā whakaahua 360° i te 360°.",
   "desktop_video_360_needs_gpu": "Kāore e taea e te kāri whakairoiro te whai i te tirohanga 360° o tēnei ataata, nō reira ka whakatangihia papatahi. Ka āwhina tētahi kāri whakairoiro motuhake: ka kōwhiria e Windows te kāri mō ia taupānga i Tautuhinga, Pūnaha, Whakaaturanga, Whakairoiro.",
   "desktop_video_360_slow_gpu": "Kāore e taea e tēnei kāri whakairoiro te whakaatu māeneene i te tirohanga 360° o tēnei ataata. Ka āwhina tētahi kāri whakairoiro motuhake: ka kōwhiria e Windows te kāri mō ia taupānga i Tautuhinga, Pūnaha, Whakaaturanga, Whakairoiro.",
   "desktop_video_360_transcoded": "Kāore i taea te whakatangi i te taketake: e whakatangi ana i te rerenga kua whakawaehere anō a te tūmau.",

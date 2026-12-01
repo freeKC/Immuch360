@@ -1759,6 +1759,7 @@
   "desktop_trusted_certificates_invalid": "Denne filen inneholder ikke noe PEM-sertifikat",
   "desktop_trusted_certificates_subtitle": "Sertifiseringsinstanser for dine egne servere, for HTTPS-adresser som denne datamaskinen ikke stoler på av seg selv",
   "desktop_video_360_flat": "Denne datamaskinen kan ikke vise 360°-visningen av denne videoen: den spilles av flatt.",
+  "desktop_video_360_flat_system": "På dette systemet spilles 360°-videoer foreløpig av flatt. 360°-bilder vises i 360°.",
   "desktop_video_360_needs_gpu": "Grafikkortet klarer ikke å holde tritt med 360°-visningen av denne videoen, så den spilles av flatt. Et dedikert grafikkort hjelper: Windows velger kortet for hver app i Innstillinger, System, Skjerm, Grafikk.",
   "desktop_video_360_slow_gpu": "Dette grafikkortet kan ikke vise 360°-visningen av denne videoen jevnt. Et dedikert grafikkort hjelper: Windows velger kortet for hver app i Innstillinger, System, Skjerm, Grafikk.",
   "desktop_video_360_transcoded": "Originalen kunne ikke spilles av: spiller av den omkodede strømmen fra serveren.",

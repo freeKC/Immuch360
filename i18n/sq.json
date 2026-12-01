@@ -1737,6 +1737,7 @@
   "desktop_trusted_certificates_invalid": "Ky skedar nuk përmban asnjë certifikatë PEM",
   "desktop_trusted_certificates_subtitle": "Autoritetet e certifikimit të serverëve tuaj, për adresat HTTPS të cilave ky kompjuter nuk u beson vetë",
   "desktop_video_360_flat": "Ky kompjuter nuk mund ta shfaqë këtë video në 360°: ajo luhet e sheshtë.",
+  "desktop_video_360_flat_system": "Në këtë sistem, videot 360° luhen të sheshta për momentin. Fotot 360° shfaqen në 360°.",
   "desktop_video_360_needs_gpu": "Karta grafike nuk e përballon këtë video në 360°, ndaj ajo luhet e sheshtë. Ndihmon një kartë grafike e dedikuar: Windows zgjedh kartën për çdo aplikacion te Cilësimet, Sistemi, Ekrani, Grafika.",
   "desktop_video_360_slow_gpu": "Kjo kartë grafike nuk mund ta shfaqë rrjedhshëm këtë video në 360°. Ndihmon një kartë grafike e dedikuar: Windows zgjedh kartën për çdo aplikacion te Cilësimet, Sistemi, Ekrani, Grafika.",
   "desktop_video_360_transcoded": "Origjinali nuk mund të luhej: po luhet transmetimi i transkoduar i serverit.",

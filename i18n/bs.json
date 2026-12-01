@@ -866,6 +866,7 @@
   "desktop_trusted_certificates_invalid": "Ova datoteka ne sadrži PEM certifikat",
   "desktop_trusted_certificates_subtitle": "Certifikacijska tijela vaših vlastitih servera, za HTTPS adrese kojima ovaj računar sam ne vjeruje",
   "desktop_video_360_flat": "Ovaj računar ne može prikazati 360° prikaz ovog videozapisa: reproducira se ravno.",
+  "desktop_video_360_flat_system": "Na ovom sistemu se 360° videozapisi zasad reproduciraju ravno. 360° fotografije se prikazuju u 360°.",
   "desktop_video_360_needs_gpu": "Grafička kartica ne stiže pratiti 360° prikaz ovog videozapisa, pa se reproducira ravno. Pomaže zasebna grafička kartica: Windows bira karticu za svaku aplikaciju u Postavke, Sistem, Ekran, Grafika.",
   "desktop_video_360_slow_gpu": "Ova grafička kartica ne može glatko prikazati 360° prikaz ovog videozapisa. Pomaže zasebna grafička kartica: Windows bira karticu za svaku aplikaciju u Postavke, Sistem, Ekran, Grafika.",
   "desktop_video_360_transcoded": "Original se nije mogao reproducirati: reproducira se transkodirani stream sa servera.",

@@ -1759,6 +1759,7 @@
   "desktop_trusted_certificates_invalid": "Ta datoteka ne vsebuje potrdila PEM",
   "desktop_trusted_certificates_subtitle": "Overitelji potrdil vaših lastnih strežnikov, za naslove HTTPS, ki jim ta računalnik sam ne zaupa",
   "desktop_video_360_flat": "Ta računalnik ne more prikazati tega videoposnetka v 360°: predvaja se ravno.",
+  "desktop_video_360_flat_system": "V tem sistemu se 360° videoposnetki zaenkrat predvajajo ravno. 360° fotografije se prikažejo v 360°.",
   "desktop_video_360_needs_gpu": "Grafična kartica ne zmore prikaza tega videoposnetka v 360°, zato se predvaja ravno. Pomaga namenska grafična kartica: Windows izbere kartico za vsako aplikacijo v razdelku Nastavitve, Sistem, Zaslon, Grafika.",
   "desktop_video_360_slow_gpu": "Ta grafična kartica ne more tekoče prikazati tega videoposnetka v 360°. Pomaga namenska grafična kartica: Windows izbere kartico za vsako aplikacijo v razdelku Nastavitve, Sistem, Zaslon, Grafika.",
   "desktop_video_360_transcoded": "Izvirnika ni bilo mogoče predvajati: predvaja se pretvorjeni tok s strežnika.",

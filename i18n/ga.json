@@ -1759,6 +1759,7 @@
   "desktop_trusted_certificates_invalid": "Níl aon teastas PEM sa chomhad seo",
   "desktop_trusted_certificates_subtitle": "Údaráis teastais do chuid freastalaithe féin, le haghaidh seoltaí HTTPS nach bhfuil muinín ag an ríomhaire seo astu uaidh féin",
   "desktop_video_360_flat": "Ní féidir leis an ríomhaire seo an radharc 360° den fhíseán seo a thaispeáint: seinntear go cothrom é.",
+  "desktop_video_360_flat_system": "Ar an gcóras seo, seinntear físeáin 360° go cothrom faoi láthair. Taispeántar grianghraif 360° i 360°.",
   "desktop_video_360_needs_gpu": "Ní féidir leis an gcárta grafaice coinneáil suas leis an radharc 360° den fhíseán seo, mar sin seinntear go cothrom é. Cabhraíonn cárta grafaice tiomnaithe: roghnaíonn Windows an cárta do gach aip i Socruithe, Córas, Taispeáint, Grafaic.",
   "desktop_video_360_slow_gpu": "Ní féidir leis an gcárta grafaice seo an radharc 360° den fhíseán seo a thaispeáint go réidh. Cabhraíonn cárta grafaice tiomnaithe: roghnaíonn Windows an cárta do gach aip i Socruithe, Córas, Taispeáint, Grafaic.",
   "desktop_video_360_transcoded": "Níorbh fhéidir an bunleagan a sheinm: ag seinm sruth traschódaithe an fhreastalaí.",

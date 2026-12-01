@@ -866,6 +866,7 @@
   "desktop_trusted_certificates_invalid": "N'eus testeni PEM ebet er restr-mañ",
   "desktop_trusted_certificates_subtitle": "Aotreoù testeniañ ho servijerioù deoc'h, evit ar chomlec'hioù HTTPS na fiz ket an urzhiataer-mañ enno drezañ e-unan",
   "desktop_video_360_flat": "N'hall ket an urzhiataer-mañ diskouez gwel 360° ar video-mañ: lennet eo plaen.",
+  "desktop_video_360_flat_system": "Lennet eo ar videoioù 360° plaen war ar reizhiad-mañ evit ar mare. Diskouezet eo ar fotoioù 360° e 360°.",
   "desktop_video_360_needs_gpu": "N'hall ket ar gartenn c'hrafek heuliañ gwel 360° ar video-mañ, setu e vez lennet plaen. Ur gartenn c'hrafek a-ratozh a sikour: Windows a zibab ar gartenn evit pep arload en Arventennoù, Reizhiad, Skrammañ, Grafik.",
   "desktop_video_360_slow_gpu": "N'hall ket ar gartenn c'hrafek-mañ diskouez flour gwel 360° ar video-mañ. Ur gartenn c'hrafek a-ratozh a sikour: Windows a zibab ar gartenn evit pep arload en Arventennoù, Reizhiad, Skrammañ, Grafik.",
   "desktop_video_360_transcoded": "N'eus ket bet gallet lenn an orin: o lenn red treuzkodet ar servijer.",

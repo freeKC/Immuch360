@@ -1640,6 +1640,7 @@
   "desktop_trusted_certificates_invalid": "I dere Datei isch kei PEM-Zertifikat",
   "desktop_trusted_certificates_subtitle": "Zertifizierigsstelle vo dine eigete Server, für HTTPS-Adrässe, wo dä Computer nöd vo sich us vertraut",
   "desktop_video_360_flat": "Dä Computer cha d 360°-Aasicht vo däm Video nöd zeige: Es lauft flach.",
+  "desktop_video_360_flat_system": "Uf däm System laufed 360°-Videos vorerscht flach. 360°-Fotos wärded in 360° zeigt.",
   "desktop_video_360_needs_gpu": "D Grafikcharte mag bi de 360°-Aasicht vo däm Video nöd mithalte, drum lauft es flach. E dedizierti Grafikcharte hilft: Windows wählt d Charte für jedi App under Einstellungen, System, Anzeige, Grafik.",
   "desktop_video_360_slow_gpu": "Die Grafikcharte cha d 360°-Aasicht vo däm Video nöd flüssig zeige. E dedizierti Grafikcharte hilft: Windows wählt d Charte für jedi App under Einstellungen, System, Anzeige, Grafik.",
   "desktop_video_360_transcoded": "S Original het sich nöd la abspiele: De transkodiert Stream vom Server lauft.",

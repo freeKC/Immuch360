@@ -1759,6 +1759,7 @@
   "desktop_trusted_certificates_invalid": "이 파일에는 PEM 인증서가 없습니다",
   "desktop_trusted_certificates_subtitle": "직접 운영하는 서버의 인증 기관으로, 이 컴퓨터가 자체적으로 신뢰하지 않는 HTTPS 주소에 사용됩니다",
   "desktop_video_360_flat": "이 컴퓨터는 이 동영상의 360° 보기를 표시할 수 없습니다: 평면으로 재생됩니다.",
+  "desktop_video_360_flat_system": "이 시스템에서는 360° 동영상이 당분간 평면으로 재생됩니다. 360° 사진은 360°로 표시됩니다.",
   "desktop_video_360_needs_gpu": "그래픽 카드가 이 동영상의 360° 보기를 따라가지 못해 평면으로 재생됩니다. 전용 그래픽 카드가 도움이 됩니다: Windows는 설정, 시스템, 디스플레이, 그래픽에서 앱별로 그래픽 카드를 선택합니다.",
   "desktop_video_360_slow_gpu": "이 그래픽 카드로는 이 동영상의 360° 보기를 매끄럽게 표시할 수 없습니다. 전용 그래픽 카드가 도움이 됩니다: Windows는 설정, 시스템, 디스플레이, 그래픽에서 앱별로 그래픽 카드를 선택합니다.",
   "desktop_video_360_transcoded": "원본을 재생할 수 없습니다: 서버의 트랜스코딩된 스트림을 재생합니다.",

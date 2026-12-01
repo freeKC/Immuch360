@@ -866,6 +866,7 @@
   "desktop_trusted_certificates_invalid": "In sto file gh'è nissun certificaa PEM",
   "desktop_trusted_certificates_subtitle": "Autorità de certificazion di tò server, per i indirizz HTTPS che sto computer el se fida minga de per lù",
   "desktop_video_360_flat": "Sto computer el pò minga mostrà la vista 360° de sto video: el va in piatt.",
+  "desktop_video_360_flat_system": "Su sto sistema i video a 360° per adess van in piatt. I foto a 360° se veden a 360°.",
   "desktop_video_360_needs_gpu": "La scheda grafica la ghe la fa minga cont la vista 360° de sto video, inscì el va in piatt. Ona scheda grafica dedicada la juta: Windows el sceglie la scheda per ogni app in Impostazioni, Sistema, Schermo, Grafica.",
   "desktop_video_360_slow_gpu": "Sta scheda grafica la pò minga mostrà in manera fluida la vista 360° de sto video. Ona scheda grafica dedicada la juta: Windows el sceglie la scheda per ogni app in Impostazioni, Sistema, Schermo, Grafica.",
   "desktop_video_360_transcoded": "L'original l'è minga andaa: se fa andà el stream transcodificaa del server.",

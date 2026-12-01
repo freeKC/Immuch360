@@ -1759,6 +1759,7 @@
   "desktop_trusted_certificates_invalid": "Diese Datei enthält kein PEM-Zertifikat",
   "desktop_trusted_certificates_subtitle": "Zertifizierungsstellen deiner eigenen Server, für HTTPS-Adressen, denen dieser Computer nicht von sich aus vertraut",
   "desktop_video_360_flat": "Dieser Computer kann die 360°-Ansicht dieses Videos nicht anzeigen: Es wird flach abgespielt.",
+  "desktop_video_360_flat_system": "Auf diesem System werden 360°-Videos vorerst flach abgespielt. 360°-Fotos werden in 360° angezeigt.",
   "desktop_video_360_needs_gpu": "Die Grafikkarte kommt bei der 360°-Ansicht dieses Videos nicht mit, daher wird es flach abgespielt. Eine dedizierte Grafikkarte hilft: Windows wählt die Karte für jede App unter Einstellungen, System, Anzeige, Grafik.",
   "desktop_video_360_slow_gpu": "Diese Grafikkarte kann die 360°-Ansicht dieses Videos nicht flüssig anzeigen. Eine dedizierte Grafikkarte hilft: Windows wählt die Karte für jede App unter Einstellungen, System, Anzeige, Grafik.",
   "desktop_video_360_transcoded": "Das Original ließ sich nicht abspielen: Der transkodierte Stream des Servers wird abgespielt.",

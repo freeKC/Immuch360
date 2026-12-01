@@ -866,6 +866,7 @@
   "desktop_trusted_certificates_invalid": "En dera Datei isch koi PEM-Zertifikat",
   "desktop_trusted_certificates_subtitle": "Zertifizierungsstella vo deine oigene Server, für HTTPS-Adressa, dene der Computer ned vo sich aus traut",
   "desktop_video_360_flat": "Der Computer ka d 360°-Ansicht vo dem Video ned zeiga: Es lauft flach.",
+  "desktop_video_360_flat_system": "Auf dem System laufet 360°-Videos vorerscht flach. 360°-Fotos werdet en 360° zeigt.",
   "desktop_video_360_needs_gpu": "D Grafikkart kommt bei dr 360°-Ansicht vo dem Video ned mit, drom lauft's flach. A dedizierte Grafikkart hilft: Windows wählt d Kart für jede App unter Einstellungen, System, Anzeige, Grafik.",
   "desktop_video_360_slow_gpu": "Die Grafikkart ka d 360°-Ansicht vo dem Video ned flüssig zeiga. A dedizierte Grafikkart hilft: Windows wählt d Kart für jede App unter Einstellungen, System, Anzeige, Grafik.",
   "desktop_video_360_transcoded": "S Original hot sich ned abspiela lassa: Dr transkodierte Stream vom Server lauft.",

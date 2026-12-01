@@ -1035,6 +1035,7 @@
   "desktop_trusted_certificates_invalid": "Bu faylda PEM sertifikatı yoxdur",
   "desktop_trusted_certificates_subtitle": "Öz serverlərinizin sertifikat mərkəzləri, bu kompüterin özü etibar etmədiyi HTTPS ünvanları üçün",
   "desktop_video_360_flat": "Bu kompüter bu videonun 360° görünüşünü göstərə bilmir: video düz oynadılır.",
+  "desktop_video_360_flat_system": "Bu sistemdə 360° videolar hələlik düz oynadılır. 360° fotolar 360° göstərilir.",
   "desktop_video_360_needs_gpu": "Qrafik kart bu videonun 360° görünüşünə çatdıra bilmir, buna görə video düz oynadılır. Ayrıca qrafik kart kömək edir: Windows hər tətbiq üçün kartı Parametrlər, Sistem, Ekran, Qrafika bölməsində seçir.",
   "desktop_video_360_slow_gpu": "Bu qrafik kart bu videonun 360° görünüşünü rəvan göstərə bilmir. Ayrıca qrafik kart kömək edir: Windows hər tətbiq üçün kartı Parametrlər, Sistem, Ekran, Qrafika bölməsində seçir.",
   "desktop_video_360_transcoded": "Orijinal oynadıla bilmədi: serverin transkod edilmiş axını oynadılır.",

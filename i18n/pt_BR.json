@@ -1754,6 +1754,7 @@
   "desktop_trusted_certificates_invalid": "Este arquivo não contém nenhum certificado PEM",
   "desktop_trusted_certificates_subtitle": "Autoridades certificadoras dos seus próprios servidores, para endereços HTTPS em que este computador não confia por conta própria",
   "desktop_video_360_flat": "Este computador não consegue mostrar a visão 360° deste vídeo: ele é reproduzido em modo plano.",
+  "desktop_video_360_flat_system": "Neste sistema, os vídeos 360° são reproduzidos em modo plano por enquanto. As fotos 360° são exibidas em 360°.",
   "desktop_video_360_needs_gpu": "A placa de vídeo não acompanha a visão 360° deste vídeo, então ele é reproduzido em modo plano. Uma placa de vídeo dedicada ajuda: o Windows escolhe a placa de cada app em Configurações, Sistema, Tela, Gráficos.",
   "desktop_video_360_slow_gpu": "Esta placa de vídeo não consegue mostrar a visão 360° deste vídeo com fluidez. Uma placa de vídeo dedicada ajuda: o Windows escolhe a placa de cada app em Configurações, Sistema, Tela, Gráficos.",
   "desktop_video_360_transcoded": "Não foi possível reproduzir o original: reproduzindo o stream transcodificado do servidor.",

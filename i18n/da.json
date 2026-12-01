@@ -1750,6 +1750,7 @@
   "desktop_trusted_certificates_invalid": "Denne fil indeholder intet PEM-certifikat",
   "desktop_trusted_certificates_subtitle": "Certifikatudstedere for dine egne servere, til HTTPS-adresser, som denne computer ikke selv har tillid til",
   "desktop_video_360_flat": "Denne computer kan ikke vise 360°-visningen af denne video: den afspilles fladt.",
+  "desktop_video_360_flat_system": "På dette system afspilles 360°-videoer indtil videre fladt. 360°-billeder vises i 360°.",
   "desktop_video_360_needs_gpu": "Grafikkortet kan ikke følge med 360°-visningen af denne video, så den afspilles fladt. Et dedikeret grafikkort hjælper: Windows vælger kortet for hver app under Indstillinger, System, Skærm, Grafik.",
   "desktop_video_360_slow_gpu": "Dette grafikkort kan ikke vise 360°-visningen af denne video flydende. Et dedikeret grafikkort hjælper: Windows vælger kortet for hver app under Indstillinger, System, Skærm, Grafik.",
   "desktop_video_360_transcoded": "Originalen kunne ikke afspilles: afspiller serverens transkodede stream.",

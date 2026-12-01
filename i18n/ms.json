@@ -1556,6 +1556,7 @@
   "desktop_trusted_certificates_invalid": "Fail ini tidak mengandungi sijil PEM",
   "desktop_trusted_certificates_subtitle": "Pihak berkuasa sijil bagi pelayan anda sendiri, untuk alamat HTTPS yang tidak dipercayai oleh komputer ini dengan sendirinya",
   "desktop_video_360_flat": "Komputer ini tidak dapat memaparkan pandangan 360° video ini: video dimainkan secara rata.",
+  "desktop_video_360_flat_system": "Pada sistem ini, video 360° dimainkan secara rata buat masa ini. Foto 360° dipaparkan dalam 360°.",
   "desktop_video_360_needs_gpu": "Kad grafik tidak dapat mengikuti pandangan 360° video ini, jadi video dimainkan secara rata. Kad grafik khusus membantu: Windows memilih kad bagi setiap aplikasi dalam Seting, Sistem, Paparan, Grafik.",
   "desktop_video_360_slow_gpu": "Kad grafik ini tidak dapat memaparkan pandangan 360° video ini dengan lancar. Kad grafik khusus membantu: Windows memilih kad bagi setiap aplikasi dalam Seting, Sistem, Paparan, Grafik.",
   "desktop_video_360_transcoded": "Fail asal tidak dapat dimainkan: memainkan strim transkod daripada pelayan.",

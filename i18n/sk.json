@@ -1759,6 +1759,7 @@
   "desktop_trusted_certificates_invalid": "Tento súbor neobsahuje certifikát PEM",
   "desktop_trusted_certificates_subtitle": "Certifikačné autority vašich vlastných serverov, pre adresy HTTPS, ktorým tento počítač sám nedôveruje",
   "desktop_video_360_flat": "Tento počítač nedokáže zobraziť toto video v 360°: prehráva sa ploché.",
+  "desktop_video_360_flat_system": "V tomto systéme sa 360° videá zatiaľ prehrávajú ploché. 360° fotky sa zobrazujú v 360°.",
   "desktop_video_360_needs_gpu": "Grafická karta nestíha zobraziť toto video v 360°, preto sa prehráva ploché. Pomôže samostatná grafická karta: Windows vyberá kartu pre každú aplikáciu v ponuke Nastavenia, Systém, Obrazovka, Grafika.",
   "desktop_video_360_slow_gpu": "Táto grafická karta nedokáže plynulo zobraziť toto video v 360°. Pomôže samostatná grafická karta: Windows vyberá kartu pre každú aplikáciu v ponuke Nastavenia, Systém, Obrazovka, Grafika.",
   "desktop_video_360_transcoded": "Originál sa nepodarilo prehrať: prehráva sa prekódovaný stream zo servera.",

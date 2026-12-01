@@ -1759,6 +1759,7 @@
   "desktop_trusted_certificates_invalid": "See fail ei sisalda PEM sertifikaati",
   "desktop_trusted_certificates_subtitle": "Sinu enda serverite sertifitseerimisasutused HTTPS aadresside jaoks, mida see arvuti ise ei usalda",
   "desktop_video_360_flat": "See arvuti ei saa selle video 360° vaadet näidata: see esitatakse tasapinnalisena.",
+  "desktop_video_360_flat_system": "Selles süsteemis esitatakse 360° videoid praegu tasapinnalisena. 360° fotod näidatakse 360° vaates.",
   "desktop_video_360_needs_gpu": "Graafikakaart ei jõua selle video 360° vaatega toime, seega esitatakse see tasapinnalisena. Eraldi graafikakaart aitab: Windows valib iga rakenduse kaardi jaotises Sätted, Süsteem, Kuva, Graafika.",
   "desktop_video_360_slow_gpu": "See graafikakaart ei suuda selle video 360° vaadet sujuvalt näidata. Eraldi graafikakaart aitab: Windows valib iga rakenduse kaardi jaotises Sätted, Süsteem, Kuva, Graafika.",
   "desktop_video_360_transcoded": "Originaali ei saanud esitada: esitatakse serveri transkodeeritud voogu.",

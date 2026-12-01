@@ -866,6 +866,7 @@
   "desktop_trusted_certificates_invalid": "Afaylu-a ur yesɛi ara aselkin PEM",
   "desktop_trusted_certificates_subtitle": "Imeskaren n yiselkinen n yiqeddacen-ik, i tansiwin HTTPS ur yettkel ara uselkim-a s yiman-is",
   "desktop_video_360_flat": "Aselkim-a ur yezmir ara ad d-yesken tamuɣli 360° n tvidyut-a: tettwaɣer s wudem amsawi.",
+  "desktop_video_360_flat_system": "Deg unagraw-a, tividyutin 360° ttwaɣrent s wudem amsawi i tura. Tugniwin 360° ttbanent s 360°.",
   "desktop_video_360_needs_gpu": "Takarḍa tudlift ur tezmir ara i tmuɣli 360° n tvidyut-a, ihi tettwaɣer s wudem amsawi. Takarḍa tudlift iǧehden ugar tettɛawan: Windows yettfernu takarḍa i yal asnas deg Iɣewwaren, Anagraw, Agdil, Udlifen.",
   "desktop_video_360_slow_gpu": "Takarḍa-a tudlift ur tezmir ara ad d-tesken tamuɣli 360° n tvidyut-a s leɛqel. Takarḍa tudlift iǧehden ugar tettɛawan: Windows yettfernu takarḍa i yal asnas deg Iɣewwaren, Anagraw, Agdil, Udlifen.",
   "desktop_video_360_transcoded": "Aṣli ur yettwaɣer ara: taɣuri n tvidyut yettwabeddlen n uqeddac.",

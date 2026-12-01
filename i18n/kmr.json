@@ -980,6 +980,7 @@
   "desktop_trusted_certificates_invalid": "Di vê pelê de sertîfîkaya PEM tune",
   "desktop_trusted_certificates_subtitle": "Desthilatên sertîfîkayê yên serverên te bi xwe, ji bo navnîşanên HTTPS ku ev komputer bi serê xwe bawerî pê nayîne",
   "desktop_video_360_flat": "Ev komputer nikare dîmena 360° ya vê vîdyoyê nîşan bide: ew dûz tê lîstin.",
+  "desktop_video_360_flat_system": "Li ser vê pergalê vîdyoyên 360° niha dûz tên lîstin. Wêneyên 360° di 360° de tên nîşandan.",
   "desktop_video_360_needs_gpu": "Karta grafîkê nikare dîmena 360° ya vê vîdyoyê bigire ser xwe, ji ber vê yekê ew dûz tê lîstin. Karteke grafîkê ya taybet dibe alîkar: Windows di Eyar, Pergal, Ekran, Grafîk de ji bo her sepanê kartê hildibijêre.",
   "desktop_video_360_slow_gpu": "Ev karta grafîkê nikare dîmena 360° ya vê vîdyoyê bi rehetî nîşan bide. Karteke grafîkê ya taybet dibe alîkar: Windows di Eyar, Pergal, Ekran, Grafîk de ji bo her sepanê kartê hildibijêre.",
   "desktop_video_360_transcoded": "Orîjînal nehat lîstin: herika veguherandî ya serverê tê lîstin.",

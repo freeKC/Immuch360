@@ -1747,6 +1747,7 @@
   "desktop_trusted_certificates_invalid": "Šiame faile nėra PEM sertifikato",
   "desktop_trusted_certificates_subtitle": "Jūsų pačių serverių sertifikavimo institucijos, skirtos HTTPS adresams, kuriais šis kompiuteris pats nepasitiki",
   "desktop_video_360_flat": "Šis kompiuteris negali rodyti šio vaizdo įrašo 360° vaizdo: jis leidžiamas plokščiai.",
+  "desktop_video_360_flat_system": "Šioje sistemoje 360° vaizdo įrašai kol kas leidžiami plokščiai. 360° nuotraukos rodomos 360°.",
   "desktop_video_360_needs_gpu": "Vaizdo plokštė nespėja apdoroti šio vaizdo įrašo 360° vaizdo, todėl jis leidžiamas plokščiai. Padeda atskira vaizdo plokštė: Windows kiekvienai programai plokštę parenka skiltyje Parametrai, Sistema, Ekranas, Grafika.",
   "desktop_video_360_slow_gpu": "Ši vaizdo plokštė negali sklandžiai rodyti šio vaizdo įrašo 360° vaizdo. Padeda atskira vaizdo plokštė: Windows kiekvienai programai plokštę parenka skiltyje Parametrai, Sistema, Ekranas, Grafika.",
   "desktop_video_360_transcoded": "Originalo nepavyko paleisti: leidžiamas serverio perkoduotas srautas.",

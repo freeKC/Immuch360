@@ -1759,6 +1759,7 @@
   "desktop_trusted_certificates_invalid": "Ten plik nie zawiera certyfikatu PEM",
   "desktop_trusted_certificates_subtitle": "Urzędy certyfikacji Twoich własnych serwerów, dla adresów HTTPS, którym ten komputer sam nie ufa",
   "desktop_video_360_flat": "Ten komputer nie może wyświetlić widoku 360° tego filmu: jest on odtwarzany płasko.",
+  "desktop_video_360_flat_system": "W tym systemie filmy 360° są na razie odtwarzane płasko. Zdjęcia 360° wyświetlają się w 360°.",
   "desktop_video_360_needs_gpu": "Karta graficzna nie nadąża za widokiem 360° tego filmu, więc jest on odtwarzany płasko. Pomaga dedykowana karta graficzna: Windows wybiera kartę dla każdej aplikacji w Ustawienia, System, Ekran, Grafika.",
   "desktop_video_360_slow_gpu": "Ta karta graficzna nie wyświetla płynnie widoku 360° tego filmu. Pomaga dedykowana karta graficzna: Windows wybiera kartę dla każdej aplikacji w Ustawienia, System, Ekran, Grafika.",
   "desktop_video_360_transcoded": "Nie udało się odtworzyć oryginału: odtwarzany jest transkodowany strumień z serwera.",
