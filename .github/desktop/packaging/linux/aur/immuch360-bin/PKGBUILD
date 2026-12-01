@@ -10,9 +10,9 @@
 # The source of this file: .github/desktop/packaging/linux/aur/immuch360-bin in the repository.
 
 pkgname=immuch360-bin
-_label=3.4.8-desktop.37
-_tag=desktop-v3.4.8-37
-pkgver=3.4.8.37
+_label=3.4.8-desktop.38
+_tag=desktop-v3.4.8-38
+pkgver=3.4.8.38
 pkgrel=1
 pkgdesc='Photos and videos, 360° included, from Immich, your folders and your network shares'
 arch=('x86_64')
@@ -28,7 +28,7 @@ conflicts=('immuch360')
 options=('!strip' '!debug')
 source=("https://github.com/freeKC/Immuch360/releases/download/${_tag}/Immuch360-Desktop-${_label}-linux-amd64.deb")
 noextract=("Immuch360-Desktop-${_label}-linux-amd64.deb")
-sha256sums=('e57a69d73453e490df01cd33f72d1071740262a0fb53b982d665490bd2f5aa12')
+sha256sums=('ec2f67e8d0c2867405d64568576f39475f90e6dfebfe642cf3d68bcb6d56b0ba')
 
 prepare() {
   mkdir -p deb
