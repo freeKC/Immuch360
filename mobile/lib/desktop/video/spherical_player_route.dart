@@ -1910,8 +1910,8 @@ class DesktopSphericalPlayerPageState extends ConsumerState<DesktopSphericalPlay
     );
   }
 
-  /// Whether the video shows flat: decided, or, before renderer C answered, where it does not exist (Linux, macOS). On
-  /// Windows before it answered, the frame stays letterboxed as before release 51 ([sphereVideoFit])
+  /// Whether the video shows flat: decided, or, before renderer C answered, where it does not exist (macOS). On
+  /// Windows and Linux before it answered, the frame stays letterboxed as before release 51 ([sphereVideoFit])
   bool get _showsFlat => _rendering?.isFlat ?? !(_deps.pluginSupported ?? PluginRenderer.supported);
 
   /// The eye of a 3D video shown flat, null for a video of one picture and the lenses of a raw file

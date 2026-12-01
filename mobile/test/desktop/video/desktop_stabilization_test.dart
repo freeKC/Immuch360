@@ -2,6 +2,7 @@
 // of the Android player (StabilizationSwitchTest.kt), the messages wait for the player of their URL, the table goes to
 // renderer C as it came, and the setting shows where renderer C draws the view (Windows) only.
 
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -130,13 +131,18 @@ void main() {
     expect(pluginStabilizationOf(Int64List(1), Float64List(4))!.length, 1);
   });
 
-  test('the computers stabilise where renderer C draws the view: Windows with libmpv loaded', () {
-    expect(desktopStabilizationSupported(windows: true, rendererSupported: true, videoAvailable: true), isTrue);
-    expect(desktopStabilizationSupported(windows: true, rendererSupported: true, videoAvailable: false), isFalse);
+  test('the computers stabilise where renderer C draws the view: Windows and Linux with libmpv loaded', () {
+    expect(desktopStabilizationSupported(rendererSupported: true, videoAvailable: true), isTrue);
+    expect(desktopStabilizationSupported(rendererSupported: true, videoAvailable: false), isFalse);
     expect(
-      desktopStabilizationSupported(windows: false, rendererSupported: false, videoAvailable: true),
+      desktopStabilizationSupported(rendererSupported: false, videoAvailable: true),
       isFalse,
-      reason: 'Linux and macOS play 360° videos flat',
+      reason: 'macOS plays 360° videos flat',
+    );
+    expect(
+      desktopStabilizationSupported(videoAvailable: true),
+      Platform.isWindows || Platform.isLinux,
+      reason: 'renderer C draws on Windows and Linux (media_kit_360 patch 19)',
     );
   });
 }

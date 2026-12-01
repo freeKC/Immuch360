@@ -56,7 +56,8 @@ enum FlatReason {
   /// The user chose it in the troubleshooting settings
   chosen,
 
-  /// No renderer exists on this computer: Linux and macOS until phase 4
+  /// No renderer exists on this computer: macOS (renderer C draws on Windows and, since media_kit_360's patch 19, on
+  /// Linux)
   unsupported,
 
   /// The plugin refused (no OpenGL ES 3.0, software rendering, no texture yet)
