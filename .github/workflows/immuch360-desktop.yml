@@ -13,8 +13,8 @@ name: Immuch360 Desktop
 #                  engine of the 3D scenes on the tiny models), and the glTF-Validator of Khronos on the scenes
 #   linux          the Linux build on the oldest supported Ubuntu (for its glibc), with libsmb2 built there too from
 #                  the archive of its sources, the video tests on the system's libmpv, the probe of the graphics cards
-#                  of the build, its .deb and .rpm (nFPM), its AppImage (appimagetool), and the build playing a video
-#                  on a virtual screen (Xvfb)
+#                  of the build, its .deb and .rpm (nFPM), its AppImage (appimagetool), the build playing a video on a
+#                  virtual screen (Xvfb), and the 360° player drawing its sphere there
 #   linux-packages each package installed in a clean container of a distribution, its libraries checked, and the
 #                  installed app playing a video there
 #   linux-appimage the AppImage run without any package of the app in a clean container of Arch Linux, Fedora, Debian,
@@ -446,7 +446,7 @@ jobs:
         run: |
           mise exec -- dart format --output=none --set-exit-if-changed lib/desktop lib/main_desktop.dart \
             test/desktop integration_test/desktop_smoke_test.dart integration_test/desktop_clipboard_test.dart \
-            integration_test/desktop_share_test.dart \
+            integration_test/desktop_share_test.dart integration_test/desktop_spherical_linux_test.dart \
             packages/flutter_secure_storage_windows \
             packages/immuch_sbs_codec packages/immuch_head_tracker/lib packages/immuch_head_tracker/hook
 
@@ -702,7 +702,7 @@ jobs:
           sudo sh .github/desktop/packaging/linux/apt_install.sh \
             clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libstdc++-12-dev \
             libsecret-1-dev libwebkit2gtk-4.1-dev libsoup-3.0-dev patchelf libmpv-dev xvfb xauth x11-apps \
-            x11-utils imagemagick sqlite3 gdb xdotool rpm2cpio cpio xclip
+            x11-utils imagemagick sqlite3 gdb xdotool rpm2cpio cpio xclip python3-numpy python3-pil
 
       - name: Install mise
         uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2.4.4
@@ -991,6 +991,32 @@ jobs:
         run: |
           xvfb-run -a -s "-screen 0 1280x800x24" \
             mise exec -- flutter test integration_test/desktop_clipboard_test.dart -d linux --reporter expanded
+
+      # The 360° player route on Linux (issue 26): renderer C of media_kit_360 (its patch 19) in a debug app on a
+      # virtual screen with Mesa's software renderer, on the libmpv of Ubuntu 22.04 (mpv 0.34). The clip's colour is its
+      # own direction (test/fixtures/video/sphere-directions.sh): the view is turned by known angles and by a drag on
+      # the page, the five pixels of the plugin's probe are checked in the test, then every pixel of its screenshots
+      # against a sphere seen from its centre (packaging/linux/sphere_route_check.py). Run after a failed test above too
+      - name: The 360° view of the player on a virtual screen
+        if: ${{ !cancelled() }}
+        working-directory: mobile
+        timeout-minutes: 25
+        env:
+          IMMUCH360_SPHERE_OUT: ${{ runner.temp }}/sphere-route
+        run: |
+          IMMUCH360_SPHERE_CLIP="$PWD/test/fixtures/video/sphere-directions-60s.mp4" \
+            xvfb-run -a -s "-screen 0 1280x800x24" \
+            mise exec -- flutter test integration_test/desktop_spherical_linux_test.dart -d linux --reporter expanded
+          python3 ../.github/desktop/packaging/linux/sphere_route_check.py "$IMMUCH360_SPHERE_OUT"
+
+      - name: Upload the screenshots of the 360° view
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: linux-sphere-route
+          path: ${{ runner.temp }}/sphere-route/
+          retention-days: 14
+          if-no-files-found: ignore
 
       # The release build started with a 6 second clip as a file opened with the program, on a virtual screen with
       # software rendering: the app must still run, the picture must change over 5 seconds of playback and the app's
