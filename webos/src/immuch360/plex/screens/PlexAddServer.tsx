@@ -166,7 +166,9 @@ export const PlexAddServer: React.FC<{nav: PlexNavigation; sourceId?: string}> =
 	const [card, setCard] = useState<{machineId: string; version: string | null; name: string} | null>(null);
 	const [machineHint, setMachineHint] = useState<string | null>(null);
 	const [askDiscard, setAskDiscard] = useState(false);
-	const [scan, setScan] = useState<{running: boolean; found: FoundServer[]; attempt: number}>({running: !editing, found: [], attempt: 0});
+	// asked: false when the TV knows no home network to ask (no address of its own, no Immich server at home); the field
+	// is then left out rather than saying that no server was found
+	const [scan, setScan] = useState<{running: boolean; asked: boolean; found: FoundServer[]; attempt: number}>({running: !editing, asked: !editing, found: [], attempt: 0});
 	const alive = useRef(true);
 	useEffect(
 		() => () => {
@@ -182,10 +184,10 @@ export const PlexAddServer: React.FC<{nav: PlexNavigation; sourceId?: string}> =
 		const controller = typeof AbortController === 'undefined' ? null : new AbortController();
 		const targets = scanTargets();
 		if (!targets.length) {
-			setScan((s) => ({...s, running: false}));
+			setScan((s) => ({...s, running: false, asked: false}));
 			return undefined;
 		}
-		setScan((s) => ({...s, running: true, found: []}));
+		setScan((s) => ({...s, running: true, asked: true, found: []}));
 		void scanAddresses(targets, {fetch: plexFetch(), identity: plexIdentity(), signal: controller?.signal}).then((found) => {
 			if (alive.current) setScan((s) => ({...s, running: false, found}));
 		});
@@ -338,7 +340,7 @@ export const PlexAddServer: React.FC<{nav: PlexNavigation; sourceId?: string}> =
 				</div>
 			)}
 			<div className={css.form}>
-				{!editing && (
+				{!editing && scan.asked && (
 					<div className={css.field} data-plex-scan="">
 						<span className={css.label}>{t('network_share_scan_title')}</span>
 						{scan.running && <Notice>{t('plex_scan_scanning')}</Notice>}

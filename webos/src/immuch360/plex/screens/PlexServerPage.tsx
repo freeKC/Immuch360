@@ -64,7 +64,11 @@ export const PlexServerPage: React.FC<{nav: PlexNavigation; sourceId: string; st
 		nav.keep({kind: 'server', sourceId, started: true});
 		openSection(start);
 	}, [start, list, openSection, nav, sourceId]);
-	const edit = useCallback(() => nav.push({kind: 'address', sourceId}), [nav, sourceId]);
+	// Back from Edit (or after its Save) comes to this page: a start library chosen there must not open at once
+	const edit = useCallback(() => {
+		nav.keep({kind: 'server', sourceId, started: true});
+		nav.push({kind: 'address', sourceId});
+	}, [nav, sourceId]);
 	const openItem = useCallback((item: PlexItem) => nav.push({kind: 'item', sourceId, ratingKey: item.ratingKey}), [nav, sourceId]);
 	const toggle = useCallback(() => setConfirm((on) => !on), []);
 	const remove = useCallback(() => {

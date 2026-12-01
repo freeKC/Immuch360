@@ -130,7 +130,7 @@ const aborted = (signal?: AbortSignal): boolean => !!signal && signal.aborted;
  * One request with a time limit, the caller's signal and the size cap; gives the body text. A network failure or no
  * answer in time is 'unreachable'; any answer out of expect is turned into its PlexError.
  */
-export async function requestText(fetchFn: PlexFetch, url: string, headers: Record<string, string>, options: RequestOptions = {}): Promise<{status: number; text: string}> {
+export async function requestText(fetchFn: PlexFetch, url: string, headers: Record<string, string>, options: RequestOptions = {}): Promise<{status: number; text: string; bytes: number}> {
 	const controller = typeof AbortController === 'undefined' ? null : new AbortController();
 	const outer = options.signal;
 	const onOuterAbort = () => controller?.abort();
@@ -171,7 +171,9 @@ export async function requestText(fetchFn: PlexFetch, url: string, headers: Reco
 			throw new PlexError('unreachable');
 		}
 		if (text.length > cap) throw new PlexError('too_large', status);
-		return {status, text};
+		// The bytes received: the length the server gave when the page may read it, else the length of the text (a
+		// binary body decoded as UTF-8 comes out a little shorter)
+		return {status, text, bytes: Number.isFinite(length) && length > 0 ? length : text.length};
 	} finally {
 		clearTimeout(timer);
 		if (outer) outer.removeEventListener('abort', onOuterAbort);
@@ -224,6 +226,11 @@ export class PlexServerClient {
 			} else this.breaker?.answered(permit);
 			throw error;
 		}
+	}
+
+	/** A timed read outside the breaker (the slow link measure): a slow answer or its time limit is not a server down */
+	async measure(path: string, params?: QueryParams, options: RequestOptions = {}): Promise<{status: number; text: string; bytes: number}> {
+		return requestText(this.fetchFn, this.url(path, params), plexHeaders(this.identity, this.target.token), options);
 	}
 
 	async json(path: string, params?: QueryParams, options: RequestOptions = {}): Promise<unknown> {

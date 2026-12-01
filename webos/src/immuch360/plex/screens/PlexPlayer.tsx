@@ -332,11 +332,11 @@ export const PlexPlayer: React.FC<{nav: PlexNavigation; request: PlayRequest}> =
 			const from = part.size && duration ? Math.max(0, Math.min(part.size - LINK_PROBE_BYTES, Math.floor((part.size * filmTime() * 1000) / duration))) : 0;
 			const began = Date.now();
 			void open.client
-				.text(part.key, undefined, {headers: {Range: `bytes=${from}-${from + LINK_PROBE_BYTES - 1}`}, expect: [200, 206], timeoutMs: 30000, maxBytes: LINK_PROBE_BYTES * 2})
-				.then(({text}) => {
+				.measure(part.key, undefined, {headers: {Range: `bytes=${from}-${from + LINK_PROBE_BYTES - 1}`}, expect: [200, 206], timeoutMs: 30000, maxBytes: LINK_PROBE_BYTES * 2})
+				.then(({bytes}) => {
 					if (!alive) return;
 					const seconds = Math.max(0.001, (Date.now() - began) / 1000);
-					const got = Math.round((text.length * 8) / seconds);
+					const got = Math.round((bytes * 8) / seconds);
 					if (need && got < need) setOffer({kind: 'slow', got, need, lighter: lighterVersion(details.medias, media, got, need)});
 				})
 				.catch(() => undefined);

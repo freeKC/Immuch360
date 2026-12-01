@@ -800,9 +800,11 @@ async function main() {
 		await key(KEY.back);
 		await waitFor(hasText('Add a Plex server'), 'Back to the Plex page', 10000);
 		await click(await waitFor(leafByText('Add a Plex server'), 'Add a Plex server'));
-		// No Samsung Network API in this engine and an Immich server on 127.0.0.1: nothing to scan, said plainly
-		await waitFor(hasText('No Plex server found on this network.'), 'the scan of the home network', 20000);
-		if (!(await evaluate(hasText('Look up')))) throw new Error('no Look up');
+		// No Samsung Network API in this engine and an Immich server on 127.0.0.1: no home network to ask, so no scan field
+		// (rather than "No Plex server found"), the address and Look up only
+		await waitFor(hasText('Look up'), 'the add form', 20000);
+		await sleep(500);
+		if (await evaluate(`(${hasText('Found on the network')}) || (${hasText('No Plex server found on this network.')})`)) throw new Error('a scan field with no home network to ask');
 		await shot('08c-plex-add');
 		await key(KEY.back);
 		await waitFor(hasText('Sign out'), 'Back to the Plex page', 10000);

@@ -55,6 +55,7 @@ afterEach(() => {
 	delete (window as {__immuch360PlexTv?: unknown}).__immuch360PlexTv;
 	delete (window as {__immuch360Wikimedia?: unknown}).__immuch360Wikimedia;
 	delete (window as {webapis?: unknown}).webapis;
+	localStorage.removeItem('immich_accounts');
 	forgetBreaker();
 	jest.restoreAllMocks();
 });
@@ -76,8 +77,9 @@ async function signInAndOpenServer() {
 	await screen.findByText('Libraries', undefined, {timeout: 6000});
 }
 
-test('the servers of the home network: found without a token, the address filled, Look up shows its card', async () => {
-	(window as {webapis?: unknown}).webapis = {network: {getIp: () => '192.168.1.10', getSubnetMask: () => '255.255.255.0'}};
+test('the servers of the home network (around the Immich server at home): found without a token, the address filled, Look up shows its card', async () => {
+	// The Immich server of the TV's account at home: its /24 is asked (the TV's own address is not read: no network.public)
+	localStorage.setItem('immich_accounts', JSON.stringify({version: 2, accounts: [{id: 'a1', baseUrl: 'http://192.168.1.10:2283', method: 'API_KEY', apiKey: 'k', addedAt: 1}], defaultAccountId: 'a1', lastActiveAccountId: 'a1'}));
 	render(<PlexPanel contentWidth={1920} />);
 	fireEvent.click(screen.getByText('Add a Plex server'));
 	await screen.findByText('Found on the network');
@@ -95,7 +97,10 @@ test('the servers of the home network: found without a token, the address filled
 test('a server by its address and token: tested (its card, libraries, its address outside home), named, a library to open on, saved; Edit, Back asks first', async () => {
 	render(<PlexPanel contentWidth={1920} />);
 	fireEvent.click(screen.getByText('Add a Plex server'));
-	await screen.findByText('No Plex server found on this network.');
+	// No home network to ask (no Network API, no Immich server at home): no scan field, rather than "No Plex server found"
+	await screen.findByText('Look up');
+	expect(screen.queryByText('Found on the network')).toBeNull();
+	expect(screen.queryByText('No Plex server found on this network.')).toBeNull();
 	type(input('https://1-2-3-4.….plex.direct:32400'), `https://192-168-1-20.${HASH}.plex.direct:32400`);
 	// A token that ends: the day it ends is said; shown in clear on Show password
 	const ends = `${btoa('{"alg":"HS256"}')}.${btoa('{"exp":4102444800}')}.c2ln`.replace(/[=]/g, '');
@@ -140,6 +145,21 @@ test('a server by its address and token: tested (its card, libraries, its addres
 	await screen.findByText('Libraries');
 	expect(plexServers()[0]!.outside).toEqual({host: '198.51.100.9', port: 32401});
 	expect(allConnections(plexServers()[0]!).map((c) => c.uri)).toContain(`https://198-51-100-9.${HASH}.plex.direct:32401`);
+});
+
+test('a start library chosen in Edit does not open at once when Edit goes back to the server page', async () => {
+	await signInAndOpenServer();
+	fireEvent.click(screen.getByText('Edit'));
+	await screen.findByText('Edit the Plex server');
+	fireEvent.click(screen.getByText('Connect'));
+	await screen.findByText('Connected: 3 libraries');
+	fireEvent.click(screen.getByText('Series'));
+	fireEvent.click(screen.getByText('Save'));
+	await screen.findByText('Libraries');
+	await new Promise((resolve) => setTimeout(resolve, 300));
+	expect(plexServers()[0]!.startSection).toBe('3');
+	expect(document.querySelector('[data-plex-screen="plex-grid"]')).toBeNull();
+	expect(document.querySelector('[data-plex-screen="plex-server"]')).not.toBeNull();
 });
 
 test('Films: the only film library of the servers opens at once; the server search adds what it finds; a page that fails says so', async () => {
