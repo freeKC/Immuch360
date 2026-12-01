@@ -495,7 +495,9 @@ void main() {
       expect(pins, hasLength(1), reason: 'the four packages of media_kit_360 come from one tag or commit');
       final lock = File('pubspec.lock').readAsStringSync();
       final resolved = RegExp(
-        r'ref: "([\w.]+)"\s+resolved-ref: "([0-9a-f]{40})"\s+url: "https://github.com/immuch360/media_kit_360"',
+        // pub quotes a ref only when YAML needs it: a tag "v1.3.0", a commit that starts with a digit; not one that
+        // starts with a letter
+        r'ref: "?([\w.]+)"?\s+resolved-ref: "?([0-9a-f]{40})"?\s+url: "https://github.com/immuch360/media_kit_360"',
       ).allMatches(lock).toList();
       // When it fails, what the lock holds before each URL of media_kit_360, with its line ends
       final read = [
