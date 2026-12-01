@@ -4,7 +4,8 @@
 // colour is its own direction: red the longitude, green the latitude. The route opens it, renderer C attaches, then:
 // - for views turned by known angles (the renderer's setView, as the route sends them), the five pixels of the plugin's
 //   probe (the centre and four points an eighth inside the edges) show the direction a sphere seen from its centre
-//   shows there, within 2.5 degrees; with the view pitched, the left and right points of the middle row are below the
+//   shows there, within 3.5 degrees (a step of red is 1.4 degrees of longitude, and the 4:4:4 YUV of the clip read by
+//   the libmpv of Ubuntu 22.04 adds about one step); with the view pitched, the left and right points of the middle row are below the
 //   centre's latitude, as on a sphere (a flat picture slid would keep one latitude along a row);
 // - a drag on the page turns the view, and the probe then shows the view the page says it has;
 // - a screenshot of the screen (ImageMagick's import) is taken at each view, with the view and the video's place,
@@ -228,7 +229,7 @@ void main() {
               _wrap(lon - wantLon).abs() * math.cos(wantLat * math.pi / 180),
               (lat - wantLat).abs(),
             );
-            if (error > 2.5) {
+            if (error > 3.5) {
               failures.add(
                 '$name: probe $i shows (${lon.toStringAsFixed(1)}, ${lat.toStringAsFixed(1)}), the sphere '
                 '(${wantLon.toStringAsFixed(1)}, ${wantLat.toStringAsFixed(1)})',
