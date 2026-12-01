@@ -46,7 +46,6 @@
     "libwebp": {"licence": "BSD-3-Clause", "source": false},
     "libjpeg-turbo": {"licence": "IJG AND BSD-3-Clause AND Zlib", "source": false},
     "tiff": {"licence": "libtiff", "source": false},
-    "jbigkit": {"licence": "BSD-2-Clause", "source": false},
     "libdeflate": {"licence": "MIT", "source": false},
     "libtasn1-6": {"licence": "LGPL-2.1-or-later", "source": true},
     "libgcrypt20": {"licence": "LGPL-2.1-or-later", "source": true},
