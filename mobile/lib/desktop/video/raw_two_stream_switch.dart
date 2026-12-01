@@ -365,13 +365,14 @@ class TwoStreamSwitch {
   }) : _store = store ?? TwoStreamMeasureStore.shared,
        _decoderMeasures = decoderMeasures ?? DecoderMeasureStore.shared,
        _adapter = adapter ?? DesktopGpuDecoders.adapter,
-       pairing = pairing ?? PluginRenderer.supported;
+       pairing = pairing ?? PluginRenderer.pairingSupported;
 
   final TwoStreamMeasureStore _store;
   final DecoderMeasureStore _decoderMeasures;
   final Future<GpuAdapter?> Function() _adapter;
 
-  /// Whether renderer C pairs two players here (Windows): the fisheye pairs then play in two players first
+  /// Whether renderer C pairs two players here (Windows; on Linux renderer C draws one player only, so a pair is
+  /// stacked): the fisheye pairs then play in two players first
   final bool pairing;
 
   /// The paths measured too slow during this playback
