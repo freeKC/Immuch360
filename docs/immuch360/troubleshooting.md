@@ -136,7 +136,7 @@ More on the 360° player and the graphics chip: [360° videos and the graphics c
   ```
 
 - **A large video drops frames**: from desktop build 7 the graphics chip draws the videos on X11 sessions too, as under Wayland (desktop build 6 drew them with the processor on X11: install desktop build 7). Start `immuch360` from a terminal: `media_kit: VideoOutput: H/W rendering with isolated EGL context (...)` says the graphics chip draws, and `S/W rendering (reason)` gives the reason it does not; attach that line to an issue, with your graphics chip and your session (X11 or Wayland).
-- **A 360° video plays flat** with "This computer cannot show the 360° view of this video: it plays flat.": the 360° video player is Windows only for now, see [macOS and Linux](platform-support.md#macos-and-linux).
+- **A 360° video plays flat** on Linux or macOS, with "360° videos play flat on this system for now. 360° photos show in 360°." (desktop build 38 on; earlier builds said "This computer cannot show the 360° view of this video: it plays flat."): the 360° video player is Windows only for now, see [macOS and Linux](platform-support.md#macos-and-linux).
 
 ### The app is slow to start, or forgets its sign in
 

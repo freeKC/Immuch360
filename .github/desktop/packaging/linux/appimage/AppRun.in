@@ -7,9 +7,11 @@
 # glibc @GLIBC@ or later, GTK 3, libsecret, libepoxy, the graphics libraries, and libmpv for the videos.
 #
 # A library of usr/lib/fallback is used only where the system lacks it: each one has a folder of its own, which joins
-# LD_LIBRARY_PATH only when the system's loader does not find that library, so that the system's own libraries always
-# win and the programs the app starts never see one of the AppImage's in place of theirs. WebKitGTK and its
-# JavaScriptCore go together (both from the system or both from the AppImage). When the AppImage's WebKitGTK is used,
+# LD_LIBRARY_PATH only when the system's loader does not find that library. The programs the app starts inherit
+# LD_LIBRARY_PATH, but each folder holds one library the system lacks, so they load the system's own wherever it has
+# one. WebKitGTK and its JavaScriptCore go together (both from the system or both from the AppImage): on a system that
+# has JavaScriptCore 4.1 without WebKitGTK 4.1, the AppImage's JavaScriptCore comes first, for those programs too.
+# When the AppImage's WebKitGTK is used,
 # its processes are looked for under usr/lib/x86_64-linux-gnu/webkit2gtk-4.1, a path relative to the folder usr of
 # the AppImage (its library was changed for it): the app runs from that folder, and the files given on the command line
 # are made absolute first.

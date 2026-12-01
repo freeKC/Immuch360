@@ -58,7 +58,7 @@ A store copy can be older than the build described here: check the build number 
 - `preview (d3)`: in Immuch360 Desktop from desktop build 3; on Linux, also run there (under WSLg or in the CI's containers).
 - `CI run (d6)`: in the macOS app from desktop build 6, and run by the self check on the CI's Mac, never on a real Mac.
 - `CI build only`: in the sources and built by the CI, not checked on that system yet (on Linux the CI also starts the app, without a real server, share or camera).
-- `flat (d6)`: from desktop build 6, the video plays flat, with the message "This computer cannot show the 360° view of this video: it plays flat.", since renderer C is Windows only.
+- `flat (d6)`: from desktop build 6, the video plays flat, with a message, since renderer C is Windows only; from desktop build 38 the message is "360° videos play flat on this system for now. 360° photos show in 360°."
 - `no`: not offered there. `n/a`: does not apply. `planned`: on the roadmap.
 
 The marks follow the levels above: `yes` is shipped, `untested` is shipped but not checked on a device, `CI run` is run on the CI only, `CI build only` is builds on CI only, `no` is not available. "Recorded" means written in the release notes, the README or the project's test journal. In the text, bN is build N and dN is desktop build N.
