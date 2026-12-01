@@ -23,7 +23,9 @@
 // About page (Tizen lines, no policy block, no DUID), a locale file read under the policy, the remote keys asked for,
 // and Back on the first screen closing the app. Before the About page, Plex in Network shares against the fake plex.tv
 // and Plex Media Server of webos/test/fakes/fake-plex.cjs (HTTPS, a throwaway certificate): the sign in with the code,
-// the films, a film page and its player, the server stopping, a show down to an episode, sign out. An uncaught exception in the page fails the run too, unless
+// the films, a film page (its backdrop, cast, size, Show the folders and Wikipedia lead from a fake Wikimedia) and its
+// player, the server stopping, a show down to an episode, Films across the servers, OK held on a poster (its menu),
+// the address form and its scan, sign out. An uncaught exception in the page fails the run too, unless
 // KNOWN_EXCEPTIONS names it. results.json lists the steps; the exit code is 1 when one failed.
 
 import {execFileSync, spawn} from 'node:child_process';
@@ -211,7 +213,7 @@ async function main() {
 	await devtools.send('Security.setIgnoreCertificateErrors', {ignore: true}).catch(() => {});
 	await devtools.send('Runtime.enable');
 	await devtools.send('Log.enable');
-	await devtools.send('Page.addScriptToEvaluateOnNewDocument', {source: `window.__e2eVersion = ${JSON.stringify(appVersion)};\nwindow.__immuch360PlexTv = ${JSON.stringify({plexTv: plex.url, clients: plex.url})};\n${readFileSync(join(HERE, 'fake-tizen.js'), 'utf8')}`});
+	await devtools.send('Page.addScriptToEvaluateOnNewDocument', {source: `window.__e2eVersion = ${JSON.stringify(appVersion)};\nwindow.__immuch360PlexTv = ${JSON.stringify({plexTv: plex.url, clients: plex.url})};\nwindow.__immuch360Wikimedia = ${JSON.stringify(plex.url)};\n${readFileSync(join(HERE, 'fake-tizen.js'), 'utf8')}`});
 	await devtools.send('Emulation.setDeviceMetricsOverride', {width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false});
 
 	const evaluate = async (expression) => {
@@ -648,6 +650,17 @@ async function main() {
 		await click(await waitFor(centreOf('[data-plex-key="item:10023"]'), 'a poster'));
 		await waitFor(`!!document.querySelector('[data-plex-key="play"]')`, 'the film page', 20000);
 		await waitFor(inScreen('plex-item'), 'the focus on the film page (Play)', 10000);
+		// The rows of 0.5.0: its backdrop, the cast with initials, the size of the file, Show the folders, and the lead of
+		// its Wikipedia article (the fake Wikimedia: only the film's IMDb number asked)
+		await waitFor(`!!document.querySelector('[data-plex-wikipedia]')`, 'the Wikipedia lead', 20000);
+		for (const [selector, what] of [['[data-plex-backdrop]', 'backdrop'], ['[data-plex-cast]', 'cast'], ['[data-plex-key="show-folders"]', 'Show the folders']]) {
+			if (!(await evaluate(`!!document.querySelector('${selector}')`))) throw new Error(`no ${what} on the film page`);
+		}
+		const technical = await evaluate(`document.querySelector('[data-plex-technical]').textContent`);
+		if (!/, \d/.test(technical)) throw new Error(`no size in the technical line: ${technical}`);
+		const wikidata = plexRequests('/www.wikidata.org/w/api.php');
+		if (!wikidata.length || wikidata.some((r) => r.token !== null)) throw new Error('Wikidata not asked, or asked with a token');
+		await waitFor(inScreen('plex-item'), 'the focus still on the film page', 5000);
 		await shot('07b-plex-film');
 		// OK on the focused Play, with the remote
 		await key(KEY.enter);
@@ -766,6 +779,38 @@ async function main() {
 			await waitFor(hasText(text), `Back to ${what}`, 10000);
 		}
 		return {screens: 'show, seasons, episodes, episode'};
+	});
+
+	await step('Plex: Films across the servers, OK held on a poster opens its menu, the address form looks for servers on the network', async () => {
+		await key(KEY.back);
+		await waitFor(hasText('Sign out'), 'the Plex page with its servers', 10000);
+		await click(await waitFor(leafByText('Films'), 'the Films tile'));
+		// One film library on the servers: its films page at once
+		await waitFor(filmsShown, 'the films page of the only film library', 20000);
+		await waitFor(`(function () { var f = ${focusedPoster}; return !!f; })()`, 'the focus on a poster', 10000);
+		// OK held about 0.85 s, as a remote repeats a held key
+		await key(KEY.enter, {repeat: 14, gapMs: 60});
+		await waitFor(`!!document.querySelector('[data-plex-held]')`, 'the menu of the poster', 5000);
+		await sleep(300);
+		if (await evaluate(`!!document.querySelector('[data-plex-screen="plex-item"]')`)) throw new Error('the release of the held OK opened the film page');
+		const menu = await evaluate(`document.querySelector('[data-plex-held]').textContent`);
+		await shot('08b-plex-held');
+		await key(KEY.back);
+		await waitFor(`!document.querySelector('[data-plex-held]') && ${filmsShown}`, 'Back to close the menu only', 5000);
+		await key(KEY.back);
+		await waitFor(hasText('Add a Plex server'), 'Back to the Plex page', 10000);
+		await click(await waitFor(leafByText('Add a Plex server'), 'Add a Plex server'));
+		// No Samsung Network API in this engine and an Immich server on 127.0.0.1: no home network to ask, so no scan field
+		// (rather than "No Plex server found"), the address and Look up only
+		await waitFor(hasText('Look up'), 'the add form', 20000);
+		await sleep(500);
+		if (await evaluate(`(${hasText('Found on the network')}) || (${hasText('No Plex server found on this network.')})`)) throw new Error('a scan field with no home network to ask');
+		await shot('08c-plex-add');
+		await key(KEY.back);
+		await waitFor(hasText('Sign out'), 'Back to the Plex page', 10000);
+		await click(await waitFor(leafByText('Test Plex'), 'the server'));
+		await waitFor(hasText('Libraries'), 'the server page', 20000);
+		return {menu};
 	});
 
 	await step('Plex: sign out forgets the server and its token on the TV', async () => {

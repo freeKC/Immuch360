@@ -3,7 +3,10 @@
 // app); the order (year newest or oldest, title, recently added), the filters (not watched, decades, years, audience
 // bands from the content ratings) and the search (accents and apostrophes ignored, 300 ms after the last key). Back
 // closes the filters, then clears the search, then goes back. The focus comes on the first poster, or back on the one
-// left; the rows of posters are mounted near the screen only, their pictures too (ui.tsx, PosterRows).
+// left; the rows of posters are mounted near the screen only, their pictures too (ui.tsx, PosterRows). The search also
+// takes what the server's own search finds for the text (/hubs/search: original titles, other spellings), as the
+// Android TV app; a page of the library that failed after the first leaves the films read so far with "Some films
+// could not be loaded" and Retry. OK held on a poster opens its menu: its title and year, Play (row D9).
 
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import Button from '@enact/sandstone/Button';
@@ -11,8 +14,10 @@ import {FieldRow} from '../../../components/FieldRow/FieldRow';
 import {useWebOSKeys} from '../../../hooks/useWebOSKeys';
 import {i18nKey, t} from '../../i18n';
 import {ChoiceButton} from '../../sources/SourceTile';
-import {FILM_SORTS, NO_FILTERS, filterChoices, filterFilms, groupByYear, isFiltered, loadLibraryItems, sortFilms, type AudienceBand, type FilmFilters, type FilmSort} from '../films';
-import type {PlexItem} from '../parse';
+import {FILM_SORTS, NO_FILTERS, filterChoices, filterFilms, groupByYear, isFiltered, loadLibraryItems, searchLibrary, sortFilms, type AudienceBand, type FilmFilters, type FilmSort} from '../films';
+import {parseDetails, type PlexItem} from '../parse';
+import {resumeSeconds} from '../playback';
+import {plexErrorText} from '../messages';
 import {EAGER_ROWS, POSTER_COLUMNS, PosterRows, RowWindow, focusPlexKey, forgetLoaded, useLoad, useScreenFocus, useServer, useComeBack} from '../ui';
 import type {PlexNavigation, PlexScreen} from '../PlexPanel';
 import {ErrorLine, Notice, Page, pageCss as css} from './Page';
@@ -72,7 +77,12 @@ export const PlexGrid: React.FC<{nav: PlexNavigation; screen: GridScreen; focusK
 	}, [typed, state.search]);
 
 	const all = items.data;
-	const shown = useMemo(() => (all ? sortFilms(filterFilms(all, state.filters, state.search), state.sort) : []), [all, state]);
+	// What the server's search finds for the text, among the items of this library
+	const found = useLoad(open && state.search.trim().length >= 2 ? `server:${sourceId}:search:${section.key}:${state.search.trim().toLowerCase()}` : null, (signal) =>
+		searchLibrary(open!.client, section.key, state.search, {type: shows ? 2 : 1, signal}).then((list) => list.map((i) => i.ratingKey))
+	);
+	const foundKeys = useMemo(() => (found.data ? new Set(found.data) : null), [found.data]);
+	const shown = useMemo(() => (all ? sortFilms(filterFilms(all, state.filters, state.search, foundKeys), state.sort) : []), [all, state, foundKeys]);
 	const groups = useMemo(() => (state.sort === 'yearNewest' || state.sort === 'yearOldest' ? groupByYear(shown) : [{year: null, items: shown, flat: true}]), [shown, state.sort]);
 	// The rows of posters above each group, for the first rows mounted from the start
 	const rowsBefore = useMemo(
@@ -85,7 +95,6 @@ export const PlexGrid: React.FC<{nav: PlexNavigation; screen: GridScreen; focusK
 		setTyped('');
 		setState((s) => ({...s, search: ''}));
 	}, []);
-	useWebOSKeys({onBack: filtersOpen ? closeFilters : state.search ? clearSearch : undefined});
 
 	useScreenFocus(GRID_ID, !!all || !!items.error || !!server.error, focusKey, shown[0] ? itemKey(shown[0]) : null);
 	// The filters take the focus on their "Show the films"; closed, it goes back to the Filters button
@@ -105,9 +114,42 @@ export const PlexGrid: React.FC<{nav: PlexNavigation; screen: GridScreen; focusK
 		items.retry();
 	}, [itemsKey, items]);
 	const openItem = useCallback(
-		(item: PlexItem) => (item.type === 'show' ? nav.push({kind: 'children', sourceId, ratingKey: item.ratingKey, title: item.title}) : nav.push({kind: 'item', sourceId, ratingKey: item.ratingKey})),
-		[nav, sourceId]
+		(item: PlexItem) =>
+			item.type === 'show'
+				? nav.push({kind: 'children', sourceId, ratingKey: item.ratingKey, title: item.title})
+				: nav.push({kind: 'item', sourceId, ratingKey: item.ratingKey, hint: {title: item.title, year: item.year, sectionKey: section.key}}),
+		[nav, sourceId, section.key]
 	);
+	// OK held on a poster: its menu (title and year, Play); Back closes it
+	const [held, setHeld] = useState<PlexItem | null>(null);
+	const [heldError, setHeldError] = useState<unknown>(null);
+	const hold = useCallback((item: PlexItem) => {
+		setHeldError(null);
+		setHeld(item);
+	}, []);
+	const closeHeld = useCallback(() => setHeld(null), []);
+	useEffect(() => {
+		if (!held) return undefined;
+		const raf = requestAnimationFrame(() => focusPlexKey('held-play'));
+		return () => cancelAnimationFrame(raf);
+	}, [held]);
+	const playHeld = useCallback(async () => {
+		if (!held || !open) return;
+		if (held.type === 'show') {
+			setHeld(null);
+			openItem(held);
+			return;
+		}
+		try {
+			const details = parseDetails(await open.client.json(`/library/metadata/${encodeURIComponent(held.ratingKey)}`, {includeGuids: 1}));
+			if (!details) throw new Error('no item');
+			setHeld(null);
+			nav.push({kind: 'player', request: {sourceId, details, mediaId: null, startAt: resumeSeconds(details.viewOffsetMs, details.durationMs) ?? 0}});
+		} catch (error) {
+			setHeldError(error);
+		}
+	}, [held, open, openItem, nav, sourceId]);
+	useWebOSKeys({onBack: held ? closeHeld : filtersOpen ? closeFilters : state.search ? clearSearch : undefined});
 	const retry = useCallback(() => {
 		server.retry();
 		items.retry();
@@ -142,6 +184,21 @@ export const PlexGrid: React.FC<{nav: PlexNavigation; screen: GridScreen; focusK
 			</div>
 			{items.loading && <Notice>{t('network_share_loading')}</Notice>}
 			<ErrorLine error={server.error || items.error} onRetry={retry} />
+			{all && all.failed && <ErrorLine error={all.failed} onRetry={refresh} text={`${t('plex_films_page_failed')} ${plexErrorText(all.failed)}`} />}
+			{held && (
+				<div className={plex.heldMenu} data-plex-held="">
+					<div className={css.section}>{held.year ? `${held.title} (${held.year})` : held.title}</div>
+					<div className={css.row}>
+						<span data-plex-key="held-play">
+							<Button icon="play" onClick={playHeld}>
+								{t('play')}
+							</Button>
+						</span>
+						<Button onClick={closeHeld}>{t('cancel')}</Button>
+					</div>
+					{heldError ? <div className={css.error}>{plexErrorText(heldError)}</div> : null}
+				</div>
+			)}
 			{all && all.length === 0 && <Notice>{shows ? t('webos_plex_no_shows') : t('plex_films_empty')}</Notice>}
 			{all && all.length > 0 && count === 0 && <Notice>{state.search ? t('plex_films_no_results', {text: state.search}) : t('plex_films_filter_empty')}</Notice>}
 			{open && (
@@ -154,7 +211,7 @@ export const PlexGrid: React.FC<{nav: PlexNavigation; screen: GridScreen; focusK
 									{` · ${shows ? t('webos_plex_shows_count', {count: group.items.length}) : t('plex_films_count', {count: group.items.length})}`}
 								</div>
 							)}
-							<PosterRows server={open} items={group.items} keyOf={itemKey} onSelect={openItem} pinnedKey={focusKey} eagerRows={Math.max(0, EAGER_ROWS - rowsBefore[index]!)} />
+							<PosterRows server={open} items={group.items} keyOf={itemKey} onSelect={openItem} onHold={hold} pinnedKey={focusKey} eagerRows={Math.max(0, EAGER_ROWS - rowsBefore[index]!)} />
 						</div>
 					))}
 				</RowWindow>

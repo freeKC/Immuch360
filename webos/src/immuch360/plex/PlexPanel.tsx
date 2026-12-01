@@ -13,10 +13,11 @@ import {openServer, plexServers} from './servers';
 import {PlexContext, focusedPlexKey, forgetLoaded, loadedValue, replaceLoaded, type OpenServer, type PlexScreensContext} from './ui';
 import {PlexAddServer} from './screens/PlexAddServer';
 import {PlexChildren} from './screens/PlexChildren';
+import {PlexFilmLibraries} from './screens/PlexFilmLibraries';
 import {PlexFolder} from './screens/PlexFolder';
 import {PlexGrid, type GridState} from './screens/PlexGrid';
 import {PlexHome} from './screens/PlexHome';
-import {PlexItemPage} from './screens/PlexItemPage';
+import {PlexItemPage, type ItemHint} from './screens/PlexItemPage';
 import {PlexPlayer, type PlayRequest} from './screens/PlexPlayer';
 import {PlexServerPage} from './screens/PlexServerPage';
 import {PlexSignIn} from './screens/PlexSignIn';
@@ -25,12 +26,13 @@ import type {PlexSection} from './parse';
 export type PlexScreen =
 	| {kind: 'home'}
 	| {kind: 'signin'}
-	| {kind: 'address'}
-	| {kind: 'server'; sourceId: string}
+	| {kind: 'address'; sourceId?: string}
+	| {kind: 'films'}
+	| {kind: 'server'; sourceId: string; started?: boolean}
 	| {kind: 'grid'; sourceId: string; section: PlexSection; state?: GridState}
 	| {kind: 'children'; sourceId: string; ratingKey: string; title: string}
-	| {kind: 'item'; sourceId: string; ratingKey: string}
-	| {kind: 'folder'; sourceId: string; ref: string; name: string}
+	| {kind: 'item'; sourceId: string; ratingKey: string; hint?: ItemHint}
+	| {kind: 'folder'; sourceId: string; ref: string; name: string; parent?: string}
 	| {kind: 'player'; request: PlayRequest};
 
 interface Entry {
@@ -144,17 +146,22 @@ const PlexPanel: React.FC<RoutePanelProps> = () => {
 	useWebOSKeys({onBack: stack.length > 1 ? back : undefined});
 
 	const screen = top.screen;
-	const key = `${stack.length}:${screen.kind}`;
+	// A screen put in the place of another of its kind (the next video, an item found again after a rescan) starts anew
+	const which = screen.kind === 'player' ? `${screen.request.details.ratingKey}:${screen.request.mediaId ?? ''}` : screen.kind === 'item' ? screen.ratingKey : screen.kind === 'folder' ? screen.ref : '';
+	const key = `${stack.length}:${screen.kind}:${which}`;
 	let body: React.ReactNode;
 	switch (screen.kind) {
 		case 'signin':
 			body = <PlexSignIn key={key} nav={nav} />;
 			break;
 		case 'address':
-			body = <PlexAddServer key={key} nav={nav} />;
+			body = <PlexAddServer key={key} nav={nav} sourceId={screen.sourceId} />;
+			break;
+		case 'films':
+			body = <PlexFilmLibraries key={key} nav={nav} focusKey={top.focusKey} />;
 			break;
 		case 'server':
-			body = <PlexServerPage key={key} nav={nav} sourceId={screen.sourceId} focusKey={top.focusKey} />;
+			body = <PlexServerPage key={key} nav={nav} sourceId={screen.sourceId} started={!!screen.started} focusKey={top.focusKey} />;
 			break;
 		case 'grid':
 			body = <PlexGrid key={key} nav={nav} screen={screen} focusKey={top.focusKey} />;
@@ -163,10 +170,10 @@ const PlexPanel: React.FC<RoutePanelProps> = () => {
 			body = <PlexChildren key={key} nav={nav} sourceId={screen.sourceId} ratingKey={screen.ratingKey} title={screen.title} focusKey={top.focusKey} />;
 			break;
 		case 'item':
-			body = <PlexItemPage key={key} nav={nav} sourceId={screen.sourceId} ratingKey={screen.ratingKey} focusKey={top.focusKey} />;
+			body = <PlexItemPage key={key} nav={nav} sourceId={screen.sourceId} ratingKey={screen.ratingKey} hint={screen.hint} focusKey={top.focusKey} />;
 			break;
 		case 'folder':
-			body = <PlexFolder key={key} nav={nav} sourceId={screen.sourceId} folderRef={screen.ref} name={screen.name} focusKey={top.focusKey} />;
+			body = <PlexFolder key={key} nav={nav} sourceId={screen.sourceId} folderRef={screen.ref} name={screen.name} parent={screen.parent} focusKey={top.focusKey} />;
 			break;
 		case 'player':
 			body = <PlexPlayer key={key} nav={nav} request={screen.request} />;

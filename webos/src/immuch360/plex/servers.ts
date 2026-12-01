@@ -9,7 +9,19 @@ import {newSourceId, sourceStore, type SourceStore} from '../sources/store';
 import type {SourceConfig} from '../sources/types';
 import {breakerOf, forgetBreaker} from './breaker';
 import {PLEX_PLATFORM, PlexError, PlexServerClient, pageFetch, type PlexFetch, type PlexIdentity} from './client';
-import {connectServer, parseDirectHost, splitUrl, withRememberedFirst, type Connected, type PlexConnection} from './connect';
+import {
+	connectServer,
+	outsideConnection,
+	parseAccountAddress,
+	parseDirectHost,
+	parsePrefsAddress,
+	publicAddressOf,
+	splitUrl,
+	withRememberedFirst,
+	type Connected,
+	type LearnedAddress,
+	type PlexConnection,
+} from './connect';
 import type {PlexTvServer} from './plextv';
 
 /** A Plex server of the page's own Plex */
@@ -19,6 +31,51 @@ export interface PlexServerSource extends SourceConfig {
 	/** The connection that answered last */
 	uri?: string;
 	owned?: boolean;
+	/** The address outside home the owner typed (a public IPv4 and its port), reached at its plex.direct name */
+	outside?: {host: string; port: number} | null;
+	/** What the server told of its address outside home at its last connection at home (/myplex/account, /:/prefs) */
+	learned?: LearnedAddress | null;
+	/** The library the server opens on (its key), null for the whole server: the Flutter app's start folder */
+	startSection?: string | null;
+}
+
+/** The hash of a server's plex.direct names: its own, else that of one of its connections */
+export function hashOf(source: PlexServerSource): string | null {
+	if (source.hash) return source.hash;
+	for (const c of (source.connections ?? []).concat(source.uri ? [{uri: source.uri, local: false, relay: false}] : [])) {
+		const direct = parseDirectHost(splitUrl(c.uri)?.host);
+		if (direct) return direct.hash;
+	}
+	return null;
+}
+
+/**
+ * Every connection of a server, in the order they are tried: those plex.tv gave or the one typed, then the address
+ * outside home the owner typed, then the one the server told (both through the plex.direct name of their IP)
+ */
+export function allConnections(source: PlexServerSource): PlexConnection[] {
+	const hash = hashOf(source);
+	const out = (source.connections ?? []).slice();
+	const add = (c: PlexConnection | null) => {
+		if (c && !out.some((o) => o.uri === c.uri)) out.push(c);
+	};
+	if (source.outside) add(outsideConnection(source.outside.host, source.outside.port, hash));
+	if (source.learned) add(outsideConnection(source.learned.host, source.learned.port, hash));
+	return out;
+}
+
+/** How often the address outside home is learned again at home (Flutter: when it changes, or daily) */
+export const LEARN_EVERY_MS = 24 * 60 * 60 * 1000;
+
+/** What a server tells of its address outside home, asked on the server itself with its token; null for nothing usable */
+export async function learnOutsideAddress(client: PlexServerClient, hash: string | null, now: number = Date.now()): Promise<LearnedAddress | null> {
+	const account = await client.json('/myplex/account', undefined, {timeoutMs: 8000}).then(parseAccountAddress, () => null);
+	const prefs = await client.json('/:/prefs', undefined, {timeoutMs: 8000}).then(
+		(json) => parsePrefsAddress(json, hash),
+		() => null
+	);
+	const found = publicAddressOf(account, prefs);
+	return found ? {...found, at: now} : null;
 }
 
 export const isPlexServer = (source: SourceConfig): source is PlexServerSource => source.kind === 'plex' && Array.isArray((source as PlexServerSource).connections);
@@ -79,7 +136,7 @@ export function clientOf(source: PlexServerSource, fetchFn: PlexFetch = plexFetc
  */
 export async function openServer(source: PlexServerSource, {fetchFn = plexFetch(), identity = plexIdentity(), store = sourceStore(), signal}: {fetchFn?: PlexFetch; identity?: PlexIdentity; store?: SourceStore; signal?: AbortSignal} = {}): Promise<{client: PlexServerClient; source: PlexServerSource}> {
 	const breaker = breakerOf(source.id);
-	const ordered = withRememberedFirst(source.connections ?? [], source.uri);
+	const ordered = withRememberedFirst(allConnections(source), source.uri);
 	if (!ordered.length) throw new PlexError('no_connection');
 	let connected: Connected;
 	try {
@@ -94,6 +151,16 @@ export async function openServer(source: PlexServerSource, {fetchFn = plexFetch(
 	}
 	const client = new PlexServerClient({base: connected.connection.uri, token: current.token ?? null}, fetchFn, identity, breaker);
 	breaker.onProbe = () => client.json('/identity', undefined, {timeoutMs: 8000});
+	// At home: what the server tells of its address outside home, learned again once a day, for a TV taken away
+	if (connected.connection.local && (!current.learned || Date.now() - current.learned.at >= LEARN_EVERY_MS)) {
+		const id = current.id;
+		void learnOutsideAddress(client, hashOf(current)).then((learned) => {
+			const kept = store.list().find((s) => s.id === id) as PlexServerSource | undefined;
+			if (!kept || !isPlexServer(kept)) return;
+			// Nothing told keeps what was learned before; the time of the check is kept either way
+			store.save({...kept, learned: learned ?? (kept.learned ? {...kept.learned, at: Date.now()} : null)} as PlexServerSource);
+		});
+	}
 	return {client, source: current};
 }
 

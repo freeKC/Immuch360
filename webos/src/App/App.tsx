@@ -19,6 +19,18 @@ import '../styles/tokens.less';
 
 import css from './App.module.less';
 import {t} from '../immuch360/i18n';
+import {features} from '../platform/features';
+
+// Immuch360: a Samsung TV used without an Immich server (its own Plex only), chosen on the first screen and kept; an
+// Immich account added later takes over as before. LG TVs keep the first screen as it was (their Plex is the bridge's).
+const WITHOUT_SERVER_KEY = 'immuch360_without_server';
+const readWithoutServer = (): boolean => {
+	try {
+		return features().plexDirect && localStorage.getItem(WITHOUT_SERVER_KEY) === '1';
+	} catch {
+		return false;
+	}
+};
 
 const AppBase: React.FC = () => {
 	const {
@@ -43,6 +55,15 @@ const AppBase: React.FC = () => {
 	useRootBack();
 
 	const [overlayOpen, setOverlayOpen] = useState(false);
+	const [withoutServer, setWithoutServer] = useState(readWithoutServer);
+	const chooseWithoutServer = useCallback(() => {
+		try {
+			localStorage.setItem(WITHOUT_SERVER_KEY, '1');
+		} catch {
+			// for this run only
+		}
+		setWithoutServer(true);
+	}, []);
 
 	const openOverlay = useCallback(() => setOverlayOpen(true), []);
 	const closeOverlay = useCallback(() => setOverlayOpen(false), []);
@@ -102,7 +123,30 @@ const AppBase: React.FC = () => {
 
 	const queryClient = useMemo(makeQueryClient, [makeQueryClient]);
 
-	// Branch 1: no accounts at all → first-launch flow
+	// Branch 1: no accounts at all → first-launch flow; Immuch360: a Samsung TV used without an Immich server gets its
+	// Plex and About, the account button adding an Immich server when wanted
+	if (accounts.length === 0 && withoutServer) {
+		return (
+			<div className={css.app}>
+				<AppLayout serverless onOpenAccount={openOverlay} accountLetter="+" accountGradient="#3a3e46" />
+				{overlayOpen && (
+					<AccountPanel
+						mode="overlay"
+						accounts={accounts}
+						activeAccountId={activeAccountId}
+						defaultAccountId={defaultAccountId}
+						onSwitch={handleSwitch}
+						onSetDefault={setAsDefault}
+						onRemove={removeAccount}
+						onAddAccount={handleAddAccount}
+						onAddPairedAccount={handleAddPairedAccount}
+						pairingDriver={pairingDriver}
+						onCloseOverlay={closeOverlay}
+					/>
+				)}
+			</div>
+		);
+	}
 	if (accounts.length === 0) {
 		return (
 			<div className={css.app}>
@@ -118,6 +162,7 @@ const AppBase: React.FC = () => {
 						onAddAccount={handleAddAccount}
 						onAddPairedAccount={handleAddPairedAccount}
 						pairingDriver={pairingDriver}
+						onUseWithoutServer={features().plexDirect ? chooseWithoutServer : undefined}
 					/>
 				</Panels>
 			</div>

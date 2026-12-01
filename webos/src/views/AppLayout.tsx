@@ -21,22 +21,27 @@ interface AppLayoutProps {
 	onOpenAccount: () => void;
 	accountLetter: string;
 	accountGradient: string;
+	// Immuch360: a Samsung TV used without an Immich server: its Plex (Network shares) and About only, no repository
+	serverless?: boolean;
 }
+
+const SERVERLESS_VIEWS: View[] = ['sources', 'about'];
 
 const ViewContainer = createSpotlightContainer({enterTo: 'last-focused'});
 
-const AppLayout: React.FC<AppLayoutProps> = ({onOpenAccount, accountLetter, accountGradient}) => {
-	const [activeView, setActiveView] = useState<View>('photos');
+const AppLayout: React.FC<AppLayoutProps> = ({onOpenAccount, accountLetter, accountGradient, serverless = false}) => {
+	const entry: View = serverless ? 'sources' : 'photos';
+	const [activeView, setActiveView] = useState<View>(entry);
 	// Immuch360: the rail's width at this screen type (180 CSS px at 1920x1080, 120 at 1280x720)
 	const [contentWidth, setContentWidth] = useState(() => contentWidthNow());
 
 	// Back on a rail page other than Photos, once no layer of the page took it: Photos, with the focus on its rail item
 	// (the page left may have held the focus). On Photos, the entry page, Back goes to the platform (useWebOSKeys).
 	const goPhotos = useCallback(() => {
-		setActiveView('photos');
-		requestAnimationFrame(() => Spotlight.focus(`#${NAVIGATION_RAIL_ID} [data-view="photos"]`));
-	}, []);
-	useRootBack(activeView === 'photos' ? undefined : goPhotos);
+		setActiveView(entry);
+		requestAnimationFrame(() => Spotlight.focus(`#${NAVIGATION_RAIL_ID} [data-view="${entry}"]`));
+	}, [entry]);
+	useRootBack(activeView === entry ? undefined : goPhotos);
 
 	useEffect(() => {
 		const handleResize = () => setContentWidth(contentWidthNow());
@@ -52,6 +57,7 @@ const AppLayout: React.FC<AppLayoutProps> = ({onOpenAccount, accountLetter, acco
 				onOpenAccount={onOpenAccount}
 				accountLetter={accountLetter}
 				accountGradient={accountGradient}
+				views={serverless ? SERVERLESS_VIEWS : undefined}
 			/>
 			{/*
 				MainPanel reste mounté (CSS-hidden) pour préserver la position de scroll
@@ -60,9 +66,11 @@ const AppLayout: React.FC<AppLayoutProps> = ({onOpenAccount, accountLetter, acco
 				chaque retour, ce qui est désiré côté UX.
 			*/}
 			<ViewContainer className={css.viewContainer}>
-				<div className={activeView === 'photos' ? css.panelActive : css.panelHidden}>
-					<MainPanel contentWidth={contentWidth} />
-				</div>
+				{!serverless && (
+					<div className={activeView === 'photos' ? css.panelActive : css.panelHidden}>
+						<MainPanel contentWidth={contentWidth} />
+					</div>
+				)}
 				{activeView === 'albums' && (
 					<div className={css.panelActive}>
 						<AlbumsPanel contentWidth={contentWidth} />

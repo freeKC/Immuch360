@@ -8,7 +8,7 @@
   nothing else on the page is an object.
 -->
 <widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets"
-        id="https://github.com/freeKC/Immuch360/tizen" version="0.4.0" viewmodes="maximized">
+        id="https://github.com/freeKC/Immuch360/tizen" version="0.5.0" viewmodes="maximized">
   <tizen:application id="Immuch360T.Immuch360" package="Immuch360T" required_version="5.5"/>
   <content src="index.html"/>
   <access origin="*" subdomains="true"/>

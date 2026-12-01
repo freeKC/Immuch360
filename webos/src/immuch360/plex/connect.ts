@@ -188,36 +188,199 @@ export interface Connected {
 	identity: PlexIdentityAnswer;
 }
 
+/** How long the addresses outside home wait for those at home before they are tried too (Flutter: 400 ms) */
+export const OUTSIDE_HEAD_START_MS = 400;
+
 /**
- * The first of connections that answers /identity with the expected machine identifier, tried in their order. Throws
- * the failure of the last one tried: 'other_server' when another server answered, 'unreachable' when none did,
- * 'no_connection' when there was none to try.
+ * The first of connections that answers /identity with the expected machine identifier. Those at home are tried in
+ * their order first; those outside home (the relay last) start OUTSIDE_HEAD_START_MS later, or at once when the ones
+ * at home all failed, as the Flutter app races them (plex_direct.dart): a TV away from home does not wait for every
+ * address at home to time out, and one at home still wins when it answers within that head start. A connection that
+ * answered first stops the others. Throws the failure of the last one tried: 'other_server' when another server
+ * answered, 'unreachable' when none did, 'no_connection' when there was none to try.
  */
 export async function connectServer(connections: PlexConnection[], options: ConnectOptions): Promise<Connected> {
-	if (!connections.length) throw new PlexError('no_connection');
-	let last: PlexError = new PlexError('unreachable');
-	const tried = new Set<string>();
-	for (const connection of connections) {
-		if (tried.has(connection.uri)) continue;
-		tried.add(connection.uri);
-		if (options.signal?.aborted) throw new PlexError('cancelled');
-		try {
-			const timeoutMs = connection.local ? (options.localTimeoutMs ?? LOCAL_TIMEOUT_MS) : (options.remoteTimeoutMs ?? REMOTE_TIMEOUT_MS);
-			const {text} = await requestText(options.fetch, joinUrl(connection.uri, '/identity'), plexHeaders(options.identity, options.token), {timeoutMs, signal: options.signal});
-			const identity = parseIdentity(parseJson(text));
-			if (options.machineId && identity.machineId !== options.machineId.toLowerCase()) {
-				last = new PlexError('other_server');
-				continue;
+	const unique = connections.filter((c, i) => connections.findIndex((o) => o.uri === c.uri) === i);
+	if (!unique.length) throw new PlexError('no_connection');
+	if (options.signal?.aborted) throw new PlexError('cancelled');
+	const home = unique.filter((c) => c.local && !c.relay);
+	const outside = unique.filter((c) => !c.local && !c.relay).concat(unique.filter((c) => c.relay));
+	const stop = typeof AbortController === 'undefined' ? null : new AbortController();
+	const onOuterAbort = () => stop?.abort();
+	options.signal?.addEventListener('abort', onOuterAbort);
+	// In an object: the chains write them while the other awaits
+	const race: {won: Connected | null; last: {error: PlexError; order: number} | null} = {won: null, last: null};
+	const fail = (error: PlexError, order: number) => {
+		// The failure of the connection latest in the order of the list is the one told, as a sequence would tell it
+		if (!race.last || order >= race.last.order) race.last = {error, order};
+	};
+	const tryChain = async (chain: PlexConnection[]): Promise<void> => {
+		for (const connection of chain) {
+			if (race.won || options.signal?.aborted) return;
+			const order = unique.indexOf(connection);
+			try {
+				const timeoutMs = connection.local ? (options.localTimeoutMs ?? LOCAL_TIMEOUT_MS) : (options.remoteTimeoutMs ?? REMOTE_TIMEOUT_MS);
+				const {text} = await requestText(options.fetch, joinUrl(connection.uri, '/identity'), plexHeaders(options.identity, options.token), {timeoutMs, signal: stop?.signal ?? options.signal});
+				if (race.won) return;
+				const identity = parseIdentity(parseJson(text));
+				if (options.machineId && identity.machineId !== options.machineId.toLowerCase()) {
+					fail(new PlexError('other_server'), order);
+					continue;
+				}
+				race.won = {connection, identity};
+				stop?.abort();
+				return;
+			} catch (error) {
+				if (race.won) return;
+				const failure = error instanceof PlexError ? error : new PlexError('unreachable');
+				if (failure.code === 'cancelled') {
+					if (options.signal?.aborted) return;
+					continue;
+				}
+				fail(failure, order);
 			}
-			return {connection, identity};
-		} catch (error) {
-			const failure = error instanceof PlexError ? error : new PlexError('unreachable');
-			if (failure.code === 'cancelled') throw failure;
-			last = failure;
+		}
+	};
+	try {
+		let homeDone = !home.length;
+		let wake: (() => void) | null = null;
+		const homeRun = tryChain(home).then(() => {
+			homeDone = true;
+			wake?.();
+		});
+		const outsideRun = outside.length
+			? new Promise<void>((resolve) => {
+					if (homeDone) {
+						resolve();
+						return;
+					}
+					const timer = setTimeout(resolve, home.length ? OUTSIDE_HEAD_START_MS : 0);
+					wake = () => {
+						clearTimeout(timer);
+						resolve();
+					};
+				}).then(() => (race.won ? undefined : tryChain(outside)))
+			: Promise.resolve();
+		await Promise.all([homeRun, outsideRun]);
+	} finally {
+		options.signal?.removeEventListener('abort', onOuterAbort);
+	}
+	if (race.won) return race.won;
+	if (options.signal?.aborted) throw new PlexError('cancelled');
+	throw race.last?.error ?? new PlexError('unreachable');
+}
+
+/** An IPv4 address reachable from the internet: not private, loopback, link local, carrier shared, multicast, 0/8 */
+export function isPublicIpv4(text: string | null | undefined): boolean {
+	const host = String(text || '');
+	if (!isIpv4(host)) return false;
+	const [a, b] = host.split('.').map(Number) as [number, number];
+	return !(a === 0 || a === 10 || a === 127 || (a === 100 && b >= 64 && b < 128) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b < 32) || (a === 192 && b === 168) || a >= 224);
+}
+
+/** A private IPv4 address of a home network (10/8, 172.16/12, 192.168/16) */
+export function isPrivateIpv4(text: string | null | undefined): boolean {
+	const host = String(text || '');
+	if (!isIpv4(host)) return false;
+	const [a, b] = host.split('.').map(Number) as [number, number];
+	return a === 10 || (a === 172 && b >= 16 && b < 32) || (a === 192 && b === 168);
+}
+
+const isPort = (port: unknown): port is number => typeof port === 'number' && Number.isInteger(port) && port > 0 && port < 65536;
+const portOf = (value: unknown): number | null => {
+	const n = typeof value === 'number' ? value : typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : NaN;
+	return isPort(n) ? n : null;
+};
+
+/** What /myplex/account tells of the address outside home (under MyPlex; under MediaContainer in older versions) */
+export interface PlexAccountAddress {
+	publicAddress: string | null;
+	publicPort: number | null;
+	/** "mapped", "unknown", "failed"...: whether the server could open its port on the router */
+	mappingState: string | null;
+}
+
+export function parseAccountAddress(json: unknown): PlexAccountAddress | null {
+	const root = json && typeof json === 'object' ? (json as Record<string, unknown>) : null;
+	const account = root ? (root.MyPlex ?? root.MediaContainer) : null;
+	if (!account || typeof account !== 'object') return null;
+	const a = account as Record<string, unknown>;
+	return {
+		publicAddress: typeof a.publicAddress === 'string' && a.publicAddress ? a.publicAddress : null,
+		publicPort: portOf(a.publicPort),
+		mappingState: typeof a.mappingState === 'string' && a.mappingState ? a.mappingState : null,
+	};
+}
+
+/** What /:/prefs tells of it: the port forwarded by hand, and a plex.direct address of this hash among the custom ones */
+export interface PlexPrefsAddress {
+	manualPort: number | null;
+	customHost: string | null;
+	customPort: number | null;
+}
+
+export function parsePrefsAddress(json: unknown, hash: string | null): PlexPrefsAddress {
+	const settings: Record<string, unknown> = {};
+	const c = json && typeof json === 'object' ? (json as {MediaContainer?: {Setting?: unknown}}).MediaContainer : null;
+	if (c && Array.isArray(c.Setting)) {
+		for (const s of c.Setting) {
+			if (s && typeof s === 'object' && typeof (s as {id?: unknown}).id === 'string') settings[(s as {id: string}).id] = (s as {value?: unknown}).value;
 		}
 	}
-	throw last;
+	const mode = settings.ManualPortMappingMode;
+	const manual = mode === true || mode === 1 || mode === '1' || mode === 'true';
+	const port = portOf(settings.ManualPortMappingPort);
+	let customHost: string | null = null;
+	let customPort: number | null = null;
+	const custom = settings.customConnections;
+	if (typeof custom === 'string' && hash) {
+		for (const text of custom.split(',')) {
+			const url = splitUrl(text.trim());
+			const target = url && url.scheme === 'https' ? parseDirectHost(url.host) : null;
+			if (target && target.hash === hash && url!.port) {
+				customHost = target.address;
+				customPort = url!.port;
+				break;
+			}
+		}
+	}
+	return {manualPort: manual ? port : null, customHost, customPort};
 }
+
+/** The address outside home a server tells of itself, learned at home and kept with the source */
+export interface LearnedAddress {
+	host: string;
+	port: number;
+	mapping: string | null;
+	/** When it was learned (Date.now()) */
+	at: number;
+}
+
+/** The public IPv4 of /myplex/account with its port (or the one forwarded by hand), else a custom plex.direct one */
+export function publicAddressOf(account: PlexAccountAddress | null, prefs: PlexPrefsAddress | null): {host: string; port: number; mapping: string | null} | null {
+	const address = account?.publicAddress ?? null;
+	const port = account?.publicPort ?? prefs?.manualPort ?? null;
+	if (address && isPublicIpv4(address) && isPort(port)) return {host: address, port, mapping: account?.mappingState ?? null};
+	if (prefs?.customHost && isPublicIpv4(prefs.customHost) && isPort(prefs.customPort)) return {host: prefs.customHost, port: prefs.customPort, mapping: account?.mappingState ?? null};
+	return null;
+}
+
+/** The connection outside home of a public IPv4 and its port, through its plex.direct name; null without the hash */
+export function outsideConnection(host: string, port: number, hash: string | null | undefined): PlexConnection | null {
+	if (!hash || !isIpv4(host) || !isPort(port)) return null;
+	return {uri: `https://${directHost(host, hash)}:${port}`, local: false, relay: false};
+}
+
+/** What is wrong with an address outside home typed: null when it can be used (an IPv4; a name cannot, row A21) */
+export function outsideAddressProblem(host: string, port: string): 'name' | 'invalid' | 'port' | null {
+	const h = host.trim();
+	if (!h) return null;
+	if (!isIpv4(h)) return HOST_NAME.test(h) ? 'name' : 'invalid';
+	if (port.trim() && portOf(port.trim()) === null) return 'port';
+	return null;
+}
+
+export {portOf as parsePort};
 
 /** The remembered connection first, then the others in their order */
 export function withRememberedFirst(connections: PlexConnection[], remembered: string | null | undefined): PlexConnection[] {

@@ -1,7 +1,10 @@
 // Immuch360: the folders of a Plex library on the TV (Plex's folder view, a photo library falling back to its albums):
 // a folder per tile, the photos of the folder in one first tile that opens the app's own grid, viewer and slideshow
-// (360° photos included), and each video as a tile that opens its page (Play, Resume, the server's conversion). Pages
-// of 200, 20 000 entries per folder at most, as the Flutter app reads them.
+// (360° photos included), and each video as a tile that plays it (rows C5 and C9: the Android TV app opens the player
+// on the videos of a folder, with the previous and the next one), from Plex's position, the server converting it when
+// the TV cannot play it. Pages of 200, 20 000 entries per folder at most, as the Flutter app reads them. A folder or a
+// video the server no longer knows (a rescan gives new keys, row B8) is looked for again once by its name in the folder
+// above it.
 
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {AssetGridView} from '../../../components/AssetGridView';
@@ -12,9 +15,10 @@ import {SourceRepository} from '../../sources/repository';
 import {SourceTile} from '../../sources/SourceTile';
 import type {BridgeInfo, ListedFile} from '../../sources/types';
 import {PlexError, type PlexServerClient} from '../client';
-import {parseFolder, type FolderEntry, type PlexItem} from '../parse';
-import {directUrl, pictureUrl} from '../playback';
-import {PosterRows, RowWindow, focusPlexKey, useLoad, useScreenFocus, useServer, type OpenServer, useComeBack} from '../ui';
+import {titleFold} from '../films';
+import {parseDetails, parseFolder, type FolderEntry, type PlexItem} from '../parse';
+import {directUrl, pictureUrl, resumeSeconds} from '../playback';
+import {PosterRows, RowWindow, focusPlexKey, forgetLoaded, useLoad, useScreenFocus, useServer, type OpenServer, useComeBack} from '../ui';
 import type {PlexNavigation} from '../PlexPanel';
 import {ErrorLine, Notice, Page, pageCss as css} from './Page';
 
@@ -89,11 +93,40 @@ const asItem = (entry: FolderEntry): PlexItem => ({
 	parentRatingKey: null,
 });
 
-export const PlexFolder: React.FC<{nav: PlexNavigation; sourceId: string; folderRef: string; name: string; focusKey: string | null}> = ({nav, sourceId, folderRef, name, focusKey}) => {
+/** The details of a video of a folder; one the server no longer knows is looked for again by its name in the folder */
+export async function videoDetails(server: OpenServer, sourceId: string, folderRef: string, ratingKey: string, name: string) {
+	const read = (key: string) => server.client.json(`/library/metadata/${encodeURIComponent(key)}`, {includeGuids: 1}).then(parseDetails);
+	try {
+		return await read(ratingKey);
+	} catch (error) {
+		if (!(error instanceof PlexError) || error.code !== 'not_found') throw error;
+		forgetLoaded(`server:${sourceId}:folder:${folderRef}`);
+		const again = (await listFolder(server.client, folderRef)).find((e) => e.kind === 'video' && titleFold(e.name) === titleFold(name));
+		if (!again?.ratingKey || again.ratingKey === ratingKey) throw error;
+		return read(again.ratingKey);
+	}
+}
+
+export const PlexFolder: React.FC<{nav: PlexNavigation; sourceId: string; folderRef: string; name: string; parent?: string; focusKey: string | null}> = ({nav, sourceId, folderRef, name, parent, focusKey}) => {
 	const server = useServer(sourceId);
 	const open = server.data;
 	const listing = useLoad(open ? `server:${sourceId}:folder:${folderRef}` : null, (signal) => listFolder(open!.client, folderRef, signal));
 	useComeBack(open, listing.error, listing.retry);
+	// A folder the server no longer knows: its name in the folder above, once
+	const lookedAgain = useRef(false);
+	useEffect(() => {
+		const error = listing.error;
+		if (!open || !parent || lookedAgain.current || !(error instanceof PlexError) || error.code !== 'not_found') return;
+		lookedAgain.current = true;
+		forgetLoaded(`server:${sourceId}:folder:${parent}`);
+		listFolder(open.client, parent)
+			.then((entries) => {
+				const again = entries.find((e) => e.kind === 'folder' && titleFold(e.name) === titleFold(name));
+				if (again && again.ref !== folderRef) nav.replace({kind: 'folder', sourceId, ref: again.ref, name: again.name, parent});
+			})
+			.catch(() => undefined);
+	}, [open, parent, listing.error, sourceId, name, folderRef, nav]);
+	const [videoError, setVideoError] = useState<unknown>(null);
 	const [photosOpen, setPhotosOpen] = useState(false);
 	const entries = listing.data;
 	const folders = useMemo(() => (entries ?? []).filter((e) => e.kind === 'folder'), [entries]);
@@ -117,11 +150,29 @@ export const PlexFolder: React.FC<{nav: PlexNavigation; sourceId: string; folder
 	const openFolder = useCallback(
 		(ref: string) => {
 			const target = folders.find((f) => f.ref === ref);
-			if (target) nav.push({kind: 'folder', sourceId, ref: target.ref, name: target.name});
+			if (target) nav.push({kind: 'folder', sourceId, ref: target.ref, name: target.name, parent: folderRef});
 		},
-		[folders, nav, sourceId]
+		[folders, nav, sourceId, folderRef]
 	);
-	const openVideo = useCallback((item: PlexItem) => nav.push({kind: 'item', sourceId, ratingKey: item.ratingKey}), [nav, sourceId]);
+	// A video plays at once, from Plex's position, with the others of the folder as previous and next
+	const openVideo = useCallback(
+		async (item: PlexItem) => {
+			if (!open) return;
+			setVideoError(null);
+			try {
+				const details = await videoDetails(open, sourceId, folderRef, item.ratingKey, item.title);
+				if (!details) throw new PlexError('not_found');
+				const keys = videos.map((v) => v.ratingKey);
+				nav.push({
+					kind: 'player',
+					request: {sourceId, details, mediaId: null, startAt: resumeSeconds(details.viewOffsetMs, details.durationMs) ?? 0, playlist: {folderRef, items: videos.map((v) => ({ratingKey: v.ratingKey, title: v.title})), index: Math.max(0, keys.indexOf(item.ratingKey))}},
+				});
+			} catch (error) {
+				setVideoError(error);
+			}
+		},
+		[open, sourceId, folderRef, videos, nav]
+	);
 	const showPhotos = useCallback(() => setPhotosOpen(true), []);
 	const hidePhotos = useCallback(() => setPhotosOpen(false), []);
 	const retry = useCallback(() => {
@@ -154,7 +205,7 @@ export const PlexFolder: React.FC<{nav: PlexNavigation; sourceId: string; folder
 	return (
 		<Page spotlightId={FOLDER_ID} title={name} subtitle={open?.source.name ?? null} onBack={nav.back}>
 			{listing.loading && <Notice>{t('network_share_loading')}</Notice>}
-			<ErrorLine error={server.error || listing.error} onRetry={retry} />
+			<ErrorLine error={server.error || listing.error || videoError} onRetry={retry} />
 			{entries && entries.length === 0 && <Notice>{t('network_share_empty_folder')}</Notice>}
 			{(folders.length > 0 || photos.length > 0) && (
 				<div className={css.grid}>
