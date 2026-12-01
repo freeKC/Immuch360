@@ -32,7 +32,8 @@ Immuch360 is a gallery, and it is also a free media player: it plays what the of
   - Android TV, Google TV: the Media3 player of phones, turned with the arrows; from build 27 a video beyond the decoders of the TV asks first, and the player names the cause when it cannot play it.
   - LG webOS TVs: played flat for now, with a message.
   - Windows (from desktop build 3): the app's own 360° player (libmpv), turned with the mouse or the arrows, zoomed with the wheel, seeking, audio track choice, buffering indicator; smooth on a dedicated graphics chip, at most 2880 pixels wide and slower for 5.7K H.264 on an integrated one.
-  - Linux and macOS (from desktop build 6): played flat, with a message; the 360° player is Windows only for now.
+  - Linux (from desktop build 38): the same 360° player, checked by the project's CI with software rendering, not yet on a real graphics card or a Wayland desktop; raw files, the stabilisation and 3D 360° not tried with real files yet. Desktop builds 6 to 37 played them flat.
+  - macOS (from desktop build 6): played flat, with a message; the 360° player is not on macOS yet.
 - **3D 360° (top and bottom, side by side)**
   - Android phones: left eye, layout button.
   - iPhone, iPad: same.
@@ -435,7 +436,7 @@ Every limit the [user guide](user-guide.md) gives, in one list. Each item links 
 ### macOS and Linux
 
 - Packages from desktop build 5 (a .deb, an .rpm, a macOS app), built by the project's CI, early previews: [macOS and Linux](platform-support.md#macos-and-linux).
-- From desktop build 6, flat videos play; 360°, 3D, VR180 and raw dual lens videos play flat with a message, since the 360° player is Windows only: [macOS and Linux](platform-support.md#macos-and-linux).
+- From desktop build 6, flat videos play; 360°, 3D, VR180 and raw dual lens videos play flat with a message on macOS, and on Linux until desktop build 37; from desktop build 38 Linux has the 360° player, checked by the project's CI with software rendering, not yet on a real graphics card or a Wayland desktop: [macOS and Linux](platform-support.md#macos-and-linux).
 - No computer share, no probe of the graphics chip's decoders, and on Linux no watching of folders: [macOS and Linux](platform-support.md#macos-and-linux).
 - Linux: without a secret service the app keeps its secrets for the session only (from desktop build 7 without the waits of 25 seconds of earlier builds); the graphics chip draws the videos on X11 sessions from desktop build 7, checked in the CI only; on Fedora, camera videos need the FFmpeg of RPM Fusion: [Linux](user-guide.md#linux).
 - Linux has run under WSLg and in the CI's containers only, macOS on the CI's Mac only; on both, the Immich server gallery, the shares, Plex, the Tapo cameras, Apple spatial photos and the upload to Immich are in the sources and built by the CI, not checked there yet; the macOS app is not signed nor notarized: [Known issues](known-issues.md#macos-and-linux).
