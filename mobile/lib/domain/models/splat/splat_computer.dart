@@ -237,6 +237,20 @@ class SplatFrameAnswer {
   };
 }
 
+/// The name the splat viewer's info sheet may show for [gpu] when the web view masks its renderer (WebKitGTK and
+/// WKWebView say "Apple GPU" whatever draws): the chip the app found in its list of the cards; null when the kind is
+/// not known or for the Mac's placeholder name (the page keeps "Apple GPU" there)
+String? splatGpuPageName(SplatGpu? gpu) {
+  final name = gpu?.name?.trim();
+  if (gpu == null || gpu.kind == SplatGpuKind.unknown || name == null || name.isEmpty || name == splatMacGpuName) {
+    return null;
+  }
+  return name;
+}
+
+/// The name the choice of the chip gives a Mac (its chip shares the memory; no probe runs there)
+const splatMacGpuName = 'Mac';
+
 /// The reduced copy offered for a whole splat of [gaussians] that stopped the viewer: the cap of the chips that share
 /// the memory, or half the splat under it, rounded down to 10,000 and at least [splatFrameWatchFloor]; null when the
 /// splat is no larger than that

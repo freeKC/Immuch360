@@ -7,12 +7,16 @@
 #   - on the bare container, --immuch360-check must fail and say which packages to install, with the command of this
 #     distribution (AppRun); that very command is then run, as a user would copy it (without sudo, as root, with the
 #     flag that answers yes), and nothing else of the app's libraries is installed;
-#   - --immuch360-check then passes: every library of every ELF file of the AppImage is found, and libmpv;
+#   - --immuch360-check then passes: every library of every ELF file of the AppImage is found, and libmpv; the
+#     container has no WebKitGTK 4.1 or libsoup 3 (the commands name neither), so the AppImage's own are used, and the
+#     check says so;
 #   - the AppImage holds its desktop entry (valid for desktop-file-validate, the dedicated graphics card asked for,
 #     no TryExec), its icon, its AppStream description, the MIME types of the raw camera files, the licence and the
 #     notice of the app and of libsmb2 with its corresponding source, and the notice and the corresponding source of
 #     the runtime;
 #   - the AppImage started with --appimage-extract-and-run on a virtual screen still runs after 20 seconds;
+#   - with SPLAT=<a small .spz> in the environment, the app started with it shows it in the splat viewer, a window
+#     of the WebKitGTK of the AppImage (splat_smoke.sh, next to this script), output in OUT/splat;
 #   - with CLIP, the app plays it on a virtual screen (video_smoke.sh, next to this script), with the distribution's
 #     libmpv. Where the distribution's FFmpeg has no H.264 decoder of its own (Fedora, openSUSE: OpenH264 at best, the
 #     noopenh264 stub at worst), the H.264 clip is played first and FALLBACK, the same picture in Theora,
@@ -24,7 +28,8 @@
 #
 #   docker run --rm -v "$PWD/dist:/pkgs:ro" -v "$PWD/.github/desktop/packaging/linux:/check:ro" \
 #     -v "$PWD/mobile/test/fixtures/video:/clips:ro" -v "$PWD/video-smoke:/out" archlinux:latest \
-#     sh /check/check_appimage.sh /pkgs/Immuch360-Desktop-<label>-linux-x86_64.AppImage \
+#     [-v "$PWD/mobile/test/fixtures/splat_viewer:/splats:ro" -e SPLAT=/splats/room_floor.spz] \
+#     sh /check/check_appimage.sh /pkgs/Immuch360-Desktop-<label>-x86_64.AppImage \
 #     [/clips/flat-6s.mp4 [/out [/clips/flat-6s-theora.mkv]]]
 #
 # Run as root inside the container; exit 1 on the first failed check.
@@ -63,25 +68,25 @@ case "$family" in
     quiet /tmp/refresh.log pacman -Syu --noconfirm
     yes_flag=--noconfirm
     check_tools() { quiet /tmp/tools.log pacman -S --needed --noconfirm desktop-file-utils "$@"; }
-    extra="xorg-server-xvfb xorg-xauth mesa xorg-xwd xorg-xwininfo sqlite findutils"
+    extra="xorg-server-xvfb xorg-xauth mesa xorg-xwd xorg-xwininfo sqlite findutils xdotool"
     ;;
   fedora)
     yes_flag=-y
     check_tools() { quiet /tmp/tools.log dnf install -y -q desktop-file-utils "$@"; }
-    extra="xorg-x11-server-Xvfb xorg-x11-xauth mesa-dri-drivers xwd xwininfo sqlite findutils"
+    extra="xorg-x11-server-Xvfb xorg-x11-xauth mesa-dri-drivers xwd xwininfo sqlite findutils xdotool"
     ;;
   debian)
     export DEBIAN_FRONTEND=noninteractive
     quiet /tmp/refresh.log apt-get update
     yes_flag=-y
     check_tools() { quiet /tmp/tools.log apt-get install -y --no-install-recommends desktop-file-utils "$@"; }
-    extra="xvfb xauth libgl1-mesa-dri x11-apps x11-utils sqlite3"
+    extra="xvfb xauth libgl1-mesa-dri x11-apps x11-utils sqlite3 xdotool"
     ;;
   suse)
     quiet /tmp/refresh.log zypper --non-interactive refresh
     yes_flag=--non-interactive
     check_tools() { quiet /tmp/tools.log zypper --non-interactive install --no-recommends desktop-file-utils "$@"; }
-    extra="xvfb-run xorg-x11-server-Xvfb xauth Mesa-dri xwd xwininfo sqlite3 findutils"
+    extra="xvfb-run xorg-x11-server-Xvfb xauth Mesa-dri xwd xwininfo sqlite3 findutils xdotool"
     ;;
 esac
 
@@ -117,7 +122,14 @@ echo "$commands" | while read -r line; do
 done
 
 echo "-- the check of the libraries once they are installed"
-"$appimage" --appimage-extract-and-run --immuch360-check | sed 's/^/  /'
+"$appimage" --appimage-extract-and-run --immuch360-check >/tmp/check-installed.txt 2>&1 || {
+  sed 's/^/  | /' /tmp/check-installed.txt
+  echo "  the check still fails once the commands were run"
+  exit 1
+}
+sed 's/^/  /' /tmp/check-installed.txt
+grep -q "^WebKitGTK: the AppImage's" /tmp/check-installed.txt \
+  || { echo "  the container has no WebKitGTK of its own: the AppImage's must be the one used"; exit 1; }
 
 echo "-- the files of the AppImage"
 check_tools $extra
@@ -125,7 +137,7 @@ check_tools $extra
 root="$work/squashfs-root"
 for file in AppRun .DirIcon com.aprogsys.immuch360.desktop com.aprogsys.immuch360.png fallback/xdg-user-dir \
   immuch360/immuch360 immuch360/lib/libsmb2.so immuch360/lib/libimmuch_sbs_codec.so \
-  usr/share/applications/com.aprogsys.immuch360.desktop usr/share/metainfo/com.aprogsys.immuch360.metainfo.xml \
+  usr/share/applications/com.aprogsys.immuch360.desktop usr/share/metainfo/com.aprogsys.immuch360.appdata.xml \
   usr/share/mime/packages/com.aprogsys.immuch360.xml usr/share/icons/hicolor/256x256/apps/com.aprogsys.immuch360.png \
   usr/share/doc/immuch360/copyright usr/share/licenses/immuch360/LICENSE \
   usr/share/licenses/immuch360/libsmb2/NOTICE usr/share/licenses/immuch360/libsmb2/LICENCE-LGPL-2.1.txt \
@@ -170,6 +182,16 @@ else
 fi
 wait "$pid" 2>/dev/null || true
 sed 's/^/  | /' /tmp/start.log | tail -n 12
+if grep -q 'cannot start' /tmp/start.log; then
+  echo "  the AppRun said it cannot start"
+  exit 1
+fi
+
+if [ -n "${SPLAT:-}" ]; then
+  echo "-- a splat shown on a virtual screen, in a window of the WebKitGTK of the AppImage"
+  xvfb-run -a -s "-screen 0 1280x800x24" sh "$(dirname "$0")/splat_smoke.sh" "$root/AppRun" "$SPLAT" \
+    "$smoke_out/splat"
+fi
 
 if [ -n "$clip" ]; then
   echo "-- the machine and the video stack"

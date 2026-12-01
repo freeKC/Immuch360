@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { fill, parseSession } from '../../assets/splat_viewer/session.js';
+import { fill, gpuName, parseSession } from '../../assets/splat_viewer/session.js';
 
 test('a full session', () => {
   const session = parseSession({
@@ -54,4 +54,21 @@ test('the first frames are watched only when the app asks (a computer that shows
   assert.equal(parseSession({ scene: { url: 'x' }, watch: null }).watch, null);
   assert.deepEqual(parseSession({ scene: { url: 'x' }, watch: { floor: 150000 } }).watch, { floor: 150000 });
   assert.deepEqual(parseSession({ scene: { url: 'x' }, watch: {} }).watch, { floor: 150000 });
+});
+
+test('the graphics line: the unmasked name, else the chip the app knows, never "Apple GPU" off an Apple system', () => {
+  // WebView2 on Windows and Chrome on Android unmask the name
+  const angle = 'ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU (0x000028A0) Direct3D11 vs_5_0 ps_5_0, D3D11)';
+  assert.equal(gpuName(angle, 'Other', false), angle);
+  // WebKitGTK says "Apple GPU" whatever draws (30 November 2026: Mesa's software renderer under Xvfb)
+  assert.equal(gpuName('Apple GPU', 'NVIDIA GeForce RTX 4060 Laptop GPU', false), 'NVIDIA GeForce RTX 4060 Laptop GPU');
+  assert.equal(gpuName('Apple GPU', null, false), null);
+  assert.equal(gpuName('WebKit WebGL', '  ', false), null);
+  assert.equal(gpuName('', null, false), null);
+  assert.equal(gpuName(undefined, null, true), null);
+  // On a Mac the masked name is right
+  assert.equal(gpuName('Apple GPU', null, true), 'Apple GPU');
+  assert.equal(parseSession({ scene: { url: 'x' }, gpu: ' Intel(R) UHD Graphics 620 ' }).gpu, 'Intel(R) UHD Graphics 620');
+  assert.equal(parseSession({ scene: { url: 'x' } }).gpu, null);
+  assert.equal(parseSession({ scene: { url: 'x' }, gpu: 5 }).gpu, null);
 });

@@ -8,11 +8,13 @@
 
 **你的媒體。任何螢幕。盡覽視角。**
 
-<p align="center">🌐 <a href="https://immuch360.com/zh-hant/"><b>immuch360.com</b></a></p>
+<p align="center">🌐 <a href="https://immuch360.com/zh-hant/"><b>immuch360.com</b></a> · ▶️ <a href="https://www.youtube.com/@immuch360"><b>YouTube 上的影片</b></a></p>
 
 來自你的裝置、NAS、Immich 伺服器、攝影機和無人機的平面、360° 與 3D 照片和影片。不需要帳號。Immuch360 是一款免費開源的應用程式，它直接在照片和影片所在的位置讀取它們，並以最合適的檢視器播放每一個檔案：平面顯示、成為可環顧四周的球形、以 3D 顯示，或在頭戴裝置中環繞你四周。它可在手機、平板、電視、Meta Quest 頭戴裝置和電腦上執行。它的網站 [immuch360.com](https://immuch360.com/zh-hant/) 以 89 種語言展示它在每種螢幕上的功能。
 
 **Samsung 電視應用程式的新功能，版本 0.5.0。** 在 Samsung 電視上，[「網路共用」中的 Plex](#watch-your-plex-films-on-a-samsung-tv) 接近 Android TV 應用程式的 Plex：不需登入即可找到你家用網路上的 Plex 伺服器（當你的 Immich 伺服器也在其中時）、家以外的位址、每台伺服器的名稱和起始媒體庫、彙集你各伺服器的「電影」、包含背景圖、演員、檔案大小和其 Wikipedia 文章導言的電影頁面、在海報上按住 OK 即可播放、在資料夾的影片之間使用「上一張」和「下一步」、轉換設定、慢速連線時的建議、Dolby Vision 提示、由你的 Plex 伺服器燒入畫面的以圖片繪製的字幕，以及沒有 Immich 伺服器的 Plex（「不連線伺服器使用」）。尚未在 Samsung 電視上或以真正的 Plex 伺服器試過：已由專案的測試及其 CI 針對一台模擬的 Plex 伺服器驗證。LG 電視的 Plex 維持原樣。
+
+**桌面版 build 38，版本 3.4.8 的新功能。** 在 Linux 上，[AppImage](#linux) 內附 WebKitGTK 4.1 和 libsoup 3 及其函式庫，在系統缺少它們時使用，因此能在沒有它們的系統上啟動；它的名稱不再包含「linux」，並帶有供 AppImageUpdate 使用的更新資訊，旁邊附有一個 .zsync。已由 CI 以 AppImage 目錄的測試在他們測試所用的 Ubuntu 22.04（沒有 WebKitGTK 4.1、libsoup 3 或 libmpv）上以及五個發行版的容器中驗證，潑濺檢視器在其中顯示了一個潑濺；尚未在 Linux 桌面上試過。Linux 的潑濺檢視器不再把圖形晶片稱為「Apple GPU」，這是 WebKitGTK 不論實際由什麼繪製都會回報的名稱，影片的詳細資料則會為更清晰的畫面顯示「這台電腦預設關閉」。在 Linux 上，360° 播放器現在會以你可以轉動的球形顯示 360° 影片，已由專案的 CI 以軟體渲染驗證，尚未在真實顯示卡或 Wayland 桌面上試過；在 Linux 上拼接的 360° 相機原始檔案、防震和 3D 360° 影片尚未以真實檔案試過。在 macOS 上，360° 影片仍以平面方式播放，播放器現在會說明 360° 影片在此系統上暫時以平面方式播放，360° 照片則以 360° 顯示，不再說明拼接失敗。手機、電視和 Quest 仍使用 build 53。
 
 **桌面版 build 37（版本 3.4.8）新功能。** 在電腦上，比視窗小的平面影片會依顯示的大小繪製，[放大效果比單純拉伸更精細](#a-sharper-picture-for-your-videos-on-a-computer)：在顯示卡自帶 4 GB 或以上記憶體的 Windows 電腦上預設開啟，在其他電腦上預設關閉，可以開啟。在 Windows 上，顯示卡驅動程式的放大功能（NVIDIA RTX Video Super Resolution 或 Intel Video Super Resolution）在驅動程式接受時預設開啟，使用 NVIDIA 顯示卡時，還要在 NVIDIA App 中也將其開啟。影片播放時，右上角選單中的「畫面增強」群組可開啟和關閉這兩項功能。[在影片上按兩下](#double-click-a-video-for-full-screen)會讓視窗進入全螢幕，從不縮放畫面，再按兩下即可恢復；照片仍保留按兩下放大。已在一台搭載 NVIDIA 顯示卡的 Windows 11 筆記型電腦上試過；尚未在 Mac、Linux 桌上型電腦、Intel 或 AMD 顯示卡或第二個螢幕上試過。手機、電視和 Quest 仍維持在 build 53。
 
@@ -107,8 +109,8 @@
 | 搭載 webOS 5.0 或更新版本的 **LG 電視** | [.ipk，版本 1.0.5](https://github.com/freeKC/Immuch360/releases/tag/webos-v1.0.5) · LG Content Store（審核中） | 版本 1.0.0 已於 10 月 24 日提交至 LG Content Store，自 10 月 26 日起接受 LG 測試；版本 1.0.1 自 10 月 27 日起在 GitHub 上提供，可用方向鍵縮放照片，並在照片仍在載入時提示，版本 1.0.2 隨 build 46 在 GitHub 上提供，在日文中把「登入」寫成 ログイン，版本 1.0.3 隨 build 47 推出，會在 DLNA 伺服器的資料夾含有電視直播頻道時提示，這些頻道它暫時還無法播放，版本 1.0.4 隨 build 48 推出，可用一個按鈕[旋轉側躺的影片](#on-an-lg-tv-webos)（尚未在 LG 電視上試過），版本 1.0.5 隨 build 49 推出，會在 DLNA 伺服器中列出裝 DLNA 外掛的 Jellyfin；在 LG 發布應用程式之前，可在 [Developer Mode](#lg-tvs-webos) 下安裝。版本 1.0.0 已在 LG Cloud Test Lab 的 webOS 25 電視上執行過 |
 | 搭載 Tizen 5.5 或更新版本的 **Samsung 電視** | [.wgt，版本 0.5.0](https://github.com/freeKC/Immuch360/releases/tag/tizen-v0.5.0) | 同一個電視應用程式的版本 0.5.0，需以你自己的 Samsung 憑證簽署，並在 [Developer mode](#samsung-tvs-tizen) 下安裝；0.1.0 已在一位測試者的 Samsung 電視上執行過，0.2.0 包含了那次執行後的修正，0.3.0 加入了 LG 版本 1.0.1 的照片縮放和 Loading 提示，0.3.1 加入了 LG 版本 1.0.2 的日文用語，0.3.2 會以正確方向播放用手機直拍的影片（[issue 17](https://github.com/freeKC/Immuch360/issues/17)），0.3.3 和 0.3.4 會[在回報影片為直立的電視上將其旋轉](#on-a-samsung-tv-tizen)，並加入手動旋轉的按鈕，0.3.5 和 0.3.6 則會把這類影片交給 Samsung 自己的播放器；在回報者的電視上，0.3.4 和 0.3.5 讓畫面仍然側躺，因為電視拒絕旋轉，而在那裡的解決方法是由你的 Immich 伺服器轉碼、以直立方式儲存的影片；0.4.0 帶來 [Plex](#watch-your-plex-films-on-a-samsung-tv)、它的電影、影集和播放器（尚未在 Samsung 電視上試過），0.5.0 則帶來 [Android TV 的 Plex 其餘大部分功能](#watch-your-plex-films-on-a-samsung-tv)，沒有 Immich 伺服器時也能使用（同樣尚未在 Samsung 電視上試過）；不在 Samsung 的商店中 |
 | <img src="../.github/readme/logos/meta.svg" width="22" alt="Meta" align="absmiddle"> **Meta Quest** 2、Pro、3 和 3S | [Horizon Store](https://www.meta.com/experiences/immuch360/1384208401440714/) · [APK](#meta-quest) | Horizon Store 上為 build 52（11 月 26 日發布，在播放影片時 2D 視窗以顯示器更新率重繪的 build 50 之後；接著是 build 53），GitHub 上為 build 53，附有[展示台模式](#kiosk-mode-for-an-exhibition-or-a-shop)、沉浸式畫面中[防震的原始 360° 影片](#stabilise-your-360-videos-with-the-cameras-gyroscope)、[由 libmpv 播放它無法解碼的電影](#watch-your-plex-films)，在 Quest 3 和 3S 上還有[高斯潑濺](#explore-gaussian-splats-in-a-meta-quest-3-or-3s)以及為平面照片加上的 [AI 立體感](#turn-one-photo-into-3d-a-scene-a-panorama)，自 build 49 起還有以你設定的大小[在大螢幕上瀏覽的照片](#browse-your-photos-on-the-big-screen-of-the-quest)，也能以幻燈片播放（專案尚未在頭戴裝置中試過），以及以 Quick Connect 登入的 [Jellyfin 和 Emby 伺服器](#watch-your-jellyfin-and-emby-libraries)（尚未在裝置上試過），以及自 build 51 起，Horizon OS 過舊、無法使用沉浸式檢視器的頭戴裝置會要求更新，而不是關閉應用程式（尚未在這樣的頭戴裝置上試過），以及自 build 53 起[大螢幕照片之間的交叉淡化或滑動，背景可選黑色、模糊或 passthrough](#browse-your-photos-on-the-big-screen-of-the-quest)（專案尚未在頭戴裝置中試過） |
-| <img src="../.github/readme/logos/windows.svg" width="22" alt="Windows" align="absmiddle"> **Windows** | [安裝程式或 ZIP](https://github.com/freeKC/Immuch360/releases/tag/desktop-v3.4.8-37) | 桌面版 build 37，已簽署：照片、平面和 360° 影片、共用、Plex、攝影機（已以模擬攝影機驗證）、用手機登入、一鍵旋轉照片、89 種語言的介面，以及由 AI [用你的照片製作 3D 照片、3D 場景和 360° 全景圖](#turn-one-photo-into-3d-a-scene-a-panorama)，包括你 NAS 上的照片；[高斯潑濺](#explore-gaussian-splats-on-your-phone-tablet-or-computer)的開啟、[用你的照片或影片製作](#make-a-splat-scene-from-your-photos-or-a-video-ai)和[保存在 Immich 中](#keep-a-splat-scene-on-your-immich-server)、[AV2 影片](#play-av2-videos-on-your-computer)、從桌面版 build 22 起的[潑濺場景品質選擇](#make-a-splat-scene-from-your-photos-or-a-video-ai)和[只需 3.5 GiB 可用顯示記憶體的 360° 全景圖](#turn-one-photo-into-3d-a-scene-a-panorama)，以及從桌面版 build 26 起[防震的原始 360° 影片](#stabilise-your-360-videos-with-the-cameras-gyroscope)和[具有立體感強度且邊緣更銳利的 3D 照片](#turn-one-photo-into-3d-a-scene-a-panorama)，從桌面版 build 27 起[電影的 Dolby TrueHD 音訊和 Blu-ray 字幕](#watch-your-plex-films)，從桌面版 build 28 起[在 PC VR 頭戴裝置中觀看你的影片](#watch-your-videos-in-a-pc-vr-headset-from-windows)（專案尚未在頭戴裝置中試過），以及從桌面版 build 29 起由 AI [用你的 2D 影片製作的 3D 影片](#turn-your-2d-videos-into-3d-on-your-computer)（尚未在 3D 螢幕或頭戴裝置中試過），以及從桌面版 build 31 起由 AI 製作的[更清晰照片副本](#make-a-photo-sharper-on-your-computer-ai)和由 AI [轉成 360° 3D 影片的 360° 影片](#a-360-video-turned-into-a-360-3d-video)，深度由顯示卡估算，直接使用你的伺服器和共用中的影片，並可按 Escape 鍵返回上一步，自桌面版 build 32 起[一鍵更新的 AI 元件](#update-the-ai-components-in-one-click)，自桌面版 build 33 起恢復正常運作的[增強（AI）](#make-a-photo-sharper-on-your-computer-ai)，以及自桌面版 build 34 起[以滾輪放大照片](#zoom-into-a-photo-with-the-wheel)、可用網路攝影機或滑鼠操作的[適用於 3D 照片和影片的 Spatial 2.5D](#see-your-3d-photos-and-videos-in-depth-on-your-computer)（已在一台 Windows 筆記型電腦上用網路攝影機試過，尚未在 Mac 或 Linux 桌上型電腦上試過），以及可處理共用和伺服器照片的增強（AI），也包括 360° 和 3D 照片，以及自桌面版 build 36 起的[複製和分享選單](#copy-and-share-your-photos-and-videos-with-other-programs)（分享選單已在一台 Windows 筆記型電腦上試過）、檢視器中的檔案名稱、照片的觸控板雙指捏合（已在該筆記型電腦上試過），以及開始前會檢查記憶體的重建細節，以及自桌面版 build 37 起[更清晰的影片畫面](#a-sharper-picture-for-your-videos-on-a-computer)（可使用顯示卡驅動程式的放大功能）和[在影片上按兩下切換全螢幕](#double-click-a-video-for-full-screen)（已在一台搭載 NVIDIA 顯示卡的 Windows 筆記型電腦上試過） |
-| <img src="../.github/readme/logos/apple.svg" width="22" alt="macOS" align="absmiddle"> <img src="../.github/readme/logos/linux.svg" width="22" alt="Linux" align="absmiddle"> **macOS 和 Linux** | [.deb, .rpm, AppImage, DMG](https://github.com/freeKC/Immuch360/releases/tag/desktop-v3.4.8-37) | 桌面版 build 37：照片、360° 照片和平面影片（360° 影片以平面方式播放）、Immich 伺服器和網路共用，以及由 AI 用你的照片製作的 [3D 照片和 3D 場景](#turn-one-photo-into-3d-a-scene-a-panorama)，Linux 上搭配 8 GB 顯示卡時還能產生 360° 全景圖，顯示卡只需有 3.5 GiB 可用，此外還有[高斯潑濺](#explore-gaussian-splats-on-your-phone-tablet-or-computer)和 [AV2 影片](#play-av2-videos-on-your-computer)（尚未在 Mac 上試過）；桌面版 build 11 已於 10 月 26 日在 Ubuntu 24.04 容器中和一台 Mac 上試過；從桌面版 build 27 起，macOS 上可播放電影的 Dolby TrueHD 音訊；從桌面版 build 29 起，在 Linux 和搭載 Apple 晶片的 Mac 上由 AI [用你的 2D 影片製作的 3D 影片](#turn-your-2d-videos-into-3d-on-your-computer)（尚未在 3D 螢幕或頭戴裝置中試過）；從桌面版 build 31 起，Linux 上有由 AI 製作的[更清晰照片副本](#make-a-photo-sharper-on-your-computer-ai)、TIFF 照片、會自行顯示新檔案的資料夾、在 4 GB 顯示卡上用你的照片製作的潑濺場景，以及以單眼平面顯示的 3D 影片，搭載 Apple 晶片的 Mac 上則有增強（AI）的「自然」等級（尚未在 Mac 上試過）；自桌面版 build 32 起，提供給其他 Linux 發行版的[一個 AppImage](#linux)，已由 CI 在 Arch Linux 和 openSUSE 上驗證；自桌面版 build 34 起，以滾輪放大、在 Linux 和 macOS 上適用於 3D 照片並在 macOS 上適用於 3D 影片的 [Spatial 2.5D](#see-your-3d-photos-and-videos-in-depth-on-your-computer)（尚未在 Mac 上或用網路攝影機試過），以及搭載 Apple 晶片的 Mac 上增強（AI）的「銳利化」等級（尚未在 Mac 上試過）；自桌面版 build 36 起，[複製和分享選單](#copy-and-share-your-photos-and-videos-with-other-programs)和觸控板雙指捏合（尚未在 Mac 或 Linux 桌上型電腦上試過）；自桌面版 build 37 起，預設關閉的[更清晰的影片畫面](#a-sharper-picture-for-your-videos-on-a-computer)和[在影片上按兩下切換全螢幕](#double-click-a-video-for-full-screen)（尚未在 Mac 或 Linux 桌上型電腦上試過）；macOS 版未簽署 |
+| <img src="../.github/readme/logos/windows.svg" width="22" alt="Windows" align="absmiddle"> **Windows** | [安裝程式或 ZIP](https://github.com/freeKC/Immuch360/releases/tag/desktop-v3.4.8-38) | 桌面版 build 38，已簽署：照片、平面和 360° 影片、共用、Plex、攝影機（已以模擬攝影機驗證）、用手機登入、一鍵旋轉照片、89 種語言的介面，以及由 AI [用你的照片製作 3D 照片、3D 場景和 360° 全景圖](#turn-one-photo-into-3d-a-scene-a-panorama)，包括你 NAS 上的照片；[高斯潑濺](#explore-gaussian-splats-on-your-phone-tablet-or-computer)的開啟、[用你的照片或影片製作](#make-a-splat-scene-from-your-photos-or-a-video-ai)和[保存在 Immich 中](#keep-a-splat-scene-on-your-immich-server)、[AV2 影片](#play-av2-videos-on-your-computer)、從桌面版 build 22 起的[潑濺場景品質選擇](#make-a-splat-scene-from-your-photos-or-a-video-ai)和[只需 3.5 GiB 可用顯示記憶體的 360° 全景圖](#turn-one-photo-into-3d-a-scene-a-panorama)，以及從桌面版 build 26 起[防震的原始 360° 影片](#stabilise-your-360-videos-with-the-cameras-gyroscope)和[具有立體感強度且邊緣更銳利的 3D 照片](#turn-one-photo-into-3d-a-scene-a-panorama)，從桌面版 build 27 起[電影的 Dolby TrueHD 音訊和 Blu-ray 字幕](#watch-your-plex-films)，從桌面版 build 28 起[在 PC VR 頭戴裝置中觀看你的影片](#watch-your-videos-in-a-pc-vr-headset-from-windows)（專案尚未在頭戴裝置中試過），以及從桌面版 build 29 起由 AI [用你的 2D 影片製作的 3D 影片](#turn-your-2d-videos-into-3d-on-your-computer)（尚未在 3D 螢幕或頭戴裝置中試過），以及從桌面版 build 31 起由 AI 製作的[更清晰照片副本](#make-a-photo-sharper-on-your-computer-ai)和由 AI [轉成 360° 3D 影片的 360° 影片](#a-360-video-turned-into-a-360-3d-video)，深度由顯示卡估算，直接使用你的伺服器和共用中的影片，並可按 Escape 鍵返回上一步，自桌面版 build 32 起[一鍵更新的 AI 元件](#update-the-ai-components-in-one-click)，自桌面版 build 33 起恢復正常運作的[增強（AI）](#make-a-photo-sharper-on-your-computer-ai)，以及自桌面版 build 34 起[以滾輪放大照片](#zoom-into-a-photo-with-the-wheel)、可用網路攝影機或滑鼠操作的[適用於 3D 照片和影片的 Spatial 2.5D](#see-your-3d-photos-and-videos-in-depth-on-your-computer)（已在一台 Windows 筆記型電腦上用網路攝影機試過，尚未在 Mac 或 Linux 桌上型電腦上試過），以及可處理共用和伺服器照片的增強（AI），也包括 360° 和 3D 照片，以及自桌面版 build 36 起的[複製和分享選單](#copy-and-share-your-photos-and-videos-with-other-programs)（分享選單已在一台 Windows 筆記型電腦上試過）、檢視器中的檔案名稱、照片的觸控板雙指捏合（已在該筆記型電腦上試過），以及開始前會檢查記憶體的重建細節，以及自桌面版 build 37 起[更清晰的影片畫面](#a-sharper-picture-for-your-videos-on-a-computer)（可使用顯示卡驅動程式的放大功能）和[在影片上按兩下切換全螢幕](#double-click-a-video-for-full-screen)（已在一台搭載 NVIDIA 顯示卡的 Windows 筆記型電腦上試過） |
+| <img src="../.github/readme/logos/apple.svg" width="22" alt="macOS" align="absmiddle"> <img src="../.github/readme/logos/linux.svg" width="22" alt="Linux" align="absmiddle"> **macOS 和 Linux** | [.deb, .rpm, AppImage, DMG](https://github.com/freeKC/Immuch360/releases/tag/desktop-v3.4.8-38) | 桌面版 build 38：照片、360° 照片和平面影片（360° 影片自桌面版 build 38 起在 Linux 上以球形播放，已由 CI 以軟體渲染驗證；在 macOS 上以平面方式播放）、Immich 伺服器和網路共用，以及由 AI 用你的照片製作的 [3D 照片和 3D 場景](#turn-one-photo-into-3d-a-scene-a-panorama)，Linux 上搭配 8 GB 顯示卡時還能產生 360° 全景圖，顯示卡只需有 3.5 GiB 可用，此外還有[高斯潑濺](#explore-gaussian-splats-on-your-phone-tablet-or-computer)和 [AV2 影片](#play-av2-videos-on-your-computer)（尚未在 Mac 上試過）；桌面版 build 11 已於 10 月 26 日在 Ubuntu 24.04 容器中和一台 Mac 上試過；從桌面版 build 27 起，macOS 上可播放電影的 Dolby TrueHD 音訊；從桌面版 build 29 起，在 Linux 和搭載 Apple 晶片的 Mac 上由 AI [用你的 2D 影片製作的 3D 影片](#turn-your-2d-videos-into-3d-on-your-computer)（尚未在 3D 螢幕或頭戴裝置中試過）；從桌面版 build 31 起，Linux 上有由 AI 製作的[更清晰照片副本](#make-a-photo-sharper-on-your-computer-ai)、TIFF 照片、會自行顯示新檔案的資料夾、在 4 GB 顯示卡上用你的照片製作的潑濺場景，以及以單眼平面顯示的 3D 影片，搭載 Apple 晶片的 Mac 上則有增強（AI）的「自然」等級（尚未在 Mac 上試過）；自桌面版 build 32 起，提供給其他 Linux 發行版的[一個 AppImage](#linux)，已由 CI 在 Arch Linux 和 openSUSE 上驗證；自桌面版 build 34 起，以滾輪放大、在 Linux 和 macOS 上適用於 3D 照片並在 macOS 上適用於 3D 影片的 [Spatial 2.5D](#see-your-3d-photos-and-videos-in-depth-on-your-computer)（尚未在 Mac 上或用網路攝影機試過），以及搭載 Apple 晶片的 Mac 上增強（AI）的「銳利化」等級（尚未在 Mac 上試過）；自桌面版 build 36 起，[複製和分享選單](#copy-and-share-your-photos-and-videos-with-other-programs)和觸控板雙指捏合（尚未在 Mac 或 Linux 桌上型電腦上試過）；自桌面版 build 37 起，預設關閉的[更清晰的影片畫面](#a-sharper-picture-for-your-videos-on-a-computer)和[在影片上按兩下切換全螢幕](#double-click-a-video-for-full-screen)（尚未在 Mac 或 Linux 桌上型電腦上試過）；自桌面版 build 38 起，為缺少 WebKitGTK 4.1 和 libsoup 3 的系統內附它們並帶有更新資訊的[一個 AppImage](#linux)（已由 CI 驗證，尚未在 Linux 桌上型電腦上試過）；macOS 版未簽署 |
 
 *狀態會在每次發行時更新；各商店有哪些版本、哪些正在審核以及每個 build 的資訊請見[發行狀態](../docs/immuch360/release-status.md)。網站 [immuch360.com](https://immuch360.com/zh-hant/) 以 89 種語言展示每種螢幕的功能、每項功能的操作說明以及各商店的連結。*
 
@@ -173,7 +175,7 @@
 
 **你需要：** 一台 Insta360、GoPro MAX 或 MAX 2、DJI Osmo 360 或 Osmo 360 II 相機、你的 NAS，以及這些螢幕上的 Immuch360：手機、平板、Android TV、Meta Quest、Windows。
 
-把相機記憶卡上的 .insp、.insv、.360 或 .osv 檔案原封不動地複製到你 NAS 的 SMB 或 WebDAV 共用；Immich 伺服器也接受 Insta360 的檔案。每個螢幕在播放時用寫在每個檔案中的校正資料進行拼接，不需要先在相機的應用程式中匯出任何東西。操作說明：[開啟 360° 相機的原始檔案](#open-the-raw-files-of-360-cameras)。
+把相機記憶卡上的 .insp、.insv、.360 或 .osv 檔案原封不動地複製到你 NAS 的 SMB 或 WebDAV 共用；Immich 伺服器也接受 Insta360 的檔案。每個螢幕在播放時用寫在每個檔案中的校正資料進行拼接，不需要先在相機的應用程式中匯出任何東西；自桌面版 build 38 起，在 Linux 電腦上這些影片的拼接尚未以真實檔案試過，macOS 電腦則暫時以平面方式播放這些影片。操作說明：[開啟 360° 相機的原始檔案](#open-the-raw-files-of-360-cameras)。
 
 #### 你的 Plex 和 DLNA 伺服器，在電視和頭戴裝置上
 
@@ -305,7 +307,7 @@ Plex 提供你媒體庫的原始檔案，所以 360° 影片仍是 360°，在�
 | 一鍵旋轉照片 | ✅ | ✅ | ✅ |
 | 以滾輪在指標周圍放大照片並拖曳移動（自桌面版 build 34 起，已由專案的測試驗證），以及用觸控板雙指捏合（自桌面版 build 36 起） | ✅ 雙指捏合已在一台筆記型電腦上試過 | ✅ 雙指捏合在 Wayland 下，尚未試過 | ✅ 雙指捏合尚未試過 |
 | 360° 照片（球形） | ✅ | ✅ | ✅ |
-| 360° 影片 | ✅ | 僅平面 | 僅平面 |
+| 360° 影片 | ✅ | ✅ 自桌面版 build 38 起，已由專案的 CI 以軟體渲染驗證，尚未在真實顯示卡或 Wayland 桌面上試過 | 僅平面 |
 | 從你停下的地方繼續播放的電影 | ✅ | ✅ | ✅ |
 | 影片來源：此裝置能解碼的檔案 | ✅ | ✅ | ✅ |
 | 比視窗小的平面影片的更清晰畫面（自桌面版 build 37 起） | ✅ 在 4 GB 或以上的顯示卡上預設開啟，已在一台筆記型電腦上試過 | ✅ 預設關閉，尚未在 Linux 桌上型電腦上試過 | ✅ 預設關閉，尚未在 Mac 上試過 |
@@ -313,7 +315,7 @@ Plex 提供你媒體庫的原始檔案，所以 360° 影片仍是 360°，在�
 | 在影片上按兩下切換全螢幕（自桌面版 build 37 起） | ✅ 已在一台筆記型電腦上試過 | ✅ 尚未在 Linux 桌上型電腦上試過 | ✅ 尚未在 Mac 上試過 |
 | 慢速伺服器：影片要等多久，以及原因 | ✅ | ✅ | ✅ |
 | AV2 影片 | ✅ | ✅ | ✅ 由 CI 檢查 |
-| 3D 和 VR180 | ✅ 單眼 | 照片單眼，影片單眼平面，自桌面版 build 31 起 | 照片單眼，影片單眼平面，自桌面版 build 31 起，由 CI 建置 |
+| 3D 和 VR180 | ✅ 單眼 | 照片單眼，影片單眼平面，自桌面版 build 31 起；3D 360° 和 VR180 影片自桌面版 build 38 起以球形播放，尚未以真實檔案試過 | 照片單眼，影片單眼平面，自桌面版 build 31 起，由 CI 建置 |
 | 依檔案名稱判斷的平面 3D、可移動的更清晰螢幕 | ❌ | ❌ | ❌ |
 | 供訪客使用的展示台模式 | ❌ | ❌ | ❌ |
 | PC VR 頭戴裝置：360°、180° 和平面影片 | ✅ 自桌面版 build 28 起，尚未在頭戴裝置中試過 | ❌ | ❌ |
@@ -330,8 +332,8 @@ Plex 提供你媒體庫的原始檔案，所以 360° 影片仍是 360°，在�
 | 由 360° 影片製作的 360° 3D 影片（AI） | ✅ 自桌面版 build 31 起，在顯示卡上 | ✅ 自桌面版 build 31 起，在處理器上，由 CI 執行 | ✅ 自桌面版 build 31 起，由 CI 建置，未在 Mac 上執行 |
 | 增強照片（AI）：銳利化、重建細節、自然 | ✅ 自桌面版 build 31 起：銳利化和重建細節在顯示卡上（重建細節：6 GB 獨立顯示卡），自然在處理器上（16 GB） | ✅ 同上，由 CI 建置，尚未在搭載顯示卡的 Linux 電腦上試過 | 自然在 Apple 晶片上，銳利化自桌面版 build 34 起（尚未在 Mac 上試過）；重建細節尚未提供 |
 | 對共用、DLNA、Plex、Jellyfin、Emby 和 Immich 伺服器中的照片使用增強（AI），360° 和 3D 照片維持原樣（自桌面版 build 34 起） | ✅ | ✅ 由 CI 建置 | ✅ 由 CI 建置，尚未在 Mac 上試過 |
-| Insta360、GoPro 和 DJI 原始檔案 | ✅ | ✅ 照片，影片平面 | ✅ 照片，影片平面 |
-| 以相機陀螺儀防震的原始 360° 影片 | ✅ 在 360° 播放器中，尚未以相機檔案試過 | ❌ | ❌ |
+| Insta360、GoPro 和 DJI 原始檔案 | ✅ | ✅ 照片；影片自桌面版 build 38 起拼接，尚未以真實檔案試過 | ✅ 照片，影片平面 |
+| 以相機陀螺儀防震的原始 360° 影片 | ✅ 在 360° 播放器中，尚未以相機檔案試過 | ✅ 自桌面版 build 38 起，尚未以真實檔案試過 | ❌ |
 | SMB、WebDAV、DLNA 共用 | ✅ | ✅ | ✅ |
 | Plex Media Server | ✅ | 🔧 CI | 🔧 CI |
 | 用你的 Plex 帳號登入（plex.tv） | ✅ 在瀏覽器中 | 🔧 CI | 🔧 CI |
@@ -357,7 +359,7 @@ Plex 提供你媒體庫的原始檔案，所以 360° 影片仍是 360°，在�
 
 *Linux 和 macOS：桌面版 build 11 已於 2026 年 10 月 26 日在 Ubuntu 24.04 上、在一個附有測試 Immich 伺服器和測試共用的容器中試過，作者也在一台 Mac 上試過。AI 相關各列使用為這些驗證製作的桌面版 build 13 程式碼 build，於 2026 年 10 月 27 日至 29 日完成：3D 照片由 Linux 應用程式在一台 Linux 電腦上的容器中製作，場景由 Windows 應用程式在一台搭載 RTX 4060 的筆電上製作，也由引擎在那台 Linux 電腦上製作，360° 全景圖在那台筆電上產生。build 33 至 39 的各列：月和年檢視已在一台執行桌面版 build 14 的 Windows 電腦上驗證，3D 版本已在專案的建置主機上寫入一個 Samba 共用和一個 WebDAV 共用，「瀏覽資料夾」已在 Android 16 模擬器上驗證，串流影片的啟動已在限速連線後方的 Android 模擬器上驗證，展示台模式和更清晰的平面螢幕已在執行 build 35 的 Quest 3 中驗證，build 39 的潑濺檔案已於 10 月 31 日在 Quest 3 的潑濺模組中驗證，電影和影片來源由專案的 CI 和建置主機上的測試檢查。build 41 和桌面版 build 21 的各列：潑濺已在 Galaxy S24+ 上、在一台配備 RTX 4060 的筆記型電腦上的 Windows 應用程式中，以及在 CI 容器中的 Linux 上驗證，潑濺場景由那台筆電製作，潑濺照片已在 Immich 3.3.0 和 3.2.4 測試伺服器上驗證，AV2 則已在那台筆電上、在 Ubuntu 22.04 和 24.04 容器中驗證，並在沒有螢幕的情況下於 CI 的 Mac 上驗證。build 42 和桌面版 build 22 的各列：防震由專案的 CI 和建置主機上的測試，以 Insta360 X3、X4 和 X5、GoPro MAX 及 DJI Osmo 360 相機範例檔案的動態軌道驗證，品質選擇由其測試以及在配備 RTX 4060 的筆電上對其訓練的測量驗證，iPhone 和 iPad 欄則依據 App Store 的 3.3.2 版本。build 46 和桌面版 build 26 的各列和儲存格：防震、立體感強度和更銳利的邊緣、用你的 Plex 帳號登入、裝置無法解碼的 Plex 電影、Chromecast 以及設定檔，由專案的 CI 和建置主機上的測試驗證，尚未在任何裝置上驗證。build 47 和桌面版 build 27 的各列和儲存格：Plex 電影的版本和音軌、Dolby TrueHD 和 Blu-ray 字幕，以及電池供電的 Tapo 攝影機，由專案的 CI 和建置主機上的測試驗證，尚未在任何裝置上驗證。build 48 和桌面版 build 28 的各列和儲存格：其他品牌的攝影機，由專案 CI 的測試和本機 RTSP 伺服器驗證；PC VR 頭戴裝置檢視，由專案 CI 在 Windows 上的測試驗證，沒有頭戴裝置；GoPro MAX 2 和 DJI Osmo 360 II，由專案以公開範例檔案進行的測試驗證；尚未在任何裝置上驗證。build 49 和桌面版 build 29 的各列和儲存格：Jellyfin 和 Emby 伺服器，在專案建置主機上的 Docker 中以 Jellyfin 12.4、Jellyfin 10.10 和 Emby 4.10 驗證；360° 影片操作方式，由專案在 Android 和 iOS 上的測試驗證；Quest 的大螢幕，由專案的測試和其 CI 的模擬器驗證；3D 影片，在專案的建置主機和 CI 上以實際的 FFmpeg 程式和模型驗證；尚未在任何裝置上驗證，也沒有任何 3D 影片在 3D 螢幕或頭戴裝置中看過。*
 
-✅ 該平台應用程式中已支援 · ❌ 該平台未提供 · 🔜 規劃中 · 🔧 CI 原始碼中已有，已由專案的 CI 在該系統上建置並啟動 · 僅平面：影片會以平面方式播放並顯示提示訊息，因為電腦上的 360° 影片渲染器目前僅支援 Windows；在 LG 電視上，webOS 能否把影片畫面交給球形渲染仍有待測量；在一位測試者的 Samsung 電視上，瀏覽器交給 3D 檢視的是黑色影格。「單眼」代表 3D 檔案在平面螢幕上只顯示左眼畫面。LG 和 Samsung 這兩欄是同一個獨立的電視應用程式：LG 版本 1.0.0，其共用和 Plex 已以真實伺服器驗證，攝影機已在專案的建置主機上以模擬攝影機驗證；以及 Samsung 版本 0.3.6。各項目在哪裡驗證過、還有哪些待確認，請見[功能](../docs/immuch360/features.md)、[平台支援](../docs/immuch360/platform-support.md)和[相容性](../docs/immuch360/compatibility.md)。
+✅ 該平台應用程式中已支援 · ❌ 該平台未提供 · 🔜 規劃中 · 🔧 CI 原始碼中已有，已由專案的 CI 在該系統上建置並啟動 · 僅平面：影片會以平面方式播放並顯示提示訊息，因為電腦上的 360° 影片渲染器在 macOS 上尚未提供；在 LG 電視上，webOS 能否把影片畫面交給球形渲染仍有待測量；在一位測試者的 Samsung 電視上，瀏覽器交給 3D 檢視的是黑色影格。「單眼」代表 3D 檔案在平面螢幕上只顯示左眼畫面。LG 和 Samsung 這兩欄是同一個獨立的電視應用程式：LG 版本 1.0.0，其共用和 Plex 已以真實伺服器驗證，攝影機已在專案的建置主機上以模擬攝影機驗證；以及 Samsung 版本 0.3.6。各項目在哪裡驗證過、還有哪些待確認，請見[功能](../docs/immuch360/features.md)、[平台支援](../docs/immuch360/platform-support.md)和[相容性](../docs/immuch360/compatibility.md)。
 
 在 AI 相關各列中，「可讀取」表示裝置開啟電腦製作的檔案，自己不產生任何內容：3D 照片以左右並排的兩眼畫面顯示，場景顯示為其照片並附一個小小的 3D 場景標記，全景圖在 360° 檢視器中開啟。它的 AI 標示包括「AI 360°」標記、「相片邊緣以外的部分由 AI 生成」這句話以及原始照片的框線，發展藍圖會把它們帶到 iPhone、iPad、LG 和 Samsung 應用程式中。只有電腦和 Quest 會產生內容。這些列的驗證情況寫在[操作說明](#turn-one-photo-into-3d-a-scene-a-panorama)中。
 
@@ -368,7 +370,7 @@ Plex 提供你媒體庫的原始檔案，所以 360° 影片仍是 360°，在�
 - **搭載 Tizen 5.5 或更新版本的 Samsung 電視**：為 Samsung 電視打包的 LG 電視應用程式，版本 0.5.0，需自行簽署和安裝：一個供遙控器使用的 Immich 檢視器，手動輸入登入（伺服器位址，然後是電子郵件和密碼或 API 金鑰），支援投影片播放、球形上的 360° 照片、一鍵旋轉照片，以及一個說明電視支援哪些功能的「關於」頁面；用手機登入、共用和攝影機在它的發展藍圖中；360° 影片以平面方式播放，並顯示提示。版本 0.1.0 已在一位測試者搭載 Tizen 9 的 Samsung 電視上執行過：4K 以內的照片和影片可以播放，超過 4K 的都無法解碼，電視的瀏覽器交給 3D 檢視的是黑色影格。版本 0.2.0 包含了那次執行後的修正（超出電視解碼器能力或卡住的影片會顯示訊息，360° 影片以平面方式播放並顯示提示），已由專案的 CI 在代替電視的瀏覽器中驗證。版本 0.3.0 加入了 LG 版本 1.0.1 的照片縮放和 Loading 提示，0.3.1 加入了 LG 版本 1.0.2 的日文用語。版本 0.3.2 會以正確方向播放用手機直拍的影片，而 Samsung 的播放器過去會讓畫面側躺（[issue 17](https://github.com/freeKC/Immuch360/issues/17)）。版本 0.3.3 還會在回報影片為直立、卻把它畫成側躺的電視上旋轉影片，也就是該 issue 的情況，並在影片的頂部列加入「旋轉畫面」和「調整畫面大小」；0.3.4 提供它們 89 種語言的文字。在回報者的電視上，也就是一台搭載 Tizen 9.0 的 GQ65S90C，0.3.4 仍讓畫面側躺。版本 0.3.5 於 11 月 16 日發布，會把需要旋轉的影片交給 Samsung 自己的播放器 AVPlay，並以標準播放器作為備援（「Samsung 的影片播放器無法播放此影片：改由標準播放器播放。」）；在回報者的電視上它播放了影片，但電視拒絕旋轉，因此在那裡的解決方法是讓你的 Immich 伺服器轉碼該影片，以直立方式儲存。版本 0.3.6 隨 build 49 推出，是附上該通知 89 種語言版本的 0.3.5。尚無其他 Samsung 電視執行過 0.3.5 或 0.3.6。版本 0.4.0 在「網路共用」中加入 [Plex](#watch-your-plex-films-on-a-samsung-tv)：在 plex.tv/link 輸入代碼登入、媒體庫、電影和影集、電影頁面以及包含音軌的播放器，你的觀看位置會保存在你的 Plex 伺服器上；已針對一台模擬的 Plex 伺服器驗證，尚未在 Samsung 電視上試過。版本 0.5.0 帶來 [Android TV 應用程式中 Plex 的其餘大部分功能](#watch-your-plex-films-on-a-samsung-tv)，以及沒有 Immich 伺服器的 Plex；以相同方式驗證，同樣尚未在 Samsung 電視上試過。
 - **Meta Quest 2、Pro、3 和 3S**：應用程式以視窗形式顯示，並提供沉浸式畫面，從 build 30 起還有一張 Drone 卡片，可顯示由手機轉送的 DJI 無人機即時畫面，已首次隨 build 30 測試；HEVC 是可靠的編碼格式，H.264 在 Quest 3 上的上限約為 4096x2304；應用程式已在 Quest 3 上驗證。從 build 32 起，在 Quest 3 或 3S 上，AI 立體感可將平面照片以 3D 顯示，計算在頭戴裝置內完成；在電腦上製作的 3D 照片、場景和全景圖也會以 3D 開啟。從 build 33 起，有可移動的平面 3D 螢幕和展示台模式；從 build 38 起，沉浸式畫面中有會繼續播放的電影和 TIFF 照片；從 build 39 起，Quest 3 和 3S 上有高斯潑濺。從 build 46 起，Insta360、GoPro MAX 和 DJI Osmo 360 相機的原始 360° 影片會在沉浸式畫面中以防震方式播放，並且頭戴裝置無法解碼的 Plex 電影會用 libmpv 或透過你的 Plex 伺服器轉換播放，第一次立體感應會在約 4 s 而不是約 7 內顯示，並採用你選擇的強度。從 build 47 起，頭戴裝置無法解碼其音軌的 Plex 電影（例如 Dolby TrueHD）會改播另一條音軌並說明是哪一條，由 mpv 播放的 Dolby Vision 設定檔 5 電影會警告色彩可能不正確，電池供電的 Tapo 攝影機也能顯示即時畫面，僅影像。從 build 48 起，其他品牌的攝影機可顯示即時畫面，DJI Osmo 360 II 或 GoPro MAX 2 的原始影片會在沉浸式畫面中以防震方式播放。自 build 49 起，在大螢幕上開啟的照片會在你用左搖桿或面板瀏覽時保留你設定的大小和位置，也能以幻燈片播放；拉近的照片不再縮小，「立體感：標準」會改變所顯示照片上 AI 立體感的強度，照片的模糊副本可以填滿其後方的框架，以上專案尚未在頭戴裝置中試過；Jellyfin 或 Emby 伺服器可用 Quick Connect 新增。自 build 53 起，大螢幕的幻燈片會在照片之間交叉淡化或滑動，背景為在面板上選擇的黑色、模糊或 passthrough，手機傳送的 360° 項目則依你的選擇在頭戴裝置或視窗中開啟；專案尚未在頭戴裝置中試過。
 - **Windows 10 和 11**：此應用程式用資料夾取代圖庫，配備自己的影片播放器（libmpv）播放平面和 360° 影片，原始檔案由顯示晶片拼接，檔案和資料夾可以用應用程式開啟，或拖放到視窗上，並提供安裝程式或 ZIP，由 APROGSYS 簽署；從桌面版 build 13 起，「製作 3D（AI）」可在處理器上把你的照片變成 3D 照片和 3D 場景，在 8 GB 顯示卡上變成 360° 全景圖。從桌面版 build 16 起，「製作 3D（AI）」也可用於網路共用中的照片，從桌面版 build 17 起，影片會以這台電腦能解碼的檔案播放，從桌面版 build 18 起，電影會從你停下的地方繼續播放，從桌面版 build 19 起，慢速伺服器上的電影會繼續播放並說明等待的原因。從桌面版 build 20 起，即使有電影正在等待網路共用，視窗也會立即關閉：開啟中的電影會保存停下的位置，本次工作階段的記錄檔也會寫入。從桌面版 build 21 起，在有兩顆圖形晶片的筆記型電腦上，應用程式在較快的圖形晶片上執行，影片詳細資訊會說明電影是如何解碼的。同一個 build 可以開啟高斯潑濺、在 4 GB 顯示卡上用你的照片或影片製作潑濺場景，並播放 AV2 影片。從桌面版 build 22 起，360° 全景圖在顯示卡有 3.5 GiB 可用時就能開始，潑濺場景也有三種品質：頭戴裝置、精細和最高。從桌面版 build 26 起，360° 播放器會用相機陀螺儀為 Insta360、GoPro MAX 和 DJI Osmo 360 相機的原始 360° 影片防震，並且 3D 照片具有立體感強度且邊緣更銳利，設定也會保存在檔案中。從桌面版 build 27 起，電影會播放其 Dolby TrueHD 音訊和 Blu-ray（PGS）字幕，Plex 電影會提供其版本，Dolby Vision 設定檔 5 電影則會警告色彩可能不正確。從桌面版 build 28 起，「在頭戴裝置中觀看」會在 PC VR 頭戴裝置中，把你的 360° 和 180° 影片顯示在你周圍，把你的電影顯示在大螢幕上，透過 SteamVR、Meta Horizon Link、Virtual Desktop 或其他 OpenXR 執行環境（專案尚未在頭戴裝置中試過），其他品牌的攝影機可顯示即時畫面，個人資料選單中的 App Version 行會標示桌面版 build。從桌面版 build 29 起，「製作 3D（AI）」會在處理器上把 2D 影片轉成左右並排的 3D 影片，依初步估計每分鐘影片約需 10 到 30 分鐘，可暫停和繼續（尚未在 3D 螢幕或頭戴裝置中試過），Jellyfin 和 Emby 伺服器也有了自己的類型。從桌面版 build 31 起，「增強（AI）」可製作你照片的更清晰副本，360° 影片可變成 360° 3D 影片，3D 影片的深度透過 DirectML 由顯示卡估算，直接使用你的伺服器和共用中的影片，按 Escape 鍵可返回上一步。自桌面版 build 34 起，滾輪可以指標為中心放大照片，拖曳即可移動，Spatial 2.5D 讓 3D 照片和影片在螢幕上呈現深度，視角透過網路攝影機跟隨你的頭部，或用滑鼠操作（已在一台 Windows 筆記型電腦上用網路攝影機試過，尚未在 Mac 或 Linux 桌上型電腦上試過），「增強（AI）」可處理共用和伺服器中的照片，並讓 360° 和 3D 照片維持原樣。自桌面版 build 36 起，複製可把照片和影片放到剪貼簿供其他程式使用，分享會開啟一個列出每種分享方式的選單，檢視器會顯示檔案名稱，沒有音軌的影片會顯示「沒有聲音」，觸控板雙指捏合可放大照片，重建細節在開始前會檢查記憶體（分享選單和雙指捏合已在一台 Windows 筆記型電腦上試過）。自桌面版 build 37 起，比視窗小的平面影片會繪製得更清晰，在 4 GB 或以上的顯示卡上預設開啟，在驅動程式接受時會使用顯示卡驅動程式的放大功能（NVIDIA RTX Video Super Resolution 或 Intel Video Super Resolution），影片播放時，右上角選單中的「畫面增強」群組可開啟和關閉這兩項功能，在影片上按兩下會讓視窗進入全螢幕（已在一台搭載 NVIDIA 顯示卡的 Windows 筆記型電腦上試過）。
-- **Linux**：由專案的 CI 建置的 .deb 和 .rpm，已在 Ubuntu 22.04 和 24.04、Debian 12 以及 Fedora 40 和 44 上安裝並驗證；透過系統的 libmpv 顯示照片、360° 照片並播放平面影片（360°、3D 和原始影片會以平面方式播放並顯示提示訊息），從桌面版 build 7 起在 X11 工作階段中也走硬體繪製路徑；SMB 共用從 Ubuntu 22.04 和 Debian 12 起可用；在沒有金鑰圈（GNOME Keyring 或 KWallet）的情況下，應用程式第一次啟動時不再凍結 25 s：它只會在本次工作階段中保存密碼，並在設定中說明；從桌面版 build 13 起，「製作 3D（AI）」可在處理器上製作 3D 照片和場景，在 8 GB 顯示卡上產生 360° 全景圖（僅以小尺寸在 Intel 顯示晶片上試過）；已在 WSLg 和容器中驗證。從桌面版 build 16 起，「製作 3D（AI）」也可用於網路共用中的照片，從桌面版 build 17 起，影片會以這台電腦能解碼的檔案播放，從桌面版 build 18 起，電影會從你停下的地方繼續播放，從桌面版 build 19 起，慢速伺服器上的電影會繼續播放並說明等待的原因。從桌面版 build 20 起，即使有電影正在等待網路共用，視窗也會立即關閉：開啟中的電影會保存停下的位置，本次工作階段的記錄檔也會寫入。從桌面版 build 21 起，它可以開啟高斯潑濺並播放 AV2 影片。從桌面版 build 22 起，360° 全景圖在顯示卡有 3.5 GiB 可用時就能開始。從桌面版 build 26 起，3D 照片具有立體感強度且邊緣更銳利，設定也會保存在檔案中。從桌面版 build 27 起，Plex 電影會提供其版本，Dolby Vision 設定檔 5 電影則會警告色彩可能不正確。從桌面版 build 28 起，其他品牌的攝影機會透過系統的 libmpv 播放即時畫面，已由 CI 驗證，個人資料選單中的 App Version 行會標示桌面版 build。從桌面版 build 29 起，「製作 3D（AI）」會在處理器上把 2D 影片轉成左右並排的 3D 影片（尚未在 3D 螢幕或頭戴裝置中試過），Jellyfin 和 Emby 伺服器也有了自己的類型，已由 CI 驗證。從桌面版 build 31 起，可顯示 TIFF 照片（不含 DNG 和其他原始檔案），資料夾中的新檔案不必重新整理就會出現，可在 4 GB 顯示卡上製作潑濺場景，3D 影片以單眼平面播放，「增強（AI）」可製作你照片的更清晰副本，桌面項目會在有兩顆圖形晶片的筆記型電腦上要求使用較快的圖形晶片，而在使用其自身 FFmpeg 的 Fedora 上，應用程式會說明如何安裝 RPM Fusion 的 FFmpeg；TIFF 照片和 Avahi 公告已在 Ubuntu 24.04 容器中以 .deb 看到正常運作。自桌面版 build 32 起，AppImage 也能在其他發行版上執行，已由 CI 在 Arch Linux、openSUSE Tumbleweed、Ubuntu 22.04、Debian 12 和 Fedora 44 的容器中驗證，並會說明系統缺少哪些套件，附上安裝它們的指令。自桌面版 build 34 起，同樣的放大功能、透過 V4L2 用網路攝影機或用滑鼠操作的 3D 照片 Spatial 2.5D（2.5D 的 3D 影片將在之後的版本中推出），以及可處理共用和伺服器照片的「增強（AI）」。自桌面版 build 37 起，還有預設關閉的平面影片更清晰畫面，以及在影片上按兩下切換全螢幕（尚未在 Linux 桌上型電腦上試過）。
+- **Linux**：由專案的 CI 建置的 .deb 和 .rpm，已在 Ubuntu 22.04 和 24.04、Debian 12 以及 Fedora 40 和 44 上安裝並驗證；透過系統的 libmpv 顯示照片、360° 照片並播放平面影片（直到桌面版 build 37，360°、3D 和原始影片都以平面方式播放並顯示提示訊息；自桌面版 build 38 起，360° 影片以球形播放，已由專案的 CI 以軟體渲染驗證，尚未在真實顯示卡或 Wayland 桌面上試過，360° 相機的原始檔案和 3D 360° 影片尚未以真實檔案試過），從桌面版 build 7 起在 X11 工作階段中也走硬體繪製路徑；SMB 共用從 Ubuntu 22.04 和 Debian 12 起可用；在沒有金鑰圈（GNOME Keyring 或 KWallet）的情況下，應用程式第一次啟動時不再凍結 25 s：它只會在本次工作階段中保存密碼，並在設定中說明；從桌面版 build 13 起，「製作 3D（AI）」可在處理器上製作 3D 照片和場景，在 8 GB 顯示卡上產生 360° 全景圖（僅以小尺寸在 Intel 顯示晶片上試過）；已在 WSLg 和容器中驗證。從桌面版 build 16 起，「製作 3D（AI）」也可用於網路共用中的照片，從桌面版 build 17 起，影片會以這台電腦能解碼的檔案播放，從桌面版 build 18 起，電影會從你停下的地方繼續播放，從桌面版 build 19 起，慢速伺服器上的電影會繼續播放並說明等待的原因。從桌面版 build 20 起，即使有電影正在等待網路共用，視窗也會立即關閉：開啟中的電影會保存停下的位置，本次工作階段的記錄檔也會寫入。從桌面版 build 21 起，它可以開啟高斯潑濺並播放 AV2 影片。從桌面版 build 22 起，360° 全景圖在顯示卡有 3.5 GiB 可用時就能開始。從桌面版 build 26 起，3D 照片具有立體感強度且邊緣更銳利，設定也會保存在檔案中。從桌面版 build 27 起，Plex 電影會提供其版本，Dolby Vision 設定檔 5 電影則會警告色彩可能不正確。從桌面版 build 28 起，其他品牌的攝影機會透過系統的 libmpv 播放即時畫面，已由 CI 驗證，個人資料選單中的 App Version 行會標示桌面版 build。從桌面版 build 29 起，「製作 3D（AI）」會在處理器上把 2D 影片轉成左右並排的 3D 影片（尚未在 3D 螢幕或頭戴裝置中試過），Jellyfin 和 Emby 伺服器也有了自己的類型，已由 CI 驗證。從桌面版 build 31 起，可顯示 TIFF 照片（不含 DNG 和其他原始檔案），資料夾中的新檔案不必重新整理就會出現，可在 4 GB 顯示卡上製作潑濺場景，3D 影片以單眼平面播放，「增強（AI）」可製作你照片的更清晰副本，桌面項目會在有兩顆圖形晶片的筆記型電腦上要求使用較快的圖形晶片，而在使用其自身 FFmpeg 的 Fedora 上，應用程式會說明如何安裝 RPM Fusion 的 FFmpeg；TIFF 照片和 Avahi 公告已在 Ubuntu 24.04 容器中以 .deb 看到正常運作。自桌面版 build 32 起，AppImage 也能在其他發行版上執行，已由 CI 在 Arch Linux、openSUSE Tumbleweed、Ubuntu 22.04、Debian 12 和 Fedora 44 的容器中驗證，並會說明系統缺少哪些套件，附上安裝它們的指令。自桌面版 build 34 起，同樣的放大功能、透過 V4L2 用網路攝影機或用滑鼠操作的 3D 照片 Spatial 2.5D（2.5D 的 3D 影片將在之後的版本中推出），以及可處理共用和伺服器照片的「增強（AI）」。自桌面版 build 37 起，還有預設關閉的平面影片更清晰畫面，以及在影片上按兩下切換全螢幕（尚未在 Linux 桌上型電腦上試過）。自桌面版 build 38 起，AppImage 會為缺少 WebKitGTK 4.1 和 libsoup 3 的系統內附它們，名稱中不再有「linux」，並帶有更新資訊，已由 CI 以 AppImage 目錄的測試在他們測試所用的 Ubuntu 22.04（沒有 WebKitGTK 4.1、libsoup 3 或 libmpv）上驗證。
 - **macOS**：由專案的 CI 建置的 DMG 和 ZIP，通用二進位檔，未簽署（Gatekeeper 會詢問一次）；應用程式可以啟動，能開啟交給它的檔案和資料夾（包括來自 Finder 的），將機密資訊保存在登入鑰匙圈中，並以自帶的 libmpv 播放平面影片，以上最初在專案的 CI Mac 上驗證；2026 年 10 月 26 日，作者在一台 Mac 上試用了桌面版 build 11，運作正常。從桌面版 build 13 起，由專案的 CI 建置的 Mac 應用程式同樣在處理器上製作 3D 照片和場景，Mac 上的 360° 全景圖在發展藍圖中。從桌面版 build 16 起，「製作 3D（AI）」也可用於網路共用中的照片，從桌面版 build 17 起，影片會以這台電腦能解碼的檔案播放，從桌面版 build 18 起，電影會從你停下的地方繼續播放，從桌面版 build 19 起，慢速伺服器上的電影會繼續播放並說明等待的原因。從桌面版 build 20 起，即使有電影正在等待網路共用，視窗也會立即關閉：開啟中的電影會保存停下的位置，本次工作階段的記錄檔也會寫入。從桌面版 build 21 起，由專案的 CI 建置的 Mac 應用程式也可以開啟高斯潑濺並播放 AV2 影片，尚未在 Mac 上試過。從桌面版 build 26 起，它的 3D 照片具有立體感強度且邊緣更銳利，設定也會保存在檔案中。從桌面版 build 27 起，電影會播放其 Dolby TrueHD 音訊，Plex 電影會提供其版本，Dolby Vision 設定檔 5 電影則會警告色彩可能不正確。從桌面版 build 28 起，其他品牌的攝影機可播放即時畫面，已由 CI 驗證，個人資料選單中的 App Version 行會標示桌面版 build。從桌面版 build 29 起，在搭載 Apple 晶片的 Mac 上，「製作 3D（AI）」會把 2D 影片轉成左右並排的 3D 影片，由專案的 CI 建置，尚未在 Mac 上試過，Jellyfin 和 Emby 伺服器也有了自己的類型。從桌面版 build 31 起，3D 影片在 Apple 晶片上透過 Core ML 執行其深度模型，在 Intel Mac 上也提供，但速度較慢，「增強（AI）」的「自然」等級可在 Apple 晶片上製作你照片的更清晰副本，專案的 CI 也會在 Mac 上執行桌面版測試；以上都尚未在 Mac 上試過。自桌面版 build 34 起，同樣的放大功能、透過 Metal 的 3D 照片和影片 Spatial 2.5D，在 macOS 允許後可用網路攝影機，或用滑鼠操作，以及在 Apple 晶片上透過 Metal 引擎執行的「增強（AI）」「銳利化」等級，已由專案的 CI 在 GitHub 的虛擬 Mac 上執行；以上都尚未在 Mac 上試過。自桌面版 build 37 起，還有預設關閉的平面影片更清晰畫面，以及在影片上按兩下切換全螢幕；尚未在 Mac 上試過。
 
 <a id="what-you-can-do"></a>
@@ -460,7 +462,7 @@ Plex 提供你媒體庫的原始檔案，所以 360° 影片仍是 360°，在�
 <a id="windows"></a>
 ### Windows
 
-1. 從[桌面版發行版](https://github.com/freeKC/Immuch360/releases/tag/desktop-v3.4.8-37)下載 `Immuch360-Desktop-3.4.8-desktop.37-windows-x64-setup.exe`（可用 `SHA256SUMS.txt` 驗證），然後開啟它。安裝程式和 ZIP 都已簽署；Windows 會顯示發行者為 APROGSYS。由於這個發行者對 SmartScreen 來說還很新，它仍可能詢問一次：選擇「其他資訊」，再選擇「仍要執行」。
+1. 從[桌面版發行版](https://github.com/freeKC/Immuch360/releases/tag/desktop-v3.4.8-38)下載 `Immuch360-Desktop-3.4.8-desktop.38-windows-x64-setup.exe`（可用 `SHA256SUMS.txt` 驗證），然後開啟它。安裝程式和 ZIP 都已簽署；Windows 會顯示發行者為 APROGSYS。由於這個發行者對 SmartScreen 來說還很新，它仍可能詢問一次：選擇「其他資訊」，再選擇「仍要執行」。
 2. 選擇「僅為我安裝」（不需要系統管理員權限）或「為所有使用者安裝」，然後選擇安裝程式的語言，預設已選取 Windows 目前使用的語言。
 3. 從開始功能表啟動 Immuch360 Desktop。照片和影片可以在「開啟方式」中找到它（按右鍵點擊檔案，選擇開啟方式）；它絕不會把自己設為預設程式。新 build 第一次啟動可能需要長達一分鐘，因為 Windows 需要掃描檔案。
 4. Windows 10 或 11，64 位元。要更新時，只要開啟下一個 build 的安裝程式：你的登入狀態、資料夾和設定都會保留。自桌面版 build 24 起，個人資料選單中的更新通知會開啟網站的[下載頁面](https://immuch360.com/zh-hant/download/)。同一版本的 ZIP 是同一個應用程式的資料夾形式，可以解壓縮到任何位置，再從裡面啟動 `immuch360.exe`。在桌面版 build 4 至 8 啟動時因「duplicate column name: group_date」而停止的電腦上，build 9 能開啟該資料庫並保留你的資料。
@@ -468,13 +470,15 @@ Plex 提供你媒體庫的原始檔案，所以 360° 影片仍是 360°，在�
 <a id="linux"></a>
 ### Linux
 
-在 Ubuntu 22.04 或更新版本和 Debian 12 或更新版本上：`sudo apt install ./Immuch360-Desktop-3.4.8-desktop.37-linux-amd64.deb`；在 Fedora 40 或更新版本上：`sudo dnf install ./Immuch360-Desktop-3.4.8-desktop.37-linux-x86_64.rpm`，兩者都來自[桌面版發行版](https://github.com/freeKC/Immuch360/releases/tag/desktop-v3.4.8-37)。然後從應用程式中啟動 Immuch360 Desktop。它支援電腦的資料夾、照片和以球形顯示的 360° 照片，並透過系統的 libmpv（由套件一併安裝）播放平面影片（360°、3D 和原始影片以平面方式播放並顯示訊息）；SMB 共用從 Ubuntu 22.04 和 Debian 12 起可用。在 Fedora 上，相機影片需要 RPM Fusion 的 FFmpeg。若沒有 GNOME Keyring 或 KWallet，密碼只會在本次工作階段中保存，應用程式的設定中也會說明這一點。
+在 Ubuntu 22.04 或更新版本和 Debian 12 或更新版本上：`sudo apt install ./Immuch360-Desktop-3.4.8-desktop.38-linux-amd64.deb`；在 Fedora 40 或更新版本上：`sudo dnf install ./Immuch360-Desktop-3.4.8-desktop.38-linux-x86_64.rpm`，兩者都來自[桌面版發行版](https://github.com/freeKC/Immuch360/releases/tag/desktop-v3.4.8-38)。然後從應用程式中啟動 Immuch360 Desktop。它支援電腦的資料夾、照片和以球形顯示的 360° 照片，並透過系統的 libmpv（由套件一併安裝）播放平面影片（自桌面版 build 38 起，360° 影片以球形播放，已由專案的 CI 以軟體渲染驗證，尚未在真實顯示卡或 Wayland 桌面上試過；360° 相機的原始檔案和 3D 360° 影片尚未以真實檔案試過）；SMB 共用從 Ubuntu 22.04 和 Debian 12 起可用。在 Fedora 上，相機影片需要 RPM Fusion 的 FFmpeg。若沒有 GNOME Keyring 或 KWallet，密碼只會在本次工作階段中保存，應用程式的設定中也會說明這一點。
 
-在其他任何發行版上，包括 Arch Linux 和 openSUSE，同一發行版本中的 AppImage（自桌面版 build 32 起）無需安裝即可執行：用 `chmod +x Immuch360-Desktop-3.4.8-desktop.37-linux-x86_64.AppImage` 讓它可執行，然後啟動它。它會使用你系統中的 GTK 3、WebKitGTK 4.1、libsecret 和 libmpv，缺少其中之一時，會列出套件名稱並提供你發行版的指令，顯示在終端機或視窗中：例如在 Arch Linux 的精簡系統上為 `sudo pacman -S --needed gtk3 libepoxy webkit2gtk-4.1 libsoup3 mpv`，在 Fedora 上為 `sudo dnf install`，在 Debian 和 Ubuntu 上為 `sudo apt install`，在 openSUSE 上為 `sudo zypper install`。沒有 FUSE 時，請加上 `--appimage-extract-and-run`。它還不會自行更新：請從發行版本取得下一個。CI 已在 Arch Linux、openSUSE Tumbleweed、Ubuntu 22.04、Debian 12 和 Fedora 44 的乾淨容器中驗證它，並在其中播放了影片；尚未在 Linux 桌面上試過。
+在其他任何發行版上，包括 Arch Linux 和 openSUSE，同一發行版本中的 AppImage（自桌面版 build 32 起）無需安裝即可執行：用 `chmod +x Immuch360-Desktop-3.4.8-desktop.38-x86_64.AppImage` 讓它可執行，然後啟動它。它會使用你系統中的 GTK 3、libsecret 和 libmpv，自桌面版 build 38 起，它會為缺少 WebKitGTK 4.1 和 libsoup 3 的系統內附它們；缺少其中之一時，會列出套件名稱並提供你發行版的指令，顯示在終端機或視窗中：例如在 Arch Linux 的精簡系統上為 `sudo pacman -S --needed libglvnd gtk3 libdrm libepoxy mesa mpv`，在 Fedora 上為 `sudo dnf install`，在 Debian 和 Ubuntu 上為 `sudo apt install`，在 openSUSE 上為 `sudo zypper install`。沒有 FUSE 時，請加上 `--appimage-extract-and-run`。自桌面版 build 38 起，它帶有更新資訊，AppImageUpdate 會讀取這些資訊來取得下一個桌面版 build（尚未試過）；更早的 build 沒有更新資訊：請從發行版本取得下一個。直到桌面版 build 37，它的名稱都以 `-linux-x86_64.AppImage` 結尾。CI 已在 Arch Linux、openSUSE Tumbleweed、Ubuntu 22.04、Debian 12 和 Fedora 44 的乾淨容器中驗證它，並在其中播放了影片，桌面版 build 38 則以 AppImage 目錄的測試在他們測試所用的 Ubuntu 22.04（沒有 WebKitGTK 4.1、libsoup 3 或 libmpv）上驗證；尚未在 Linux 桌面上試過。
+
+**影片**：[在 Linux 上以一個 AppImage 檢視你的資料夾和 360° 照片](https://youtu.be/rJLjuIONbqs)（1 min，桌面版 build 37，在沒有顯示卡的 Linux 上錄製；[法語版](https://youtu.be/fBRY1EXoxEI)）。
 
 ### macOS
 
-從[桌面版發行版](https://github.com/freeKC/Immuch360/releases/tag/desktop-v3.4.8-37)開啟 `Immuch360-Desktop-3.4.8-desktop.37-macos.dmg`，將應用程式拖到「應用程式」資料夾（支援 Apple silicon 和 Intel，macOS 12 或更新版本）。它未簽署，因此 macOS 會詢問你一次：在 macOS 14 或更早版本中，按住 Control 點擊它並選擇開啟；在 macOS 15 或更新版本中，則要在「系統設定」的「隱私權與安全性」中選擇「仍要打開」。作者於 2026 年 10 月 26 日在一台 Mac 上試用了桌面版 build 11，運作正常；歡迎回報其他 Mac 和 macOS 版本上的情況。
+從[桌面版發行版](https://github.com/freeKC/Immuch360/releases/tag/desktop-v3.4.8-38)開啟 `Immuch360-Desktop-3.4.8-desktop.38-macos.dmg`，將應用程式拖到「應用程式」資料夾（支援 Apple silicon 和 Intel，macOS 12 或更新版本）。它未簽署，因此 macOS 會詢問你一次：在 macOS 14 或更早版本中，按住 Control 點擊它並選擇開啟；在 macOS 15 或更新版本中，則要在「系統設定」的「隱私權與安全性」中選擇「仍要打開」。作者於 2026 年 10 月 26 日在一台 Mac 上試用了桌面版 build 11，運作正常；歡迎回報其他 Mac 和 macOS 版本上的情況。
 
 <a id="how-to"></a>
 ## 操作說明
@@ -503,7 +507,7 @@ Immuch360 首先是一般照片和影片的圖庫與播放器，既不需要帳�
 <a id="explore-panoramas-360-vr180-and-3d"></a>
 ### 探索全景、360°、VR180 和 3D
 
-Immuch360 能辨識平面照片和影片、全景、360° 照片和影片、VR180、立體 3D、Apple 空間照片以及 DJI 無人機的 360° 球形照片，並以最合適的檢視器開啟每一個檔案。360° 照片會以球形開啟，你可以用手指或移動手機來轉動；360° 影片會在球形播放器中播放並附有聲音；VR180 檔案會繪製在半球上；立體 3D 檔案在平面螢幕上只顯示單眼畫面，在頭戴裝置中則顯示雙眼畫面。部分全景會保留原本的裁切範圍，畫面會從相機拍攝時的視角開始。伺服器未標記的檔案，也可以輕點一下以 360° 方式檢視。
+Immuch360 能辨識平面照片和影片、全景、360° 照片和影片、VR180、立體 3D、Apple 空間照片以及 DJI 無人機的 360° 球形照片，並以最合適的檢視器開啟每一個檔案。360° 照片會以球形開啟，你可以用手指或移動手機來轉動；360° 影片會在球形播放器中播放並附有聲音（在 Linux 電腦上自桌面版 build 38 起也是如此，已由專案的 CI 以軟體渲染驗證，尚未在真實顯示卡或 Wayland 桌面上試過；在 macOS 電腦上暫時以平面方式播放）；VR180 檔案會繪製在半球上；立體 3D 檔案在平面螢幕上只顯示單眼畫面，在頭戴裝置中則顯示雙眼畫面。部分全景會保留原本的裁切範圍，畫面會從相機拍攝時的視角開始。伺服器未標記的檔案，也可以輕點一下以 360° 方式檢視。
 
 <p align="center">
   <img src="../.github/readme/b19-sphere.jpg" width="260" alt="球面檢視器中的湖岸 360° 相片：左上角是關閉按鈕，右上角是 360°、3D 版面配置和陀螺儀按鈕">
@@ -686,6 +690,8 @@ build 52 和 53 都沒有變更電腦上可能已有的任何元件（53 為搭�
 
 同一個 Android 應用程式，第一次啟動就是深色主題，遙控器是唯一的輸入方式。在檢視器中，左右鍵可切換到上一個或下一個照片或影片，即使影片正在播放也可以；在 360° 照片或影片中，則用方向鍵環顧四周。
 
+**影片**：[你的 360° 照片和影片，從你的 NAS 到你的電視](https://youtu.be/X8KR8V6iTwg)（50 s，在 Google TV 模擬器上錄製；[法語版](https://youtu.be/zAZWev8KJfo)）。
+
 <p align="center">
   <img src="../.github/readme/tv-b21-sphere.jpg" width="440" alt="Google TV 上的球形檢視器：湖岸的 360° 全景，左上方是關閉按鈕，右上方是縮小、放大、360° 和 3D 按鈕，可用遙控器的方向鍵轉動畫面">
 </p>
@@ -773,7 +779,7 @@ Immich 自己的應用程式無法安裝在 LG 電視上。Immuch360 為搭載 w
 3. 在手機上滑動：下一張照片會顯示在電視上。幻燈片每 6 s 切換一次，會把影片播放到結束後才切換，並在影片暫停時等待。停止會在電視上關閉它，電視的遙控器仍可使用。
 4. Cast 裝置會收到伺服器上照片的 JPEG（包括 HEIC 和 RAW），以及它能播放的影片版本：當原始檔案無法在那裡播放時，就是你的 Immich 伺服器轉換的版本（「播放你的 Immich 伺服器轉換的版本」）。由手機轉送，因此在此期間請讓 Immuch360 在手機上保持開啟；你的工作階段永遠不會離開手機，而轉送只回應那台裝置。
 5. 共用或 Jellyfin 和 Emby 中的影片，會在擁有相同共用或伺服器的螢幕上開啟；否則清單會提示你先在那裡新增它。
-6. 自 build 53 起，360° 照片會在電視或電腦的 360° 檢視器中開啟，360° 影片則在其 360° 播放器中開啟；Meta Quest 會詢問一次「在頭戴裝置中」或「在視窗中」。手機上的下一個和上一個會關閉該視角並顯示下一個項目。
+6. 自 build 53 起，360° 照片會在電視或電腦的 360° 檢視器中開啟，360° 影片則在其 360° 播放器中開啟（在 Linux 電腦上自桌面版 build 38 起也是如此，已由專案的 CI 以軟體渲染驗證，尚未在真實顯示卡或 Wayland 桌面上試過；在 macOS 電腦上暫時以平面方式播放）；Meta Quest 會詢問一次「在頭戴裝置中」或「在視窗中」。手機上的下一個和上一個會關閉該視角並顯示下一個項目。
 7. 選取項目的動作中或相簿列中的「幻燈片播放到…」會逐一傳送它們，由手機的時鐘每 6 秒切換一次：請讓手機保持喚醒並開著應用程式。
 8. 未登入任何伺服器的螢幕會顯示「未登入（伺服器）」，並提供「讓（螢幕）登入（伺服器）」：兩台裝置會顯示相同的六位數，螢幕會詢問「以（手機）登入（伺服器）嗎？」並列出帳號，你在兩邊都接受後，它會取得自己的工作階段並顯示該項目。已登入的螢幕絕不會因此被登出。
 9. 只在手機上、尚未上傳的照片或影片會從手機本身傳送（「僅在這支手機上：Immuch360 會從這裡將它傳送到螢幕」），「從這支手機傳送」則會傳送螢幕無法以自己的帳號或共用開啟的項目。在此期間 Android 會顯示「正在傳送到（螢幕）」和停止按鈕；在 iPhone 和 iPad 上，請保持 Immuch360 開啟。
@@ -893,7 +899,7 @@ Immich 自己的應用程式無法安裝在 LG 電視上。Immuch360 為搭載 w
 
 選擇精細和最高時，`<name>_splat.spz` 保存整個場景，供電腦和手機使用，旁邊的 `<name>_splat.headset.spz` 則包含其中最強的 300,000 個高斯，是要在頭戴裝置中開啟的副本。數據和選擇的詳細說明請見[使用者指南](../docs/immuch360/user-guide.md#splat-scenes-the-quality-choice)。
 
-只有照片拍到的部分會被重建：沒有任何照片拍到的地方會保持空白或模糊。當能放到 3D 空間中的照片太少時，應用程式會說明原因以及需要重拍什麼。潑濺場景在配備獨立顯示卡的 Windows 上製作：內建顯示晶片、360° 照片和 360° 影片暫不支援。
+只有照片拍到的部分會被重建：沒有任何照片拍到的地方會保持空白或模糊。當能放到 3D 空間中的照片太少時，應用程式會說明原因以及需要重拍什麼。潑濺場景在配備獨立顯示卡的 Windows 上，以及自桌面版 build 31 起在 Linux 上（由 CI 在處理器上執行，尚未在配備顯示卡的 Linux PC 上試過）製作：內建顯示晶片、360° 照片和 360° 影片暫不支援。
 
 已在作者配備 RTX 4060 Laptop GPU 的筆記型電腦上驗證：一個房間用 150 張照片花了 12 分 18 秒，他自己用手機拍攝的一段一分鐘物體影片，130 張畫面中有 129 張已放置，物體也已擺正，花了 7 分 47 秒。三種品質已在那台筆電上僅用訓練程式測量過，對象是那個物體、一個以 8K 拍攝的地點和一個有 150 張照片的房間，對話框、檔案和頭戴裝置副本則由專案的測試驗證；應用程式本身尚未製作過任何精細或最高場景，製作功能產生的場景也尚未在頭戴裝置中開啟過。
 
@@ -909,7 +915,7 @@ Immich 伺服器不接受 .spz 或 .ply 檔案。Immuch360 會把潑濺場景保
 </p>
 
 1. 在電腦、Android 手機或平板的潑濺檢視器中，走到你喜歡的視角，然後點選「儲存至 Immich」：你看到的畫面會成為它的照片，出現在你時間軸中場景的日期上，以及「潑濺場景」相簿中。共用或資料夾中的多個潑濺：選擇它們，然後點選「上傳至 Immich」。.ply 會保存為 SPZ，壓縮時有輕微損失。
-2. 在你的時間軸中開啟這張照片，然後點選「探索潑濺場景」：在電腦、Android 手機或平板，或使用 GitHub build 的 Meta Quest 3 或 3S 上。每台裝置只下載場景一次（使用行動數據時，大型場景會先詢問），之後立即開啟，離線也可以。
+2. 在你的時間軸中開啟這張照片，然後點選「探索潑濺場景」：在電腦、Android 手機或平板，或 Meta Quest 3 或 3S 上。每台裝置只下載場景一次（使用行動數據時，大型場景會先詢問），之後立即開啟，離線也可以。
 3. 照片的一角帶有小小的 3D 標記，讓你在 Immich 和其他應用程式中分辨它；「設定」、「進階」中的「標記已儲存潑濺場景的相片」可讓之後的照片不加此標記。
 
 這些照片的編輯器和一鍵旋轉已停用：潑濺場景在其檢視器中用「擺正」轉動。Android TV、iPhone 和 iPad 會顯示照片並說明可在哪裡探索它；LG 和 Samsung 電視以及 Immich 應用程式會顯示照片。在 Immich 中編輯過的照片會保留其場景，場景從原始檔案開啟；由其他程式重新儲存的副本，例如通訊應用程式壓縮照片時，會失去場景。
@@ -994,7 +1000,7 @@ build 46 和 47 的限制：電影頁面、一個年份篩選、單部電影頁�
 1. 媒體庫、網路共用、+，以及「Jellyfin 或 Emby 伺服器」。你網路上的伺服器會自動出現，標示為 Jellyfin 或 Emby；點一下你的伺服器，或在「伺服器位址」中輸入其位址（`http://192.168.1.20:8096`，或反向代理後方的 `https://media.example.org/jellyfin`），然後按連線。
 2. 登入。「Quick Connect」會顯示一個六位數代碼和一個 QR code：在已登入該伺服器的手機或電腦上，開啟你的個人資料，然後開啟 Quick Connect，輸入代碼或掃描 QR code。電視和 Meta Quest 會先顯示 Quick Connect，這樣就不必用遙控器或在頭戴裝置中輸入任何內容。或選「使用者和密碼」；Emby 沒有 Quick Connect（「Emby 沒有 Quick Connect：請用使用者和密碼登入。」）。儲存：工作階段保存在裝置的安全儲存空間中，密碼則不保存在任何地方。
 3. 開啟一個媒體庫。電影會開啟其頁面：海報、年份、片長、檔案的串流資訊（一行）、在你停下之處的「從…繼續」（不論是在這裡還是在伺服器的應用程式中），以及「從頭播放」。影集會顯示其各季和各集，並有「下一集」。家庭影片和照片會依伺服器的列出方式顯示。
-4. 播放。應用程式會照檔案在伺服器磁碟上的原樣讀取，因此 360° 影片會以球形開啟，3D 電影在 Quest 中以 3D 播放，Windows 的 PC VR 檢視和 Android TV 則會像播放 NAS 上的檔案一樣播放。此裝置無法解碼的電影，在 Quest 和電腦上會用 libmpv 播放，在 Android 上則透過伺服器的轉換播放，與 Plex 相同（「設定」、「進階」中的「讓媒體伺服器轉換此裝置無法播放的內容」）。電影播放時，應用程式會每分鐘以及每次暫停時告訴伺服器你看到哪裡，因此在頭戴裝置中停下的電影可以在手機上繼續。自 build 52 起，[「播放到…」](#show-your-photos-and-videos-on-the-tv-from-your-phone)可把項目傳送到擁有相同伺服器的螢幕，或傳送到 Cast 裝置。
+4. 播放。應用程式會照檔案在伺服器磁碟上的原樣讀取，因此 360° 影片會以球形開啟（在 Linux 電腦上自桌面版 build 38 起也是如此，已由專案的 CI 以軟體渲染驗證，尚未在真實顯示卡或 Wayland 桌面上試過；在 macOS 電腦上暫時以平面方式播放），3D 電影在 Quest 中以 3D 播放，Windows 的 PC VR 檢視和 Android TV 則會像播放 NAS 上的檔案一樣播放。此裝置無法解碼的電影，在 Quest 和電腦上會用 libmpv 播放，在 Android 上則透過伺服器的轉換播放，與 Plex 相同（「設定」、「進階」中的「讓媒體伺服器轉換此裝置無法播放的內容」）。電影播放時，應用程式會每分鐘以及每次暫停時告訴伺服器你看到哪裡，因此在頭戴裝置中停下的電影可以在手機上繼續。自 build 52 起，[「播放到…」](#show-your-photos-and-videos-on-the-tv-from-your-phone)可把項目傳送到擁有相同伺服器的螢幕，或傳送到 Cast 裝置。
 
 **尚未提供**：依年份排列並具備篩選和搜尋的電影頁面、下載、在電影的各版本之間選擇、把音訊和字幕寫回伺服器、音樂、電視直播、收藏、播放清單和書籍、自我簽署的 https 憑證，以及 LG 和 Samsung 電視應用程式，它們保留 DLNA 類型，即裝 DLNA 外掛的 Jellyfin。Jellyfin 和 Emby 不會為 360° 相機的原始檔案建立索引：請把同一個資料夾新增為 SMB 或 WebDAV 共用來處理它們。
 
@@ -1216,7 +1222,7 @@ Insta360 相機的原始 .insp 照片和 .insv 影片（一個或兩個鏡頭，
 
 1. 把原始檔案放在應用程式能讀取的位置：SMB 或 WebDAV 共用、你的 Immich 伺服器（僅接受 .insp 和 .insv），或電腦的資料夾。Android 手機的圖庫不會列出原始檔案，因此複製到手機上的原始檔案既不會出現在圖庫中，也不會出現在應用程式中。
 2. 由兩個檔案組成的錄影，請把這兩個檔案放在一起：應用程式會在第一個檔案旁邊尋找另一個。
-3. 開啟檔案並點一下 360°。照片會顯示「Raw 360° file, stitched by the app」及其校準資料來源；影片則在播放時拼接。在 Android 手機、平板和電視上，以及自 build 46 起在 iPhone 和 iPad、Meta Quest 中和 Windows 上，Insta360、GoPro MAX 或 MAX 2、DJI Osmo 360 或 Osmo 360 II 影片也會[以相機陀螺儀防震播放](#stabilise-your-360-videos-with-the-cameras-gyroscope)。
+3. 開啟檔案並點一下 360°。照片會顯示「Raw 360° file, stitched by the app」及其校準資料來源；影片則在播放時拼接；自桌面版 build 38 起，在 Linux 電腦上的拼接尚未以真實檔案試過，在 macOS 電腦上則暫時以平面方式播放。在 Android 手機、平板和電視上，以及自 build 46 起在 iPhone 和 iPad、Meta Quest 中和 Windows 上，Insta360、GoPro MAX 或 MAX 2、DJI Osmo 360 或 Osmo 360 II 影片也會[以相機陀螺儀防震播放](#stabilise-your-360-videos-with-the-cameras-gyroscope)；自桌面版 build 38 起，在 Linux 電腦上的防震尚未以真實檔案試過。
 
 | 相機 | 原始檔案 | 拼接 | 防震 | 驗證依據 |
 |---|---|---|---|---|
@@ -1239,7 +1245,7 @@ Linux 和 macOS 會以平面方式播放原始影片，雙魚眼 .dng 檔案目�
 <a id="stabilise-your-360-videos-with-the-cameras-gyroscope"></a>
 ### 用相機陀螺儀為你的 360° 影片防震
 
-手持、在自行車上或在安全帽上拍攝的 360° 影片會晃動，地平線也會傾斜。相機會在原始檔案中記錄自身的動態，但不會為其像素防震。從 build 42 起，Android 手機、平板和電視的 360° 播放器會讀取這些由相機陀螺儀記錄的動態，並把每個畫面轉回來：地平線保持水平，震動消失，你轉彎時視角會隨道路前進。自 build 46 和桌面版 build 26 起，iPhone 和 iPad 的 360° 播放器、Meta Quest 的沉浸式畫面以及 Windows 的 360° 播放器也能這樣做。預設為開啟。Immich 應用程式沒有類似的功能。
+手持、在自行車上或在安全帽上拍攝的 360° 影片會晃動，地平線也會傾斜。相機會在原始檔案中記錄自身的動態，但不會為其像素防震。從 build 42 起，Android 手機、平板和電視的 360° 播放器會讀取這些由相機陀螺儀記錄的動態，並把每個畫面轉回來：地平線保持水平，震動消失，你轉彎時視角會隨道路前進。自 build 46 和桌面版 build 26 起，iPhone 和 iPad 的 360° 播放器、Meta Quest 的沉浸式畫面以及 Windows 的 360° 播放器也能這樣做；自桌面版 build 38 起，Linux 的 360° 播放器也可以，尚未以真實檔案試過。預設為開啟。Immich 應用程式沒有類似的功能。
 
 1. 把原始影片放在應用程式能讀取的地方：你的 Immich 伺服器會原樣接收 Insta360 X3、X4 或 X5 的 .insv 影片，網路共用或裝置資料夾還能存放 Immich 伺服器不接收的 GoPro MAX 和 MAX 2（.360）以及 DJI Osmo 360 和 Osmo 360 II（.osv）影片。由兩個檔案組成的錄影，請把這兩個檔案放在一起，就像[開啟 360° 相機的原始檔案](#open-the-raw-files-of-360-cameras)中說明的那樣。
 2. 從時間軸、共用或[「瀏覽資料夾」](#browse-a-folder-of-your-phone-or-headset)開啟影片並點一下 360°：影片會立即開始，並顯示「已使用相機陀螺儀防震」幾秒鐘。
@@ -1271,7 +1277,7 @@ GoPro MAX 影片已用一個檔案驗證：地平線和晃動會被修正，但�
 <a id="use-your-computer-as-the-media-player"></a>
 ### 把電腦當作媒體播放器
 
-在 Windows 電腦上，Immuch360 Desktop 不需要任何伺服器即可讀取你選擇的資料夾，以自帶的播放器播放平面和 360° 影片，瀏覽同樣的共用和伺服器，還能在家中把電腦分享給頭戴裝置。Linux 和 macOS 也提供，360° 影片以平面方式播放。
+在 Windows 電腦上，Immuch360 Desktop 不需要任何伺服器即可讀取你選擇的資料夾，以自帶的播放器播放平面和 360° 影片，瀏覽同樣的共用和伺服器，還能在家中把電腦分享給頭戴裝置。Linux 和 macOS 也提供；360° 影片自桌面版 build 38 起在 Linux 上以球形播放，已由專案的 CI 以軟體渲染驗證，在 macOS 上則以平面方式播放。
 
 <p align="center">
   <img src="../.github/readme/desktop-b4-video.jpg" width="440" alt="Windows 版 Immuch360 Desktop 的影片播放器：視窗中正在播放一段街景影片，有暫停按鈕、進度列、分享和上傳至 Immich">
@@ -1336,6 +1342,8 @@ GoPro MAX 影片已用一個檔案驗證：地平線和晃動會被修正，但�
 ### 在電腦上以深度觀看你的 3D 照片和影片
 
 你有 3D 照片，左右並排或上下排列，來自 3D 相機或以「製作 3D（AI）」製作，以及一台平面螢幕的電腦。自桌面版 build 34 起，Spatial 2.5D 會在該螢幕上以深度顯示它們：應用程式從兩眼畫面量測深度，並從你所在的位置繪製場景，因此當你移動頭部時，場景就像透過窗戶看到的一樣移動，由網路攝影機跟隨，或用滑鼠操作。照片支援 Windows、Linux 和 macOS，來自你的媒體庫、資料夾或共用，包括 360° 和 VR180 3D 照片，3D 影片支援 Windows 和 macOS，包括 VR180 和 360° 3D。
+
+**影片**：[在平面螢幕上以深度觀看你的 3D 照片](https://youtu.be/70Dmth7rwhs)（1 min 19 s，桌面版 build 36，在一台 Windows 筆記型電腦上用滑鼠移動；[法語版](https://youtu.be/qTfu4uRxPlA)）。
 
 **你需要：** Immuch360 Desktop build 34；一台用來追蹤頭部的網路攝影機，內建或 USB 皆可，或一個滑鼠。
 
@@ -1504,6 +1512,7 @@ nomadoor 的 360° LoRA 在其模型卡上標示為 Apache 2.0，訓練資料為
 
 - [功能：完整清單與各平台功能對照表](../docs/immuch360/features.md)
 - [使用指南：逐步說明每個功能，包含選項和訊息](../docs/immuch360/user-guide.md)
+- [YouTube 上的影片：每支影片介紹一個功能，在實際的應用程式中錄製](https://www.youtube.com/@immuch360)
 - [相容性：已驗證的格式、編碼格式、解碼器、伺服器和裝置，以及各種限制](../docs/immuch360/compatibility.md)
 - [平台支援：各系統擁有的功能、安裝方式，以及彼此的差異](../docs/immuch360/platform-support.md)
 - [已知問題](../docs/immuch360/known-issues.md)和[疑難排解](../docs/immuch360/troubleshooting.md)，包含回報問題時應附上的記錄檔
@@ -1513,6 +1522,8 @@ nomadoor 的 360° LoRA 在其模型卡上標示為 Apache 2.0，訓練資料為
 - [發行狀態：各 build、商店，以及各商店目前提供的版本](../docs/immuch360/release-status.md)
 - [自行建置：手機、頭戴裝置、電視和電腦](../docs/immuch360/build.md)
 - [適用於 LG webOS 電視的 Immuch360：在 Developer Mode 下安裝、遙控器按鍵、CORS 標頭](../webos/README.md)
+
+**媒體報導**：[Immuch360 Opens and Builds Gaussian Splats on Quest and PC](https://radiancefields.com/immuch360-brings-gaussian-splats-to-quest-3-android-and-pc)，Radiance Fields，2026 年 11 月 30 日。
 
 ### 進階功能
 

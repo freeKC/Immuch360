@@ -326,7 +326,7 @@ void main() {
       "NVIDIA RTX Video Super Resolution: off, it could not be set up (Creating filter 'd3d11vpp' failed.)",
     );
     expect(lines(const PicturePlan(sharperOff: SharperOff.byDefault, driverOff: DriverOff.notWindows)), [
-      'Sharper picture: off by default with this graphics chip, it can be turned on in the settings',
+      'Sharper picture: off by default on this computer, it can be turned on in the settings',
       'Upscaling by the graphics driver: off, Windows only',
     ]);
     expect(

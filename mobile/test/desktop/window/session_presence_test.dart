@@ -152,4 +152,45 @@ void main() {
       expect(presence.away.value, isTrue);
     });
   }, skip: Platform.isLinux ? null : 'Linux only: logind, and the dbus package authenticates on Linux only');
+
+  group('Linux: the screen saver of the session bus', () {
+    test('a session bus that is not there is skipped, nothing thrown (30 November 2026: a SocketException)', () async {
+      final folder = await Directory.systemTemp.createTemp('session_presence_test');
+      addTearDown(() => folder.delete(recursive: true));
+      final missing = DBusClient(DBusAddress.unix(path: '${folder.path}/no-bus'));
+      final presence = DesktopSessionPresence.forTesting();
+      await presence.listenLinux(session: missing);
+      await _settle();
+      expect(presence.away.value, isFalse);
+      await presence.cancel();
+    });
+
+    test('ActiveChanged of the screen saver is followed', () async {
+      final server = DBusServer();
+      final address = await server.listenAddress(DBusAddress.unix(dir: Directory.systemTemp));
+      final desktop = DBusClient(address);
+      final app = DBusClient(address);
+      final presence = DesktopSessionPresence.forTesting();
+      addTearDown(() async {
+        await presence.cancel();
+        await app.close();
+        await desktop.close();
+        await server.close();
+      });
+      await presence.listenLinux(session: app);
+      await _settle();
+      Future<void> active(bool value) => desktop.emitSignal(
+        path: DBusObjectPath('/org/freedesktop/ScreenSaver'),
+        interface: 'org.freedesktop.ScreenSaver',
+        name: 'ActiveChanged',
+        values: [DBusBoolean(value)],
+      );
+      await active(true);
+      await _settle();
+      expect(presence.away.value, isTrue);
+      await active(false);
+      await _settle();
+      expect(presence.away.value, isFalse);
+    });
+  }, skip: Platform.isLinux ? null : 'Linux only: the dbus package authenticates on Linux only');
 }

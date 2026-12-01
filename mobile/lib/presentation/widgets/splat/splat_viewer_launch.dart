@@ -306,6 +306,9 @@ Future<void> showSplatViewer(
   final device = ref.read(splatDeviceClassProvider);
   final phone = device == SplatDeviceClass.phone;
   final reduced = head.gaussians > cap;
+  // The chip of a computer for the page's info sheet, where WebKit masks the renderer: the one the gate of this splat
+  // read (splatComputerLastProvider)
+  final gpu = device == SplatDeviceClass.computer ? splatGpuPageName(ref.read(splatComputerLastProvider)?.gpu) : null;
   final look = SplatViewerLook(
     texts: splatViewerPageTexts(
       t,
@@ -322,6 +325,7 @@ Future<void> showSplatViewer(
     gyroscope: phone && ref.read(deviceFeaturesProvider).gyroscope,
     maxStdDev: phone ? splatPhoneMaxStdDev : splatComputerMaxStdDev,
     pixelRatioMax: phone ? splatPhonePixelRatioMax : splatComputerPixelRatioMax,
+    gpu: gpu,
   );
   // Save to Immich in the page; the scene of a splat photo is on the server already
   final onServer =

@@ -42,7 +42,7 @@ import '../../../unit/factories/remote_asset_factory.dart';
 import '../../../widget_tester_extensions.dart';
 
 class _Viewings implements SplatViewerService {
-  final shown = <({SplatViewerSource source, SplatHead head, int fileBytes, int cap, bool watch})>[];
+  final shown = <({SplatViewerSource source, SplatHead head, int fileBytes, int cap, bool watch, String? gpu})>[];
 
   @override
   Future<SplatViewerOutcome> show({
@@ -57,7 +57,7 @@ class _Viewings implements SplatViewerService {
     bool watchFrames = false,
     SplatViewerSaving? saving,
   }) async {
-    shown.add((source: source, head: head, fileBytes: fileBytes, cap: cap, watch: watchFrames));
+    shown.add((source: source, head: head, fileBytes: fileBytes, cap: cap, watch: watchFrames, gpu: look.gpu));
     onOpening?.call();
     return const SplatViewerOutcome(SplatViewerEnd.closed);
   }
@@ -348,6 +348,8 @@ void main() {
       expect(find.byKey(splatComputerReadingKey), findsNothing);
       expect(viewings.shown.single.source.name, 'axes_v2.spz');
       expect(viewings.shown.single.cap, greaterThanOrEqualTo(686));
+      // The chip the gate read, for the page's info sheet where WebKit masks the renderer, read once
+      expect(viewings.shown.single.gpu, 'NVIDIA GeForce RTX 4060 Laptop GPU');
     });
 
     testWidgets('a scene that stopped the viewer last time offers its reduced copy before it opens', (tester) async {

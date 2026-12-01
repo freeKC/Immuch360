@@ -14,7 +14,7 @@ import { FrameWatch, followsOn, fpsShown, paceFrame } from './framewatch.js';
 import { createPanel } from './panel.js';
 import { boundsOf, firstView, nextUpright, openingUpright, sampleOf, verticalFov } from './placement.js';
 import { capturePoster, createSaver } from './save.js';
-import { fill, readSession } from './session.js';
+import { fill, gpuName, readSession } from './session.js';
 
 /** The page keeps drawing this long after the last change, for Spark's sort to settle */
 const SETTLE_MS = 1000;
@@ -293,13 +293,15 @@ async function main() {
   const axisName = (value) => ({ yUp: t.axisYUp, zUp: t.axisZUp, yDown: t.axisYDown })[value] ?? value;
   const number = (value, digits) =>
     new Intl.NumberFormat(session.locale, { maximumFractionDigits: digits }).format(value);
-  const infoLines = () => [
+  // WebKit masks the renderer's name whatever draws: the chip the app knows, else nothing off an Apple system
+  const apple = /Macintosh|iPhone|iPad/.test(navigator.userAgent);
+  const infoLines = (gpuShown = gpuName(engine?.renderer, session.gpu, apple)) => [
     t.countLine,
     session.scene.reduced ? t.reducedLine : t.wholeLine,
     view?.object ? fill(t.kindObject, { size: `${number(view.size, 2)} m` }) : t.kindPlace,
     fill(t.turnedLine, { axis: axisName(upright) }),
     lastFps() != null ? fill(t.fpsLine, { fps: lastFps() }) : null,
-    fill(t.gpuLine, { name: engine?.renderer ?? '' }),
+    gpuShown != null ? fill(t.gpuLine, { name: gpuShown }) : null,
   ];
 
   // What the watch found: the app logs it; slow frames get the offer of the reduced copy, one tap, the answer kept

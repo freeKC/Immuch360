@@ -563,9 +563,12 @@ void main() {
         gyroscope: false,
         maxStdDev: 2.828,
         pixelRatioMax: 2,
+        gpu: 'NVIDIA GeForce RTX 4060 Laptop GPU',
       ),
     );
     expect(host.session!['limits'], {'pixelRatioMax': 2, 'maxStdDev': 2.828});
+    // The chip the app knows, for the info sheet where WebKit masks the renderer
+    expect(host.session!['gpu'], 'NVIDIA GeForce RTX 4060 Laptop GPU');
   });
 
   test('a page that never said ready is told apart from one that did, once its window closed', () async {

@@ -76,7 +76,8 @@ final splatComputerReaderProvider = Provider<Future<SplatComputer> Function()?>(
 const splatComputerReadTimeout = Duration(seconds: 12);
 
 /// What this computer gives the splat viewer now, with the setting "Keep every gaussian"; null on phones and tablets.
-/// A reader that fails or takes too long gives a computer of unknown chip, which keeps the cap of 1,000,000
+/// A reader that fails or takes too long gives a computer of unknown chip, which keeps the cap of 1,000,000. The last
+/// one read is kept in [splatComputerLastProvider]
 final splatComputerNowProvider = Provider<Future<SplatComputer?> Function()>(
   (ref) => () async {
     final read = ref.read(splatComputerReaderProvider);
@@ -84,13 +85,20 @@ final splatComputerNowProvider = Provider<Future<SplatComputer?> Function()>(
       return null;
     }
     final keep = ref.read(appConfigProvider).viewer.keepAllGaussians;
+    SplatComputer computer;
     try {
-      return (await read().timeout(splatComputerReadTimeout)).copyWith(keepEveryGaussian: keep);
+      computer = (await read().timeout(splatComputerReadTimeout)).copyWith(keepEveryGaussian: keep);
     } catch (error) {
-      return SplatComputer(keepEveryGaussian: keep);
+      computer = SplatComputer(keepEveryGaussian: keep);
     }
+    ref.read(splatComputerLastProvider.notifier).state = computer;
+    return computer;
   },
 );
+
+/// The computer [splatComputerNowProvider] read last (the gate of the splat being opened): the splat viewer's page
+/// names its chip from it where the web view masks the renderer (WebKit says "Apple GPU"); null on phones and tablets
+final splatComputerLastProvider = StateProvider<SplatComputer?>((ref) => null);
 
 /// [splatComputerNowProvider] for the pages, read again each time a page that shows a splat is built
 final splatComputerProvider = FutureProvider.autoDispose<SplatComputer?>((ref) {

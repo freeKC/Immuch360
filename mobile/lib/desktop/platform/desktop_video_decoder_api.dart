@@ -168,7 +168,7 @@ class DesktopVideoDecoderApi implements VideoDecoderApi {
   DesktopVideoDecoderApi({DecoderMeasureStore? measures, DateTime Function()? now, bool? pairing})
     : _measures = measures ?? DecoderMeasureStore.shared,
       _now = now ?? DateTime.now,
-      _pairing = pairing ?? PluginRenderer.supported;
+      _pairing = pairing ?? PluginRenderer.pairingSupported;
 
   @override
   // ignore: non_constant_identifier_names

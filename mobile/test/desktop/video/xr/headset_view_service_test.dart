@@ -3,7 +3,9 @@
 // events applied once each, the crash guard, the log files and the app's log.
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -493,9 +495,16 @@ void main() {
       expect(pins, hasLength(1), reason: 'the four packages of media_kit_360 come from one tag or commit');
       final lock = File('pubspec.lock').readAsStringSync();
       final resolved = RegExp(
-        r'ref: "([\w.]+)"\s+resolved-ref: "([0-9a-f]{40})"\s+url: "https://github.com/immuch360/media_kit_360"',
+        // pub quotes a ref only when YAML needs it: a tag "v1.3.0", a commit that starts with a digit; not one that
+        // starts with a letter
+        r'ref: "?([\w.]+)"?\s+resolved-ref: "?([0-9a-f]{40})"?\s+url: "https://github.com/immuch360/media_kit_360"',
       ).allMatches(lock).toList();
-      expect(resolved, hasLength(4));
+      // When it fails, what the lock holds before each URL of media_kit_360, with its line ends
+      final read = [
+        for (final match in RegExp('url: "https://github.com/immuch360/media_kit_360"').allMatches(lock))
+          jsonEncode(lock.substring(math.max(0, match.start - 160), match.end)),
+      ];
+      expect(resolved, hasLength(4), reason: 'pubspec.lock (${lock.length} characters) holds: ${read.join(' | ')}');
       expect(resolved.map((match) => match.group(1)).toSet(), pins);
       expect(resolved.map((match) => match.group(2)).toSet(), {headsetPluginCommit});
     });

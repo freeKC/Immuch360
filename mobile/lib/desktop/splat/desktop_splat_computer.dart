@@ -71,7 +71,7 @@ SplatGpu splatGpuOf({
   }
   switch (system) {
     case SplatDesktopSystem.macos:
-      return const SplatGpu(SplatGpuKind.integrated, name: 'Mac');
+      return const SplatGpu(SplatGpuKind.integrated, name: splatMacGpuName);
     case SplatDesktopSystem.windows:
       if (highPerformance && dedicated.isNotEmpty) {
         return dedicatedGpu(dedicated.first);

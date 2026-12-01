@@ -60,6 +60,7 @@ class SplatViewerLook {
     required this.gyroscope,
     required this.maxStdDev,
     required this.pixelRatioMax,
+    this.gpu,
   });
 
   final Map<String, String> texts;
@@ -75,6 +76,10 @@ class SplatViewerLook {
   /// The most pixels drawn per CSS pixel: 1 on phones and tablets until a real phone was measured, 2 on computers
   /// (a panel at 200 % was drawn at a quarter of its pixels); the page's quality steps go down from there
   final double pixelRatioMax;
+
+  /// The chip the app found in its list of the cards (computers, splatGpuPageName), which the page's info sheet shows
+  /// when the web view masks its renderer; null when not known
+  final String? gpu;
 }
 
 /// How a viewing ended
@@ -261,6 +266,7 @@ class SplatViewerService {
       'upright': upright,
       'device': look.device,
       'limits': {'pixelRatioMax': look.pixelRatioMax, 'maxStdDev': look.maxStdDev},
+      'gpu': look.gpu,
       'gyroscope': look.gyroscope,
       'watch': watchFrames && !reduced ? {'floor': splatFrameWatchFloor} : null,
       'locale': look.locale,
