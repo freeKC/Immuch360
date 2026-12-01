@@ -229,12 +229,11 @@ describe('check-wgt', () => {
 		}
 	});
 
-	test('config.xml: ids, Tizen 5.5, profile, exactly four privileges (network.public for the Plex servers found on the network), access and policy', () => {
+	test('config.xml: ids, Tizen 5.5, profile, exactly three privileges, access and policy', () => {
 		assert.deepEqual(configProblems(TEMPLATE, templateVersion(TEMPLATE)), []);
 		assert.ok(TEMPLATE.includes(`id="${APPLICATION_ID}"`));
 		const broken = [
-			[TEMPLATE.replace('</widget>', '<tizen:privilege name="http://tizen.org/privilege/filesystem.read"/></widget>'), /privileges .*filesystem\.read/],
-			[TEMPLATE.replace('<tizen:privilege name="http://developer.samsung.com/privilege/network.public"/>', ''), /privileges .*not exactly .*network\.public/],
+			[TEMPLATE.replace('</widget>', '<tizen:privilege name="http://developer.samsung.com/privilege/network.public"/></widget>'), /privileges .*network\.public/],
 			[TEMPLATE.replace('required_version="5.5"', 'required_version="2.3"'), /required_version 2\.3/],
 			[TEMPLATE.replace('tv-samsung', 'tv'), /profile is not tv-samsung/],
 			[TEMPLATE.replace('Immuch360T.Immuch360', 'Other1234.App'), /application id Other1234\.App/],
@@ -249,7 +248,7 @@ describe('check-wgt', () => {
 		assert.match(TEMPLATE, /object-src 'self'</);
 		assert.deepEqual(configProblems(TEMPLATE.replace("object-src 'self'", "object-src 'none'"), null), []);
 		for (const [xml, expected] of broken) assert.match(configProblems(xml, null).join('; '), expected);
-		assert.equal(PRIVILEGES.length, 4);
+		assert.equal(PRIVILEGES.length, 3);
 	});
 });
 

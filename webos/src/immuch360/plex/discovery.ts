@@ -1,15 +1,15 @@
 // Immuch360: the Plex servers of the home network, found by the TV without signing in (row A1 of the parity table).
-// The Android TV app sends Plex's GDM datagrams; a TV page has no UDP. It asks instead every address of the TV's own
-// network (the /24 around its IP, Samsung's Network API with the public privilege network.public of
-// tizen/config.xml) for /identity on port 32400, the one request of a Plex Media Server that needs no token, in plain
-// http on the home network only, as GDM does. No token ever goes with it. A server found fills the address field;
-// its token, or the sign in with Plex, does the rest (the page then reaches it at its plex.direct name over https).
-// Without the Network API (an older TV, the privilege refused) the network of the Immich server is asked when it is a
-// private address. A server on another port is not found (GDM tells the port): its address is typed.
+// The Android TV app sends Plex's GDM datagrams; a TV page has no UDP. It asks instead every address of the home
+// network (the /24 around the Immich server of the TV's accounts, when that server has a private address) for
+// /identity on port 32400, the one request of a Plex Media Server that needs no token, in plain http on the home
+// network only, as GDM does. No token ever goes with it. A server found fills the address field; its token, or the
+// sign in with Plex, does the rest (the page then reaches it at its plex.direct name over https).
+// The TV's own address would need Samsung's Network API and its privilege network.public, which config.xml does not
+// declare in 0.5.0 (question 1 of the release kit): with no Immich server at home, nothing is asked and the add form
+// shows no scan. A server on another port is not found (GDM tells the port): its address is typed.
 
 import {PlexError, joinUrl, parseJson, requestText, type PlexFetch, type PlexIdentity} from './client';
 import {isPrivateIpv4, parseIdentity} from './connect';
-import type {TizenGlobals} from '../../platform/tizen-api';
 import {readAccountsStore} from '../../utils/accountsStore';
 
 export const PLEX_PORT = 32400;
@@ -32,17 +32,6 @@ export function addressesAround(ip: string | null | undefined): string[] {
 	const out: string[] = [];
 	for (let d = 1; d < 255; d++) if (d !== own) out.push(`${a}.${b}.${c}.${d}`);
 	return out;
-}
-
-/** The TV's own IPv4 address from Samsung's Network API, null when it has none or refuses it */
-export function tvAddress(): string | null {
-	try {
-		const webapis = (typeof window === 'undefined' ? undefined : (window as unknown as TizenGlobals).webapis) ?? undefined;
-		const ip = webapis?.network?.getIp?.();
-		return typeof ip === 'string' && isPrivateIpv4(ip.trim()) ? ip.trim() : null;
-	} catch {
-		return null;
-	}
 }
 
 /** The host of an http(s) URL when it is a private IPv4 address (the Immich server at home), else null */
@@ -118,7 +107,7 @@ function immichHost(): string | null {
 	return null;
 }
 
-/** The addresses to ask: around the TV's address, else around the Immich server's when it is at home */
+/** The addresses to ask: around the Immich server's when it is at home, else none */
 export function scanTargets(): string[] {
-	return addressesAround(tvAddress() ?? immichHost());
+	return addressesAround(immichHost());
 }

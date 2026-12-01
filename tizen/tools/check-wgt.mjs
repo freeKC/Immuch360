@@ -4,7 +4,7 @@
 //   node tizen/tools/check-wgt.mjs <file.wgt> [--version 0.1.0] [--list wgt-files.json] [--unsigned]
 //
 // A .wgt is a zip. The check reads it with Node alone and fails when config.xml is not at its root or does not say
-// what tizen/config.xml says (the package and application ids, Tizen 5.5, the tv-samsung profile, exactly the four
+// what tizen/config.xml says (the package and application ids, Tizen 5.5, the tv-samsung profile, exactly the three
 // privileges, the access policy, a content security policy without eval), when the version differs from the one given,
 // when the author and distributor signatures are missing (--unsigned for a folder zipped without the Tizen tools),
 // when something only webOS reads went in (appinfo.json, its icons, the JS service), when index.html does not load
@@ -22,7 +22,6 @@ export const PACKAGE_ID = 'Immuch360T';
 export const APPLICATION_ID = `${PACKAGE_ID}.Immuch360`;
 export const REQUIRED_VERSION = '5.5';
 export const PRIVILEGES = [
-	'http://developer.samsung.com/privilege/network.public',
 	'http://developer.samsung.com/privilege/productinfo',
 	'http://tizen.org/privilege/internet',
 	'http://tizen.org/privilege/tv.inputdevice',

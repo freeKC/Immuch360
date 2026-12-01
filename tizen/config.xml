@@ -3,8 +3,7 @@
   Immuch360 for Samsung TVs (Tizen 5.5 and later). tizen/tools/build-wgt.mjs puts this file next to the webOS bundle
   (webos/dist) with the version of the build: a tizen-v<x.y.z> tag, else the one given, else the one written here. The
   Tizen command line tools then sign the folder into a .wgt. The privileges are the least the app uses: the network,
-  the remote keys, the TV model for the About page, and the TV's own address on the home network (network.public, a
-  public privilege: Plex servers found without signing in, webos/src/immuch360/plex/discovery.ts). The policy lets in objects of the app's own origin for the
+  the remote keys, the TV model for the About page. The policy lets in objects of the app's own origin for the
   <object type="application/avplayer"> of Samsung's AVPlay guide (webos/src/components/MediaViewer/AvplayMedia.tsx);
   nothing else on the page is an object.
 -->
@@ -21,7 +20,6 @@
   <tizen:privilege name="http://tizen.org/privilege/internet"/>
   <tizen:privilege name="http://tizen.org/privilege/tv.inputdevice"/>
   <tizen:privilege name="http://developer.samsung.com/privilege/productinfo"/>
-  <tizen:privilege name="http://developer.samsung.com/privilege/network.public"/>
   <tizen:profile name="tv-samsung"/>
   <tizen:setting screen-orientation="landscape" context-menu="disable" background-support="disable"
                  encryption="disable" install-location="auto" hwkey-event="enable"/>

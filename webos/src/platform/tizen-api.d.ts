@@ -115,7 +115,8 @@ export interface WebapisAvplay {
 
 /**
  * Samsung's Network API (webapis.network): the TV's own address and mask, behind the public privilege
- * http://developer.samsung.com/privilege/network.public (tizen/config.xml). Both throw without it.
+ * http://developer.samsung.com/privilege/network.public, which tizen/config.xml does not declare (both throw without
+ * it); the app does not call them.
  */
 export interface WebapisNetwork {
 	getIp?: () => string;
