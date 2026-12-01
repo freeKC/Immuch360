@@ -530,10 +530,10 @@ void main() {
     await close(tester);
   });
 
-  // Linux (and macOS): no renderer C (PluginRenderer.supported is Windows only), so every 360°, 3D, VR180 and raw video
-  // plays flat in the same player, with the message, and the plugin is never asked for a projection
-  group('without renderer C (Linux)', () {
-    // Nothing failed on this computer: the 360° view of videos is Windows only for now (issue 26), so the message says
+  // macOS: no renderer C (PluginRenderer.supported is Windows and Linux since media_kit_360 v1.4.0), so every 360°, 3D,
+  // VR180 and raw video plays flat in the same player, with the message, and the plugin is never asked for a projection
+  group('without renderer C (macOS)', () {
+    // Nothing failed on this computer: the 360° view of videos is not on macOS yet (issue 26), so the message says
     // that, for a raw file too, rather than "This computer cannot show" or "the stitching failed"
     const flatMessage = '360° videos play flat on this system for now. 360° photos show in 360°.';
     const computerMessage = 'This computer cannot show the 360° view of this video: it plays flat.';
@@ -592,6 +592,48 @@ void main() {
       expect(players.made, hasLength(1), reason: 'no second player without renderer C');
       expect(players.made.single.calls, contains('open $first at 0'));
       expect(channel.setups, isEmpty);
+      await close(tester);
+    });
+  });
+
+  // Linux: renderer C exists (PluginRenderer.supported), so the message of a system without the 360° view of videos
+  // never shows; a plugin that refuses (the software path of media_kit_360's Linux output) gives the words of a
+  // computer that cannot draw it
+  group('with renderer C (Linux)', () {
+    const flatMessage = '360° videos play flat on this system for now. 360° photos show in 360°.';
+    const computerMessage = 'This computer cannot show the 360° view of this video: it plays flat.';
+    const stitchMessage = 'The 360° stitching failed on this device. The video shows as the camera recorded it.';
+
+    testWidgets('a 360° video is drawn by the plugin, without the message', (tester) async {
+      await pumpLauncher(tester, const SphericalPlayerArgs(url: '/videos/sphere.mp4', title: 'sphere.mp4'));
+      expect(page(tester).rendering!.isFlat, isFalse);
+      expect(channel.setups, isNotEmpty, reason: 'the projection is asked of the plugin');
+      expect(find.text(flatMessage), findsNothing);
+      await close(tester);
+    });
+
+    testWidgets('software rendering: the plugin refuses, the computer\'s words, not the system\'s', (tester) async {
+      await pumpLauncher(
+        tester,
+        const SphericalPlayerArgs(url: '/videos/sphere.mp4', title: 'sphere.mp4'),
+        refuse: 'software rendering',
+      );
+      expect(page(tester).rendering, const SphereRendering.flat(FlatReason.refused));
+      expect(find.text(computerMessage), findsOneWidget);
+      expect(find.text(flatMessage), findsNothing);
+      await close(tester);
+    });
+
+    testWidgets('a raw file the plugin refuses keeps the phones\' words, not the system\'s', (tester) async {
+      final pair = _pair.replaceFirst('"secondUrl":null', '"secondUrl":"/videos/VID_20240908_193126_10_004.insv"');
+      await pumpLauncher(
+        tester,
+        SphericalPlayerArgs(url: '/videos/VID_20240908_193126_00_004.insv', title: 'x3.insv', rawProjection: pair),
+        refuse: 'software rendering',
+      );
+      expect(page(tester).rendering, const SphereRendering.flat(FlatReason.refused));
+      expect(find.text(stitchMessage), findsOneWidget);
+      expect(find.text(flatMessage), findsNothing);
       await close(tester);
     });
   });
