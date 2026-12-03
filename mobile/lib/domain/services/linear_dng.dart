@@ -6,7 +6,7 @@
 //
 // - the head (the IFDs and their values) comes from the first 64 KiB, and a few small reads past them: each tag read
 //   for what the head needs of it (a matrix its 9 values, the offsets of the strips or tiles as many as the image
-//   has, a text 256 bytes, the XMP 1 MiB), at most 8 MiB past the first 64 KiB in all;
+//   has, of an image of at most 65,536, a text 256 bytes, the XMP 1 MiB), at most 8 MiB past the first 64 KiB in all;
 // - the image is read a band of rows at a time (a strip, or a row of tiles), each row box averaged into the rows and
 //   columns of a picture of the size asked for while it is read: the memory taken is that picture, a band of rows and
 //   one row of sums, whatever the size of the file;
@@ -66,6 +66,11 @@ const linearDngMaxDimension = 1 << 18;
 /// The longest side of a tile this reader takes
 const _maxTileSide = 1 << 16;
 
+/// The most strips or tiles of an image this reader takes: a gigapixel panorama in tiles of 256 x 256 has some
+/// fifteen thousand. Their offsets and byte counts take 512 KiB at most, and a file of more (a million tiles of one
+/// pixel) is refused rather than read a few bytes at a time.
+const linearDngMaxBlocks = 1 << 16;
+
 /// Whether [name] is the name of a DNG file
 bool isDngName(String name) => name.toLowerCase().endsWith('.dng');
 
@@ -77,6 +82,25 @@ class DngPreview {
   final int length;
   final int width;
   final int height;
+}
+
+/// What a library keeps of a LinearRaw DNG it shows (a few numbers, whatever the file): the size of its picture, its
+/// orientation and its largest JPEG preview. The decode reads the head again, in its own isolate.
+class DngFacts {
+  const DngFacts({required this.uprightWidth, required this.uprightHeight, required this.orientation, this.preview});
+
+  /// The size of the picture as shown: cropped, then turned as its orientation says
+  final int uprightWidth;
+  final int uprightHeight;
+
+  /// The TIFF orientation (1 to 8)
+  final int orientation;
+
+  /// The largest JPEG preview, null without one
+  final DngPreview? preview;
+
+  @override
+  String toString() => 'DngFacts($uprightWidth x $uprightHeight, orientation $orientation)';
 }
 
 /// What the head of a DNG says: its full size image, its colour, its previews and the EXIF the viewers show
@@ -220,6 +244,9 @@ class DngHead {
     }
     final across = (width + blockWidth - 1) ~/ blockWidth;
     final blocks = across * ((height + blockHeight - 1) ~/ blockHeight);
+    if (blocks > linearDngMaxBlocks) {
+      return 'an image of $blocks strips or tiles';
+    }
     if (offsets.length < blocks || byteCounts.length < blocks) {
       return 'fewer strips or tiles than the image needs';
     }
@@ -250,16 +277,24 @@ class DngHead {
 
   /// The camera as the viewers name it: the unique camera model of the DNG ("Insta360 X3"), else the EXIF model
   String? get cameraModel => (uniqueCameraModel?.isNotEmpty ?? false) ? uniqueCameraModel : model;
+
+  /// What a library keeps of this head
+  DngFacts get facts => DngFacts(
+    uprightWidth: uprightWidth,
+    uprightHeight: uprightHeight,
+    orientation: orientation,
+    preview: previews.firstOrNull,
+  );
 }
 
 /// The photometric interpretation of a demosaiced linear raw image
 const linearRawPhotometric = 34892;
 
-/// The long side to read a DNG of [head] at, for a picture that covers [width] by [height] (as a decoder scales to
+/// The long side to read a DNG of [facts] at, for a picture that covers [width] by [height] (as a decoder scales to
 /// cover the size asked for), at most [maxSide]; a size of 0 asks for the largest
-int linearDngSide(DngHead head, {int width = 0, int height = 0, int maxSide = linearDngMaxSide}) {
-  final w = head.uprightWidth;
-  final h = head.uprightHeight;
+int linearDngSide(DngFacts facts, {int width = 0, int height = 0, int maxSide = linearDngMaxSide}) {
+  final w = facts.uprightWidth;
+  final h = facts.uprightHeight;
   final long = math.max(w, h);
   var side = long;
   if (width > 0 || height > 0) {
@@ -337,8 +372,8 @@ const _headWindow = 64 * 1024;
 /// The largest value of a tag read (an XMP packet, a linearization table, the offsets of many tiles)
 const _maxValueBytes = 4 * 1024 * 1024;
 
-/// The most bytes a head reads past its first [_headWindow]: the offsets and byte counts of half a million tiles and
-/// an XMP packet
+/// The most bytes a head reads past its first [_headWindow]: more than the offsets and byte counts of the most tiles,
+/// an XMP packet and a linearization table take
 const _maxHeadBytes = 8 * 1024 * 1024;
 
 /// The longest text read of a tag: a make, a model or a date
@@ -429,8 +464,12 @@ class _HeadReader {
   }
 
   /// The first values of [entry], at most [max] of them, as unsigned 32 bit integers (the offsets and byte counts of
-  /// the strips or tiles): empty without the tag
+  /// the strips or tiles): empty without the tag. They are SHORT or LONG, as TIFF says (this reader knows no BigTIFF):
+  /// any other type is a [LinearDngException]
   Future<Uint32List> unsigned(_Entry? entry, {required int max}) async {
+    if (entry != null && max > 0 && entry.type != 3 && entry.type != 4) {
+      throw LinearDngException('strip or tile offsets of the TIFF type ${entry.type}');
+    }
     final values = await _values(entry, max);
     if (values == null) {
       return Uint32List(0);
@@ -686,10 +725,13 @@ Future<DngHead?> _readDngHead(ByteRangeReader read, int length) async {
   final blockHeight = tiled
       ? await reader.integer(main[_tileLength]) ?? 0
       : (rowsPerStrip <= 0 || rowsPerStrip > height ? height : rowsPerStrip);
-  // The strips or tiles of the image: no more offsets and byte counts are read than it has, none for an image its
-  // sizes refuse
+  final photometric = await reader.integer(main[_photometricTag]) ?? -1;
+  // The strips or tiles of a LinearRaw image: no more offsets and byte counts are read than it has, none for an image
+  // its sizes refuse, and an image of more than [linearDngMaxBlocks] is refused (the image of any other DNG is not
+  // this reader's: none read)
   final blocks =
-      width > 0 &&
+      photometric == linearRawPhotometric &&
+          width > 0 &&
           height > 0 &&
           width <= linearDngMaxDimension &&
           height <= linearDngMaxDimension &&
@@ -697,11 +739,14 @@ Future<DngHead?> _readDngHead(ByteRangeReader read, int length) async {
           blockHeight > 0
       ? ((width + blockWidth - 1) ~/ blockWidth) * ((height + blockHeight - 1) ~/ blockHeight)
       : 0;
+  if (blocks > linearDngMaxBlocks) {
+    throw LinearDngException('an image of $blocks strips or tiles');
+  }
   return DngHead(
     bigEndian: big,
     width: width,
     height: height,
-    photometric: await reader.integer(main[_photometricTag]) ?? -1,
+    photometric: photometric,
     compression: await reader.integer(main[_compressionTag]) ?? _none,
     predictor: await reader.integer(main[_predictorTag]) ?? 1,
     bitsPerSample: bitsPerSample,

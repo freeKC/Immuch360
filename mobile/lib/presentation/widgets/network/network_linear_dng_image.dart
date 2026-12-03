@@ -123,7 +123,7 @@ class _DngCompleter extends ImageStreamCompleter {
             name: _key.url.pathSegments.lastOrNull,
           );
         }
-        final side = linearDngSide(head, width: _key.maxSide, height: _key.maxSide);
+        final side = linearDngSide(head.facts, width: _key.maxSide, height: _key.maxSide);
         final long = math.max(head.uprightWidth, head.uprightHeight);
         // The long side at most maxSide, as the other photos of a share
         final pixels = await decodeLinearDngUrl(_key.url, maxSide: math.min(side, math.min(long, _key.maxSide)));

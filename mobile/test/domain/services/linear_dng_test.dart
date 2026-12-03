@@ -653,11 +653,12 @@ void main() {
       }
     });
 
-    test('a head the reader takes, of 4M offsets, counts and linearization entries and five 4 MiB texts', () async {
+    test('a head the reader takes, of 2M offsets and counts, 4M linearization entries and five 4 MiB texts', () async {
       final dng = buildSharedValueDng(
         inline: image,
         shared: {
-          for (final tag in [273, 279, 50712]) tag: (1, 4 * mib),
+          for (final tag in [273, 279]) tag: (3, 2 * mib),
+          50712: (1, 4 * mib),
           for (final tag in texts) tag: (2, 4 * mib),
         },
         region: ones,
@@ -698,6 +699,62 @@ void main() {
       await readDngHead(countingReader(dng, reads), dng.length);
       expect(total(reads), lessThan(mib), reason: 'read ${total(reads)} bytes in ${reads.length} reads');
     });
+
+    test('4M tiles of one pixel whose offsets and counts are BYTEs (probe h06): a LinearDngException', () async {
+      final dng = buildSharedValueDng(
+        inline: {...image, 256: (4, 1, 2048), 257: (4, 1, 2048), 259: (3, 1, 8), 322: (4, 1, 1), 323: (4, 1, 1)}
+          ..remove(278),
+        shared: {324: (1, 4 * mib), 325: (1, 4 * mib)},
+        region: ones,
+      );
+      final reads = <int>[];
+      await expectLater(readDngHead(countingReader(dng, reads), dng.length), throwsA(isA<LinearDngException>()));
+      expect(total(reads), lessThan(mib), reason: 'read ${total(reads)} bytes in ${reads.length} reads');
+      await expectLater(
+        decodeLinearDng(countingReader(dng, []), dng.length, maxSide: 64),
+        throwsA(isA<LinearDngException>()),
+      );
+    });
+
+    test('offsets or byte counts of a type TIFF does not allow for them (BYTE) are refused', () async {
+      for (final tag in [273, 279]) {
+        final dng = buildSharedValueDng(
+          inline: {...image, 273: (4, 32, 0), 279: (4, 32, 0)}..[tag] = (1, 32, 0),
+          shared: const {},
+          region: Uint8List(0),
+        );
+        // Every value points at the start of the file, which the head never reads past
+        await expectLater(
+          readDngHead(countingReader(dng, []), dng.length),
+          throwsA(isA<LinearDngException>()),
+          reason: 'tag $tag',
+        );
+      }
+    });
+
+    test(
+      'at most 65,536 strips or tiles: the head of the most keeps 512 KiB of them, one row more is refused',
+      () async {
+        Uint8List tiles(int height) => buildSharedValueDng(
+          inline: {...image, 256: (4, 1, 256), 257: (4, 1, height), 322: (4, 1, 1), 323: (4, 1, 1)}..remove(278),
+          shared: {324: (4, 256 * height), 325: (4, 256 * height)},
+          region: ones,
+        );
+        final most = tiles(256);
+        final head = (await readDngHead(countingReader(most, []), most.length))!;
+        expect(head.offsets.length, linearDngMaxBlocks);
+        expect(
+          (head.offsets as Uint32List).lengthInBytes + (head.byteCounts as Uint32List).lengthInBytes,
+          lessThanOrEqualTo(512 * 1024),
+        );
+        final more = tiles(257);
+        await expectLater(readDngHead(countingReader(more, []), more.length), throwsA(isA<LinearDngException>()));
+        await expectLater(
+          decodeLinearDng(countingReader(more, []), more.length, maxSide: 64),
+          throwsA(isA<LinearDngException>()),
+        );
+      },
+    );
   });
 
   test('the side to read: covering the size asked for, at most the texture of a panorama', () {
@@ -732,9 +789,9 @@ void main() {
       baselineExposure: 0.5,
       previews: [],
     );
-    expect(linearDngSide(head), 8192, reason: 'the largest: the texture of a panorama');
-    expect(linearDngSide(head, width: 320, height: 320), 640, reason: 'a tile covers its box');
-    expect(linearDngSide(head, width: 2560, height: 1440), 2880);
-    expect(linearDngSide(head, width: 8191, height: 1), 8191, reason: 'what the 360 viewer asks for');
+    expect(linearDngSide(head.facts), 8192, reason: 'the largest: the texture of a panorama');
+    expect(linearDngSide(head.facts, width: 320, height: 320), 640, reason: 'a tile covers its box');
+    expect(linearDngSide(head.facts, width: 2560, height: 1440), 2880);
+    expect(linearDngSide(head.facts, width: 8191, height: 1), 8191, reason: 'what the 360 viewer asks for');
   });
 }

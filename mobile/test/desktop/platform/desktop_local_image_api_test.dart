@@ -13,6 +13,7 @@ import 'package:immich_mobile/desktop/library/thumbnail_cache.dart';
 import 'package:immich_mobile/desktop/platform/desktop_local_image_api.dart';
 import 'package:immich_mobile/desktop/video/av2_playback.dart';
 import 'package:immich_mobile/desktop/video/video_thumbnail_grabber.dart';
+import 'package:immich_mobile/domain/services/linear_dng.dart' show DngFacts;
 import 'package:immich_mobile/domain/services/tiff_photos.dart';
 import 'package:path/path.dart' as p;
 
@@ -603,6 +604,50 @@ void main() {
       image.dispose();
       await images.idle();
     }, skip: Platform.isLinux ? false : 'the engine of this system may read the DNG itself');
+
+    test('of each LinearRaw DNG a few facts are kept, never its head, and nothing once it does not decode', () async {
+      // A head that weighs: an XMP of 1 MiB, a linearization table of 65536 entries, 4096 tiles
+      put(
+        'k1',
+        'heavy_PureShot.dng',
+        buildLinearDng(
+          width: 64,
+          height: 64,
+          tile: 1,
+          samples: (_, _) => const [819, 1638, 9830],
+          xmp: 'x' * (1024 * 1024 - 1),
+          extraFields: [DngField(50712, 3, List<int>.generate(65536, (value) => value))],
+        ),
+      );
+      // A head the reader takes, over a strip that does not inflate
+      put(
+        'k2',
+        'damaged_PureShot.dng',
+        buildLinearDng(
+          samples: (_, _) => const [1, 2, 3],
+          deflate: true,
+          rawBlocks: [Uint8List.fromList(List.filled(200, 0x55))],
+        ),
+      );
+      final images = api();
+      final thumbnail = await decode(takeEncoded(await request(images, 'k1', width: 64, height: 64)));
+      expect((thumbnail.width, thumbnail.height), (64, 64));
+      thumbnail.dispose();
+      final kept = images.dngHeadsKept;
+      expect(kept, hasLength(1));
+      expect(kept.values.single, isA<DngFacts>(), reason: 'a few numbers, not the head: ${kept.values.single}');
+      expect((kept.values.single! as DngFacts).uprightWidth, 64);
+
+      final tile = takeEncoded(await request(images, 'k2', width: 64, height: 64));
+      expect(sniffImageFormat(tile), SniffedFormat.png, reason: 'the tile of its format');
+      expect(
+        images.dngHeadsKept.keys.where((version) => version.contains('damaged_PureShot')),
+        isEmpty,
+        reason: 'let go once marked as a file that does not decode',
+      );
+      expect(sniffImageFormat(takeEncoded(await request(images, 'k2', width: 64, height: 64))), SniffedFormat.png);
+      await images.idle();
+    });
   });
 
   group('nothing to show', () {

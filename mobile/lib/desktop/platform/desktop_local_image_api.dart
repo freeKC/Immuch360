@@ -124,8 +124,9 @@ class DesktopLocalImageApi implements LocalImageApi {
   final _dngQueue = DecodeQueue(1);
   Future<void> _dngViewerTurn = Future.value();
 
-  /// The heads of the DNGs met in this session, by file version: null for a DNG this reader does not take
-  final _dngHeads = <String, DngHead?>{};
+  /// What is kept of the DNGs met in this session, by file version: a few facts of each LinearRaw DNG the reader takes
+  /// (never its head, which may hold many offsets and a large XMP: the decode reads it again), null for any other DNG
+  final _dngFacts = <String, DngFacts?>{};
 
   /// The last picture made of a LinearRaw DNG for a viewer, by file version and side, kept [linearDngKeep]
   ({String key, TiffPixels pixels})? _lastDng;
@@ -196,6 +197,10 @@ class DesktopLocalImageApi implements LocalImageApi {
   @visibleForTesting
   Future<void> idle() => Future.wait(_writes.toList());
 
+  /// What is kept of the DNGs met in this session, by file version
+  @visibleForTesting
+  Map<String, Object?> get dngHeadsKept => Map.unmodifiable(_dngFacts);
+
   /// The encoded image (Uint8List) or the decoded picture (TiffPixels, a LinearRaw DNG for a viewer) of [assetId]
   Future<Object?> _encodedImage(
     String assetId,
@@ -233,12 +238,12 @@ class DesktopLocalImageApi implements LocalImageApi {
     }
     // A LinearRaw DNG, whatever its size: by ranges (see linear_dng.dart)
     if (isDngName(file.path)) {
-      final head = await _dngHead(file.path, version);
+      final facts = await _dngFactsOf(file.path, version);
       if (_cancelled.contains(requestId)) {
         return null;
       }
-      if (head != null) {
-        return _linearDngImage(file, head, assetId, requestId, stat, version, bucket, width, height, preferEncoded);
+      if (facts != null) {
+        return _linearDngImage(file, facts, assetId, requestId, stat, version, bucket, width, height, preferEncoded);
       }
     }
     if (stat.size > maxImageBytes) {
@@ -259,7 +264,7 @@ class DesktopLocalImageApi implements LocalImageApi {
       if (await engineCanDecode(bytes)) {
         return bytes;
       }
-      _undecodable.add(version);
+      _markUndecodable(version);
       return _tile(tileSize, label: label);
     }
 
@@ -274,7 +279,7 @@ class DesktopLocalImageApi implements LocalImageApi {
           ? await _tiffThumbnail(encoded, bucket)
           : await renderThumbnail(encoded, bucket);
       if (thumbnail == null) {
-        _undecodable.add(version);
+        _markUndecodable(version);
         return _tile(bucket, label: label);
       }
       final write = _thumbnails.write(source, bucket, thumbnail);
@@ -284,16 +289,23 @@ class DesktopLocalImageApi implements LocalImageApi {
     });
   }
 
-  /// The head of the DNG at [path] when it is a LinearRaw DNG this reader takes, else null; read once per [version]
-  Future<DngHead?> _dngHead(String path, String version) async {
-    if (_dngHeads.containsKey(version)) {
-      return _dngHeads[version];
+  /// [version] remembered as a file that does not decode in this session, and what was kept of it let go
+  void _markUndecodable(String version) {
+    _undecodable.add(version);
+    _dngFacts.remove(version);
+  }
+
+  /// The facts of the DNG at [path] when it is a LinearRaw DNG this reader takes, else null; its head read once per
+  /// [version]
+  Future<DngFacts?> _dngFactsOf(String path, String version) async {
+    if (_dngFacts.containsKey(version)) {
+      return _dngFacts[version];
     }
-    DngHead? head;
+    DngFacts? facts;
     try {
       final read = await readDngHeadOfFile(path);
       if (read != null && read.refusal == null) {
-        head = read;
+        facts = read.facts;
       } else if (read != null && read.isLinearRaw) {
         _log.info('A LinearRaw DNG of the library is not read here: ${read.refusal}');
       }
@@ -302,16 +314,16 @@ class DesktopLocalImageApi implements LocalImageApi {
     } on FileSystemException {
       return null;
     }
-    if (_dngHeads.length > 2000) {
-      _dngHeads.clear();
+    if (_dngFacts.length > 2000) {
+      _dngFacts.clear();
     }
-    return _dngHeads[version] = head;
+    return _dngFacts[version] = facts;
   }
 
-  /// The thumbnail or the picture of the LinearRaw DNG [file] of [head]: see the top of this class
+  /// The thumbnail or the picture of the LinearRaw DNG [file] of [facts]: see the top of this class
   Future<Object?> _linearDngImage(
     File file,
-    DngHead head,
+    DngFacts facts,
     String assetId,
     int requestId,
     FileStat stat,
@@ -323,7 +335,7 @@ class DesktopLocalImageApi implements LocalImageApi {
   ) async {
     final label = formatLabel(file.path);
     if (bucket == null) {
-      final side = linearDngSide(head, width: width, height: height);
+      final side = linearDngSide(facts, width: width, height: height);
       final pixels = await _linearDngPicture(file.path, version, side, requestId);
       if (pixels == null) {
         return _cancelled.contains(requestId) ? null : await _tile(ThumbnailCache.buckets.last, label: label);
@@ -337,9 +349,9 @@ class DesktopLocalImageApi implements LocalImageApi {
       return cached;
     }
     return _dngQueue.run('$version|$bucket', requestId, () async {
-      final thumbnail = await _linearDngThumbnail(file.path, head, bucket);
+      final thumbnail = await _linearDngThumbnail(file.path, facts, bucket);
       if (thumbnail == null) {
-        _undecodable.add(version);
+        _markUndecodable(version);
         return _tile(bucket, label: label);
       }
       final write = _thumbnails.write(source, bucket, thumbnail);
@@ -352,9 +364,9 @@ class DesktopLocalImageApi implements LocalImageApi {
   /// A thumbnail of the LinearRaw DNG at [path] covering a [box] by [box] square: its largest JPEG preview when it
   /// carries one at least that large and is upright as stored (the preview is stored as the image, the Orientation of
   /// the DNG applies to both), else the picture of the reader, which turns it; null when neither reads
-  static Future<Uint8List?> _linearDngThumbnail(String path, DngHead head, int box) async {
-    final preview = head.previews.firstOrNull;
-    if (preview != null && head.orientation == 1 && math.max(preview.width, preview.height) >= box) {
+  static Future<Uint8List?> _linearDngThumbnail(String path, DngFacts facts, int box) async {
+    final preview = facts.preview;
+    if (preview != null && facts.orientation == 1 && math.max(preview.width, preview.height) >= box) {
       try {
         final thumbnail = await renderThumbnail(await readDngPreviewOfFile(path, preview), box);
         if (thumbnail != null) {
@@ -367,7 +379,7 @@ class DesktopLocalImageApi implements LocalImageApi {
     try {
       final pixels = await decodeLinearDngFile(
         path,
-        maxSide: linearDngSide(head, width: box, height: box),
+        maxSide: linearDngSide(facts, width: box, height: box),
       );
       return await thumbnailOfPixels(pixels.rgba, pixels.width, pixels.height);
     } on LinearDngException catch (error) {
@@ -403,7 +415,7 @@ class DesktopLocalImageApi implements LocalImageApi {
       return pixels;
     } on LinearDngException catch (error) {
       _log.info('A LinearRaw DNG of the library does not decode: ${error.reason}');
-      _undecodable.add(version);
+      _markUndecodable(version);
       return null;
     } finally {
       turn.complete();
