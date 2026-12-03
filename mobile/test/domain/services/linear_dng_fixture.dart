@@ -455,3 +455,43 @@ class _Collect implements Sink<List<int>> {
   @override
   void close() {}
 }
+
+/// [dng] (made by [buildLinearDng], little endian, one IFD) as camera DNGs are laid out: a new IFD0 at the end of the
+/// file, a reduced image (NewSubfileType 1, RGB, 1 x 1, no JPEG) holding the same DNG and colour tags, whose SubIFD is
+/// the full size image of [dng] (its IFD0 as it was)
+Uint8List withImageInSubIfd(Uint8List dng) {
+  final data = ByteData.sublistView(dng);
+  final count = data.getUint16(8, Endian.little);
+  final entries = <int, Uint8List>{};
+  for (var index = 0; index < count; index++) {
+    final at = 10 + index * 12;
+    entries[data.getUint16(at, Endian.little)] = Uint8List.fromList(Uint8List.sublistView(dng, at, at + 12));
+  }
+  Uint8List entry(int tag, int type, int value) {
+    final bytes = ByteData(12)
+      ..setUint16(0, tag, Endian.little)
+      ..setUint16(2, type, Endian.little)
+      ..setUint32(4, 1, Endian.little)
+      ..setUint32(8, value, Endian.little);
+    return bytes.buffer.asUint8List();
+  }
+
+  entries
+    ..[254] = entry(254, 4, 1)
+    ..[256] = entry(256, 4, 1)
+    ..[257] = entry(257, 4, 1)
+    ..[262] = entry(262, 3, 2)
+    ..[330] = entry(330, 4, 8);
+  final tags = entries.keys.toList()..sort();
+  // Word aligned, after the file
+  final ifd0 = (dng.length + 1) & ~1;
+  final out = Uint8List(ifd0 + 2 + tags.length * 12 + 4)..setAll(0, dng);
+  final view = ByteData.sublistView(out)
+    ..setUint32(4, ifd0, Endian.little)
+    ..setUint16(ifd0, tags.length, Endian.little);
+  for (var index = 0; index < tags.length; index++) {
+    out.setAll(ifd0 + 2 + index * 12, entries[tags[index]]!);
+  }
+  view.setUint32(ifd0 + 2 + tags.length * 12, 0, Endian.little);
+  return out;
+}

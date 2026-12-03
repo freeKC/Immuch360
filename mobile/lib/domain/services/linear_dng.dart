@@ -703,7 +703,7 @@ bool _isDaylight(int illuminant) => const {1, 4, 9, 10, 11, 20, 21, 22, 23}.cont
 
 /// The XYZ of the white of the EXIF LightSource [illuminant], Y = 1: D65 for the unknown ones
 List<double> _illuminantWhite(int illuminant) => switch (illuminant) {
-  17 => const [1.09850, 1, 0.35585], // Standard light A
+  17 || 3 || 24 => const [1.09850, 1, 0.35585], // Standard light A, tungsten, ISO studio tungsten
   20 => const [0.95682, 1, 0.92149], // D55
   22 => const [0.94972, 1, 1.22638], // D75
   23 => const [0.96422, 1, 0.82521], // D50
@@ -777,9 +777,10 @@ List<double> _adaptation(List<double> from, List<double> to) {
 ({List<double> neutral, List<double> matrix}) linearDngColour(DngHead head) {
   final colorMatrix = head.colorMatrix;
   if (colorMatrix == null) {
-    // No profile: the camera values are taken for linear sRGB, balanced by the neutral when there is one
+    // No profile (not a conforming DNG): the camera values are taken for linear sRGB, balanced by the neutral when
+    // there is one (divided by it, which takes its colour cast off)
     final neutral = _normalised(head.asShotNeutral ?? const [1, 1, 1]);
-    return (neutral: neutral, matrix: _diagonal(neutral));
+    return (neutral: neutral, matrix: _diagonal(const [1, 1, 1]));
   }
   final xyzToCamera = _multiply(_diagonal(head.analogBalance), colorMatrix);
   final neutral = _normalised(head.asShotNeutral ?? _apply(xyzToCamera, _illuminantWhite(head.illuminant)));

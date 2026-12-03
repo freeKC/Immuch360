@@ -184,6 +184,72 @@ void main() {
       final value = srgb(3000 / white);
       expectRgb(rgbAt(await decode(dng), 3, 3), [value, value, value]);
     });
+
+    test('a chromatic pixel and a raw grey through the real tags of the X3, as computed by hand', () async {
+      // Two pixels recomputed by an independent implementation of the DNG 1.4 steps (first audit, 3 Dec 2026)
+      final dng = buildLinearDng(samples: (x, _) => x < 32 ? const [8192, 3277, 1638] : const [2949, 2949, 2949]);
+      final pixels = await decode(dng);
+      expectRgb(rgbAt(pixels, 5, 5), const [255, 45, 148], tolerance: 1);
+      expectRgb(rgbAt(pixels, 50, 5), const [208, 102, 224], tolerance: 1);
+    });
+
+    test('without a colour matrix, the camera values are balanced by the neutral', () async {
+      final dng = buildLinearDng(
+        samples: (_, _) => const [1500, 3000, 1500],
+        colorMatrix: null,
+        neutral: const [0.5, 1, 0.5],
+        baselineExposure: 0,
+      );
+      final value = srgb(3000 / white);
+      expectRgb(rgbAt(await decode(dng), 3, 3), [value, value, value]);
+    });
+
+    test('the analog balance is part of the camera white: its white comes out grey', () async {
+      // Without AsShotNeutral, the neutral is the white of D65 through AnalogBalance x ColorMatrix: (2, 1, 1) here
+      final dng = buildLinearDng(
+        samples: (_, _) => const [4000, 2000, 2000],
+        colorMatrix: srgbColorMatrix,
+        neutral: null,
+        baselineExposure: 0,
+        extraFields: const [
+          DngField(50727, 5, [2, 1, 1]),
+        ],
+      );
+      final value = srgb(4000 / white);
+      expectRgb(rgbAt(await decode(dng), 3, 3), [value, value, value]);
+    });
+
+    test('of two colour matrices, the one of the daylight illuminant', () async {
+      // ColorMatrix1 under standard light A, a matrix that would tint everything; ColorMatrix2 under D65
+      final dng = buildLinearDng(
+        samples: (x, y) => quadrantSamples(x, y),
+        colorMatrix: const [1.5, 0, 0, 0, 0.5, 0, 0, 0, 1],
+        illuminant: 17,
+        neutral: const [1, 1, 1],
+        baselineExposure: 0,
+        extraFields: const [
+          DngField(50722, 10, srgbColorMatrix),
+          DngField(50779, 3, [21]),
+        ],
+      );
+      final pixels = await decode(dng);
+      expectRgb(rgbAt(pixels, 5, 5), expectedQuadrant(0));
+      expectRgb(rgbAt(pixels, 60, 30), expectedQuadrant(3));
+    });
+
+    test('a linearization table maps the stored values before the levels', () async {
+      final dng = buildLinearDng(
+        samples: (_, _) => const [2, 2, 2],
+        colorMatrix: srgbColorMatrix,
+        neutral: const [1, 1, 1],
+        baselineExposure: 0,
+        extraFields: const [
+          DngField(50712, 3, [0, 1000, 5000, 16383]),
+        ],
+      );
+      final value = srgb(5000 / white);
+      expectRgb(rgbAt(await decode(dng), 3, 3), [value, value, value]);
+    });
   });
 
   group('the layouts', () {
@@ -217,6 +283,51 @@ void main() {
       expectRgb(rgbAt(pixels, 2, 2), expectedQuadrant(2));
       expectRgb(rgbAt(pixels, 29, 2), expectedQuadrant(0));
       expectRgb(rgbAt(pixels, 29, 61), expectedQuadrant(1));
+    });
+
+    test('the default crop, within the active area', () async {
+      // The top right quadrant
+      var pixels = await decode(
+        buildLinearDng(
+          samples: (x, y) => quadrantSamples(x, y),
+          colorMatrix: srgbColorMatrix,
+          neutral: const [1, 1, 1],
+          baselineExposure: 0,
+          extraFields: const [
+            DngField(50719, 4, [32, 0]),
+            DngField(50720, 4, [32, 16]),
+          ],
+        ),
+      );
+      expect((pixels.width, pixels.height), (32, 16));
+      expectRgb(rgbAt(pixels, 1, 1), expectedQuadrant(1));
+      expectRgb(rgbAt(pixels, 30, 14), expectedQuadrant(1));
+      // The active area the bottom half: the crop's origin is taken from it, the bottom left quadrant
+      pixels = await decode(
+        buildLinearDng(
+          samples: (x, y) => quadrantSamples(x, y),
+          colorMatrix: srgbColorMatrix,
+          neutral: const [1, 1, 1],
+          baselineExposure: 0,
+          extraFields: const [
+            DngField(50829, 4, [16, 0, 32, 64]),
+            DngField(50719, 4, [0, 0]),
+            DngField(50720, 4, [32, 16]),
+          ],
+        ),
+      );
+      expect((pixels.width, pixels.height), (32, 16));
+      expectRgb(rgbAt(pixels, 1, 1), expectedQuadrant(2));
+      expectRgb(rgbAt(pixels, 30, 14), expectedQuadrant(2));
+    });
+
+    test('a full size image in a SubIFD, as camera DNGs lay it out', () async {
+      final dng = withImageInSubIfd(srgbCameraDng());
+      final head = (await readDngHead(countingReader(dng, []), dng.length))!;
+      expect((head.width, head.height, head.isLinearRaw), (64, 32, true));
+      final pixels = await decode(dng);
+      expectRgb(rgbAt(pixels, 2, 2), expectedQuadrant(0));
+      expectRgb(rgbAt(pixels, 61, 29), expectedQuadrant(3));
     });
 
     test('scaled down by box averaging: each pixel the mean of what it covers', () async {
