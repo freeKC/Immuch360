@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:immich_mobile/domain/models/network_source.dart';
+import 'package:immich_mobile/domain/services/linear_dng.dart' show ShareStatusException;
 import 'package:immich_mobile/domain/services/network_file_system.dart';
 import 'package:immich_mobile/domain/services/tiff_photos.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
@@ -18,6 +19,7 @@ import 'package:immich_mobile/presentation/widgets/network/jellyfin_failure.widg
 String networkErrorMessage(Object error) => switch (error) {
   NetworkFileSystemException(:final message) => message,
   NetworkImageLoadException(:final statusCode) => 'HTTP $statusCode',
+  ShareStatusException(:final statusCode) => 'HTTP $statusCode',
   _ => '$error',
 };
 

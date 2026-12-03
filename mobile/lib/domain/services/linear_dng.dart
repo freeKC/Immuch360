@@ -33,7 +33,7 @@
 // of a profile, BlackLevelDeltaH/V. A DNG of sensor data (a colour filter array) is not this reader's: the callers keep
 // their own path for it.
 
-import 'dart:io' show File, HttpClient, HttpException, HttpHeaders, HttpStatus, RandomAccessFile, ZLibDecoder;
+import 'dart:io' show File, HttpClient, HttpHeaders, HttpStatus, IOException, RandomAccessFile, ZLibDecoder;
 import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -53,6 +53,17 @@ class LinearDngException implements Exception {
 
   @override
   String toString() => 'LinearDngException: $reason';
+}
+
+/// An error status a share answered to a range (the bridge cannot read the file right now, the file gone): an error of
+/// the share, not of the file. It carries no address: the bridge's holds its session token.
+class ShareStatusException implements IOException {
+  const ShareStatusException(this.statusCode);
+
+  final int statusCode;
+
+  @override
+  String toString() => 'ShareStatusException: the share answered $statusCode to a range';
 }
 
 /// The long side of the largest picture made of a LinearRaw DNG: the texture the 360° viewer takes for a panorama
@@ -1429,7 +1440,7 @@ Future<Uint8List> readDngPreviewOfFile(String path, DngPreview preview) async {
 
 /// Reads [url] by HTTP range requests, with [client]: the head of the file first, which tells its length. Throws
 /// [LinearDngException] when the server does not answer a range as asked (it would send the whole file: the answer is
-/// left at once, never downloaded), or does not tell the length of the file, and an [HttpException] for an error
+/// left at once, never downloaded), or does not tell the length of the file, and a [ShareStatusException] for an error
 /// status (a 503 of a share that cannot read the file right now, a 404); never takes more than it asked for.
 Future<({ByteRangeReader read, int length})> httpByteRanges(HttpClient client, Uri url) async {
   Future<(Uint8List, int?)> get(int offset, int length) async {
@@ -1448,7 +1459,7 @@ Future<({ByteRangeReader read, int length})> httpByteRanges(HttpClient client, U
       if (status != HttpStatus.partialContent && status != HttpStatus.ok) {
         // An error of the share (the bridge cannot read the file right now, the file gone): not the file's, so not a
         // LinearDngException, which would mark the file as one that does not decode
-        throw HttpException('the share answered $status to a range', uri: url);
+        throw ShareStatusException(status);
       }
       throw LinearDngException(
         'the share answered ${response.statusCode} ${range == null ? 'without a range' : 'another range'} to a range',

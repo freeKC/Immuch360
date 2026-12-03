@@ -11,6 +11,7 @@ import 'package:immich_mobile/domain/services/linear_dng.dart';
 import 'package:immich_mobile/domain/services/tiff_photos.dart' show UndecodablePhotos;
 import 'package:immich_mobile/presentation/widgets/network/network_linear_dng_image.dart';
 import 'package:immich_mobile/presentation/widgets/network/network_media_tile.widget.dart' show NetworkThumbnailImage;
+import 'package:immich_mobile/presentation/widgets/network/network_status.widget.dart' show networkErrorMessage;
 import 'package:immich_mobile/presentation/widgets/network/network_tiff_image.dart' show undecodableShareKey;
 
 import '../../../domain/services/linear_dng_fixture.dart';
@@ -51,9 +52,9 @@ class _Bridge {
   Future<void> stop() => _server.close(force: true);
 }
 
-/// How [_FlakyBridge] fails: each connection cut as it opens, or a 503 to every request (what the media bridge answers
-/// while the share cannot read the file)
-enum _Failure { drop, unavailable }
+/// How [_FlakyBridge] fails: each connection cut as it opens, a 503 to every request (what the media bridge answers
+/// while the share cannot read the file), or a 404 (the file gone)
+enum _Failure { drop, unavailable, notFound }
 
 /// A media bridge that fails as [failure] says, else serves [bytes] by ranges and [whole] (what the engine would make
 /// of the file) to a request without a range
@@ -81,6 +82,11 @@ class _FlakyBridge {
         return;
       }
       final start = range == null ? 0 : int.parse(range.group(1)!);
+      if (failure == _Failure.notFound) {
+        response.statusCode = HttpStatus.notFound;
+        await response.close();
+        return;
+      }
       if (failure == _Failure.unavailable || (failImageRangeOnce && !failedOnce && start > 0)) {
         failedOnce = failedOnce || start > 0;
         response.statusCode = HttpStatus.serviceUnavailable;
@@ -225,6 +231,54 @@ void main() {
     } finally {
       await server.close();
     }
+  });
+
+  group('an error status of the share says its status, as for any photo of a share, never the address', () {
+    final dng = buildLinearDng(width: 256, height: 128, samples: (x, y) => [x * 50, y * 100, 3000]);
+
+    Future<Object> errorOf(_FlakyBridge bridge) async {
+      final url = bridge.url('IMG_PureShot.dng');
+      try {
+        final info = await _resolve(
+          NetworkLinearDngImage(url, maxSide: 64, fallback: MemoryImage(_png)),
+        ).timeout(const Duration(seconds: 10));
+        info.dispose();
+      } catch (error) {
+        return error;
+      }
+      fail('a picture');
+    }
+
+    void expectStatus(Object error, int status) {
+      expect(networkErrorMessage(error), 'HTTP $status', reason: 'what build 38 showed: $error');
+      // The address of the bridge holds its session token: never on the screen, never in the logs
+      for (final part in ['127.0.0.1', '/share/', 'IMG_PureShot']) {
+        expect('$error', isNot(contains(part)));
+      }
+    }
+
+    for (final (failure, status) in [(_Failure.unavailable, 503), (_Failure.notFound, 404)]) {
+      test('$status to the head', () async {
+        final bridge = _FlakyBridge(dng)..failure = failure;
+        await bridge.start();
+        try {
+          expectStatus(await errorOf(bridge), status);
+        } finally {
+          await bridge.stop();
+        }
+      });
+    }
+
+    test('503 during the decode', () async {
+      final bridge = _FlakyBridge(dng)..failImageRangeOnce = true;
+      await bridge.start();
+      try {
+        expectStatus(await errorOf(bridge), 503);
+        expect(bridge.failedOnce, isTrue);
+      } finally {
+        await bridge.stop();
+      }
+    });
   });
 
   group('reads by ranges, or gives up at once', () {
