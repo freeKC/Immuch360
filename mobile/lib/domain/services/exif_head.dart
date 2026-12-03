@@ -2,13 +2,15 @@
 // an equirect photo a 360° camera stitched itself (GoPro MAX, DJI Osmo 360, Insta360) from a flat one when it carries
 // no GPano tags, and to read the IMU sample an Insta360 camera writes in its MakerNote.
 //
-// It is read the way EXIF is: the APP1 segment of the JPEG that begins with "Exif\0\0", its TIFF header, then IFD0 with
+// It is read the way EXIF is: the APP1 segment of the JPEG that begins with "Exif\0\0" (or the file itself for a
+// LinearRaw DNG, the PureShot DNG of an Insta360 X3, stitched; never a DNG of sensor data), its TIFF header, then IFD0 with
 // the Make (tag 0x010F), the Model (0x0110) and the Exif IFD it points to (0x8769), which holds the MakerNote (0x927C),
 // the PixelXDimension and PixelYDimension (0xA002 and 0xA003) and the BodySerialNumber (0xA431). Cameras write these
 // values within the first few KB of the file.
 //
 // Pure Dart: the caller reads the bytes, from a file on the device or with HTTP range requests.
 
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 /// Bytes of the head of a photo read for its EXIF
@@ -22,6 +24,10 @@ const _makerNoteTag = 0x927c;
 const _pixelWidthTag = 0xa002;
 const _pixelHeightTag = 0xa003;
 const _bodySerialNumberTag = 0xa431;
+const _newSubfileTypeTag = 0x00fe;
+const _photometricTag = 0x0106;
+const _subIfdsTag = 0x014a;
+const _dngVersionTag = 0xc612;
 
 // TIFF field types of the pixel dimensions
 const _shortType = 3;
@@ -179,15 +185,15 @@ Uint8List? parseExifThumbnail(Uint8List head) {
   return Uint8List.sublistView(head, start, start + length);
 }
 
-// Where the TIFF header of the EXIF of [head] starts: 0 for a TIFF or a raw file built on it; in a JPEG, the segments are
-// walked from the start of the image to the APP1 segment that begins with "Exif\0\0". Null for any other file, or
-// without EXIF in [head].
+// Where the TIFF header of the EXIF of [head] starts: 0 for a LinearRaw DNG (see [_isLinearRawDng]); in a JPEG, the
+// segments are walked from the start of the image to the APP1 segment that begins with "Exif\0\0". Null for any other
+// file (another TIFF, a DNG of sensor data, the other raw files), or without EXIF in [head].
 int? _exifTiffStart(Uint8List head) {
-  // A TIFF, or a raw file built on it (the DNG of a 360° camera): its EXIF is the file itself
+  // A LinearRaw DNG (the PureShot DNG of an X3, stitched): its EXIF is the file itself
   if (head.length >= 8 &&
       ((head[0] == 0x49 && head[1] == 0x49 && head[2] == 0x2A && head[3] == 0) ||
           (head[0] == 0x4D && head[1] == 0x4D && head[2] == 0 && head[3] == 0x2A))) {
-    return 0;
+    return _isLinearRawDng(head) ? 0 : null;
   }
   if (head.length < 4 || head[0] != 0xff || head[1] != 0xd8) {
     return null;
@@ -214,6 +220,53 @@ int? _exifTiffStart(Uint8List head) {
     offset += 2 + length;
   }
   return null;
+}
+
+// Whether the TIFF [head] is a LinearRaw DNG: a DNGVersion in IFD0, and its full size image (IFD0, else a SubIFD of
+// IFD0 within [head]) of PhotometricInterpretation 34892, demosaiced linear RGB, stitched by a studio for a 360°
+// camera. Never a DNG of sensor data (a colour filter array: the RAW DNG of a 360° camera holds its two fisheyes side
+// by side, 2:1, and is no equirect photo), nor any other TIFF or raw file.
+bool _isLinearRawDng(Uint8List head) {
+  final data = ByteData.sublistView(head);
+  final endian = head[0] == 0x49 ? Endian.little : Endian.big;
+  int? integer(int ifd, int tag) {
+    final value = _ifdEntry(data, 0, ifd, tag, endian);
+    if (value == null) {
+      return null;
+    }
+    return switch (data.getUint16(value - 6, endian)) {
+      _shortType => data.getUint16(value, endian),
+      _longType => data.getUint32(value, endian),
+      _ => null,
+    };
+  }
+
+  const linearRaw = 34892;
+  final ifd0 = data.getUint32(4, endian);
+  if (_ifdEntry(data, 0, ifd0, _dngVersionTag, endian) == null) {
+    return false;
+  }
+  if ((integer(ifd0, _newSubfileTypeTag) ?? 0) == 0) {
+    return integer(ifd0, _photometricTag) == linearRaw;
+  }
+  // IFD0 a preview: the full size image in one of its SubIFDs
+  final subIfds = _ifdEntry(data, 0, ifd0, _subIfdsTag, endian);
+  if (subIfds == null) {
+    return false;
+  }
+  final count = data.getUint32(subIfds - 4, endian);
+  for (var index = 0; index < math.min(count, 8); index++) {
+    // One offset sits in the entry, more at the offset it gives
+    final at = count == 1 ? subIfds : data.getUint32(subIfds, endian) + index * 4;
+    if (at + 4 > head.length) {
+      return false;
+    }
+    final ifd = data.getUint32(at, endian);
+    if ((integer(ifd, _newSubfileTypeTag) ?? 0) == 0) {
+      return integer(ifd, _photometricTag) == linearRaw;
+    }
+  }
+  return false;
 }
 
 // The position of the value field (its last 4 bytes) of the entry [tag] of the IFD at [ifdOffset] from the TIFF header

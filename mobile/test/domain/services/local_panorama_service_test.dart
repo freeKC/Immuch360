@@ -5,6 +5,7 @@ import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
+import 'package:immich_mobile/domain/services/exif_head.dart';
 import 'package:immich_mobile/domain/services/local_panorama.service.dart';
 import 'package:immich_mobile/domain/services/spherical_probe.dart';
 import 'package:immich_mobile/presentation/widgets/asset_viewer/panorama_viewer.widget.dart';
@@ -12,6 +13,47 @@ import 'package:immich_mobile/presentation/widgets/asset_viewer/panorama_viewer.
 import '../../fixtures/raw/insta360.stub.dart';
 import 'linear_dng_fixture.dart';
 import 'spherical_probe_fixtures.dart';
+
+/// A DNG as 360° cameras write their RAW photo, little endian: IFD0 a small RGB preview (NewSubfileType 1) with the
+/// make of Insta360 cameras, and the full size image of [subPhotometric] (32803 a sensor mosaic, 34892 LinearRaw) in
+/// its SubIFD, 64 x 32 pixels
+Uint8List _dngWithSubIfd({required int subPhotometric}) {
+  final data = ByteData(512);
+  const make = 'Arashi Vision';
+  var at = 0;
+  void entry(int tag, int type, int count, int value) {
+    data
+      ..setUint16(at, tag, Endian.little)
+      ..setUint16(at + 2, type, Endian.little)
+      ..setUint32(at + 4, count, Endian.little)
+      ..setUint32(at + 8, value, Endian.little);
+    at += 12;
+  }
+
+  data
+    ..setUint16(0, 0x4949, Endian.little)
+    ..setUint16(2, 42, Endian.little)
+    ..setUint32(4, 8, Endian.little)
+    ..setUint16(8, 6, Endian.little);
+  at = 10;
+  entry(254, 4, 1, 1);
+  entry(262, 3, 1, 2);
+  entry(271, 2, make.length + 1, 300);
+  entry(330, 4, 1, 200);
+  entry(50706, 1, 4, 0x00000401);
+  entry(50708, 2, 4, 0x00585800);
+  data.setUint32(at, 0, Endian.little);
+  data.setUint16(200, 4, Endian.little);
+  at = 202;
+  entry(254, 4, 1, 0);
+  entry(256, 4, 1, 64);
+  entry(257, 4, 1, 32);
+  entry(262, 3, 1, subPhotometric);
+  data.setUint32(at, 0, Endian.little);
+  final bytes = data.buffer.asUint8List();
+  bytes.setAll(300, [...make.codeUnits, 0]);
+  return bytes;
+}
 
 // GPano XMP as cameras write it, attributes on rdf:Description
 String _cameraXmp({String projection = 'equirectangular', String crop = ''}) =>
@@ -321,6 +363,36 @@ void main() {
       // Without GPano, its 2:1 frame and the make of Insta360 cameras say the same
       final bare = write('bare.dng', buildLinearDng(width: 64, height: 32, samples: (_, _) => const [100, 100, 100]));
       expect(await probeLocalPanoramaFile(bare, isVideo: false, width: 64, height: 32), (
+        isPanorama: true,
+        halfSphere: false,
+        raw360: false,
+      ));
+    });
+
+    test('a DNG of sensor data of a 360° camera (dual fisheye, 2:1, no GPano) stays flat, as before', () async {
+      // The mosaic in IFD0
+      final mosaic = write(
+        'IMG_20261015_152835_00_001.dng',
+        buildLinearDng(width: 64, height: 32, samples: (_, _) => const [100, 100, 100], photometric: 32803),
+      );
+      expect(await probeLocalPanoramaFile(mosaic, isVideo: false, width: 64, height: 32), (
+        isPanorama: false,
+        halfSphere: null,
+        raw360: false,
+      ));
+      // As cameras write it: a small RGB preview in IFD0, the mosaic in its SubIFD
+      final inCamera = write('VID_20261015_raw.dng', _dngWithSubIfd(subPhotometric: 32803));
+      expect(await probeLocalPanoramaFile(inCamera, isVideo: false, width: 64, height: 32), (
+        isPanorama: false,
+        halfSphere: null,
+        raw360: false,
+      ));
+      expect(parseExifHead(File(mosaic).readAsBytesSync()), isNull);
+      expect(parseExifHead(File(inCamera).readAsBytesSync()), isNull);
+      // A LinearRaw image in that SubIFD is read: its make says a 360° camera
+      final linear = write('linear_sub.dng', _dngWithSubIfd(subPhotometric: 34892));
+      expect(parseExifHead(File(linear).readAsBytesSync())?.make, 'Arashi Vision');
+      expect(await probeLocalPanoramaFile(linear, isVideo: false, width: 64, height: 32), (
         isPanorama: true,
         halfSphere: false,
         raw360: false,
