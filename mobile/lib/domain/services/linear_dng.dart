@@ -666,7 +666,11 @@ Future<DngHead?> _readDngHead(ByteRangeReader read, int length) async {
   );
 }
 
-/// The JPEG preview [ifd] holds, null when it holds none this app decodes (a baseline JPEG of 8 bit samples)
+/// The largest JPEG preview read: the previews of DNGs are a few MB at most
+const _maxPreviewBytes = 32 * 1024 * 1024;
+
+/// The JPEG preview [ifd] holds, null when it holds none this app decodes (a baseline JPEG of 8 bit samples, at most
+/// [_maxPreviewBytes] long)
 Future<DngPreview?> _previewOf(_HeadReader reader, Map<int, _Entry> ifd) async {
   final compression = await reader.integer(ifd[_compressionTag]) ?? _none;
   final width = await reader.integer(ifd[_imageWidth]) ?? 0;
@@ -685,7 +689,12 @@ Future<DngPreview?> _previewOf(_HeadReader reader, Map<int, _Entry> ifd) async {
     }
   }
   final bits = await reader.numbers(ifd[_bitsPerSample]);
-  if (offset == null || length == null || length < 4 || offset + length > reader.length || width <= 0) {
+  if (offset == null ||
+      length == null ||
+      length < 4 ||
+      length > _maxPreviewBytes ||
+      offset + length > reader.length ||
+      width <= 0) {
     return null;
   }
   if (bits.isNotEmpty && bits.first != 8) {

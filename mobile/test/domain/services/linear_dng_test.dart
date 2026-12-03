@@ -127,6 +127,19 @@ void main() {
       expect((head.width, head.height, head.isLinearRaw), (64, 32, true));
     });
 
+    test('a preview that declares more than a preview takes is left aside, never read', () async {
+      final huge = Uint8List(33 * 1024 * 1024)..setAll(0, const [0xFF, 0xD8, 0xFF, 0xE0]);
+      final dng = buildLinearDng(
+        samples: (x, y) => quadrantSamples(x, y),
+        previewJpeg: huge,
+        previewWidth: 640,
+        previewHeight: 320,
+      );
+      final head = (await readDngHead(countingReader(dng, []), dng.length))!;
+      expect(head.previews, isEmpty);
+      expect(head.refusal, isNull, reason: 'the image itself is read');
+    });
+
     test('a TIFF without DNGVersion, or no TIFF, is no DNG', () async {
       expect(await readDngHead(countingReader(Uint8List(64), []), 64), isNull);
       final jpegLike = Uint8List.fromList([0xFF, 0xD8, 0xFF, ...List.filled(64, 0)]);
