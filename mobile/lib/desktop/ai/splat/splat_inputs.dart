@@ -331,10 +331,12 @@ Future<SplatInputs> prepareSplatPhotos(
   return SplatInputs(images: kept, leftOut: leftOut, total: total, cameras: cameras);
 }
 
-/// The bytes of [member], read then released at once; or why it is left out
+/// The bytes of [member], read then released at once; or why it is left out. A LinearRaw DNG (the PureShot DNG of an
+/// Insta360 X3, hundreds of MB) is never read whole: told by its head, it comes as the JPEG of its reader with its XMP
+/// (pictureForAi), whose GPano says a 360° one.
 Future<({Uint8List? bytes, SplatLeftOut? leftOut})> _readMember(SplatMember member, NativeCancelFlag cancel) async {
   try {
-    final source = await member.load(cancel);
+    final source = await pictureForAi(await member.load(cancel));
     return (bytes: source.bytes ?? await File(source.path!).readAsBytes(), leftOut: null);
   } on ConversionException catch (error) {
     if (error.code != ImmersiveErrorCode.sourceLost &&
