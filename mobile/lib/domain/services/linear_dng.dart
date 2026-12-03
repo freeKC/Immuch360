@@ -16,7 +16,15 @@
 // - the orientation and the default crop are honoured.
 //
 // Read: 8 and 16 bit unsigned samples, three per pixel, chunky; strips or tiles; uncompressed, or Deflate (8, 32946)
-// with or without the horizontal predictor, a strip or a tile inflated at a time (at most 64 MiB); both byte orders.
+// with or without the horizontal predictor, both byte orders. A Deflate strip is inflated as it is read, a range at a
+// time, whatever its size; a Deflate tile is inflated into a tile at a time (a row of tiles at most 64 MiB).
+//
+// A damaged or hostile file fails with a [LinearDngException], never with a large allocation or read: every size the
+// file declares is bounded before anything is allocated or read (the sides of the image at most
+// [linearDngMaxDimension], those of a tile at most 65536, an uncompressed image within its file, a compressed strip or
+// tile no longer than its image could take), each read is at most a band of rows or a tile, and the inflating stops
+// once the image of a strip or a tile is whole. Any other error of a damaged file becomes a [LinearDngException]; the
+// errors of the reader itself (the file system, the network) come as they are.
 // Left out, refused with a [LinearDngException]: the lossless JPEG of compression 7 and the lossy JPEG of 34892,
 // floating point samples and their predictors (34892 to 34894), samples in planes, more or fewer than three colours,
 // the forward matrices and the hue and saturation maps of a profile, the camera calibration matrices, the tone curve
@@ -48,6 +56,13 @@ class LinearDngException implements Exception {
 /// The long side of the largest picture made of a LinearRaw DNG: the texture the 360° viewer takes for a panorama
 /// (8192 x 4096, panorama_viewer.widget.dart), 128 MB of RGBA
 const linearDngMaxSide = 8192;
+
+/// The longest side of the stored image of a DNG this reader takes: far beyond the gigapixel panoramas, and a row of
+/// sums of at most a few MiB
+const linearDngMaxDimension = 1 << 18;
+
+/// The longest side of a tile this reader takes
+const _maxTileSide = 1 << 16;
 
 /// Whether [name] is the name of a DNG file
 bool isDngName(String name) => name.toLowerCase().endsWith('.dng');
@@ -195,11 +210,34 @@ class DngHead {
     if (blockWidth <= 0 || blockHeight <= 0 || cropWidth <= 0 || cropHeight <= 0) {
       return 'an empty image';
     }
-    final blocks = ((width + blockWidth - 1) ~/ blockWidth) * ((height + blockHeight - 1) ~/ blockHeight);
+    if (width > linearDngMaxDimension || height > linearDngMaxDimension) {
+      return 'an image of $width x $height pixels';
+    }
+    if (tiled && (blockWidth > _maxTileSide || blockHeight > _maxTileSide)) {
+      return 'tiles of $blockWidth x $blockHeight pixels';
+    }
+    final across = (width + blockWidth - 1) ~/ blockWidth;
+    final blocks = across * ((height + blockHeight - 1) ~/ blockHeight);
     if (offsets.length < blocks || byteCounts.length < blocks) {
       return 'fewer strips or tiles than the image needs';
     }
+    if (tiled && blockWidth * blockHeight * _pixelBytes * across > _maxInflated) {
+      return 'a row of tiles too large to hold';
+    }
     return null;
+  }
+
+  /// The bytes of a pixel as stored
+  int get _pixelBytes => samplesPerPixel * (bitsPerSample ~/ 8);
+
+  /// Why the image cannot be in a file of [length] bytes, null when it can: an uncompressed image larger than its file
+  String? _sizeRefusal(int length) {
+    if (compression != _none) {
+      return null;
+    }
+    final rows = tiled ? ((height + blockHeight - 1) ~/ blockHeight) * blockHeight : height;
+    final columns = tiled ? ((width + blockWidth - 1) ~/ blockWidth) * blockWidth : width;
+    return rows * columns * _pixelBytes > length ? 'an image of $width x $height pixels larger than its file' : null;
   }
 
   bool get _turned => orientation >= 5 && orientation <= 8;
@@ -353,8 +391,10 @@ class _HeadReader {
     return entries;
   }
 
-  /// The values of [entry] as numbers: integers, or doubles for the rationals and floating point types
-  Future<List<num>> numbers(_Entry? entry) async {
+  /// The values of [entry] as numbers: integers, or doubles for the rationals and floating point types. A rational of
+  /// no denominator or a floating point value that is not a number is 0, or a [LinearDngException] when [strict] (the
+  /// tags of the image, whose values the reader computes with)
+  Future<List<num>> numbers(_Entry? entry, {bool strict = false}) async {
     if (entry == null || entry.type == 2) {
       return const [];
     }
@@ -365,7 +405,7 @@ class _HeadReader {
     final data = ByteData.sublistView(await read(entry.at, entry.count * size));
     return List<num>.generate(entry.count, (index) {
       final at = index * size;
-      return switch (entry.type) {
+      final value = switch (entry.type) {
         1 || 7 => data.getUint8(at),
         6 => data.getInt8(at),
         3 => data.getUint16(at, endian),
@@ -377,6 +417,13 @@ class _HeadReader {
         11 => data.getFloat32(at, endian),
         _ => data.getFloat64(at, endian),
       };
+      if (value is double && !value.isFinite) {
+        if (strict) {
+          throw const LinearDngException('a value of the image that is not a number');
+        }
+        return 0;
+      }
+      return value;
     }, growable: false);
   }
 
@@ -395,12 +442,44 @@ class _HeadReader {
     return value.isEmpty ? null : value;
   }
 
-  static double _ratio(int numerator, int denominator) => denominator == 0 ? 0 : numerator / denominator;
+  // A rational of no denominator: NaN, which [numbers] takes as it says
+  static double _ratio(int numerator, int denominator) => denominator == 0 ? double.nan : numerator / denominator;
 }
 
 /// The head of the DNG [read] reads, [length] bytes long: null when it is no TIFF with a DNGVersion tag or has no full
-/// size image. Reads its IFDs by ranges. Throws [LinearDngException] on a damaged head, errors of [read] are not caught.
-Future<DngHead?> readDngHead(ByteRangeReader read, int length) async {
+/// size image. Reads its IFDs by ranges. Throws [LinearDngException] on a damaged head, errors of [read] come as they
+/// are.
+Future<DngHead?> readDngHead(ByteRangeReader read, int length) => _guarded(read, (read) => _readDngHead(read, length));
+
+/// [body] given [read], with the errors [read] throws coming as they are (the file system, the network, a share that
+/// does not answer a range) and any other error of a damaged file as a [LinearDngException]
+Future<T> _guarded<T>(ByteRangeReader read, Future<T> Function(ByteRangeReader read) body) async {
+  try {
+    return await body((offset, length) async {
+      try {
+        return await read(offset, length);
+      } catch (error, stack) {
+        throw _ReadError(error, stack);
+      }
+    });
+  } on LinearDngException {
+    rethrow;
+  } on _ReadError catch (error) {
+    Error.throwWithStackTrace(error.error, error.stack);
+  } catch (error) {
+    throw LinearDngException('a damaged file ($error)');
+  }
+}
+
+/// An error of the reader of a file, carried through [_guarded] as it is
+class _ReadError implements Exception {
+  const _ReadError(this.error, this.stack);
+
+  final Object error;
+  final StackTrace stack;
+}
+
+Future<DngHead?> _readDngHead(ByteRangeReader read, int length) async {
   if (length < 16) {
     return null;
   }
@@ -463,11 +542,11 @@ Future<DngHead?> readDngHead(ByteRangeReader read, int length) async {
   final rowsPerStrip = await reader.integer(main[_rowsPerStrip]) ?? height;
   final formats = await reader.numbers(main[_sampleFormat]);
 
-  // The levels, per sample: the black level the mean of its repeat pattern
+  // The levels, per sample (of the three this reader takes at most): the black level the mean of its repeat pattern
   final repeat = await reader.numbers(main[_blackLevelRepeatDim]);
   final cells = repeat.length == 2 ? math.max(1, repeat[0].toInt() * repeat[1].toInt()) : 1;
-  final blacks = await reader.numbers(main[_blackLevelTag]);
-  final black = List<double>.generate(samples, (sample) {
+  final blacks = await reader.numbers(main[_blackLevelTag], strict: true);
+  final black = List<double>.generate(math.min(samples, 3), (sample) {
     if (blacks.isEmpty) {
       return 0;
     }
@@ -480,22 +559,22 @@ Future<DngHead?> readDngHead(ByteRangeReader read, int length) async {
     }
     return sum / cells;
   });
-  final whites = await reader.numbers(main[_whiteLevelTag]);
-  final defaultWhite = bitsPerSample >= 32 ? 0xFFFFFFFF : (1 << bitsPerSample) - 1;
+  final whites = await reader.numbers(main[_whiteLevelTag], strict: true);
+  final defaultWhite = bitsPerSample >= 32 || bitsPerSample < 0 ? 0xFFFFFFFF : (1 << bitsPerSample) - 1;
   final white = List<double>.generate(
-    samples,
+    math.min(samples, 3),
     (sample) => whites.isEmpty ? defaultWhite.toDouble() : whites[math.min(sample, whites.length - 1)].toDouble(),
   );
   final table = await reader.numbers(main[_linearizationTable]);
 
   // The crop: the active area, then the default crop within it
-  final area = await reader.numbers(main[_activeArea]);
+  final area = await reader.numbers(main[_activeArea], strict: true);
   var top = area.length == 4 ? area[0].toInt() : 0;
   var left = area.length == 4 ? area[1].toInt() : 0;
   var cropHeight = area.length == 4 ? area[2].toInt() - top : height;
   var cropWidth = area.length == 4 ? area[3].toInt() - left : width;
-  final origin = await reader.numbers(main[_defaultCropOrigin]);
-  final size = await reader.numbers(main[_defaultCropSize]);
+  final origin = await reader.numbers(main[_defaultCropOrigin], strict: true);
+  final size = await reader.numbers(main[_defaultCropSize], strict: true);
   if (origin.length == 2 && size.length == 2) {
     left += origin[0].round();
     top += origin[1].round();
@@ -508,16 +587,16 @@ Future<DngHead?> readDngHead(ByteRangeReader read, int length) async {
   cropHeight = cropHeight.clamp(0, height - top);
 
   // The colour matrix: the one of a daylight illuminant when there are two
-  final matrix1 = await reader.numbers(ifd0[_colorMatrix1]);
-  final matrix2 = await reader.numbers(ifd0[_colorMatrix2]);
+  final matrix1 = await reader.numbers(ifd0[_colorMatrix1], strict: true);
+  final matrix2 = await reader.numbers(ifd0[_colorMatrix2], strict: true);
   final illuminant1 = await reader.integer(ifd0[_calibrationIlluminant1]) ?? 0;
   final illuminant2 = await reader.integer(ifd0[_calibrationIlluminant2]) ?? 0;
   final useSecond =
       matrix2.length >= 9 && (matrix1.length < 9 || _isDaylight(illuminant2) && !_isDaylight(illuminant1));
   final matrix = useSecond ? matrix2 : matrix1;
-  final neutral = await reader.numbers(ifd0[_asShotNeutralTag]);
-  final balance = await reader.numbers(ifd0[_analogBalanceTag]);
-  final exposure = await reader.numbers(ifd0[_baselineExposureTag]);
+  final neutral = await reader.numbers(ifd0[_asShotNeutralTag], strict: true);
+  final balance = await reader.numbers(ifd0[_analogBalanceTag], strict: true);
+  final exposure = await reader.numbers(ifd0[_baselineExposureTag], strict: true);
 
   // The EXIF, in IFD0 or its EXIF IFD
   final exifOffset = await reader.integer(ifd0[_exifIfd]);
@@ -729,26 +808,39 @@ List<double> _normalised(List<double> values) {
 /// side (the head read first, or [head] when the caller has it). Reads the file by ranges, a band of rows at a time.
 /// Throws [LinearDngException] for a file it does not read (not a LinearRaw DNG, a kind left out, a damaged or cut
 /// file); errors of [read] are not caught.
-Future<TiffPixels> decodeLinearDng(ByteRangeReader read, int length, {required int maxSide, DngHead? head}) async {
-  final dng = head ?? await readDngHead(read, length);
-  if (dng == null) {
-    throw const LinearDngException('not a DNG');
-  }
-  final refusal = dng.refusal;
-  if (refusal != null) {
-    throw LinearDngException(refusal);
-  }
-  final colour = linearDngColour(dng);
-  final scaler = _LinearScaler(dng, colour.neutral, colour.matrix, math.max(1, maxSide));
-  await _Rows(dng, read, length).forEach(scaler);
-  return uprightTiffPixels(scaler.finish(), dng.orientation);
-}
+Future<TiffPixels> decodeLinearDng(ByteRangeReader read, int length, {required int maxSide, DngHead? head}) =>
+    _guarded(read, (read) async {
+      final dng = head ?? await _readDngHead(read, length);
+      if (dng == null) {
+        throw const LinearDngException('not a DNG');
+      }
+      // Every size the file declares bounded before anything is allocated or read
+      final refusal = dng.refusal ?? dng._sizeRefusal(length);
+      if (refusal != null) {
+        throw LinearDngException(refusal);
+      }
+      final colour = linearDngColour(dng);
+      final scaler = _LinearScaler(dng, colour.neutral, colour.matrix, math.max(1, maxSide));
+      await _Rows(dng, read, length).forEach(scaler);
+      return uprightTiffPixels(scaler.finish(), dng.orientation);
+    });
 
 /// The bytes a band of rows takes at most when read at once
 const _bandBytes = 4 * 1024 * 1024;
 
-/// The largest strip or tile inflated, and the largest row of tiles held
+/// The largest row of tiles held
 const _maxInflated = 64 * 1024 * 1024;
+
+/// The bytes of a compressed strip or tile read at once
+const _inflateRead = 64 * 1024;
+
+/// The bytes given to the inflater at once: what comes out of them is taken a chunk at a time, and the inflating stops
+/// once the image is whole
+const _inflateSlice = 8 * 1024;
+
+/// The most bytes a strip or a tile of [expected] bytes may take compressed: Deflate grows what it cannot shrink by a
+/// few bytes per block of 64 KiB, and zlib adds a few more
+int _compressedBound(int expected) => expected + (expected >> 8) + 1024;
 
 /// The rows of the crop of a DNG, top to bottom, read by ranges
 class _Rows {
@@ -796,39 +888,51 @@ class _Rows {
     return data.buffer.asUint16List(data.offsetInBytes, data.length ~/ 2);
   }
 
-  /// [data], a strip or a tile of [rows] rows of [width] pixels as stored: inflated, the predictor undone
-  Uint8List _unpack(Uint8List data, int width, int rows) {
-    final expected = width * rows * _pixelBytes;
-    var samples = data;
-    if (head.compression != _none) {
-      if (expected > _maxInflated) {
-        throw const LinearDngException('a compressed strip too large to inflate');
-      }
-      final List<int> out;
-      try {
-        out = ZLibDecoder().convert(data);
-      } on FormatException catch (error) {
-        throw LinearDngException('damaged Deflate data: ${error.message}');
-      }
-      samples = out is Uint8List ? out : Uint8List.fromList(out);
+  /// Undoes the horizontal predictor of [rows] rows of [width] pixels at the start of [samples], when there is one
+  void _unpredict(Uint8List samples, int width, int rows) {
+    if (head.predictor != 2) {
+      return;
     }
-    if (samples.length < expected) {
+    undoHorizontalPredictor(
+      samples,
+      width: width,
+      rows: rows,
+      samplesPerPixel: head.samplesPerPixel,
+      bytesPerSample: head.bitsPerSample ~/ 8,
+      endian: head.bigEndian ? Endian.big : Endian.little,
+    );
+  }
+
+  /// The compressed strip or tile [index], [count] bytes long, inflated as it is read, a range at a time: [take] is
+  /// given what comes out, a chunk at a time, until [needed] bytes came out. Its image fills [full] bytes: the stream
+  /// may hold no more than that could take compressed. Throws [LinearDngException] when it is damaged or holds fewer
+  /// than [needed] bytes.
+  Future<void> _inflate(int index, int full, int needed, void Function(List<int> chunk) take) async {
+    final offset = head.offsets[index];
+    final count = head.byteCounts[index];
+    if (count <= 0 || count > _compressedBound(full)) {
+      throw LinearDngException('a compressed strip or tile of $count bytes for an image of $full bytes');
+    }
+    final out = _Inflated(needed, take);
+    final inflater = ZLibDecoder().startChunkedConversion(out);
+    try {
+      for (var at = 0; at < count && !out.whole; at += _inflateRead) {
+        final bytes = await _range(offset + at, math.min(_inflateRead, count - at));
+        for (var slice = 0; slice < bytes.length && !out.whole; slice += _inflateSlice) {
+          inflater.addSlice(bytes, slice, math.min(bytes.length, slice + _inflateSlice), false);
+        }
+      }
+      if (!out.whole) {
+        inflater.close();
+      }
+    } on _Whole {
+      // The image is whole: the rest of the stream is not inflated
+    } on FormatException catch (error) {
+      throw LinearDngException('damaged Deflate data: ${error.message}');
+    }
+    if (!out.whole) {
       throw const LinearDngException('a strip or a tile shorter than its image: the file is damaged or cut short');
     }
-    if (head.predictor == 2) {
-      if (identical(samples, data)) {
-        samples = Uint8List.fromList(Uint8List.sublistView(data, 0, expected));
-      }
-      undoHorizontalPredictor(
-        samples,
-        width: width,
-        rows: rows,
-        samplesPerPixel: head.samplesPerPixel,
-        bytesPerSample: head.bitsPerSample ~/ 8,
-        endian: head.bigEndian ? Endian.big : Endian.little,
-      );
-    }
-    return samples;
   }
 
   Future<void> _strips(_LinearScaler scaler) async {
@@ -836,27 +940,59 @@ class _Rows {
     final rowsPerStrip = head.blockHeight;
     final end = head.cropTop + head.cropHeight;
     final bandRows = math.max(1, _bandBytes ~/ rowBytes);
+    final spp = head.samplesPerPixel;
+    // A band of the rows of a compressed strip as they are inflated
+    Uint8List? band;
     var y = head.cropTop;
     while (y < end) {
       final strip = y ~/ rowsPerStrip;
       final stripTop = strip * rowsPerStrip;
       final stripRows = math.min(rowsPerStrip, head.height - stripTop);
+      final last = math.min(stripTop + stripRows, end);
       if (head.compression == _none) {
-        final rows = math.min(bandRows, math.min(stripTop + stripRows, end) - y);
+        final rows = math.min(bandRows, last - y);
         final bytes = await _range(head.offsets[strip] + (y - stripTop) * rowBytes, rows * rowBytes);
         final samples = _samples(bytes, owned: false);
         for (var row = 0; row < rows; row++) {
-          scaler.add(y + row, samples, row * head.width * head.samplesPerPixel);
+          scaler.add(y + row, samples, row * head.width * spp);
         }
         y += rows;
-      } else {
-        final packed = await _range(head.offsets[strip], head.byteCounts[strip]);
-        final samples = _samples(_unpack(packed, head.width, stripRows), owned: true);
-        final last = math.min(stripTop + stripRows, end);
-        for (; y < last; y++) {
-          scaler.add(y, samples, (y - stripTop) * head.width * head.samplesPerPixel);
-        }
+        continue;
       }
+      // Inflated as it is read, from the top of the strip to the last row needed, a band of rows at a time
+      final rows = band ??= Uint8List(math.min(bandRows, rowsPerStrip) * rowBytes);
+      var filled = 0;
+      var bandTop = stripTop;
+      void flush() {
+        final count = filled ~/ rowBytes;
+        _unpredict(rows, head.width, count);
+        final samples = _samples(rows, owned: true);
+        for (var row = 0; row < count; row++) {
+          final at = bandTop + row;
+          if (at >= head.cropTop && at < end) {
+            scaler.add(at, samples, row * head.width * spp);
+          }
+        }
+        bandTop += count;
+        filled = 0;
+      }
+
+      await _inflate(strip, stripRows * rowBytes, (last - stripTop) * rowBytes, (chunk) {
+        var from = 0;
+        while (from < chunk.length) {
+          final taken = math.min(chunk.length - from, rows.length - filled);
+          rows.setRange(filled, filled + taken, chunk, from);
+          filled += taken;
+          from += taken;
+          if (filled == rows.length) {
+            flush();
+          }
+        }
+      });
+      if (filled > 0) {
+        flush();
+      }
+      y = last;
     }
   }
 
@@ -864,19 +1000,30 @@ class _Rows {
     final tileWidth = head.blockWidth;
     final tileHeight = head.blockHeight;
     final across = (head.width + tileWidth - 1) ~/ tileWidth;
+    // Bounded by the head (DngHead.refusal): a row of tiles is at most _maxInflated
     final tileBytes = tileWidth * tileHeight * _pixelBytes;
-    if (tileBytes * across > _maxInflated) {
-      throw const LinearDngException('a row of tiles too large to hold');
-    }
     final rowBytes = across * tileWidth * _pixelBytes;
     final band = Uint8List(rowBytes * tileHeight);
+    final inflated = head.compression == _none ? null : Uint8List(tileBytes);
     final end = head.cropTop + head.cropHeight;
     for (var down = head.cropTop ~/ tileHeight; down * tileHeight < end; down++) {
       // The tiles of the band side by side, row after row, as one picture as wide as the tiles
       for (var column = 0; column < across; column++) {
         final index = down * across + column;
-        var tile = await _range(head.offsets[index], head.byteCounts[index]);
-        tile = _unpack(tile, tileWidth, tileHeight);
+        final Uint8List tile;
+        if (inflated == null) {
+          // Read at its size, whatever byte count it declares (the predictor goes with a compression only)
+          tile = await _range(head.offsets[index], tileBytes);
+        } else {
+          var filled = 0;
+          await _inflate(index, tileBytes, tileBytes, (chunk) {
+            final taken = math.min(chunk.length, tileBytes - filled);
+            inflated.setRange(filled, filled + taken, chunk);
+            filled += taken;
+          });
+          tile = inflated;
+          _unpredict(tile, tileWidth, tileHeight);
+        }
         for (var row = 0; row < tileHeight; row++) {
           band.setRange(
             row * rowBytes + column * tileWidth * _pixelBytes,
@@ -893,6 +1040,39 @@ class _Rows {
       }
     }
   }
+}
+
+/// What a strip or a tile inflates to, given to [_take] a chunk at a time until [_needed] bytes came; then [_Whole]
+/// stops the inflating
+class _Inflated implements Sink<List<int>> {
+  _Inflated(this._needed, this._take);
+
+  final int _needed;
+  final void Function(List<int> chunk) _take;
+  var _received = 0;
+
+  bool get whole => _received >= _needed;
+
+  @override
+  void add(List<int> data) {
+    if (whole) {
+      throw const _Whole();
+    }
+    final taken = math.min(data.length, _needed - _received);
+    _take(taken == data.length ? data : data.sublist(0, taken));
+    _received += taken;
+    if (whole) {
+      throw const _Whole();
+    }
+  }
+
+  @override
+  void close() {}
+}
+
+/// Stops the inflating of a strip or a tile once its image is whole
+class _Whole implements Exception {
+  const _Whole();
 }
 
 /// The rows of the crop of a DNG averaged into a picture of at most a given long side, each pixel the mean of the

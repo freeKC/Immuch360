@@ -282,6 +282,181 @@ void main() {
     }
   });
 
+  group('damaged or hostile files fail cleanly, bounded before anything is allocated or read', () {
+    // A reader over [bytes] that keeps where and how much it reads
+    ByteRangeReader tracingReader(Uint8List bytes, List<(int, int)> reads) => (offset, length) async {
+      reads.add((offset, length));
+      return Uint8List.sublistView(bytes, math.min(offset, bytes.length), math.min(bytes.length, offset + length));
+    };
+
+    for (final (name, patch) in <(String, Uint8List Function(Uint8List))>[
+      ('a width of 1e8', (dng) => patchDngEntry(dng, 256, 100000000)),
+      ('a width of 0xFFFFFFFF', (dng) => patchDngEntry(dng, 256, 0xFFFFFFFF)),
+      ('a height of 0xFFFFFFFF', (dng) => patchDngEntry(dng, 257, 0xFFFFFFFF)),
+    ]) {
+      test('$name is refused by the head, then by the reader without a large allocation', () async {
+        final dng = patch(srgbCameraDng());
+        final head = (await readDngHead(countingReader(dng, []), dng.length))!;
+        // Refused by the head first: the reader of the old code allocated the declared width before any read
+        expect(head.refusal, isNotNull, reason: name);
+        final before = ProcessInfo.maxRss;
+        await expectLater(decode(dng), throwsA(isA<LinearDngException>()));
+        expect(ProcessInfo.maxRss - before, lessThan(64 * 1024 * 1024), reason: name);
+      });
+    }
+
+    test('tiles of 2^31 a side are refused with a LinearDngException, not a RangeError', () async {
+      final dng = patchDngEntry(patchDngEntry(srgbCameraDng(tile: 16), 322, 1 << 31), 323, 1 << 31);
+      await expectLater(decode(dng), throwsA(isA<LinearDngException>()));
+    });
+
+    test('an uncompressed image larger than its file is refused before its rows are read', () async {
+      // 60000 x 20000 pixels in a file of a few KB: inside the sane limits, not in the file
+      final dng = patchDngEntry(patchDngEntry(patchDngEntry(srgbCameraDng(), 256, 60000), 257, 20000), 278, 20000);
+      final reads = <(int, int)>[];
+      await expectLater(
+        decodeLinearDng(tracingReader(dng, reads), dng.length, maxSide: 256),
+        throwsA(isA<LinearDngException>()),
+      );
+      final image = dngArrayValue(dng, 273, 0);
+      expect(reads.where((read) => read.$1 >= image), isEmpty, reason: 'no row read');
+    });
+
+    test('an uncompressed tile is read at its size, whatever byte count it declares', () async {
+      final dng = srgbCameraDng(tile: 16);
+      final first = dngArrayValue(dng, 324, 0);
+      // The first tile declares the rest of the file
+      final patched = patchDngArray(dng, 325, 0, dng.length - first);
+      final reads = <(int, int)>[];
+      final pixels = await decodeLinearDng(tracingReader(patched, reads), patched.length, maxSide: 64);
+      expectRgb(rgbAt(pixels, 2, 2), expectedQuadrant(0), tolerance: 3);
+      const tileBytes = 16 * 16 * 6;
+      expect(reads.where((read) => read.$1 >= first).map((read) => read.$2).reduce(math.max), tileBytes);
+    });
+
+    test(
+      'a compressed strip that declares more bytes than its image could take is refused before it is read',
+      () async {
+        // 64 x 32 pixels (12 KB) in one strip whose Deflate stream inflates to 64 MiB
+        final bomb = deflateBomb(64 * 1024 * 1024);
+        final dng = buildLinearDng(samples: (_, _) => const [0, 0, 0], deflate: true, rawBlocks: [bomb]);
+        final strip = dngArrayValue(dng, 273, 0);
+        final reads = <(int, int)>[];
+        await expectLater(
+          decodeLinearDng(tracingReader(dng, reads), dng.length, maxSide: 64),
+          throwsA(isA<LinearDngException>()),
+        );
+        expect(reads.where((read) => read.$1 >= strip), isEmpty, reason: 'the strip is never read');
+      },
+    );
+
+    test(
+      'a Deflate strip that inflates past its image stops at the image: read by ranges, never inflated whole',
+      () async {
+        // 256 x 128 pixels (192 KiB): a stream of 190 KB that would inflate to 190 MiB, within the bytes such an image
+        // may take compressed
+        final bomb = deflateBomb(190 * 1024 * 1024);
+        expect(bomb.length, lessThan(256 * 128 * 6));
+        final dng = buildLinearDng(
+          width: 256,
+          height: 128,
+          samples: (_, _) => const [0, 0, 0],
+          deflate: true,
+          rawBlocks: [bomb],
+        );
+        final strip = dngArrayValue(dng, 273, 0);
+        final reads = <(int, int)>[];
+        final before = ProcessInfo.maxRss;
+        final pixels = await decodeLinearDng(tracingReader(dng, reads), dng.length, maxSide: 256);
+        final grown = ProcessInfo.maxRss - before;
+        expect((pixels.width, pixels.height), (256, 128));
+        expect(rgbAt(pixels, 100, 100), [0, 0, 0]);
+        final stripRead = reads.where((read) => read.$1 >= strip).fold<int>(0, (sum, read) => sum + read.$2);
+        expect(stripRead, lessThan(bomb.length ~/ 2), reason: 'the reading stops once the image is whole');
+        expect(grown, lessThan(48 * 1024 * 1024), reason: 'never inflated whole');
+      },
+    );
+
+    for (final (name, bigEndian, predictor) in [('little endian', false, 1), ('big endian, the predictor', true, 2)]) {
+      test('a large single Deflate strip is inflated as it is read, a range at a time ($name)', () async {
+        // 1024 x 768 pixels of 16 bit RGB in one strip, noisy enough that its stream is megabytes long
+        final dng = buildLinearDng(
+          width: 1024,
+          height: 768,
+          samples: (x, y) {
+            // A hash of the place: noise that zlib cannot shrink much
+            var hash = ((x * 73856093) ^ (y * 19349663)) & 0xFFFFFFFF;
+            hash = (hash * 0x45d9f3b) & 0xFFFFFFFF;
+            final noise = (hash ^ (hash >> 16)) & 31;
+            return [for (final value in quadrantSamples(x, y, width: 1024, height: 768)) value + noise];
+          },
+          colorMatrix: srgbColorMatrix,
+          neutral: const [1, 1, 1],
+          baselineExposure: 0,
+          deflate: true,
+          predictor: predictor,
+          bigEndian: bigEndian,
+        );
+        final reads = <(int, int)>[];
+        final pixels = await decodeLinearDng(tracingReader(dng, reads), dng.length, maxSide: 1024);
+        expect((pixels.width, pixels.height), (1024, 768));
+        expectRgb(rgbAt(pixels, 10, 10), expectedQuadrant(0), tolerance: 3);
+        expectRgb(rgbAt(pixels, 1000, 10), expectedQuadrant(1), tolerance: 3);
+        expectRgb(rgbAt(pixels, 10, 760), expectedQuadrant(2), tolerance: 3);
+        expectRgb(rgbAt(pixels, 1000, 760), expectedQuadrant(3), tolerance: 3);
+        expect(dng.length, greaterThan(512 * 1024), reason: 'a strip many times larger than any read');
+        expect(reads.map((read) => read.$2).reduce(math.max), lessThanOrEqualTo(64 * 1024));
+      });
+    }
+
+    for (final (name, fields) in [
+      (
+        'a default crop of NaN',
+        const [
+          DngField(50719, 11, [0, 0]),
+          DngField(50720, 11, [double.nan, double.nan]),
+        ],
+      ),
+      (
+        'a baseline exposure of 0/0',
+        const [
+          DngField(50730, 10, [(0, 0)]),
+        ],
+      ),
+      (
+        'an as shot neutral with a zero denominator',
+        const [
+          DngField(50728, 5, [(1, 2), (1, 0), (1, 2)]),
+        ],
+      ),
+      ('a colour matrix of infinities', [DngField(50721, 12, List.filled(9, double.infinity))]),
+    ]) {
+      test('$name gives a LinearDngException', () async {
+        final dng = buildLinearDng(samples: (x, y) => quadrantSamples(x, y), extraFields: fields);
+        await expectLater(() async {
+          final head = await readDngHead(countingReader(dng, []), dng.length);
+          return decodeLinearDng(countingReader(dng, []), dng.length, maxSide: 64, head: head);
+        }(), throwsA(isA<LinearDngException>()));
+      });
+    }
+
+    test('an error of the reader itself comes as it is (the file system, the network)', () async {
+      final dng = srgbCameraDng();
+      var calls = 0;
+      Future<Uint8List> failing(int offset, int length) async {
+        if (++calls > 1) {
+          throw const FileSystemException('gone');
+        }
+        return Uint8List.sublistView(dng, offset, math.min(dng.length, offset + length));
+      }
+
+      await expectLater(
+        decodeLinearDng(failing, dng.length + 100000, maxSide: 64),
+        throwsA(isA<FileSystemException>()),
+      );
+    });
+  });
+
   test('the side to read: covering the size asked for, at most the texture of a panorama', () {
     const head = DngHead(
       bigEndian: false,

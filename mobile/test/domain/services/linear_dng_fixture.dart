@@ -26,9 +26,10 @@ const srgbColorMatrix = [
 /// The linear camera values of a pixel, each from 0 to [white]
 typedef DngSamples = List<int> Function(int x, int y);
 
-/// A TIFF value: its tag, its type (3 SHORT, 4 LONG, 5 RATIONAL, 10 SRATIONAL, 2 ASCII, 1 BYTE) and its values
-class _Field {
-  const _Field(this.tag, this.type, this.values);
+/// A TIFF value: its tag, its type (3 SHORT, 4 LONG, 5 RATIONAL, 10 SRATIONAL, 2 ASCII, 1 BYTE, 11 FLOAT, 12 DOUBLE)
+/// and its values; a rational given as a record (numerator, denominator) is written as it is
+class DngField {
+  const DngField(this.tag, this.type, this.values);
 
   final int tag;
   final int type;
@@ -37,7 +38,9 @@ class _Field {
 
 /// A LinearRaw DNG of [width] by [height] pixels whose samples [samples] gives; the other arguments as their tags.
 /// [tile] writes square tiles of that side rather than strips of [rowsPerStrip] rows; [deflate] compresses each strip
-/// or tile with zlib, after the horizontal predictor when [predictor] is 2.
+/// or tile with zlib, after the horizontal predictor when [predictor] is 2. [colorMatrix] null writes no ColorMatrix1;
+/// [extraFields] are added to IFD0, or replace the field of their tag; [rawBlocks] are written as the strips or tiles
+/// in place of the samples (as they are: compressed or not as [deflate] says), their byte counts theirs.
 Uint8List buildLinearDng({
   int width = 64,
   int height = 32,
@@ -49,7 +52,7 @@ Uint8List buildLinearDng({
   bool deflate = false,
   int predictor = 1,
   int orientation = 1,
-  List<double> colorMatrix = insta360ColorMatrix,
+  List<double>? colorMatrix = insta360ColorMatrix,
   int illuminant = 21,
   List<double>? neutral = insta360Neutral,
   int white = 16383,
@@ -61,6 +64,8 @@ Uint8List buildLinearDng({
   String uniqueCameraModel = 'Insta360 X3',
   String dateTimeOriginal = '2026:10:15 15:28:38',
   int photometric = 34892,
+  List<DngField> extraFields = const [],
+  List<Uint8List>? rawBlocks,
 }) {
   final endian = bigEndian ? Endian.big : Endian.little;
   final bytesPerSample = bits ~/ 8;
@@ -99,42 +104,52 @@ Uint8List buildLinearDng({
       blocks.add(deflate ? Uint8List.fromList(zlib.encode(block)) : block);
     }
   }
+  if (rawBlocks != null) {
+    blocks
+      ..clear()
+      ..addAll(rawBlocks);
+  }
 
-  final fields = <_Field>[
-    const _Field(254, 4, [0]),
-    _Field(256, 4, [width]),
-    _Field(257, 4, [height]),
-    _Field(258, 3, [bits, bits, bits]),
-    _Field(259, 3, [if (deflate) 8 else 1]),
-    _Field(262, 3, [photometric]),
-    _Field(271, 2, [make]),
-    _Field(272, 2, [model]),
-    _Field(274, 3, [orientation]),
-    const _Field(277, 3, [3]),
-    const _Field(284, 3, [1]),
-    const _Field(306, 2, ['2026:10:18 19:34:12']),
-    if (predictor != 1) _Field(317, 3, [predictor]),
-    if (xmp != null) _Field(700, 1, xmp.codeUnits),
-    const _Field(50706, 1, [1, 4, 0, 0]),
-    const _Field(50707, 1, [1, 1, 0, 0]),
-    _Field(50708, 2, [uniqueCameraModel]),
-    const _Field(50713, 3, [1, 1]),
-    _Field(50714, 4, [black, black, black]),
-    _Field(50717, 4, [white, white, white]),
-    _Field(50721, 10, colorMatrix),
-    _Field(50730, 10, [baselineExposure]),
-    _Field(50778, 3, [illuminant]),
-    if (neutral != null) _Field(50728, 5, neutral),
+  final fields = <DngField>[
+    const DngField(254, 4, [0]),
+    DngField(256, 4, [width]),
+    DngField(257, 4, [height]),
+    DngField(258, 3, [bits, bits, bits]),
+    DngField(259, 3, [if (deflate) 8 else 1]),
+    DngField(262, 3, [photometric]),
+    DngField(271, 2, [make]),
+    DngField(272, 2, [model]),
+    DngField(274, 3, [orientation]),
+    const DngField(277, 3, [3]),
+    const DngField(284, 3, [1]),
+    const DngField(306, 2, ['2026:10:18 19:34:12']),
+    if (predictor != 1) DngField(317, 3, [predictor]),
+    if (xmp != null) DngField(700, 1, xmp.codeUnits),
+    const DngField(50706, 1, [1, 4, 0, 0]),
+    const DngField(50707, 1, [1, 1, 0, 0]),
+    DngField(50708, 2, [uniqueCameraModel]),
+    const DngField(50713, 3, [1, 1]),
+    DngField(50714, 4, [black, black, black]),
+    DngField(50717, 4, [white, white, white]),
+    if (colorMatrix != null) DngField(50721, 10, colorMatrix),
+    DngField(50730, 10, [baselineExposure]),
+    DngField(50778, 3, [illuminant]),
+    if (neutral != null) DngField(50728, 5, neutral),
     if (tile == null) ...[
-      _Field(278, 4, [blockHeight]),
+      DngField(278, 4, [blockHeight]),
     ] else ...[
-      _Field(322, 4, [blockWidth]),
-      _Field(323, 4, [blockHeight]),
+      DngField(322, 4, [blockWidth]),
+      DngField(323, 4, [blockHeight]),
     ],
   ];
-  final exif = <_Field>[
-    _Field(36867, 2, [dateTimeOriginal]),
-    const _Field(36881, 2, ['+01:00']),
+  for (final extra in extraFields) {
+    fields
+      ..removeWhere((field) => field.tag == extra.tag)
+      ..add(extra);
+  }
+  final exif = <DngField>[
+    DngField(36867, 2, [dateTimeOriginal]),
+    const DngField(36881, 2, ['+01:00']),
   ];
 
   // The layout: the header, IFD0, the EXIF IFD, the values that do not fit in their entries, then the image
@@ -157,9 +172,9 @@ Uint8List buildLinearDng({
 
   final allFields = [
     ...fields,
-    _Field(tile == null ? 273 : 324, 4, List.filled(blockCount, 0)),
-    _Field(tile == null ? 279 : 325, 4, [for (final block in blocks) block.length]),
-    const _Field(34665, 4, [0]),
+    DngField(tile == null ? 273 : 324, 4, List.filled(blockCount, 0)),
+    DngField(tile == null ? 279 : 325, 4, [for (final block in blocks) block.length]),
+    const DngField(34665, 4, [0]),
   ]..sort((a, b) => a.tag.compareTo(b.tag));
 
   final encodedValues = <int, Uint8List>{};
@@ -183,17 +198,17 @@ Uint8List buildLinearDng({
     blockOffsets.add(imageAt);
     imageAt += block.length;
   }
-  final offsetsField = _Field(offsetsTag, 4, blockOffsets);
+  final offsetsField = DngField(offsetsTag, 4, blockOffsets);
   encodedValues[offsetsTag] = _encode(offsetsField, endian);
   if (blockCount > 1) {
     valueAt[offsetsTag] = offsetsAt;
     values.add(encodedValues[offsetsTag]!);
   }
   final exifAt = 8 + ifd0Size;
-  encodedValues[34665] = _encode(_Field(34665, 4, [exifAt]), endian);
+  encodedValues[34665] = _encode(DngField(34665, 4, [exifAt]), endian);
 
   builder.header(8);
-  void writeIfd(List<_Field> list) {
+  void writeIfd(List<DngField> list) {
     builder.u16(list.length);
     for (final field in list) {
       final bytes = encodedValues[field.tag]!;
@@ -219,7 +234,7 @@ Uint8List buildLinearDng({
   return builder.take();
 }
 
-Uint8List _encode(_Field field, Endian endian) {
+Uint8List _encode(DngField field, Endian endian) {
   final out = BytesBuilder();
   final data = ByteData(8);
   for (final value in field.values) {
@@ -236,6 +251,18 @@ Uint8List _encode(_Field field, Endian endian) {
       case 4:
         data.setUint32(0, value as int, endian);
         out.add(data.buffer.asUint8List(0, 4));
+      case 5 || 10 when value is (int, int):
+        final (numerator, denominator) = value;
+        data
+          ..setUint32(0, numerator, endian)
+          ..setUint32(4, denominator, endian);
+        out.add(data.buffer.asUint8List(0, 8));
+      case 11:
+        data.setFloat32(0, (value as num).toDouble(), endian);
+        out.add(data.buffer.asUint8List(0, 4));
+      case 12:
+        data.setFloat64(0, (value as num).toDouble(), endian);
+        out.add(data.buffer.asUint8List(0, 8));
       case 5 || 10:
         final number = (value as num).toDouble();
         final numerator = (number * 1000000).round();
@@ -351,4 +378,80 @@ void writeLargeLinearDng(
     }
   }
   return (bytes: Uint8List.sublistView(dng, 0, stripAt), stripAt: stripAt);
+}
+
+/// [dng] (made by [buildLinearDng], little endian) with the value of the entry [tag] of IFD0 set to [value]: a SHORT
+/// or LONG held in the entry itself
+Uint8List patchDngEntry(Uint8List dng, int tag, int value) {
+  final out = Uint8List.fromList(dng);
+  final data = ByteData.sublistView(out);
+  final count = data.getUint16(8, Endian.little);
+  for (var index = 0; index < count; index++) {
+    final at = 10 + index * 12;
+    if (data.getUint16(at, Endian.little) == tag) {
+      if (data.getUint16(at + 2, Endian.little) == 3) {
+        data.setUint16(at + 8, value, Endian.little);
+      } else {
+        data.setUint32(at + 8, value, Endian.little);
+      }
+      return out;
+    }
+  }
+  throw ArgumentError('no tag $tag in IFD0');
+}
+
+/// [dng] (made by [buildLinearDng], little endian) with the [index]th LONG of the entry [tag] of IFD0 set to [value]
+Uint8List patchDngArray(Uint8List dng, int tag, int index, int value) {
+  final out = Uint8List.fromList(dng);
+  final data = ByteData.sublistView(out);
+  final count = data.getUint16(8, Endian.little);
+  for (var entry = 0; entry < count; entry++) {
+    final at = 10 + entry * 12;
+    if (data.getUint16(at, Endian.little) == tag) {
+      final values = data.getUint32(at + 4, Endian.little);
+      final start = values == 1 ? at + 8 : data.getUint32(at + 8, Endian.little);
+      data.setUint32(start + index * 4, value, Endian.little);
+      return out;
+    }
+  }
+  throw ArgumentError('no tag $tag in IFD0');
+}
+
+/// The value of the [index]th LONG of the entry [tag] of IFD0 of [dng] (made by [buildLinearDng], little endian)
+int dngArrayValue(Uint8List dng, int tag, int index) {
+  final data = ByteData.sublistView(dng);
+  final count = data.getUint16(8, Endian.little);
+  for (var entry = 0; entry < count; entry++) {
+    final at = 10 + entry * 12;
+    if (data.getUint16(at, Endian.little) == tag) {
+      final values = data.getUint32(at + 4, Endian.little);
+      final start = values == 1 ? at + 8 : data.getUint32(at + 8, Endian.little);
+      return data.getUint32(start + index * 4, Endian.little);
+    }
+  }
+  throw ArgumentError('no tag $tag in IFD0');
+}
+
+/// A zlib stream that inflates to [inflated] zero bytes, made a MiB at a time: a few hundred times smaller than that
+Uint8List deflateBomb(int inflated) {
+  final out = BytesBuilder(copy: false);
+  final sink = ZLibEncoder().startChunkedConversion(_Collect(out));
+  final zeros = Uint8List(1024 * 1024);
+  for (var left = inflated; left > 0; left -= zeros.length) {
+    sink.addSlice(zeros, 0, left < zeros.length ? left : zeros.length, false);
+  }
+  sink.close();
+  return out.takeBytes();
+}
+
+class _Collect implements Sink<List<int>> {
+  _Collect(this._out);
+
+  final BytesBuilder _out;
+
+  @override
+  void add(List<int> data) => _out.add(data);
+
+  @override
+  void close() {}
 }
