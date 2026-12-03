@@ -111,7 +111,8 @@ class NetworkThumbnailImage extends ImageProvider<NetworkThumbnailImage> {
         // Read in the turns of the other photos: a few at a time
         inTurn: _inTurn,
       );
-      return dng.loadImage(dng, decode);
+      // Known to the image cache as this tile: its errors let that entry go
+      return dng.loadAs(key);
     }
     // A TIFF on a device without TIFF decoder: decoded in Dart (see photoDecodePath), in the turns of that decoder,
     // after the photo on screen, and given up once the tile is gone

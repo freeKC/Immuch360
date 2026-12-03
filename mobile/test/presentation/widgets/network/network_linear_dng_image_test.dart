@@ -10,6 +10,7 @@ import 'package:image/image.dart' as img;
 import 'package:immich_mobile/domain/services/linear_dng.dart';
 import 'package:immich_mobile/domain/services/tiff_photos.dart' show UndecodablePhotos;
 import 'package:immich_mobile/presentation/widgets/network/network_linear_dng_image.dart';
+import 'package:immich_mobile/presentation/widgets/network/network_media_tile.widget.dart' show NetworkThumbnailImage;
 import 'package:immich_mobile/presentation/widgets/network/network_tiff_image.dart' show undecodableShareKey;
 
 import '../../../domain/services/linear_dng_fixture.dart';
@@ -49,6 +50,71 @@ class _Bridge {
 
   Future<void> stop() => _server.close(force: true);
 }
+
+/// How [_FlakyBridge] fails: each connection cut as it opens, or a 503 to every request (what the media bridge answers
+/// while the share cannot read the file)
+enum _Failure { drop, unavailable }
+
+/// A media bridge that fails as [failure] says, else serves [bytes] by ranges and [whole] (what the engine would make
+/// of the file) to a request without a range
+class _FlakyBridge {
+  _FlakyBridge(this.bytes, {Uint8List? whole}) : whole = whole ?? bytes;
+
+  final Uint8List bytes;
+  final Uint8List whole;
+  _Failure? failure;
+
+  /// A 503 to the first range that does not start the file, once
+  bool failImageRangeOnce = false;
+  bool failedOnce = false;
+  var requests = 0;
+  late final HttpServer _server;
+
+  Future<void> start() async {
+    _server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    _server.listen((request) async {
+      requests++;
+      final response = request.response;
+      final range = RegExp(r'bytes=(\d+)-(\d+)').firstMatch(request.headers.value(HttpHeaders.rangeHeader) ?? '');
+      if (failure == _Failure.drop) {
+        (await response.detachSocket(writeHeaders: false)).destroy();
+        return;
+      }
+      final start = range == null ? 0 : int.parse(range.group(1)!);
+      if (failure == _Failure.unavailable || (failImageRangeOnce && !failedOnce && start > 0)) {
+        failedOnce = failedOnce || start > 0;
+        response.statusCode = HttpStatus.serviceUnavailable;
+        await response.close();
+        return;
+      }
+      if (range == null) {
+        response
+          ..contentLength = whole.length
+          ..add(whole);
+      } else {
+        final end = int.parse(range.group(2)!).clamp(0, bytes.length - 1);
+        response
+          ..statusCode = HttpStatus.partialContent
+          ..headers.set(HttpHeaders.contentRangeHeader, 'bytes $start-$end/${bytes.length}')
+          ..add(Uint8List.sublistView(bytes, start, end + 1));
+      }
+      await response.close();
+    });
+  }
+
+  Uri url(String name) => Uri.parse('http://127.0.0.1:${_server.port}/share/$name');
+
+  Future<void> stop() => _server.close(force: true);
+}
+
+/// A PNG of 2 x 2 pixels: what the engine would make of a DNG of sensor data
+final _png = Uint8List.fromList(const [
+  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, //
+  0x00, 0x02, 0x00, 0x00, 0x00, 0x02, 0x08, 0x02, 0x00, 0x00, 0x00, 0xFD, 0xD4, 0x9A, 0x73, 0x00, 0x00, 0x00, //
+  0x10, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0xF8, 0xCF, 0xC0, 0x00, 0x44, 0x0C, 0x10, 0x0A, 0x00, 0x1F, //
+  0xEE, 0x03, 0xFD, 0x8B, 0x5F, 0x14, 0xD4, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, //
+  0x82,
+]);
 
 Future<ImageInfo> _resolve(ImageProvider provider) {
   final done = Completer<ImageInfo>();
@@ -225,6 +291,72 @@ void main() {
         }
       });
     }
+  });
+
+  group('a share that fails, then comes back: the DNG is read again, as any other photo of a share', () {
+    // A LinearRaw DNG larger than the first range: its decode asks for more
+    final linear = buildLinearDng(width: 256, height: 128, samples: (x, y) => [x * 50, y * 100, 3000]);
+    final mosaic = buildLinearDng(width: 64, height: 32, samples: (_, _) => const [1, 2, 3], photometric: 32803);
+
+    for (final (kind, dng) in [('a LinearRaw DNG', linear), ('a DNG of sensor data', mosaic)]) {
+      for (final failure in [_Failure.drop, _Failure.unavailable]) {
+        for (final tile in [false, true]) {
+          test('$kind, ${tile ? 'a tile' : 'the viewer'}, ${failure.name}', () async {
+            final bridge = _FlakyBridge(dng, whole: _png)..failure = failure;
+            await bridge.start();
+            debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+            try {
+              final url = bridge.url('IMG_PureShot.dng');
+              ImageProvider provider() => tile
+                  ? NetworkThumbnailImage(url, width: 16)
+                  : NetworkLinearDngImage(url, maxSide: 32, fallback: NetworkImage(url.toString()));
+              await expectLater(_resolve(provider()).timeout(const Duration(seconds: 10)), throwsA(anything));
+              expect(
+                UndecodablePhotos.instance.failureOf(undecodableShareKey(url)),
+                isNull,
+                reason: 'not a damaged file',
+              );
+
+              bridge
+                ..failure = null
+                ..requests = 0;
+              Object? again;
+              try {
+                final info = await _resolve(provider()).timeout(const Duration(seconds: 10));
+                expect(info.image.width, greaterThan(0));
+                info.dispose();
+              } catch (error) {
+                again = error;
+              }
+              expect(again, isNull, reason: 'the share asked again ${bridge.requests} times');
+              expect(bridge.requests, greaterThan(0), reason: 'asked the share again');
+            } finally {
+              debugDefaultTargetPlatformOverride = null;
+              await bridge.stop();
+            }
+          });
+        }
+      }
+    }
+
+    test('a share that cannot read the file for a moment during the decode: not marked undecodable', () async {
+      // The head read, then a 503 to the first range of the image
+      final bridge = _FlakyBridge(linear)..failImageRangeOnce = true;
+      await bridge.start();
+      try {
+        final url = bridge.url('IMG_PureShot.dng');
+        NetworkLinearDngImage provider() => NetworkLinearDngImage(url, maxSide: 64, fallback: MemoryImage(_png));
+        await expectLater(_resolve(provider()).timeout(const Duration(seconds: 10)), throwsA(anything));
+        expect(bridge.failedOnce, isTrue);
+        expect(UndecodablePhotos.instance.failureOf(undecodableShareKey(url)), isNull, reason: 'not a damaged file');
+
+        final info = await _resolve(provider()).timeout(const Duration(seconds: 10));
+        expect((info.image.width, info.image.height), (64, 32));
+        info.dispose();
+      } finally {
+        await bridge.stop();
+      }
+    });
   });
 
   test('a DNG of sensor data takes the path of the other photos of a share', () async {

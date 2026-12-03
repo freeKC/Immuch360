@@ -33,7 +33,7 @@
 // of a profile, BlackLevelDeltaH/V. A DNG of sensor data (a colour filter array) is not this reader's: the callers keep
 // their own path for it.
 
-import 'dart:io' show File, HttpClient, HttpHeaders, HttpStatus, RandomAccessFile, ZLibDecoder;
+import 'dart:io' show File, HttpClient, HttpException, HttpHeaders, HttpStatus, RandomAccessFile, ZLibDecoder;
 import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -1384,19 +1384,26 @@ Future<Uint8List> readDngPreviewOfFile(String path, DngPreview preview) async {
 
 /// Reads [url] by HTTP range requests, with [client]: the head of the file first, which tells its length. Throws
 /// [LinearDngException] when the server does not answer a range as asked (it would send the whole file: the answer is
-/// left at once, never downloaded), or does not tell the length of the file; never takes more than it asked for.
+/// left at once, never downloaded), or does not tell the length of the file, and an [HttpException] for an error
+/// status (a 503 of a share that cannot read the file right now, a 404); never takes more than it asked for.
 Future<({ByteRangeReader read, int length})> httpByteRanges(HttpClient client, Uri url) async {
   Future<(Uint8List, int?)> get(int offset, int length) async {
     final request = await client.getUrl(url);
     request.headers.set(HttpHeaders.rangeHeader, 'bytes=$offset-${offset + length - 1}');
     final response = await request.close();
     final range = _contentRange.firstMatch(response.headers.value(HttpHeaders.contentRangeHeader) ?? '');
-    if (response.statusCode != HttpStatus.partialContent || range == null || int.parse(range[1]!) != offset) {
+    final status = response.statusCode;
+    if (status != HttpStatus.partialContent || range == null || int.parse(range[1]!) != offset) {
       // Left at once: a server that ignores the range sends the whole file
       try {
         (await response.detachSocket()).destroy();
       } catch (_) {
         // Gone already
+      }
+      if (status != HttpStatus.partialContent && status != HttpStatus.ok) {
+        // An error of the share (the bridge cannot read the file right now, the file gone): not the file's, so not a
+        // LinearDngException, which would mark the file as one that does not decode
+        throw HttpException('the share answered $status to a range', uri: url);
       }
       throw LinearDngException(
         'the share answered ${response.statusCode} ${range == null ? 'without a range' : 'another range'} to a range',

@@ -49,11 +49,15 @@ class NetworkLinearDngImage extends ImageProvider<NetworkLinearDngImage> {
   Future<NetworkLinearDngImage> obtainKey(ImageConfiguration configuration) => SynchronousFuture(this);
 
   @override
-  ImageStreamCompleter loadImage(NetworkLinearDngImage key, ImageDecoderCallback decode) =>
-      _DngCompleter(this, debugLabel: url.path);
+  ImageStreamCompleter loadImage(NetworkLinearDngImage key, ImageDecoderCallback decode) => loadAs(key);
+
+  /// The picture of this DNG for the image cache's entry [cacheKey] (this provider, or the provider of a tile that
+  /// hands its loading over): an error lets the entry go, so that the next time it is shown asks the share again,
+  /// unless the file was remembered as one that does not decode
+  ImageStreamCompleter loadAs(Object cacheKey) => _DngCompleter(this, cacheKey, debugLabel: url.path);
 
   /// The head of the DNG, null when it is no LinearRaw DNG this reader takes; the errors of the share (a connection
-  /// dropped, a bridge stopped) come as they are
+  /// dropped, a bridge stopped, an error status) come as they are
   Future<DngHead?> _head() async {
     try {
       final head = await readDngHeadOfUrl(_client ??= HttpClient()..autoUncompress = false, url);
@@ -81,12 +85,13 @@ class NetworkLinearDngImage extends ImageProvider<NetworkLinearDngImage> {
 
 /// The picture of a [NetworkLinearDngImage]: from the reader, or from its fallback
 class _DngCompleter extends ImageStreamCompleter {
-  _DngCompleter(this._key, {String? debugLabel}) {
+  _DngCompleter(this._key, this._cacheKey, {String? debugLabel}) {
     this.debugLabel = debugLabel;
     unawaited(_load());
   }
 
   final NetworkLinearDngImage _key;
+  final Object _cacheKey;
   ImageStream? _fallbackStream;
   ImageStreamListener? _fallbackListener;
 
@@ -136,11 +141,19 @@ class _DngCompleter extends ImageStreamCompleter {
       }
     } on LinearDngException catch (error, stack) {
       UndecodablePhotos.instance.remember(failureKey, error);
-      reportError(exception: error, stack: stack, context: ErrorDescription('decoding a LinearRaw DNG of a share'));
+      _fail(error, stack, 'decoding a LinearRaw DNG of a share');
     } catch (error, stack) {
-      // The share unreachable (a connection dropped, the bridge stopped): the error state, tried again the next time
-      reportError(exception: error, stack: stack, context: ErrorDescription('reading a DNG of a share'));
+      // The share unreachable (a connection dropped, the bridge stopped or answering an error): the error state, tried
+      // again the next time
+      _fail(error, stack, 'reading a DNG of a share');
     }
+  }
+
+  /// The error state, the entry of the image cache let go as the other photos of a share do: the next time asks the
+  /// share again, or finds the file remembered as one that does not decode
+  void _fail(Object error, StackTrace? stack, [String? context]) {
+    scheduleMicrotask(() => PaintingBinding.instance.imageCache.evict(_cacheKey));
+    reportError(exception: error, stack: stack, context: context == null ? null : ErrorDescription(context));
   }
 
   static Future<T> _now<T>(Future<T> Function() work) => work();
@@ -159,7 +172,7 @@ class _DngCompleter extends ImageStreamCompleter {
     final listener = ImageStreamListener(
       (image, _) => _set(image),
       onChunk: reportImageChunkEvent,
-      onError: (error, stack) => reportError(exception: error, stack: stack),
+      onError: (error, stack) => _fail(error, stack),
     );
     _fallbackStream = stream;
     _fallbackListener = listener;
