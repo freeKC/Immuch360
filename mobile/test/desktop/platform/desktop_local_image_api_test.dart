@@ -14,6 +14,7 @@ import 'package:immich_mobile/desktop/video/video_thumbnail_grabber.dart';
 import 'package:immich_mobile/domain/services/tiff_photos.dart';
 import 'package:path/path.dart' as p;
 
+import '../../domain/services/linear_dng_fixture.dart';
 import '../video/fake_playback_engine.dart';
 import 'local_image_fixtures.dart';
 
@@ -481,6 +482,96 @@ void main() {
       expect(formatLabel('/photos/raw.dng'), 'DNG');
       expect(formatLabel('/photos/no_extension'), isNull);
     });
+  });
+
+  group('LinearRaw DNG', () {
+    // 64 x 32, its four quadrants of known colours (see linear_dng_fixture.dart), the camera values linear sRGB
+    Uint8List quadrantsDng({int photometric = 34892}) => buildLinearDng(
+      samples: (x, y) => [
+        for (final value in [
+          [0.5, 0.2, 0.1],
+          [0.1, 0.4, 0.2],
+          [0.05, 0.1, 0.6],
+          [0.18, 0.18, 0.18],
+        ][(y < 16 ? 0 : 2) + (x < 32 ? 0 : 1)])
+          (value * 16383).round(),
+      ],
+      colorMatrix: srgbColorMatrix,
+      neutral: const [1, 1, 1],
+      baselineExposure: 0,
+      photometric: photometric,
+    );
+
+    /// The pixels of a decoded answer, the buffer freed with malloc as the image request does
+    (int, int, Uint8List) takeDecoded(Map<String, int>? answer) {
+      expect(answer, isNotNull);
+      expect(answer!.keys.toSet(), {'pointer', 'width', 'height', 'rowBytes'}, reason: 'the decoded shape');
+      final pointer = Pointer<Uint8>.fromAddress(answer['pointer']!);
+      final rgba = Uint8List.fromList(pointer.asTypedList(answer['rowBytes']! * answer['height']!));
+      malloc.free(pointer);
+      return (answer['width']!, answer['height']!, rgba);
+    }
+
+    void expectNear(ui.Color colour, List<int> rgb) {
+      expect((colour.r * 255 - rgb[0]).abs(), lessThan(10), reason: '$colour against $rgb');
+      expect((colour.g * 255 - rgb[1]).abs(), lessThan(10), reason: '$colour against $rgb');
+      expect((colour.b * 255 - rgb[2]).abs(), lessThan(10), reason: '$colour against $rgb');
+    }
+
+    test('a LinearRaw DNG gets a thumbnail in its colours, kept in the cache, not the tile of its format', () async {
+      put('l1', 'IMG_20261015_152835_00_001_PureShot.dng', quadrantsDng());
+      final images = api();
+      final encoded = takeEncoded(await request(images, 'l1', width: 64, height: 64));
+      expect(sniffImageFormat(encoded), SniffedFormat.jpeg, reason: 'a picture, not the PNG tile of DNG');
+      final thumbnail = await decode(encoded);
+      expect((thumbnail.width, thumbnail.height), (64, 32), reason: 'its own shape, never enlarged');
+      // sRGB of 0.5, 0.2, 0.1 and of 0.05, 0.1, 0.6
+      expectNear(await pixel(thumbnail, 8, 8), [188, 124, 89]);
+      expectNear(await pixel(thumbnail, 8, 24), [63, 89, 203]);
+      thumbnail.dispose();
+      await images.idle();
+      final cached = Directory(
+        p.join(root.path, 'thumbs'),
+      ).listSync(recursive: true).whereType<File>().where((file) => file.path.endsWith(ThumbnailCache.extension));
+      expect(cached, hasLength(1));
+    });
+
+    test('the viewers get its picture at the size they ask, decoded, never the file', () async {
+      put('l2', 'pano.DNG', quadrantsDng());
+      final images = api();
+      final (width, height, rgba) = takeDecoded(await request(images, 'l2', width: 0, height: 0));
+      expect((width, height), (64, 32));
+      for (final (channel, value) in [188, 124, 89, 255].indexed) {
+        expect((rgba[channel] - value).abs(), lessThanOrEqualTo(3), reason: 'channel $channel of the top left pixel');
+      }
+      final (smallWidth, smallHeight, _) = takeDecoded(await request(images, 'l2', width: 1600, height: 1600));
+      expect((smallWidth, smallHeight), (64, 32), reason: 'never enlarged');
+    });
+
+    test('a LinearRaw DNG over the 256 MiB a file is read whole gets its thumbnail and its picture', () async {
+      final path = p.join(library.path, 'large_PureShot.dng');
+      writeLargeLinearDng(path, width: 8192, height: 5500, top: const [8000, 2000, 1000]);
+      expect(File(path).lengthSync(), greaterThan(DesktopLocalImageApi.maxImageBytes));
+      files['l3'] = File(path);
+      final images = api();
+      final thumbnail = await decode(takeEncoded(await request(images, 'l3', width: 320, height: 320)));
+      expect((thumbnail.width, thumbnail.height), (477, 320), reason: 'covering the box of its bucket');
+      thumbnail.dispose();
+      final (width, height, _) = takeDecoded(await request(images, 'l3', width: 2048, height: 1024));
+      expect((width, height), (2048, 1375));
+      await images.idle();
+    }, timeout: const Timeout(Duration(minutes: 3)));
+
+    test('a DNG of sensor data keeps its path: the tile where the engine reads none', () async {
+      put('l4', 'mosaic.dng', quadrantsDng(photometric: 32803));
+      final images = api();
+      final tile = takeEncoded(await request(images, 'l4', width: 64, height: 64));
+      expect(sniffImageFormat(tile), SniffedFormat.png);
+      final image = await decode(tile);
+      expect((image.width, image.height), (320, 320), reason: 'the tile of its bucket');
+      image.dispose();
+      await images.idle();
+    }, skip: Platform.isLinux ? false : 'the engine of this system may read the DNG itself');
   });
 
   group('nothing to show', () {
