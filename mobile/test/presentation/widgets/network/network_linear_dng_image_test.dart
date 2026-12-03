@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:immich_mobile/domain/services/linear_dng.dart';
 import 'package:immich_mobile/domain/services/tiff_photos.dart' show UndecodablePhotos;
 import 'package:immich_mobile/presentation/widgets/network/network_linear_dng_image.dart';
 import 'package:immich_mobile/presentation/widgets/network/network_tiff_image.dart' show undecodableShareKey;
@@ -105,6 +106,72 @@ void main() {
       expect(UndecodablePhotos.instance.failureOf(undecodableShareKey(url)), isNull, reason: 'tried again later');
     } finally {
       await server.close();
+    }
+  });
+
+  group('reads by ranges, or gives up at once', () {
+    // A server answering every request as [answer] says, which counts the bytes it was asked to send
+    Future<(HttpServer, List<int>)> serve(Future<void> Function(HttpRequest request, List<int> pulled) answer) async {
+      final pulled = [0];
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((request) => answer(request, pulled));
+      return (server, pulled);
+    }
+
+    test('a share that ignores the range is left at once, never downloaded to the end', () async {
+      const total = 64 * 1024 * 1024;
+      final (server, pulled) = await serve((request, pulled) async {
+        final response = request.response..contentLength = total;
+        Stream<List<int>> body() async* {
+          final chunk = Uint8List(64 * 1024);
+          for (var sent = 0; sent < total; sent += chunk.length) {
+            pulled[0] += chunk.length;
+            yield chunk;
+          }
+        }
+
+        try {
+          await response.addStream(body());
+          await response.close();
+        } catch (_) {
+          // The client went away
+        }
+      });
+      final client = HttpClient();
+      try {
+        final url = Uri.parse('http://127.0.0.1:${server.port}/share/big.dng');
+        await expectLater(httpByteRanges(client, url), throwsA(isA<LinearDngException>()));
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        expect(pulled[0], lessThan(16 * 1024 * 1024), reason: 'not drained');
+      } finally {
+        client.close(force: true);
+        await server.close(force: true);
+      }
+    });
+
+    for (final (name, contentRange) in [
+      ('another start than the one asked for', 'bytes 100-65635/1000000'),
+      ('no Content-Range', null),
+      ('no length', 'bytes 0-65535/*'),
+    ]) {
+      test('a partial answer with $name is refused', () async {
+        final (server, _) = await serve((request, _) async {
+          final response = request.response..statusCode = HttpStatus.partialContent;
+          if (contentRange != null) {
+            response.headers.set(HttpHeaders.contentRangeHeader, contentRange);
+          }
+          response.add(Uint8List(65536));
+          await response.close();
+        });
+        final client = HttpClient();
+        try {
+          final url = Uri.parse('http://127.0.0.1:${server.port}/share/odd.dng');
+          await expectLater(httpByteRanges(client, url), throwsA(isA<LinearDngException>()));
+        } finally {
+          client.close(force: true);
+          await server.close(force: true);
+        }
+      });
     }
   });
 

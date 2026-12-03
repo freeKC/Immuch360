@@ -1269,36 +1269,59 @@ Future<Uint8List> readDngPreviewOfFile(String path, DngPreview preview) async {
 }
 
 /// Reads [url] by HTTP range requests, with [client]: the head of the file first, which tells its length. Throws
-/// [LinearDngException] when the server does not answer a range (it would send the whole file).
+/// [LinearDngException] when the server does not answer a range as asked (it would send the whole file: the answer is
+/// left at once, never downloaded), or does not tell the length of the file; never takes more than it asked for.
 Future<({ByteRangeReader read, int length})> httpByteRanges(HttpClient client, Uri url) async {
   Future<(Uint8List, int?)> get(int offset, int length) async {
     final request = await client.getUrl(url);
     request.headers.set(HttpHeaders.rangeHeader, 'bytes=$offset-${offset + length - 1}');
     final response = await request.close();
-    if (response.statusCode != HttpStatus.partialContent) {
-      await response.drain<void>();
-      throw LinearDngException('the share answered ${response.statusCode} to a range');
+    final range = _contentRange.firstMatch(response.headers.value(HttpHeaders.contentRangeHeader) ?? '');
+    if (response.statusCode != HttpStatus.partialContent || range == null || int.parse(range[1]!) != offset) {
+      // Left at once: a server that ignores the range sends the whole file
+      try {
+        (await response.detachSocket()).destroy();
+      } catch (_) {
+        // Gone already
+      }
+      throw LinearDngException(
+        'the share answered ${response.statusCode} ${range == null ? 'without a range' : 'another range'} to a range',
+      );
     }
-    final total = int.tryParse(response.headers.value(HttpHeaders.contentRangeHeader)?.split('/').last ?? '');
     final builder = BytesBuilder(copy: false);
     await for (final chunk in response) {
       builder.add(chunk);
+      if (builder.length >= length) {
+        // What was asked for: the rest of a longer answer is not read
+        break;
+      }
     }
-    return (builder.takeBytes(), total);
+    final bytes = builder.takeBytes();
+    return (bytes.length > length ? Uint8List.sublistView(bytes, 0, length) : bytes, int.tryParse(range[3]!));
   }
 
   final (head, total) = await get(0, _headWindow);
-  final length = total ?? head.length;
+  if (total == null) {
+    throw const LinearDngException('the share does not tell the length of the file');
+  }
+  final length = total;
   return (
     read: (int offset, int count) async {
       if (offset + count <= head.length) {
         return Uint8List.sublistView(head, offset, offset + count);
+      }
+      if (offset >= length) {
+        return Uint8List(0);
       }
       return (await get(offset, math.min(count, length - offset))).$1;
     },
     length: length,
   );
 }
+
+/// The Content-Range of a partial answer: its first and last bytes, and the length of the file ("*" when unknown)
+// (as parseContentRange of plex_file_system.dart reads it)
+final _contentRange = RegExp(r'^\s*bytes\s+(\d+)-(\d+)/(\d+|\*)\s*$');
 
 /// The head of the DNG at [url] (a share on the media bridge), read by HTTP ranges; null when it is no DNG
 Future<DngHead?> readDngHeadOfUrl(HttpClient client, Uri url) async {
