@@ -6,6 +6,8 @@ import 'dart:ui' as ui;
 
 import 'package:ffi/ffi.dart';
 import 'package:flutter_test/flutter_test.dart';
+// ignore: depend_on_referenced_packages
+import 'package:image/image.dart' as img;
 import 'package:immich_mobile/desktop/library/local_image_codec.dart';
 import 'package:immich_mobile/desktop/library/thumbnail_cache.dart';
 import 'package:immich_mobile/desktop/platform/desktop_local_image_api.dart';
@@ -561,6 +563,35 @@ void main() {
       expect((width, height), (2048, 1375));
       await images.idle();
     }, timeout: const Timeout(Duration(minutes: 3)));
+
+    test('its JPEG preview makes the thumbnail when as large as the bucket, unless the DNG is turned', () async {
+      // The preview red, the image blue: which one made the thumbnail shows
+      final red = Uint8List.fromList(
+        img.encodeJpg(img.Image(width: 640, height: 320)..clear(img.ColorRgb8(220, 20, 20)), quality: 95),
+      );
+      Uint8List blueDng({int orientation = 1}) => buildLinearDng(
+        samples: (_, _) => const [819, 1638, 9830],
+        colorMatrix: srgbColorMatrix,
+        neutral: const [1, 1, 1],
+        baselineExposure: 0,
+        orientation: orientation,
+        previewJpeg: red,
+        previewWidth: 640,
+        previewHeight: 320,
+      );
+      put('l5', 'preview.dng', blueDng());
+      put('l6', 'turned.dng', blueDng(orientation: 6));
+      final images = api();
+      final fromPreview = await decode(takeEncoded(await request(images, 'l5', width: 64, height: 64)));
+      expectNear(await pixel(fromPreview, 4, 4), [220, 20, 20]);
+      fromPreview.dispose();
+      // Turned a quarter: the preview is not, the reader turns the image
+      final fromReader = await decode(takeEncoded(await request(images, 'l6', width: 64, height: 64)));
+      expect(fromReader.height, greaterThan(fromReader.width), reason: 'upright');
+      expectNear(await pixel(fromReader, 4, 4), [63, 89, 203]);
+      fromReader.dispose();
+      await images.idle();
+    });
 
     test('a DNG of sensor data keeps its path: the tile where the engine reads none', () async {
       put('l4', 'mosaic.dng', quadrantsDng(photometric: 32803));

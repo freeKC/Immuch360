@@ -350,10 +350,11 @@ class DesktopLocalImageApi implements LocalImageApi {
   }
 
   /// A thumbnail of the LinearRaw DNG at [path] covering a [box] by [box] square: its largest JPEG preview when it
-  /// carries one at least that large, else the picture of the reader; null when neither reads
+  /// carries one at least that large and is upright as stored (the preview is stored as the image, the Orientation of
+  /// the DNG applies to both), else the picture of the reader, which turns it; null when neither reads
   static Future<Uint8List?> _linearDngThumbnail(String path, DngHead head, int box) async {
     final preview = head.previews.firstOrNull;
-    if (preview != null && math.max(preview.width, preview.height) >= box) {
+    if (preview != null && head.orientation == 1 && math.max(preview.width, preview.height) >= box) {
       try {
         final thumbnail = await renderThumbnail(await readDngPreviewOfFile(path, preview), box);
         if (thumbnail != null) {

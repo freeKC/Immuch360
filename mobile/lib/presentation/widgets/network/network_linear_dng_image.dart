@@ -32,7 +32,7 @@ class NetworkLinearDngImage extends ImageProvider<NetworkLinearDngImage> {
   /// What shows a DNG this reader does not take: the provider of any other photo of a share
   final ImageProvider fallback;
 
-  /// A thumbnail: the JPEG preview of the DNG when it is at least [maxSide] / 2 on its long side
+  /// A thumbnail: the JPEG preview of the DNG when it is at least [maxSide] / 2 on its long side and the DNG upright
   final bool preferPreview;
 
   /// Runs the reading of the DNG in one of the turns of its caller (the few tiles of a share loaded at once), the
@@ -104,7 +104,11 @@ class _DngCompleter extends ImageStreamCompleter {
           return null;
         }
         final preview = head.previews.firstOrNull;
-        if (_key.preferPreview && preview != null && math.max(preview.width, preview.height) * 2 >= _key.maxSide) {
+        // The preview is stored as the image: the Orientation of the DNG turns both, the reader only does it
+        if (_key.preferPreview &&
+            preview != null &&
+            head.orientation == 1 &&
+            math.max(preview.width, preview.height) * 2 >= _key.maxSide) {
           final bytes = await readDngPreviewOfUrl(NetworkLinearDngImage._client!, _key.url, preview);
           return decodeEncodedBytes(
             bytes,

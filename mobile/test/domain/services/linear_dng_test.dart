@@ -110,6 +110,23 @@ void main() {
       expect(head.previews, isEmpty);
     });
 
+    test('its JPEG preview: where it is and its size', () async {
+      final jpeg = Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0, ...List.filled(60, 0), 0xFF, 0xD9]);
+      final dng = buildLinearDng(
+        samples: (x, y) => quadrantSamples(x, y),
+        previewJpeg: jpeg,
+        previewWidth: 640,
+        previewHeight: 320,
+      );
+      final head = (await readDngHead(countingReader(dng, []), dng.length))!;
+      expect(head.previews, hasLength(1));
+      final preview = head.previews.single;
+      expect((preview.width, preview.height, preview.length), (640, 320, jpeg.length));
+      expect(Uint8List.sublistView(dng, preview.offset, preview.offset + preview.length), jpeg);
+      // The full size image is still the one of IFD0
+      expect((head.width, head.height, head.isLinearRaw), (64, 32, true));
+    });
+
     test('a TIFF without DNGVersion, or no TIFF, is no DNG', () async {
       expect(await readDngHead(countingReader(Uint8List(64), []), 64), isNull);
       final jpegLike = Uint8List.fromList([0xFF, 0xD8, 0xFF, ...List.filled(64, 0)]);

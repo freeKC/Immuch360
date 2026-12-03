@@ -2,8 +2,11 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
+// ignore: depend_on_referenced_packages
+import 'package:image/image.dart' as img;
 import 'package:immich_mobile/domain/services/linear_dng.dart';
 import 'package:immich_mobile/domain/services/tiff_photos.dart' show UndecodablePhotos;
 import 'package:immich_mobile/presentation/widgets/network/network_linear_dng_image.dart';
@@ -88,6 +91,55 @@ void main() {
       expect(bridge.whole, 0, reason: 'never the whole file in one answer');
     } finally {
       await bridge.stop();
+    }
+  });
+
+  test('a tile takes the JPEG preview of the DNG, unless the DNG is turned: then its reader', () async {
+    // The preview red, the image blue: which one made the tile shows
+    final red = Uint8List.fromList(
+      img.encodeJpg(img.Image(width: 640, height: 320)..clear(img.ColorRgb8(220, 20, 20)), quality: 95),
+    );
+    Uint8List blueDng({int orientation = 1}) => buildLinearDng(
+      samples: (_, _) => const [819, 1638, 9830],
+      colorMatrix: srgbColorMatrix,
+      neutral: const [1, 1, 1],
+      baselineExposure: 0,
+      orientation: orientation,
+      previewJpeg: red,
+      previewWidth: 640,
+      previewHeight: 320,
+    );
+    Future<List<int>> topLeft(Uint8List dng) async {
+      final bridge = _Bridge(dng);
+      await bridge.start();
+      try {
+        final info = await _resolve(
+          NetworkLinearDngImage(
+            bridge.url('tile.dng'),
+            maxSide: 64,
+            preferPreview: true,
+            fallback: MemoryImage(Uint8List(0)),
+          ),
+        );
+        final rgba = (await info.image.toByteData())!.buffer.asUint8List();
+        info.dispose();
+        return [rgba[0], rgba[1], rgba[2]];
+      } finally {
+        await bridge.stop();
+      }
+    }
+
+    // On the computers, whose engine decodes the preview
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    try {
+      final fromPreview = await topLeft(blueDng());
+      expect(fromPreview[0], greaterThan(180), reason: 'red: the preview, $fromPreview');
+      PaintingBinding.instance.imageCache.clear();
+      final fromReader = await topLeft(blueDng(orientation: 6));
+      expect(fromReader[2], greaterThan(180), reason: 'blue: the reader, $fromReader');
+      expect(fromReader[0], lessThan(100), reason: 'blue: the reader, $fromReader');
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
     }
   });
 

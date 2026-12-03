@@ -41,6 +41,7 @@ class DngField {
 /// or tile with zlib, after the horizontal predictor when [predictor] is 2. [colorMatrix] null writes no ColorMatrix1;
 /// [extraFields] are added to IFD0, or replace the field of their tag; [rawBlocks] are written as the strips or tiles
 /// in place of the samples (as they are: compressed or not as [deflate] says), their byte counts theirs.
+/// [previewJpeg] is written as a JPEG preview of [previewWidth] by [previewHeight] pixels in IFD1, as DNGs carry it.
 Uint8List buildLinearDng({
   int width = 64,
   int height = 32,
@@ -66,6 +67,9 @@ Uint8List buildLinearDng({
   int photometric = 34892,
   List<DngField> extraFields = const [],
   List<Uint8List>? rawBlocks,
+  Uint8List? previewJpeg,
+  int previewWidth = 0,
+  int previewHeight = 0,
 }) {
   final endian = bigEndian ? Endian.big : Endian.little;
   final bytesPerSample = bits ~/ 8;
@@ -208,7 +212,7 @@ Uint8List buildLinearDng({
   encodedValues[34665] = _encode(DngField(34665, 4, [exifAt]), endian);
 
   builder.header(8);
-  void writeIfd(List<DngField> list) {
+  void writeIfd(List<DngField> list, {int next = 0}) {
     builder.u16(list.length);
     for (final field in list) {
       final bytes = encodedValues[field.tag]!;
@@ -222,14 +226,33 @@ Uint8List buildLinearDng({
         builder.u32(valueAt[field.tag]!);
       }
     }
-    builder.u32(0);
+    builder.u32(next);
   }
 
-  writeIfd(allFields);
+  // IFD1, the preview, after the image
+  final preview = previewJpeg == null
+      ? null
+      : [
+          const DngField(254, 4, [1]),
+          DngField(256, 4, [previewWidth]),
+          DngField(257, 4, [previewHeight]),
+          const DngField(259, 3, [6]),
+          DngField(513, 4, [imageAt + 2 + 6 * 12 + 4]),
+          DngField(514, 4, [previewJpeg.length]),
+        ];
+  writeIfd(allFields, next: preview == null ? 0 : imageAt);
   writeIfd(exif);
   builder.bytes(values.takeBytes());
   for (final block in blocks) {
     builder.bytes(block);
+  }
+  if (preview != null) {
+    // Its values in their entries, encoded once IFD0 is written (the same tags)
+    for (final field in preview) {
+      encodedValues[field.tag] = _encode(field, endian);
+    }
+    writeIfd(preview);
+    builder.bytes(previewJpeg!);
   }
   return builder.take();
 }
