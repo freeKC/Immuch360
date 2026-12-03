@@ -412,7 +412,8 @@ abstract interface class ConversionSource {
 
 /// [source] as the engines read it: a LinearRaw DNG (the PureShot DNG of an Insta360 X3, see linear_dng.dart), which no
 /// decoder of theirs takes and which is never read whole, comes as the picture of the reader, a JPEG of at most 8192
-/// pixels on its long side, its path, size and sum still those of the original; any other source as it is. Throws a
+/// pixels on its long side carrying the XMP of the DNG (its GPano projection and crop, which the engines read), its
+/// path, size and sum still those of the original; any other source as it is. Throws a
 /// [ConversionException] (decodeFailed) when its image does not decode.
 Future<ImmersiveSource> pictureForAi(ImmersiveSource source) async {
   final path = source.path;
@@ -431,7 +432,7 @@ Future<ImmersiveSource> pictureForAi(ImmersiveSource source) async {
     return source;
   }
   try {
-    final jpeg = await linearDngJpegOfFile(path);
+    final jpeg = jpegWithXmp(await linearDngJpegOfFile(path), head.xmp);
     return ImmersiveSource(name: source.name, size: source.size, sha1: source.sha1, path: path, bytes: jpeg);
   } on LinearDngException catch (error) {
     throw ConversionException(ImmersiveErrorCode.decodeFailed, error.reason);

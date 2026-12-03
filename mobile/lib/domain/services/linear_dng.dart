@@ -1253,6 +1253,28 @@ Future<Uint8List> linearDngJpegOfFile(String path, {int maxSide = linearDngMaxSi
       return img.encodeJpg(image, quality: quality);
     }, debugName: 'LinearRaw DNG to JPEG');
 
+/// [jpeg] with the XMP packet [xmp] (the one of a DNG: its GPano projection and crop) in an APP1 segment after its
+/// start, as cameras write it; [jpeg] as it is without one, or with one larger than a segment holds
+Uint8List jpegWithXmp(Uint8List jpeg, String? xmp) {
+  if (xmp == null || jpeg.length < 2 || jpeg[0] != 0xFF || jpeg[1] != 0xD8) {
+    return jpeg;
+  }
+  // The packet as the DNG holds it: its bytes, which the head read one per character
+  final packet = Uint8List.fromList([for (final unit in xmp.codeUnits) unit & 0xFF]);
+  const namespace = 'http://ns.adobe.com/xap/1.0/\x00';
+  final length = 2 + namespace.length + packet.length;
+  if (length > 0xFFFF) {
+    return jpeg;
+  }
+  return (BytesBuilder(copy: false)
+        ..add(const [0xFF, 0xD8, 0xFF, 0xE1])
+        ..add([length >> 8, length & 0xFF])
+        ..add(namespace.codeUnits)
+        ..add(packet)
+        ..add(Uint8List.sublistView(jpeg, 2)))
+      .takeBytes();
+}
+
 /// The JPEG preview [preview] of the DNG at [path], read by its range
 Future<Uint8List> readDngPreviewOfFile(String path, DngPreview preview) async {
   final file = await File(path).open();
