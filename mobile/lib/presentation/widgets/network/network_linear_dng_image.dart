@@ -6,7 +6,6 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
@@ -19,7 +18,13 @@ import 'package:immich_mobile/presentation/widgets/network/network_tiff_image.da
 
 /// The DNG of a share at [url], at most [maxSide] pixels on its long side; [fallback] for a DNG that is not LinearRaw
 class NetworkLinearDngImage extends ImageProvider<NetworkLinearDngImage> {
-  const NetworkLinearDngImage(this.url, {required this.maxSide, required this.fallback, this.preferPreview = false});
+  const NetworkLinearDngImage(
+    this.url, {
+    required this.maxSide,
+    required this.fallback,
+    this.preferPreview = false,
+    this.inTurn,
+  });
 
   final Uri url;
   final int maxSide;
@@ -29,6 +34,10 @@ class NetworkLinearDngImage extends ImageProvider<NetworkLinearDngImage> {
 
   /// A thumbnail: the JPEG preview of the DNG when it is at least [maxSide] / 2 on its long side
   final bool preferPreview;
+
+  /// Runs the reading of the DNG in one of the turns of its caller (the few tiles of a share loaded at once), the
+  /// fallback outside it (it takes its own); at once when null
+  final Future<T> Function<T>(Future<T> Function() work)? inTurn;
 
   static HttpClient? _client;
 
@@ -60,10 +69,11 @@ class NetworkLinearDngImage extends ImageProvider<NetworkLinearDngImage> {
       other.url == url &&
       other.maxSide == maxSide &&
       other.preferPreview == preferPreview &&
-      other.fallback == fallback;
+      other.fallback == fallback &&
+      other.inTurn == inTurn;
 
   @override
-  int get hashCode => Object.hash(url, maxSide, preferPreview, fallback);
+  int get hashCode => Object.hash(url, maxSide, preferPreview, fallback, inTurn);
 
   @override
   String toString() => 'NetworkLinearDngImage(${url.path}, maxSide: $maxSide)';
@@ -88,28 +98,31 @@ class _DngCompleter extends ImageStreamCompleter {
       return;
     }
     try {
-      final head = await _key._head();
-      if (head == null) {
-        _useFallback();
-        return;
-      }
-      final preview = head.previews.firstOrNull;
-      final ui.Codec codec;
-      if (_key.preferPreview && preview != null && math.max(preview.width, preview.height) * 2 >= _key.maxSide) {
-        final bytes = await readDngPreviewOfUrl(NetworkLinearDngImage._client!, _key.url, preview);
-        codec = await decodeEncodedBytes(
-          bytes,
-          maxWidth: _key.maxSide,
-          maxHeight: _key.maxSide,
-          source: 'shareDngPreview',
-          name: _key.url.pathSegments.lastOrNull,
-        );
-      } else {
+      final codec = await (_key.inTurn ?? _now)(() async {
+        final head = await _key._head();
+        if (head == null) {
+          return null;
+        }
+        final preview = head.previews.firstOrNull;
+        if (_key.preferPreview && preview != null && math.max(preview.width, preview.height) * 2 >= _key.maxSide) {
+          final bytes = await readDngPreviewOfUrl(NetworkLinearDngImage._client!, _key.url, preview);
+          return decodeEncodedBytes(
+            bytes,
+            maxWidth: _key.maxSide,
+            maxHeight: _key.maxSide,
+            source: 'shareDngPreview',
+            name: _key.url.pathSegments.lastOrNull,
+          );
+        }
         final side = linearDngSide(head, width: _key.maxSide, height: _key.maxSide);
         final long = math.max(head.uprightWidth, head.uprightHeight);
         // The long side at most maxSide, as the other photos of a share
         final pixels = await decodeLinearDngUrl(_key.url, maxSide: math.min(side, math.min(long, _key.maxSide)));
-        codec = await codecOfTiffPixels(pixels);
+        return codecOfTiffPixels(pixels);
+      });
+      if (codec == null) {
+        _useFallback();
+        return;
       }
       try {
         final frame = await codec.getNextFrame();
@@ -125,6 +138,8 @@ class _DngCompleter extends ImageStreamCompleter {
       reportError(exception: error, stack: stack, context: ErrorDescription('reading a DNG of a share'));
     }
   }
+
+  static Future<T> _now<T>(Future<T> Function() work) => work();
 
   /// [image] shown, or let go when nobody wants it any more (the completer disposed meanwhile)
   void _set(ImageInfo image) {

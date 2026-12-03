@@ -108,6 +108,8 @@ class NetworkThumbnailImage extends ImageProvider<NetworkThumbnailImage> {
         maxSide: width * 2,
         preferPreview: true,
         fallback: NetworkThumbnailImage._plain(url, width: width),
+        // Read in the turns of the other photos: a few at a time
+        inTurn: _inTurn,
       );
       return dng.loadImage(dng, decode);
     }
@@ -179,6 +181,16 @@ class NetworkThumbnailImage extends ImageProvider<NetworkThumbnailImage> {
       // Loaded again the next time it is shown, unless it did not decode (see above)
       scheduleMicrotask(() => PaintingBinding.instance.imageCache.evict(key));
       rethrow;
+    } finally {
+      _endTurn();
+    }
+  }
+
+  /// [work] run in one of the [maxConcurrent] turns
+  static Future<T> _inTurn<T>(Future<T> Function() work) async {
+    await _takeTurn();
+    try {
+      return await work();
     } finally {
       _endTurn();
     }
