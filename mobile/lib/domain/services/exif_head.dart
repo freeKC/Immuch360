@@ -179,9 +179,16 @@ Uint8List? parseExifThumbnail(Uint8List head) {
   return Uint8List.sublistView(head, start, start + length);
 }
 
-// Where the TIFF header of the EXIF of the JPEG [head] starts: the segments are walked from the start of the image to the
-// APP1 segment that begins with "Exif\0\0". Null for a file that is not a JPEG, or without EXIF in [head].
+// Where the TIFF header of the EXIF of [head] starts: 0 for a TIFF or a raw file built on it; in a JPEG, the segments are
+// walked from the start of the image to the APP1 segment that begins with "Exif\0\0". Null for any other file, or
+// without EXIF in [head].
 int? _exifTiffStart(Uint8List head) {
+  // A TIFF, or a raw file built on it (the DNG of a 360° camera): its EXIF is the file itself
+  if (head.length >= 8 &&
+      ((head[0] == 0x49 && head[1] == 0x49 && head[2] == 0x2A && head[3] == 0) ||
+          (head[0] == 0x4D && head[1] == 0x4D && head[2] == 0 && head[3] == 0x2A))) {
+    return 0;
+  }
   if (head.length < 4 || head[0] != 0xff || head[1] != 0xd8) {
     return null;
   }

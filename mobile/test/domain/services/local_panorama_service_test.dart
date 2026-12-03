@@ -10,6 +10,7 @@ import 'package:immich_mobile/domain/services/spherical_probe.dart';
 import 'package:immich_mobile/presentation/widgets/asset_viewer/panorama_viewer.widget.dart';
 
 import '../../fixtures/raw/insta360.stub.dart';
+import 'linear_dng_fixture.dart';
 import 'spherical_probe_fixtures.dart';
 
 // GPano XMP as cameras write it, attributes on rdf:Description
@@ -288,6 +289,42 @@ void main() {
       final path = write('pano.jpg', _photo(_cameraXmp(crop: _halfSphereCrop), length: 200000));
 
       expect(await probeLocalPanoramaFile(path, isVideo: false), (isPanorama: true, halfSphere: true, raw360: false));
+    });
+
+    test('reads the GPano XMP of a LinearRaw DNG of an Insta360 X3, a 360° candidate by its 2:1 frame', () async {
+      final path = write(
+        'IMG_20261015_152835_00_001_PureShot.dng',
+        buildLinearDng(
+          width: 64,
+          height: 32,
+          samples: (_, _) => const [100, 100, 100],
+          xmp: '<x:xmpmeta><rdf:Description GPano:ProjectionType="equirectangular"/></x:xmpmeta>',
+        ),
+      );
+      final asset = LocalAsset(
+        id: 'dng',
+        name: 'IMG_20261015_152835_00_001_PureShot.dng',
+        type: AssetType.image,
+        createdAt: DateTime(2026, 10, 15),
+        updatedAt: DateTime(2026, 10, 15),
+        width: 11968,
+        height: 5984,
+        playbackStyle: AssetPlaybackStyle.image,
+        isEdited: false,
+      );
+      expect(isLocalPanoramaCandidate(asset), isTrue);
+      expect(await probeLocalPanoramaFile(path, isVideo: false, width: 64, height: 32), (
+        isPanorama: true,
+        halfSphere: null,
+        raw360: false,
+      ));
+      // Without GPano, its 2:1 frame and the make of Insta360 cameras say the same
+      final bare = write('bare.dng', buildLinearDng(width: 64, height: 32, samples: (_, _) => const [100, 100, 100]));
+      expect(await probeLocalPanoramaFile(bare, isVideo: false, width: 64, height: 32), (
+        isPanorama: true,
+        halfSphere: false,
+        raw360: false,
+      ));
     });
 
     test('reads the GPano tags the panorama viewer needs from a photo only on the device', () async {

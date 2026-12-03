@@ -1221,7 +1221,8 @@ class ConversionQueueNotifier extends Notifier<ConversionQueueState> {
       final ImmersiveSource original;
       PanoramaXmp? parent;
       if (input == null) {
-        final prepared = await job.source.prepare(cancel);
+        // A LinearRaw DNG comes as the picture of its reader (pictureForAi)
+        final prepared = await pictureForAi(await job.source.prepare(cancel));
         // A panorama the app generated, chosen by itself ("Make the 3D version"): its 3D version is a version of the
         // photo it was generated from, as when it is chained after it
         final generated = job.kind == ConversionKind.stereoPanoramaFromPanorama

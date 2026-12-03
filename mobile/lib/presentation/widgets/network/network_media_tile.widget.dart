@@ -37,6 +37,7 @@ import 'package:immich_mobile/presentation/widgets/images/guarded_image.dart';
 import 'package:immich_mobile/presentation/widgets/images/picture_label.widget.dart';
 import 'package:immich_mobile/presentation/widgets/images/tiff_image_completer.dart';
 import 'package:immich_mobile/presentation/widgets/network/film_download.widget.dart';
+import 'package:immich_mobile/presentation/widgets/network/network_linear_dng_image.dart';
 import 'package:immich_mobile/presentation/widgets/network/network_server_thumbnail_image.dart';
 import 'package:immich_mobile/presentation/widgets/network/network_tiff_image.dart';
 import 'package:immich_mobile/presentation/widgets/network/network_upload.widget.dart';
@@ -65,10 +66,14 @@ final networkThumbnailImageProvider = Provider<ImageProvider Function(Uri url)>(
 /// pixels wide, like a ResizeImage of a NetworkImage. A few photos load at a time, so that a folder of large
 /// panoramas does not hold many whole files in memory at once.
 class NetworkThumbnailImage extends ImageProvider<NetworkThumbnailImage> {
-  const NetworkThumbnailImage(this.url, {this.width = networkThumbnailWidth});
+  const NetworkThumbnailImage(this.url, {this.width = networkThumbnailWidth}) : _plain = false;
+
+  /// The whole file decoded as any photo, whatever its name: what a DNG that is not LinearRaw falls back on
+  const NetworkThumbnailImage._plain(this.url, {required this.width}) : _plain = true;
 
   final Uri url;
   final int width;
+  final bool _plain;
 
   /// Most photos loaded and decoded at once
   static const maxConcurrent = 3;
@@ -95,6 +100,17 @@ class NetworkThumbnailImage extends ImageProvider<NetworkThumbnailImage> {
 
   @override
   ImageStreamCompleter loadImage(NetworkThumbnailImage key, ImageDecoderCallback decode) {
+    // Immuch360 Desktop: a DNG by ranges, its JPEG preview or its LinearRaw image (see NetworkLinearDngImage); any other
+    // DNG as before
+    if (!_plain && NetworkLinearDngImage.handles(url)) {
+      final dng = NetworkLinearDngImage(
+        url,
+        maxSide: width * 2,
+        preferPreview: true,
+        fallback: NetworkThumbnailImage._plain(url, width: width),
+      );
+      return dng.loadImage(dng, decode);
+    }
     // A TIFF on a device without TIFF decoder: decoded in Dart (see photoDecodePath), in the turns of that decoder,
     // after the photo on screen, and given up once the tile is gone
     if (isDartTiffUrl(url)) {
@@ -195,10 +211,11 @@ class NetworkThumbnailImage extends ImageProvider<NetworkThumbnailImage> {
   }
 
   @override
-  bool operator ==(Object other) => other is NetworkThumbnailImage && other.url == url && other.width == width;
+  bool operator ==(Object other) =>
+      other is NetworkThumbnailImage && other.url == url && other.width == width && other._plain == _plain;
 
   @override
-  int get hashCode => Object.hash(url, width);
+  int get hashCode => Object.hash(url, width, _plain);
 
   @override
   String toString() => 'NetworkThumbnailImage($url, width: $width)';

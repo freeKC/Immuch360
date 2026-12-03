@@ -1,0 +1,156 @@
+// Immuch360 Desktop: a DNG of a network share, through the media bridge. A LinearRaw DNG (the PureShot DNG of an
+// Insta360 X3, see linear_dng.dart) is read by HTTP ranges, never whole, and decoded at the size of the view; its JPEG
+// preview serves a thumbnail when it carries one large enough. Any other DNG (sensor data) takes the path of the other
+// photos of a share: the whole file, decoded by the engine and the decoders of the system (GuardedNetworkImage).
+
+import 'dart:async';
+import 'dart:io';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart';
+import 'package:immich_mobile/domain/services/linear_dng.dart';
+import 'package:immich_mobile/domain/services/tiff_photos.dart' show UndecodablePhotos;
+import 'package:immich_mobile/extensions/platform_extensions.dart';
+import 'package:immich_mobile/infrastructure/loaders/image_request.dart' show codecOfTiffPixels;
+import 'package:immich_mobile/presentation/widgets/images/guarded_image.dart' show decodeEncodedBytes;
+import 'package:immich_mobile/presentation/widgets/network/network_tiff_image.dart' show undecodableShareKey;
+
+/// The DNG of a share at [url], at most [maxSide] pixels on its long side; [fallback] for a DNG that is not LinearRaw
+class NetworkLinearDngImage extends ImageProvider<NetworkLinearDngImage> {
+  const NetworkLinearDngImage(this.url, {required this.maxSide, required this.fallback, this.preferPreview = false});
+
+  final Uri url;
+  final int maxSide;
+
+  /// What shows a DNG this reader does not take: the provider of any other photo of a share
+  final ImageProvider fallback;
+
+  /// A thumbnail: the JPEG preview of the DNG when it is at least [maxSide] / 2 on its long side
+  final bool preferPreview;
+
+  static HttpClient? _client;
+
+  /// Whether [url] names a DNG this provider is for: on the computers, whose shares this reader serves
+  static bool handles(Uri url, {bool? desktop}) =>
+      (desktop ?? CurrentPlatform.isDesktop) && isDngName(url.pathSegments.lastOrNull ?? '');
+
+  @override
+  Future<NetworkLinearDngImage> obtainKey(ImageConfiguration configuration) => SynchronousFuture(this);
+
+  @override
+  ImageStreamCompleter loadImage(NetworkLinearDngImage key, ImageDecoderCallback decode) =>
+      _DngCompleter(this, debugLabel: url.path);
+
+  /// The head of the DNG, null when it is no LinearRaw DNG this reader takes
+  Future<DngHead?> _head() async {
+    try {
+      final head = await readDngHeadOfUrl(_client ??= HttpClient()..autoUncompress = false, url);
+      return head != null && head.refusal == null ? head : null;
+    } on LinearDngException {
+      return null;
+    }
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is NetworkLinearDngImage &&
+      other.url == url &&
+      other.maxSide == maxSide &&
+      other.preferPreview == preferPreview &&
+      other.fallback == fallback;
+
+  @override
+  int get hashCode => Object.hash(url, maxSide, preferPreview, fallback);
+
+  @override
+  String toString() => 'NetworkLinearDngImage(${url.path}, maxSide: $maxSide)';
+}
+
+/// The picture of a [NetworkLinearDngImage]: from the reader, or from its fallback
+class _DngCompleter extends ImageStreamCompleter {
+  _DngCompleter(this._key, {String? debugLabel}) {
+    this.debugLabel = debugLabel;
+    unawaited(_load());
+  }
+
+  final NetworkLinearDngImage _key;
+  ImageStream? _fallbackStream;
+  ImageStreamListener? _fallbackListener;
+
+  Future<void> _load() async {
+    final failureKey = undecodableShareKey(_key.url);
+    final failure = UndecodablePhotos.instance.failureOf(failureKey);
+    if (failure != null) {
+      reportError(exception: failure, silent: true);
+      return;
+    }
+    final head = await _key._head();
+    if (head == null) {
+      _useFallback();
+      return;
+    }
+    try {
+      final preview = head.previews.firstOrNull;
+      final ui.Codec codec;
+      if (_key.preferPreview && preview != null && math.max(preview.width, preview.height) * 2 >= _key.maxSide) {
+        final bytes = await readDngPreviewOfUrl(NetworkLinearDngImage._client!, _key.url, preview);
+        codec = await decodeEncodedBytes(
+          bytes,
+          maxWidth: _key.maxSide,
+          maxHeight: _key.maxSide,
+          source: 'shareDngPreview',
+          name: _key.url.pathSegments.lastOrNull,
+        );
+      } else {
+        final side = linearDngSide(head, width: _key.maxSide, height: _key.maxSide);
+        final long = math.max(head.uprightWidth, head.uprightHeight);
+        // The long side at most maxSide, as the other photos of a share
+        final pixels = await decodeLinearDngUrl(_key.url, maxSide: math.min(side, math.min(long, _key.maxSide)));
+        codec = await codecOfTiffPixels(pixels);
+      }
+      try {
+        final frame = await codec.getNextFrame();
+        _set(ImageInfo(image: frame.image, debugLabel: debugLabel));
+      } finally {
+        codec.dispose();
+      }
+    } on LinearDngException catch (error, stack) {
+      UndecodablePhotos.instance.remember(failureKey, error);
+      reportError(exception: error, stack: stack, context: ErrorDescription('decoding a LinearRaw DNG of a share'));
+    } catch (error, stack) {
+      reportError(exception: error, stack: stack, context: ErrorDescription('reading a DNG of a share'));
+    }
+  }
+
+  /// [image] shown, or let go when nobody wants it any more (the completer disposed meanwhile)
+  void _set(ImageInfo image) {
+    try {
+      setImage(image);
+    } on StateError {
+      image.dispose();
+    }
+  }
+
+  void _useFallback() {
+    final stream = _key.fallback.resolve(ImageConfiguration.empty);
+    final listener = ImageStreamListener(
+      (image, _) => _set(image),
+      onChunk: reportImageChunkEvent,
+      onError: (error, stack) => reportError(exception: error, stack: stack),
+    );
+    _fallbackStream = stream;
+    _fallbackListener = listener;
+    stream.addListener(listener);
+  }
+
+  @override
+  void onDisposed() {
+    final listener = _fallbackListener;
+    if (listener != null) {
+      _fallbackStream?.removeListener(listener);
+    }
+    super.onDisposed();
+  }
+}

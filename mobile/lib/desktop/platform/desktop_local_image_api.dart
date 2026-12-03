@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:ffi/ffi.dart';
 import 'package:flutter/foundation.dart';
@@ -15,6 +16,7 @@ import 'package:immich_mobile/desktop/video/av2_decoding.dart';
 import 'package:immich_mobile/desktop/video/av2_playback.dart';
 import 'package:immich_mobile/desktop/video/desktop_video_setup.dart';
 import 'package:immich_mobile/desktop/video/video_thumbnail_grabber.dart';
+import 'package:immich_mobile/domain/services/linear_dng.dart';
 import 'package:immich_mobile/domain/services/tiff_photos.dart';
 import 'package:immich_mobile/platform/local_image_api.g.dart';
 import 'package:logging/logging.dart';
@@ -39,6 +41,11 @@ import 'package:thumbhash/thumbhash.dart' as thumbhash_codec;
 /// - A TIFF on Linux, whose engine has no TIFF decoder (see tiff_photos.dart): its thumbnails are decoded by the Dart
 ///   decoder and kept in the cache as the others are; a larger request gets the file itself, which the viewers decode
 ///   with the same decoder (LocalTiffImageRequest). A camera raw file built on TIFF (DNG, NEF) keeps its tile.
+/// - A LinearRaw DNG (demosaiced linear RGB: the PureShot DNG of an Insta360 X3, the HDR and panorama merges of photo
+///   editors, see linear_dng.dart), whatever its size: read by ranges, never whole. Its thumbnail comes from its JPEG
+///   preview when it carries one as large as the bucket, else from the reader, and is kept in the cache; the viewers
+///   get its picture decoded at the size they ask ({pointer, width, height, rowBytes}), at most the 8192 pixels of a
+///   panorama's texture. A DNG of sensor data keeps the path of the other raw files.
 class DesktopLocalImageApi implements LocalImageApi {
   DesktopLocalImageApi({
     Future<File?> Function(String assetId)? fileForAsset,
@@ -62,8 +69,12 @@ class DesktopLocalImageApi implements LocalImageApi {
   final String pigeonVar_messageChannelSuffix = '';
 
   /// The largest image file read whole; beyond it (a gigapixel panorama, a mislabelled file) the tile is shown rather
-  /// than hundreds of megabytes held in memory for one picture
+  /// than hundreds of megabytes held in memory for one picture. A LinearRaw DNG is never read whole: no limit for it.
   static const maxImageBytes = 256 * 1024 * 1024;
+
+  /// How long the last picture of a LinearRaw DNG made for a viewer is kept: the 360° viewer asks for its preview,
+  /// then its original, both at the size of its texture
+  static const linearDngKeep = Duration(seconds: 30);
 
   static final _storage = DesktopStorageRepository();
   static final _log = Logger('DesktopLocalImageApi');
@@ -109,6 +120,17 @@ class DesktopLocalImageApi implements LocalImageApi {
   static Future<Uint8List?> _grabLibraryFrame(String path, int box) =>
       VideoThumbnailGrabber.shared.grab(path, time: videoFrameTime, box: (width: box, height: box, cover: true));
 
+  /// The LinearRaw DNGs read one at a time, the tiles as the viewers: each reads its whole file
+  final _dngQueue = DecodeQueue(1);
+  Future<void> _dngViewerTurn = Future.value();
+
+  /// The heads of the DNGs met in this session, by file version: null for a DNG this reader does not take
+  final _dngHeads = <String, DngHead?>{};
+
+  /// The last picture made of a LinearRaw DNG for a viewer, by file version and side, kept [linearDngKeep]
+  ({String key, TiffPixels pixels})? _lastDng;
+  Timer? _lastDngTimer;
+
   final _running = <int>{};
   final _cancelled = <int>{};
   final _tiles = <String, Future<Uint8List>>{};
@@ -128,11 +150,15 @@ class DesktopLocalImageApi implements LocalImageApi {
   }) async {
     _running.add(requestId);
     try {
-      final bytes = await _encodedImage(assetId, requestId, width, height, isVideo, preferEncoded);
-      if (bytes == null || bytes.isEmpty || _cancelled.contains(requestId)) {
+      final image = await _encodedImage(assetId, requestId, width, height, isVideo, preferEncoded);
+      if (image == null || _cancelled.contains(requestId)) {
         return null;
       }
-      return encodedBuffer(bytes);
+      if (image is TiffPixels) {
+        return decodedBuffer(image);
+      }
+      final bytes = image as Uint8List;
+      return bytes.isEmpty ? null : encodedBuffer(bytes);
     } on FileSystemException catch (error) {
       // Moved, deleted or locked since the last scan: nothing to show, and the next scan tells the timeline
       _log.fine('No image for a file of the library: ${error.message}');
@@ -149,6 +175,7 @@ class DesktopLocalImageApi implements LocalImageApi {
       _cancelled.add(requestId);
       _queue.cancel(requestId);
       _videoQueue.cancel(requestId);
+      _dngQueue.cancel(requestId);
     }
   }
 
@@ -169,7 +196,8 @@ class DesktopLocalImageApi implements LocalImageApi {
   @visibleForTesting
   Future<void> idle() => Future.wait(_writes.toList());
 
-  Future<Uint8List?> _encodedImage(
+  /// The encoded image (Uint8List) or the decoded picture (TiffPixels, a LinearRaw DNG for a viewer) of [assetId]
+  Future<Object?> _encodedImage(
     String assetId,
     int requestId,
     int width,
@@ -200,7 +228,20 @@ class DesktopLocalImageApi implements LocalImageApi {
     }
     final label = formatLabel(file.path);
     final version = '${file.path}|${stat.size}|${stat.modified.millisecondsSinceEpoch}';
-    if (stat.size == 0 || stat.size > maxImageBytes || _undecodable.contains(version)) {
+    if (stat.size == 0 || _undecodable.contains(version)) {
+      return _tile(tileSize, label: label);
+    }
+    // A LinearRaw DNG, whatever its size: by ranges (see linear_dng.dart)
+    if (isDngName(file.path)) {
+      final head = await _dngHead(file.path, version);
+      if (_cancelled.contains(requestId)) {
+        return null;
+      }
+      if (head != null) {
+        return _linearDngImage(file, head, assetId, requestId, stat, version, bucket, width, height, preferEncoded);
+      }
+    }
+    if (stat.size > maxImageBytes) {
       return _tile(tileSize, label: label);
     }
     // By its name first: a camera raw file built on TIFF never is one (isTiffPhoto), then by its first bytes
@@ -241,6 +282,131 @@ class DesktopLocalImageApi implements LocalImageApi {
       unawaited(write.whenComplete(() => _writes.remove(write)));
       return thumbnail;
     });
+  }
+
+  /// The head of the DNG at [path] when it is a LinearRaw DNG this reader takes, else null; read once per [version]
+  Future<DngHead?> _dngHead(String path, String version) async {
+    if (_dngHeads.containsKey(version)) {
+      return _dngHeads[version];
+    }
+    DngHead? head;
+    try {
+      final read = await readDngHeadOfFile(path);
+      if (read != null && read.refusal == null) {
+        head = read;
+      } else if (read != null && read.isLinearRaw) {
+        _log.info('A LinearRaw DNG of the library is not read here: ${read.refusal}');
+      }
+    } on LinearDngException catch (error) {
+      _log.fine('A DNG of the library has a damaged head: ${error.reason}');
+    } on FileSystemException {
+      return null;
+    }
+    if (_dngHeads.length > 2000) {
+      _dngHeads.clear();
+    }
+    return _dngHeads[version] = head;
+  }
+
+  /// The thumbnail or the picture of the LinearRaw DNG [file] of [head]: see the top of this class
+  Future<Object?> _linearDngImage(
+    File file,
+    DngHead head,
+    String assetId,
+    int requestId,
+    FileStat stat,
+    String version,
+    int? bucket,
+    int width,
+    int height,
+    bool preferEncoded,
+  ) async {
+    final label = formatLabel(file.path);
+    if (bucket == null) {
+      final side = linearDngSide(head, width: width, height: height);
+      final pixels = await _linearDngPicture(file.path, version, side, requestId);
+      if (pixels == null) {
+        return _cancelled.contains(requestId) ? null : await _tile(ThumbnailCache.buckets.last, label: label);
+      }
+      // Asked encoded (an animation is not one): a JPEG of the picture
+      return preferEncoded ? await thumbnailOfPixels(pixels.rgba, pixels.width, pixels.height) : pixels;
+    }
+    final source = ThumbnailSource(assetId: assetId, length: stat.size, modified: stat.modified);
+    final cached = await _thumbnails.read(source, bucket);
+    if (cached != null || _cancelled.contains(requestId)) {
+      return cached;
+    }
+    return _dngQueue.run('$version|$bucket', requestId, () async {
+      final thumbnail = await _linearDngThumbnail(file.path, head, bucket);
+      if (thumbnail == null) {
+        _undecodable.add(version);
+        return _tile(bucket, label: label);
+      }
+      final write = _thumbnails.write(source, bucket, thumbnail);
+      _writes.add(write);
+      unawaited(write.whenComplete(() => _writes.remove(write)));
+      return thumbnail;
+    });
+  }
+
+  /// A thumbnail of the LinearRaw DNG at [path] covering a [box] by [box] square: its largest JPEG preview when it
+  /// carries one at least that large, else the picture of the reader; null when neither reads
+  static Future<Uint8List?> _linearDngThumbnail(String path, DngHead head, int box) async {
+    final preview = head.previews.firstOrNull;
+    if (preview != null && math.max(preview.width, preview.height) >= box) {
+      try {
+        final thumbnail = await renderThumbnail(await readDngPreviewOfFile(path, preview), box);
+        if (thumbnail != null) {
+          return thumbnail;
+        }
+      } on LinearDngException catch (error) {
+        _log.fine('The preview of a DNG does not read: ${error.reason}');
+      }
+    }
+    try {
+      final pixels = await decodeLinearDngFile(
+        path,
+        maxSide: linearDngSide(head, width: box, height: box),
+      );
+      return await thumbnailOfPixels(pixels.rgba, pixels.width, pixels.height);
+    } on LinearDngException catch (error) {
+      _log.info('A LinearRaw DNG of the library does not decode: ${error.reason}');
+      return null;
+    }
+  }
+
+  /// The picture of the LinearRaw DNG at [path] [side] pixels on its long side, for a viewer: one at a time, the last
+  /// one kept a while; null when the request was cancelled before its turn, or the file does not decode
+  Future<TiffPixels?> _linearDngPicture(String path, String version, int side, int requestId) async {
+    final key = '$version|$side';
+    final last = _lastDng;
+    if (last != null && last.key == key) {
+      return last.pixels;
+    }
+    final turn = Completer<void>();
+    final previous = _dngViewerTurn;
+    _dngViewerTurn = turn.future;
+    try {
+      await previous;
+      final kept = _lastDng;
+      if (kept != null && kept.key == key) {
+        return kept.pixels;
+      }
+      if (_cancelled.contains(requestId)) {
+        return null;
+      }
+      final pixels = await decodeLinearDngFile(path, maxSide: side);
+      _lastDng = (key: key, pixels: pixels);
+      _lastDngTimer?.cancel();
+      _lastDngTimer = Timer(linearDngKeep, () => _lastDng = null);
+      return pixels;
+    } on LinearDngException catch (error) {
+      _log.info('A LinearRaw DNG of the library does not decode: ${error.reason}');
+      _undecodable.add(version);
+      return null;
+    } finally {
+      turn.complete();
+    }
   }
 
   /// A thumbnail of the TIFF [bytes] covering a [box] by [box] square, decoded by the Dart decoder in its turns (the tiles
@@ -346,6 +512,14 @@ String? formatLabel(String path) {
     return null;
   }
   return extension.length > 6 ? extension.substring(0, 6) : extension;
+}
+
+/// [pixels] copied into a malloc buffer, {pointer, width, height, rowBytes}: the decoded shape the image requests read,
+/// then free with malloc.free (image_request.dart)
+Map<String, int> decodedBuffer(TiffPixels pixels) {
+  final pointer = malloc<Uint8>(pixels.rgba.length);
+  pointer.asTypedList(pixels.rgba.length).setAll(0, pixels.rgba);
+  return {'pointer': pointer.address, 'width': pixels.width, 'height': pixels.height, 'rowBytes': pixels.width * 4};
 }
 
 /// [bytes] copied into a malloc buffer, {pointer, length}: the encoded shape the image requests read, then free with
