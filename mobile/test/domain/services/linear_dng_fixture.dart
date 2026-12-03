@@ -455,6 +455,33 @@ int dngArrayValue(Uint8List dng, int tag, int index) {
   throw ArgumentError('no tag $tag in IFD0');
 }
 
+/// A one IFD DNG (little endian) laid out as a hostile file lays out tags of millions of values in a few MB: the
+/// entries [inline] hold their value in the entry itself (tag to type, count and the four bytes as a LONG), the entries
+/// [shared] (tag to type and count) all point at the same [region], written once after the IFD
+Uint8List buildSharedValueDng({
+  required Map<int, (int, int, int)> inline,
+  required Map<int, (int, int)> shared,
+  required Uint8List region,
+}) {
+  final tags = {...inline.keys, ...shared.keys}.toList()..sort();
+  final regionAt = 8 + 2 + tags.length * 12 + 4;
+  final writer = _Writer(Endian.little)
+    ..header(8)
+    ..u16(tags.length);
+  for (final tag in tags) {
+    final (type, count, value) = inline[tag] ?? (shared[tag]!.$1, shared[tag]!.$2, regionAt);
+    writer
+      ..u16(tag)
+      ..u16(type)
+      ..u32(count)
+      ..u32(value);
+  }
+  writer
+    ..u32(0)
+    ..bytes(region);
+  return writer.take();
+}
+
 /// A zlib stream that inflates to [inflated] zero bytes, made a MiB at a time: a few hundred times smaller than that
 Uint8List deflateBomb(int inflated) {
   final out = BytesBuilder(copy: false);

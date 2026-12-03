@@ -4,7 +4,9 @@
 // panorama merges of photo editors. No decoder of the systems reads them everywhere, and the engine would need the
 // whole file in memory, so they are read here, by ranges, a few rows at a time, never whole:
 //
-// - the head (the IFDs and their values) comes from the first 64 KiB, and a few small reads past them;
+// - the head (the IFDs and their values) comes from the first 64 KiB, and a few small reads past them: each tag read
+//   for what the head needs of it (a matrix its 9 values, the offsets of the strips or tiles as many as the image
+//   has, a text 256 bytes, the XMP 1 MiB), at most 8 MiB past the first 64 KiB in all;
 // - the image is read a band of rows at a time (a strip, or a row of tiles), each row box averaged into the rows and
 //   columns of a picture of the size asked for while it is read: the memory taken is that picture, a band of rows and
 //   one row of sums, whatever the size of the file;
@@ -335,6 +337,22 @@ const _headWindow = 64 * 1024;
 /// The largest value of a tag read (an XMP packet, a linearization table, the offsets of many tiles)
 const _maxValueBytes = 4 * 1024 * 1024;
 
+/// The most bytes a head reads past its first [_headWindow]: the offsets and byte counts of half a million tiles and
+/// an XMP packet
+const _maxHeadBytes = 8 * 1024 * 1024;
+
+/// The longest text read of a tag: a make, a model or a date
+const _maxTextBytes = 256;
+
+/// The longest XMP packet read
+const _maxXmpBytes = 1024 * 1024;
+
+/// The most cells of a black level pattern averaged
+const _maxBlackCells = 256;
+
+/// The most entries of a linearization table: one per value of a 16 bit sample
+const _maxLinearization = 65536;
+
 class _Entry {
   const _Entry(this.type, this.count, this.at);
 
@@ -354,6 +372,9 @@ class _HeadReader {
   Uint8List? _window;
   late Endian endian;
 
+  /// The bytes read past the window
+  int _spent = 0;
+
   Future<Uint8List> read(int offset, int count) async {
     if (offset < 0 || count < 0 || offset + count > length) {
       throw const LinearDngException('a value points out of the file');
@@ -361,6 +382,10 @@ class _HeadReader {
     final window = _window ??= await _read(0, math.min(_headWindow, length));
     if (offset + count <= window.length) {
       return Uint8List.sublistView(window, offset, offset + count);
+    }
+    _spent += count;
+    if (_spent > _maxHeadBytes) {
+      throw const LinearDngException('a head larger than a head may be');
     }
     final bytes = await _read(offset, count);
     if (bytes.length < count) {
@@ -391,58 +416,98 @@ class _HeadReader {
     return entries;
   }
 
-  /// The values of [entry] as numbers: integers, or doubles for the rationals and floating point types. A rational of
-  /// no denominator or a floating point value that is not a number is 0, or a [LinearDngException] when [strict] (the
-  /// tags of the image, whose values the reader computes with)
-  Future<List<num>> numbers(_Entry? entry, {bool strict = false}) async {
-    if (entry == null || entry.type == 2) {
+  /// The first values of [entry], at most [max] of them, as numbers: integers, or doubles for the rationals and
+  /// floating point types (a tag holds what the head needs of it; whatever follows is not read). A rational of no
+  /// denominator or a floating point value that is not a number is 0, or a [LinearDngException] when [strict] (the tags
+  /// of the image, whose values the reader computes with)
+  Future<List<num>> numbers(_Entry? entry, {required int max, bool strict = false}) async {
+    final values = await _values(entry, max);
+    if (values == null) {
       return const [];
     }
+    return List<num>.generate(values.count, (index) => values.at(index, strict: strict), growable: false);
+  }
+
+  /// The first values of [entry], at most [max] of them, as unsigned 32 bit integers (the offsets and byte counts of
+  /// the strips or tiles): empty without the tag
+  Future<Uint32List> unsigned(_Entry? entry, {required int max}) async {
+    final values = await _values(entry, max);
+    if (values == null) {
+      return Uint32List(0);
+    }
+    final out = Uint32List(values.count);
+    for (var index = 0; index < out.length; index++) {
+      out[index] = values.at(index).toInt();
+    }
+    return out;
+  }
+
+  /// The bytes of the first values of [entry], at most [max] of them; null without the tag or for a text
+  Future<_Values?> _values(_Entry? entry, int max) async {
+    if (entry == null || entry.type == 2 || max <= 0) {
+      return null;
+    }
     final size = _typeSizes[entry.type]!;
-    if (entry.count * size > _maxValueBytes) {
+    final count = math.min(entry.count, max);
+    if (count * size > _maxValueBytes) {
       throw const LinearDngException('a value too large');
     }
-    final data = ByteData.sublistView(await read(entry.at, entry.count * size));
-    return List<num>.generate(entry.count, (index) {
-      final at = index * size;
-      final value = switch (entry.type) {
-        1 || 7 => data.getUint8(at),
-        6 => data.getInt8(at),
-        3 => data.getUint16(at, endian),
-        8 => data.getInt16(at, endian),
-        4 || 13 => data.getUint32(at, endian),
-        9 => data.getInt32(at, endian),
-        5 => _ratio(data.getUint32(at, endian), data.getUint32(at + 4, endian)),
-        10 => _ratio(data.getInt32(at, endian), data.getInt32(at + 4, endian)),
-        11 => data.getFloat32(at, endian),
-        _ => data.getFloat64(at, endian),
-      };
-      if (value is double && !value.isFinite) {
-        if (strict) {
-          throw const LinearDngException('a value of the image that is not a number');
-        }
-        return 0;
-      }
-      return value;
-    }, growable: false);
+    return _Values(ByteData.sublistView(await read(entry.at, count * size)), entry.type, size, count, endian);
   }
 
   Future<int?> integer(_Entry? entry) async {
-    final values = await numbers(entry);
+    final values = await numbers(entry, max: 1);
     return values.isEmpty ? null : values.first.toInt();
   }
 
-  Future<String?> text(_Entry? entry) async {
-    if (entry == null || entry.count > _maxValueBytes || (entry.type != 2 && entry.type != 1 && entry.type != 7)) {
+  /// The text of [entry], its first [max] bytes at most
+  Future<String?> text(_Entry? entry, {int max = _maxTextBytes}) async {
+    if (entry == null || (entry.type != 2 && entry.type != 1 && entry.type != 7)) {
       return null;
     }
-    final bytes = await read(entry.at, entry.count);
+    final bytes = await read(entry.at, math.min(entry.count, max));
     final end = bytes.indexOf(0);
     final value = String.fromCharCodes(end < 0 ? bytes : Uint8List.sublistView(bytes, 0, end)).trim();
     return value.isEmpty ? null : value;
   }
+}
 
-  // A rational of no denominator: NaN, which [numbers] takes as it says
+/// The values of a tag as read: [count] values of [type], [size] bytes each, in [data]
+class _Values {
+  const _Values(this.data, this.type, this.size, this.count, this.endian);
+
+  final ByteData data;
+  final int type;
+  final int size;
+  final int count;
+  final Endian endian;
+
+  /// The value [index]: a rational of no denominator or a floating point value that is not a number is 0, or a
+  /// [LinearDngException] when [strict]
+  num at(int index, {bool strict = false}) {
+    final at = index * size;
+    final value = switch (type) {
+      1 || 7 => data.getUint8(at),
+      6 => data.getInt8(at),
+      3 => data.getUint16(at, endian),
+      8 => data.getInt16(at, endian),
+      4 || 13 => data.getUint32(at, endian),
+      9 => data.getInt32(at, endian),
+      5 => _ratio(data.getUint32(at, endian), data.getUint32(at + 4, endian)),
+      10 => _ratio(data.getInt32(at, endian), data.getInt32(at + 4, endian)),
+      11 => data.getFloat32(at, endian),
+      _ => data.getFloat64(at, endian),
+    };
+    if (value is double && !value.isFinite) {
+      if (strict) {
+        throw const LinearDngException('a value of the image that is not a number');
+      }
+      return 0;
+    }
+    return value;
+  }
+
+  // A rational of no denominator: NaN, which [at] takes as it says
   static double _ratio(int numerator, int denominator) => denominator == 0 ? double.nan : numerator / denominator;
 }
 
@@ -503,7 +568,7 @@ Future<DngHead?> _readDngHead(ByteRangeReader read, int length) async {
 
   // The full size image: IFD0, or one of its SubIFDs when IFD0 is a preview; the JPEG previews on the way
   final candidates = <Map<int, _Entry>>[ifd0];
-  for (final offset in await reader.numbers(ifd0[_subIfds])) {
+  for (final offset in await reader.numbers(ifd0[_subIfds], max: 16)) {
     if (candidates.length < 16 && offset.toInt() > 0) {
       candidates.add(await reader.ifd(offset.toInt()));
     }
@@ -536,21 +601,23 @@ Future<DngHead?> _readDngHead(ByteRangeReader read, int length) async {
   final width = await reader.integer(main[_imageWidth]) ?? 0;
   final height = await reader.integer(main[_imageLength]) ?? 0;
   final samples = math.max(1, await reader.integer(main[_samplesPerPixel]) ?? 1);
-  final bits = await reader.numbers(main[_bitsPerSample]);
+  final bits = await reader.numbers(main[_bitsPerSample], max: 1);
   final bitsPerSample = bits.isEmpty ? 1 : bits.first.toInt();
   final tiled = main.containsKey(_tileOffsets);
   final rowsPerStrip = await reader.integer(main[_rowsPerStrip]) ?? height;
-  final formats = await reader.numbers(main[_sampleFormat]);
+  final formats = await reader.numbers(main[_sampleFormat], max: 3);
 
   // The levels, per sample (of the three this reader takes at most): the black level the mean of its repeat pattern
-  final repeat = await reader.numbers(main[_blackLevelRepeatDim]);
+  final repeat = await reader.numbers(main[_blackLevelRepeatDim], max: 2);
   final cells = repeat.length == 2 ? math.max(1, repeat[0].toInt() * repeat[1].toInt()) : 1;
-  final blacks = await reader.numbers(main[_blackLevelTag], strict: true);
+  // A pattern of more cells than a camera writes: its first value
+  final pattern = cells <= _maxBlackCells && samples <= 3 ? cells * samples : 0;
+  final blacks = await reader.numbers(main[_blackLevelTag], strict: true, max: math.max(1, pattern));
   final black = List<double>.generate(math.min(samples, 3), (sample) {
     if (blacks.isEmpty) {
       return 0;
     }
-    if (blacks.length < cells * samples) {
+    if (pattern == 0 || blacks.length < pattern) {
       return blacks.first.toDouble();
     }
     var sum = 0.0;
@@ -559,22 +626,23 @@ Future<DngHead?> _readDngHead(ByteRangeReader read, int length) async {
     }
     return sum / cells;
   });
-  final whites = await reader.numbers(main[_whiteLevelTag], strict: true);
+  final whites = await reader.numbers(main[_whiteLevelTag], strict: true, max: 3);
   final defaultWhite = bitsPerSample >= 32 || bitsPerSample < 0 ? 0xFFFFFFFF : (1 << bitsPerSample) - 1;
   final white = List<double>.generate(
     math.min(samples, 3),
     (sample) => whites.isEmpty ? defaultWhite.toDouble() : whites[math.min(sample, whites.length - 1)].toDouble(),
   );
-  final table = await reader.numbers(main[_linearizationTable]);
+  final table = await reader.numbers(main[_linearizationTable], max: _maxLinearization);
 
   // The crop: the active area, then the default crop within it
-  final area = await reader.numbers(main[_activeArea], strict: true);
+  // One value more than taken: a tag of another length is left aside, as it was before it was bounded
+  final area = await reader.numbers(main[_activeArea], strict: true, max: 5);
   var top = area.length == 4 ? area[0].toInt() : 0;
   var left = area.length == 4 ? area[1].toInt() : 0;
   var cropHeight = area.length == 4 ? area[2].toInt() - top : height;
   var cropWidth = area.length == 4 ? area[3].toInt() - left : width;
-  final origin = await reader.numbers(main[_defaultCropOrigin], strict: true);
-  final size = await reader.numbers(main[_defaultCropSize], strict: true);
+  final origin = await reader.numbers(main[_defaultCropOrigin], strict: true, max: 3);
+  final size = await reader.numbers(main[_defaultCropSize], strict: true, max: 3);
   if (origin.length == 2 && size.length == 2) {
     left += origin[0].round();
     top += origin[1].round();
@@ -587,16 +655,16 @@ Future<DngHead?> _readDngHead(ByteRangeReader read, int length) async {
   cropHeight = cropHeight.clamp(0, height - top);
 
   // The colour matrix: the one of a daylight illuminant when there are two
-  final matrix1 = await reader.numbers(ifd0[_colorMatrix1], strict: true);
-  final matrix2 = await reader.numbers(ifd0[_colorMatrix2], strict: true);
+  final matrix1 = await reader.numbers(ifd0[_colorMatrix1], strict: true, max: 9);
+  final matrix2 = await reader.numbers(ifd0[_colorMatrix2], strict: true, max: 9);
   final illuminant1 = await reader.integer(ifd0[_calibrationIlluminant1]) ?? 0;
   final illuminant2 = await reader.integer(ifd0[_calibrationIlluminant2]) ?? 0;
   final useSecond =
       matrix2.length >= 9 && (matrix1.length < 9 || _isDaylight(illuminant2) && !_isDaylight(illuminant1));
   final matrix = useSecond ? matrix2 : matrix1;
-  final neutral = await reader.numbers(ifd0[_asShotNeutralTag], strict: true);
-  final balance = await reader.numbers(ifd0[_analogBalanceTag], strict: true);
-  final exposure = await reader.numbers(ifd0[_baselineExposureTag], strict: true);
+  final neutral = await reader.numbers(ifd0[_asShotNeutralTag], strict: true, max: 3);
+  final balance = await reader.numbers(ifd0[_analogBalanceTag], strict: true, max: 3);
+  final exposure = await reader.numbers(ifd0[_baselineExposureTag], strict: true, max: 1);
 
   // The EXIF, in IFD0 or its EXIF IFD
   final exifOffset = await reader.integer(ifd0[_exifIfd]);
@@ -609,11 +677,26 @@ Future<DngHead?> _readDngHead(ByteRangeReader read, int length) async {
     }
   }
   Future<double?> real(int tag) async {
-    final values = await reader.numbers(exif[tag] ?? ifd0[tag]);
+    final values = await reader.numbers(exif[tag] ?? ifd0[tag], max: 1);
     return values.isEmpty || values.first <= 0 ? null : values.first.toDouble();
   }
 
-  final xmp = await reader.text(ifd0[_xmpTag]);
+  final xmp = await reader.text(ifd0[_xmpTag], max: _maxXmpBytes);
+  final blockWidth = tiled ? await reader.integer(main[_tileWidth]) ?? 0 : width;
+  final blockHeight = tiled
+      ? await reader.integer(main[_tileLength]) ?? 0
+      : (rowsPerStrip <= 0 || rowsPerStrip > height ? height : rowsPerStrip);
+  // The strips or tiles of the image: no more offsets and byte counts are read than it has, none for an image its
+  // sizes refuse
+  final blocks =
+      width > 0 &&
+          height > 0 &&
+          width <= linearDngMaxDimension &&
+          height <= linearDngMaxDimension &&
+          blockWidth > 0 &&
+          blockHeight > 0
+      ? ((width + blockWidth - 1) ~/ blockWidth) * ((height + blockHeight - 1) ~/ blockHeight)
+      : 0;
   return DngHead(
     bigEndian: big,
     width: width,
@@ -626,14 +709,10 @@ Future<DngHead?> _readDngHead(ByteRangeReader read, int length) async {
     planar: await reader.integer(main[_planarConfiguration]) ?? 1,
     unsignedIntegers: formats.every((format) => format == 1),
     tiled: tiled,
-    blockWidth: tiled ? await reader.integer(main[_tileWidth]) ?? 0 : width,
-    blockHeight: tiled
-        ? await reader.integer(main[_tileLength]) ?? 0
-        : (rowsPerStrip <= 0 || rowsPerStrip > height ? height : rowsPerStrip),
-    offsets: [for (final value in await reader.numbers(main[tiled ? _tileOffsets : _stripOffsets])) value.toInt()],
-    byteCounts: [
-      for (final value in await reader.numbers(main[tiled ? _tileByteCounts : _stripByteCounts])) value.toInt(),
-    ],
+    blockWidth: blockWidth,
+    blockHeight: blockHeight,
+    offsets: await reader.unsigned(main[tiled ? _tileOffsets : _stripOffsets], max: blocks),
+    byteCounts: await reader.unsigned(main[tiled ? _tileByteCounts : _stripByteCounts], max: blocks),
     blackLevel: black,
     whiteLevel: white,
     linearization: table.isEmpty ? null : Uint16List.fromList([for (final value in table) value.toInt()]),
@@ -681,14 +760,15 @@ Future<DngPreview?> _previewOf(_HeadReader reader, Map<int, _Entry> ifd) async {
     offset = await reader.integer(ifd[_jpegInterchangeFormat]);
     length = await reader.integer(ifd[_jpegInterchangeFormatLength]);
   } else if (compression == _jpeg || compression == _oldJpeg) {
-    final offsets = await reader.numbers(ifd[_stripOffsets]);
-    final counts = await reader.numbers(ifd[_stripByteCounts]);
+    // One value more than taken: a preview of more strips is left aside
+    final offsets = await reader.numbers(ifd[_stripOffsets], max: 2);
+    final counts = await reader.numbers(ifd[_stripByteCounts], max: 2);
     if (offsets.length == 1 && counts.length == 1) {
       offset = offsets.first.toInt();
       length = counts.first.toInt();
     }
   }
-  final bits = await reader.numbers(ifd[_bitsPerSample]);
+  final bits = await reader.numbers(ifd[_bitsPerSample], max: 1);
   if (offset == null ||
       length == null ||
       length < 4 ||
@@ -1222,9 +1302,12 @@ ByteRangeReader fileRangeReader(RandomAccessFile file) => (offset, length) async
   return file.read(length);
 };
 
-/// The head of the DNG at [path], read by ranges; null when it is no DNG. Throws [LinearDngException] on a damaged
-/// head, and the errors of the file system.
-Future<DngHead?> readDngHeadOfFile(String path) async {
+/// The head of the DNG at [path], read by ranges in a background isolate (a crafted head costs its reads there, never
+/// the frames of the window); null when it is no DNG. Throws [LinearDngException] on a damaged head, and the errors of
+/// the file system.
+Future<DngHead?> readDngHeadOfFile(String path) => Isolate.run(() => _readHeadOfFile(path), debugName: 'DNG head');
+
+Future<DngHead?> _readHeadOfFile(String path) async {
   final file = await File(path).open();
   try {
     return await readDngHead(fileRangeReader(file), await file.length());

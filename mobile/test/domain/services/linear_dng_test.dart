@@ -598,6 +598,108 @@ void main() {
     });
   });
 
+  group('a head of hostile tag counts is read within a few MiB, each value no longer than it needs', () {
+    const mib = 1024 * 1024;
+    final ones = Uint8List(4 * mib)..fillRange(0, 4 * mib, 1);
+    // A LinearRaw image of 64 x 32 pixels in strips of one row: 32 strips
+    const image = {
+      256: (4, 1, 64),
+      257: (4, 1, 32),
+      258: (3, 1, 16),
+      259: (3, 1, 1),
+      262: (3, 1, linearRawPhotometric),
+      277: (3, 1, 3),
+      278: (4, 1, 1),
+      284: (3, 1, 1),
+      50706: (1, 4, 0x0401),
+    };
+    const texts = [271, 272, 306, 700, 50708];
+
+    int total(List<int> reads) => reads.fold<int>(0, (sum, length) => sum + length);
+
+    void expectBounded(DngHead head) {
+      expect(head.offsets.length, lessThanOrEqualTo(32));
+      expect(head.byteCounts.length, lessThanOrEqualTo(32));
+      expect(head.offsets, isA<Uint32List>());
+      expect(head.linearization?.length ?? 0, lessThanOrEqualTo(65536));
+      for (final text in [head.make, head.model, head.uniqueCameraModel, head.dateTime]) {
+        expect(text?.length ?? 0, lessThanOrEqualTo(256));
+      }
+      expect(head.xmp?.length ?? 0, lessThanOrEqualTo(mib));
+    }
+
+    test('every numeric and text tag 4 MiB of BYTEs over one region: refused or small, never 80 MiB read', () async {
+      final dng = buildSharedValueDng(
+        inline: {...image, 50713: (3, 2, 1024 | 1024 << 16)},
+        shared: {
+          for (final tag in [258, 273, 279, 339, 50712, 50714, 50717, 50719, 50720, 50721, 50722, 50727, 50728, 50730])
+            tag: (1, 4 * mib),
+          50829: (1, 4 * mib),
+          for (final tag in texts) tag: (2, 4 * mib),
+        },
+        region: ones,
+      );
+      expect(dng.length, lessThan(5 * mib));
+      final reads = <int>[];
+      DngHead? head;
+      try {
+        head = await readDngHead(countingReader(dng, reads), dng.length);
+      } on LinearDngException {
+        // Refused: as good as a small head
+      }
+      expect(total(reads), lessThan(2 * mib), reason: 'read ${total(reads)} bytes in ${reads.length} reads');
+      if (head != null) {
+        expectBounded(head);
+      }
+    });
+
+    test('a head the reader takes, of 4M offsets, counts and linearization entries and five 4 MiB texts', () async {
+      final dng = buildSharedValueDng(
+        inline: image,
+        shared: {
+          for (final tag in [273, 279, 50712]) tag: (1, 4 * mib),
+          for (final tag in texts) tag: (2, 4 * mib),
+        },
+        region: ones,
+      );
+      final reads = <int>[];
+      final head = (await readDngHead(countingReader(dng, reads), dng.length))!;
+      expect(head.refusal, isNull);
+      expect(head.offsets.length, 32, reason: 'the strips the image has');
+      expect(head.byteCounts.length, 32);
+      expectBounded(head);
+      expect(total(reads), lessThan(2 * mib), reason: 'read ${total(reads)} bytes in ${reads.length} reads');
+    });
+
+    test('a head whose values together pass 8 MiB is refused', () async {
+      // 1M tiles of one pixel: 4 MiB of offsets and 4 MiB of counts, each within what a tag may hold, and an XMP
+      final dng = buildSharedValueDng(
+        inline: {...image, 256: (4, 1, 1024), 257: (4, 1, 1024), 322: (4, 1, 1), 323: (4, 1, 1)}..remove(278),
+        shared: {324: (4, mib), 325: (4, mib), 700: (2, mib)},
+        region: ones,
+      );
+      final reads = <int>[];
+      await expectLater(readDngHead(countingReader(dng, reads), dng.length), throwsA(isA<LinearDngException>()));
+      expect(total(reads), lessThanOrEqualTo(9 * mib));
+    });
+
+    test('1M SubIFD offsets: the few IFDs looked at are read, never the whole tag', () async {
+      // Each offset points at IFD0 itself
+      final offsets = ByteData(4 * mib);
+      for (var at = 0; at < 4 * mib; at += 4) {
+        offsets.setUint32(at, 8, Endian.little);
+      }
+      final dng = buildSharedValueDng(
+        inline: {...image, 273: (4, 1, 8), 279: (4, 1, 1)}..[278] = (4, 1, 32),
+        shared: {330: (4, mib)},
+        region: offsets.buffer.asUint8List(),
+      );
+      final reads = <int>[];
+      await readDngHead(countingReader(dng, reads), dng.length);
+      expect(total(reads), lessThan(mib), reason: 'read ${total(reads)} bytes in ${reads.length} reads');
+    });
+  });
+
   test('the side to read: covering the size asked for, at most the texture of a panorama', () {
     const head = DngHead(
       bigEndian: false,
