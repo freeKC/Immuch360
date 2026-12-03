@@ -43,7 +43,8 @@ class NetworkLinearDngImage extends ImageProvider<NetworkLinearDngImage> {
   ImageStreamCompleter loadImage(NetworkLinearDngImage key, ImageDecoderCallback decode) =>
       _DngCompleter(this, debugLabel: url.path);
 
-  /// The head of the DNG, null when it is no LinearRaw DNG this reader takes
+  /// The head of the DNG, null when it is no LinearRaw DNG this reader takes; the errors of the share (a connection
+  /// dropped, a bridge stopped) come as they are
   Future<DngHead?> _head() async {
     try {
       final head = await readDngHeadOfUrl(_client ??= HttpClient()..autoUncompress = false, url);
@@ -86,12 +87,12 @@ class _DngCompleter extends ImageStreamCompleter {
       reportError(exception: failure, silent: true);
       return;
     }
-    final head = await _key._head();
-    if (head == null) {
-      _useFallback();
-      return;
-    }
     try {
+      final head = await _key._head();
+      if (head == null) {
+        _useFallback();
+        return;
+      }
       final preview = head.previews.firstOrNull;
       final ui.Codec codec;
       if (_key.preferPreview && preview != null && math.max(preview.width, preview.height) * 2 >= _key.maxSide) {
@@ -120,6 +121,7 @@ class _DngCompleter extends ImageStreamCompleter {
       UndecodablePhotos.instance.remember(failureKey, error);
       reportError(exception: error, stack: stack, context: ErrorDescription('decoding a LinearRaw DNG of a share'));
     } catch (error, stack) {
+      // The share unreachable (a connection dropped, the bridge stopped): the error state, tried again the next time
       reportError(exception: error, stack: stack, context: ErrorDescription('reading a DNG of a share'));
     }
   }

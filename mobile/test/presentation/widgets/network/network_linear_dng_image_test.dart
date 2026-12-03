@@ -6,6 +6,7 @@ import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/domain/services/tiff_photos.dart' show UndecodablePhotos;
 import 'package:immich_mobile/presentation/widgets/network/network_linear_dng_image.dart';
+import 'package:immich_mobile/presentation/widgets/network/network_tiff_image.dart' show undecodableShareKey;
 
 import '../../../domain/services/linear_dng_fixture.dart';
 
@@ -86,6 +87,24 @@ void main() {
       expect(bridge.whole, 0, reason: 'never the whole file in one answer');
     } finally {
       await bridge.stop();
+    }
+  });
+
+  test('a share that drops the connection gives an error, never a picture that stays loading', () async {
+    // A bridge gone wrong: each connection closed as soon as it opens
+    final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((socket) => socket.destroy());
+    try {
+      final url = Uri.parse('http://127.0.0.1:${server.port}/share/IMG_PureShot.dng');
+      await expectLater(
+        _resolve(
+          NetworkLinearDngImage(url, maxSide: 32, fallback: MemoryImage(Uint8List(0))),
+        ).timeout(const Duration(seconds: 10)),
+        throwsA(isA<IOException>()),
+      );
+      expect(UndecodablePhotos.instance.failureOf(undecodableShareKey(url)), isNull, reason: 'tried again later');
+    } finally {
+      await server.close();
     }
   });
 
