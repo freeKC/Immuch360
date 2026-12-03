@@ -215,6 +215,52 @@ void main() {
     }
   });
 
+  test(
+    'a tile whose JPEG preview does not decode gets the picture of the reader, the preview not read again',
+    () async {
+      // A preview that starts as a JPEG and holds nothing the engine decodes (probe q35), over a blue image
+      final garbage = Uint8List(256 * 1024)
+        ..fillRange(0, 256 * 1024, 0xAB)
+        ..setAll(0, const [0xFF, 0xD8]);
+      final bridge = _Bridge(
+        buildLinearDng(
+          samples: (_, _) => const [819, 1638, 9830],
+          colorMatrix: srgbColorMatrix,
+          neutral: const [1, 1, 1],
+          baselineExposure: 0,
+          previewJpeg: garbage,
+          previewWidth: 640,
+          previewHeight: 320,
+        ),
+      );
+      await bridge.start();
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      try {
+        final provider = NetworkLinearDngImage(
+          bridge.url('broken_preview.dng'),
+          maxSide: 64,
+          preferPreview: true,
+          fallback: MemoryImage(_png),
+        );
+        for (final time in ['first', 'second']) {
+          bridge.sent = 0;
+          final info = await _resolve(provider).timeout(const Duration(seconds: 10));
+          final rgba = (await info.image.toByteData())!.buffer.asUint8List();
+          info.dispose();
+          expect(rgba[2], greaterThan(180), reason: 'blue, the reader, the $time time: ${rgba.take(3).toList()}');
+          if (time == 'second') {
+            expect(bridge.sent, lessThan(garbage.length), reason: 'the preview not read again');
+          }
+          // As when the image cache lets the tile go, scrolled far
+          PaintingBinding.instance.imageCache.clear();
+        }
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+        await bridge.stop();
+      }
+    },
+  );
+
   test('a share that drops the connection gives an error, never a picture that stays loading', () async {
     // A bridge gone wrong: each connection closed as soon as it opens
     final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);

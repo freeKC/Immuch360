@@ -41,6 +41,10 @@ class NetworkLinearDngImage extends ImageProvider<NetworkLinearDngImage> {
 
   static HttpClient? _client;
 
+  /// The DNGs of shares whose JPEG preview the engine did not decode in this session: their tiles come from the reader
+  /// at once, the preview never downloaded again
+  static final _previewsNotDecoded = <Uri>{};
+
   /// Whether [url] names a DNG this provider is for: on the computers, whose shares this reader serves
   static bool handles(Uri url, {bool? desktop}) =>
       (desktop ?? CurrentPlatform.isDesktop) && isDngName(url.pathSegments.lastOrNull ?? '');
@@ -109,19 +113,30 @@ class _DngCompleter extends ImageStreamCompleter {
           return null;
         }
         final preview = head.previews.firstOrNull;
+        final notDecoded = NetworkLinearDngImage._previewsNotDecoded;
         // The preview is stored as the image: the Orientation of the DNG turns both, the reader only does it
         if (_key.preferPreview &&
             preview != null &&
             head.orientation == 1 &&
-            math.max(preview.width, preview.height) * 2 >= _key.maxSide) {
+            math.max(preview.width, preview.height) * 2 >= _key.maxSide &&
+            !notDecoded.contains(_key.url)) {
           final bytes = await readDngPreviewOfUrl(NetworkLinearDngImage._client!, _key.url, preview);
-          return decodeEncodedBytes(
-            bytes,
-            maxWidth: _key.maxSide,
-            maxHeight: _key.maxSide,
-            source: 'shareDngPreview',
-            name: _key.url.pathSegments.lastOrNull,
-          );
+          try {
+            return await decodeEncodedBytes(
+              bytes,
+              maxWidth: _key.maxSide,
+              maxHeight: _key.maxSide,
+              source: 'shareDngPreview',
+              name: _key.url.pathSegments.lastOrNull,
+            );
+          } catch (_) {
+            // A preview the engine does not decode: the reader makes the tile, as in the library, and the preview is
+            // not downloaded again in this session
+            if (notDecoded.length >= 2000) {
+              notDecoded.clear();
+            }
+            notDecoded.add(_key.url);
+          }
         }
         final side = linearDngSide(head.facts, width: _key.maxSide, height: _key.maxSide);
         final long = math.max(head.uprightWidth, head.uprightHeight);
