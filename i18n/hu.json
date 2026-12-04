@@ -1786,6 +1786,8 @@
   "desktop_video_renderer_title": "360°-os videómegjelenítő",
   "desktop_video_seek_back": "Vissza 10 másodpercet",
   "desktop_video_seek_forward": "Előre 10 másodpercet",
+  "desktop_video_stabilization_off_tooltip": "Nincs stabilizálva. Kattintson a kamera giroszkópjával való stabilizáláshoz",
+  "desktop_video_stabilization_on_tooltip": "Stabilizálva a kamera giroszkópjával. Kattintson a kikapcsoláshoz",
   "desktop_video_unmute": "Némítás feloldása",
   "desktop_zoom_hint": "A görgő nagyít; nagyítva húzással mozgatható a kép, dupla kattintásra, a 0 vagy az Esc billentyűre pedig a teljes kép látszik.",
   "details": "Részletek",

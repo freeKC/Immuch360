@@ -1786,6 +1786,8 @@
   "desktop_video_renderer_title": "Renderare för 360°-video",
   "desktop_video_seek_back": "Bakåt 10 sekunder",
   "desktop_video_seek_forward": "Framåt 10 sekunder",
+  "desktop_video_stabilization_off_tooltip": "Inte stabiliserat. Klicka för att stabilisera med kamerans gyroskop",
+  "desktop_video_stabilization_on_tooltip": "Stabiliserat med kamerans gyroskop. Klicka för att stänga av",
   "desktop_video_unmute": "Slå på ljudet",
   "desktop_zoom_hint": "Mushjulet zoomar; när du har zoomat in flyttar du bilden genom att dra, och dubbelklick, 0 eller Esc visar hela bilden.",
   "details": "Detaljer",

@@ -1786,6 +1786,8 @@
   "desktop_video_renderer_title": "360°-Videorenderer",
   "desktop_video_seek_back": "10 Sekunden zurück",
   "desktop_video_seek_forward": "10 Sekunden vor",
+  "desktop_video_stabilization_off_tooltip": "Nicht stabilisiert. Klicken, um mit dem Gyroskop der Kamera zu stabilisieren",
+  "desktop_video_stabilization_on_tooltip": "Mit dem Gyroskop der Kamera stabilisiert. Klicken zum Ausschalten",
   "desktop_video_unmute": "Ton einschalten",
   "desktop_zoom_hint": "Das Mausrad zoomt; herangezoomt verschiebt Ziehen das Bild, und ein Doppelklick, 0 oder Esc zeigt es wieder ganz.",
   "details": "Details",

@@ -907,6 +907,8 @@
   "desktop_video_renderer_title": "360° video renderlovchisi",
   "desktop_video_seek_back": "10 soniya orqaga",
   "desktop_video_seek_forward": "10 soniya oldinga",
+  "desktop_video_stabilization_off_tooltip": "Barqarorlashtirilmagan. Kamera giroskopi bilan barqarorlashtirish uchun bosing",
+  "desktop_video_stabilization_on_tooltip": "Kamera giroskopi bilan barqarorlashtirildi. O'chirish uchun bosing",
   "desktop_video_unmute": "Ovozni yoqish",
   "desktop_zoom_hint": "G'ildirak kattalashtiradi; kattalashtirilganda tortish tasvirni suradi, ikki marta bosish, 0 yoki Esc esa uni to'liq ko'rsatadi.",
   "device_folder_browse": "Jildni ko'rib chiqish",

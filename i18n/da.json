@@ -1777,6 +1777,8 @@
   "desktop_video_renderer_title": "360°-videorenderer",
   "desktop_video_seek_back": "10 sekunder tilbage",
   "desktop_video_seek_forward": "10 sekunder frem",
+  "desktop_video_stabilization_off_tooltip": "Ikke stabiliseret. Klik for at stabilisere med kameraets gyroskop",
+  "desktop_video_stabilization_on_tooltip": "Stabiliseret med kameraets gyroskop. Klik for at slå det fra",
   "desktop_video_unmute": "Slå lyden til",
   "desktop_zoom_hint": "Hjulet zoomer; når der er zoomet ind, flytter et træk billedet, og et dobbeltklik, 0 eller Esc viser det helt.",
   "details": "Detaljer",

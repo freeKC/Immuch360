@@ -1786,6 +1786,8 @@
   "desktop_video_renderer_title": "360° 影片渲染器",
   "desktop_video_seek_back": "倒轉 10 秒",
   "desktop_video_seek_forward": "快轉 10 秒",
+  "desktop_video_stabilization_off_tooltip": "未穩定。按一下即可用相機的陀螺儀穩定",
+  "desktop_video_stabilization_on_tooltip": "已用相機的陀螺儀穩定。按一下即可關閉",
   "desktop_video_unmute": "取消靜音",
   "desktop_zoom_hint": "滾輪可縮放；放大後拖曳可移動圖片，按兩下、按 0 或 Esc 可顯示完整圖片。",
   "details": "詳細資訊",

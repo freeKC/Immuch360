@@ -954,6 +954,8 @@
   "desktop_video_renderer_title": "360° видео рендерерӗ",
   "desktop_video_seek_back": "10 ҫеккунт каялла",
   "desktop_video_seek_forward": "10 ҫеккунт малалла",
+  "desktop_video_stabilization_off_tooltip": "Тӗплӗ тытӑнмасть. Камера гироскопӗпе тытӑнтарма пусӑр",
+  "desktop_video_stabilization_on_tooltip": "Камера гироскопӗпе тӗплӗ тытӑнать. Сӳнтерме пусӑр",
   "desktop_video_unmute": "Сасса ҫут",
   "desktop_zoom_hint": "Мышь урапи пысӑклатать; пысӑклатсан, туртни ӳкерчӗке куҫарать, икӗ хут шаккани, 0 е Esc ӑна тулли кӑтартать.",
   "device_folder_browse": "Папкӑна пӑх",

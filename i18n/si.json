@@ -895,6 +895,8 @@
   "desktop_video_renderer_title": "360° වීඩියෝ විදැහුම්කරු",
   "desktop_video_seek_back": "තත්පර 10 ක් ආපසු",
   "desktop_video_seek_forward": "තත්පර 10 ක් ඉදිරියට",
+  "desktop_video_stabilization_off_tooltip": "ස්ථායී කර නැත. කැමරාවේ ගයිරොස්කෝපයෙන් ස්ථායී කිරීමට ක්ලික් කරන්න",
+  "desktop_video_stabilization_on_tooltip": "කැමරාවේ ගයිරොස්කෝපයෙන් ස්ථායී කර ඇත. අක්‍රිය කිරීමට ක්ලික් කරන්න",
   "desktop_video_unmute": "නිහඬ බව ඉවත් කරන්න",
   "desktop_zoom_hint": "මූසික රෝදය විශාලනය කරයි; විශාලනය කළ විට, ඇදීමෙන් රූපය චලනය වේ, සහ ද්විත්ව ක්ලික් කිරීම, 0 හෝ Esc එය සම්පූර්ණයෙන් පෙන්වයි.",
   "device_folder_browse": "ෆෝල්ඩරයක් පිරික්සන්න",

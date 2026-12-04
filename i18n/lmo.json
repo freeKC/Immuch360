@@ -895,6 +895,8 @@
   "desktop_video_renderer_title": "Motor de rendering di video 360°",
   "desktop_video_seek_back": "Indree de 10 second",
   "desktop_video_seek_forward": "Inanz de 10 second",
+  "desktop_video_stabilization_off_tooltip": "Minga stabilizzaa. Clicca per stabilizzà cont el giroscòpi de la fotocamera",
+  "desktop_video_stabilization_on_tooltip": "Stabilizzaa cont el giroscòpi de la fotocamera. Clicca per smorzàll",
   "desktop_video_unmute": "Pizzà el son",
   "desktop_zoom_hint": "La rodella la fa el zoom; quand l'è ingrandida, tirand se sposta l'imagin, e on doppi clic, 0 o Esc la mostren intrega.",
   "device_folder_browse": "Sfoeuja ona cartella",

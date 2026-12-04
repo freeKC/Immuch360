@@ -1786,6 +1786,8 @@
   "desktop_video_renderer_title": "Vykresľovanie 360° videa",
   "desktop_video_seek_back": "Späť o 10 sekúnd",
   "desktop_video_seek_forward": "Dopredu o 10 sekúnd",
+  "desktop_video_stabilization_off_tooltip": "Nestabilizované. Kliknutím stabilizujete gyroskopom kamery",
+  "desktop_video_stabilization_on_tooltip": "Stabilizované gyroskopom kamery. Kliknutím vypnete",
   "desktop_video_unmute": "Zapnúť zvuk",
   "desktop_zoom_hint": "Koliesko mení priblíženie; po priblížení obraz presuniete ťahaním a dvojité kliknutie, 0 alebo Esc ho zobrazí celý.",
   "details": "Podrobnosti",

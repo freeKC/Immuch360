@@ -1424,6 +1424,8 @@
   "desktop_video_renderer_title": "360° వీడియో రెండరర్",
   "desktop_video_seek_back": "10 సెకన్లు వెనక్కి",
   "desktop_video_seek_forward": "10 సెకన్లు ముందుకు",
+  "desktop_video_stabilization_off_tooltip": "స్థిరీకరించబడలేదు. కెమెరా గైరోస్కోప్‌తో స్థిరీకరించడానికి క్లిక్ చేయండి",
+  "desktop_video_stabilization_on_tooltip": "కెమెరా గైరోస్కోప్‌తో స్థిరీకరించబడింది. ఆఫ్ చేయడానికి క్లిక్ చేయండి",
   "desktop_video_unmute": "అన్‌మ్యూట్ చేయి",
   "desktop_zoom_hint": "మౌస్ వీల్ జూమ్ చేస్తుంది; జూమ్ చేసినప్పుడు, లాగితే చిత్రం కదులుతుంది, డబుల్ క్లిక్, 0 లేదా Esc దాన్ని పూర్తిగా చూపిస్తుంది.",
   "details": "వివరాలు",

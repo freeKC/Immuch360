@@ -1786,6 +1786,8 @@
   "desktop_video_renderer_title": "Upodabljanje videoposnetkov 360°",
   "desktop_video_seek_back": "10 sekund nazaj",
   "desktop_video_seek_forward": "10 sekund naprej",
+  "desktop_video_stabilization_off_tooltip": "Ni stabilizirano. Kliknite za stabilizacijo z žiroskopom kamere",
+  "desktop_video_stabilization_on_tooltip": "Stabilizirano z žiroskopom kamere. Kliknite za izklop",
   "desktop_video_unmute": "Vklopi zvok",
   "desktop_zoom_hint": "Kolesce povečuje in pomanjšuje; ko je slika povečana, jo premaknete z vlečenjem, dvojni klik, 0 ali Esc pa jo prikaže v celoti.",
   "details": "Podrobnosti",

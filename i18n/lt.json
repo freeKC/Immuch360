@@ -1774,6 +1774,8 @@
   "desktop_video_renderer_title": "360° vaizdo įrašų atvaizdavimo modulis",
   "desktop_video_seek_back": "Atgal 10 sekundžių",
   "desktop_video_seek_forward": "Pirmyn 10 sekundžių",
+  "desktop_video_stabilization_off_tooltip": "Nestabilizuota. Spustelėkite, kad stabilizuotumėte kameros giroskopu",
+  "desktop_video_stabilization_on_tooltip": "Stabilizuota kameros giroskopu. Spustelėkite, kad išjungtumėte",
   "desktop_video_unmute": "Įjungti garsą",
   "desktop_zoom_hint": "Pelės ratukas keičia mastelį; priartintą vaizdą galima tempti, o dukart spustelėjus, paspaudus 0 arba Esc jis rodomas visas.",
   "details": "Detalės",

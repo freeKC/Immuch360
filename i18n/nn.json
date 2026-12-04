@@ -1254,6 +1254,8 @@
   "desktop_video_renderer_title": "Attgjeving av 360°-video",
   "desktop_video_seek_back": "10 sekund tilbake",
   "desktop_video_seek_forward": "10 sekund fram",
+  "desktop_video_stabilization_off_tooltip": "Ikkje stabilisert. Klikk for å stabilisere med gyroskopet til kameraet",
+  "desktop_video_stabilization_on_tooltip": "Stabilisert med gyroskopet til kameraet. Klikk for å slå av",
   "desktop_video_unmute": "Slå på lyden",
   "desktop_zoom_hint": "Hjulet zoomar; når du har zooma inn, flyttar du biletet ved å dra, og eit dobbeltklikk, 0 eller Esc viser heile biletet.",
   "details": "Detaljer",

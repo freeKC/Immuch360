@@ -895,6 +895,8 @@
   "desktop_video_renderer_title": "Ameskan n tvidyutin 360°",
   "desktop_video_seek_back": "10 n tsinin ɣer deffir",
   "desktop_video_seek_forward": "10 n tsinin ɣer zdat",
+  "desktop_video_stabilization_off_tooltip": "Ur yerked ara. Sit akken ad yerked s ujirusku n tkamert",
+  "desktop_video_stabilization_on_tooltip": "Yerked s ujirusku n tkamert. Sit akken ad t-tsenseḍ",
   "desktop_video_unmute": "Rmed ameslaw",
   "desktop_zoom_hint": "Taṛwiḍt n teɣerdayt tettsimɣur; mi ara tili tugna tettwasimɣer, azuɣer yettḥerrik-itt, ma d sin isitiyen, 0 neɣ Esc ad tt-sseknen meṛṛa.",
   "device_folder_browse": "Inig deg ukaram",

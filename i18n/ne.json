@@ -916,6 +916,8 @@
   "desktop_video_renderer_title": "360° भिडियो रेन्डरर",
   "desktop_video_seek_back": "10 सेकेन्ड पछाडि",
   "desktop_video_seek_forward": "10 सेकेन्ड अगाडि",
+  "desktop_video_stabilization_off_tooltip": "स्थिर गरिएको छैन। क्यामेराको जाइरोस्कोपले स्थिर गर्न क्लिक गर्नुहोस्",
+  "desktop_video_stabilization_on_tooltip": "क्यामेराको जाइरोस्कोपले स्थिर गरिएको। बन्द गर्न क्लिक गर्नुहोस्",
   "desktop_video_unmute": "आवाज खोल्नुहोस्",
   "desktop_zoom_hint": "माउस ह्विलले जुम गर्छ; जुम गरिएको बेला, ड्र्याग गर्दा तस्बिर सर्छ, र डबल क्लिक, 0 वा Esc ले यसलाई पूरै देखाउँछ।",
   "device_folder_browse": "फोल्डर ब्राउज गर्नुहोस्",

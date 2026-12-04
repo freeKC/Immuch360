@@ -895,6 +895,8 @@
   "desktop_video_renderer_title": "Pūwhakaatu ataata 360°",
   "desktop_video_seek_back": "Hoki 10 hēkona",
   "desktop_video_seek_forward": "Whakamua 10 hēkona",
+  "desktop_video_stabilization_off_tooltip": "Kāore i whakapūmautia. Pāwhiri kia whakapūmautia ki te hūrokohanga o te kāmera",
+  "desktop_video_stabilization_on_tooltip": "Kua whakapūmautia ki te hūrokohanga o te kāmera. Pāwhiri kia whakawetohia",
   "desktop_video_unmute": "Whakakāngia te oro",
   "desktop_zoom_hint": "Ka topa te wīra; ina topa atu, mā te tō e neke te pikitia, ā, mā te pāwhiri rua, te 0, te Esc rānei e whakaatu te katoa.",
   "device_folder_browse": "Tirotiro i tētahi kōpaki",

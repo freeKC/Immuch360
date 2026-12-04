@@ -908,6 +908,8 @@
   "desktop_video_renderer_title": "Renderer blong 360° video",
   "desktop_video_seek_back": "Go bak 10 seken",
   "desktop_video_seek_forward": "Go fored 10 seken",
+  "desktop_video_stabilization_off_tooltip": "I no stedi. Kilik blong stedi wetem jairoskop blong kamera",
+  "desktop_video_stabilization_on_tooltip": "I stedi wetem jairoskop blong kamera. Kilik blong ofem",
   "desktop_video_unmute": "Tanem on saon",
   "desktop_zoom_hint": "Wil i zum; taem yu zum, yu pulum blong muvum pikja, mo wan dabol klik, 0 o Esc i soem ful pikja.",
   "device_folder_browse": "Lukluk long wan folda",

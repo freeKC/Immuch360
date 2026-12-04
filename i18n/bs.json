@@ -895,6 +895,8 @@
   "desktop_video_renderer_title": "Renderer 360° videozapisa",
   "desktop_video_seek_back": "10 sekundi nazad",
   "desktop_video_seek_forward": "10 sekundi naprijed",
+  "desktop_video_stabilization_off_tooltip": "Nije stabilizirano. Kliknite da stabilizirate žiroskopom kamere",
+  "desktop_video_stabilization_on_tooltip": "Stabilizirano žiroskopom kamere. Kliknite da isključite",
   "desktop_video_unmute": "Uključi zvuk",
   "desktop_zoom_hint": "Točkić zumira; kad je slika uvećana, prevlačenjem je pomjerate, a dvostruki klik, 0 ili Esc je prikazuje cijelu.",
   "device_folder_browse": "Pregledaj folder",

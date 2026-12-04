@@ -1754,6 +1754,8 @@
   "desktop_video_renderer_title": "360°-ko bideoen errendatzailea",
   "desktop_video_seek_back": "10 segundo atzera",
   "desktop_video_seek_forward": "10 segundo aurrera",
+  "desktop_video_stabilization_off_tooltip": "Egonkortu gabe. Egin klik kameraren giroskopioarekin egonkortzeko",
+  "desktop_video_stabilization_on_tooltip": "Kameraren giroskopioarekin egonkortuta. Egin klik desaktibatzeko",
   "desktop_video_unmute": "Gaitu soinua",
   "desktop_zoom_hint": "Gurpilak zooma egiten du; zooma eginda, arrastatzeak irudia mugitzen du, eta klik bikoitzak, 0 edo Esc teklak osorik erakusten du.",
   "details": "Xehetasunak",

@@ -1786,6 +1786,8 @@
   "desktop_video_renderer_title": "Trình kết xuất video 360°",
   "desktop_video_seek_back": "Lùi 10 giây",
   "desktop_video_seek_forward": "Tới 10 giây",
+  "desktop_video_stabilization_off_tooltip": "Chưa ổn định. Nhấp để ổn định bằng con quay hồi chuyển của máy ảnh",
+  "desktop_video_stabilization_on_tooltip": "Đã ổn định bằng con quay hồi chuyển của máy ảnh. Nhấp để tắt",
   "desktop_video_unmute": "Bật tiếng",
   "desktop_zoom_hint": "Lăn con lăn chuột để thu phóng; khi đã phóng to, kéo để di chuyển hình, và nhấp đúp, phím 0 hoặc Esc để hiện toàn bộ hình.",
   "details": "Chi tiết",

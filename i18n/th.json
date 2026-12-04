@@ -1769,6 +1769,8 @@
   "desktop_video_renderer_title": "ตัวเรนเดอร์วิดีโอ 360°",
   "desktop_video_seek_back": "ย้อนกลับ 10 วินาที",
   "desktop_video_seek_forward": "ไปข้างหน้า 10 วินาที",
+  "desktop_video_stabilization_off_tooltip": "ไม่ได้กันสั่น คลิกเพื่อกันสั่นด้วยไจโรสโคปของกล้อง",
+  "desktop_video_stabilization_on_tooltip": "กันสั่นด้วยไจโรสโคปของกล้องแล้ว คลิกเพื่อปิด",
   "desktop_video_unmute": "เปิดเสียง",
   "desktop_zoom_hint": "ล้อเมาส์ใช้ซูม เมื่อซูมเข้าแล้ว ลากเพื่อเลื่อนภาพ และดับเบิลคลิก กด 0 หรือ Esc เพื่อดูทั้งภาพ",
   "details": "รายละเอียด",

@@ -1786,6 +1786,8 @@
   "desktop_video_renderer_title": "Renderer filmów 360°",
   "desktop_video_seek_back": "10 sekund do tyłu",
   "desktop_video_seek_forward": "10 sekund do przodu",
+  "desktop_video_stabilization_off_tooltip": "Bez stabilizacji. Kliknij, aby stabilizować żyroskopem kamery",
+  "desktop_video_stabilization_on_tooltip": "Stabilizowane żyroskopem kamery. Kliknij, aby wyłączyć",
   "desktop_video_unmute": "Wyłącz wyciszenie",
   "desktop_zoom_hint": "Kółko myszy powiększa; po powiększeniu przeciągnięcie przesuwa obraz, a dwukrotne kliknięcie, 0 lub Esc pokazuje go w całości.",
   "details": "Szczegóły",

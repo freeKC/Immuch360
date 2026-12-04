@@ -1786,6 +1786,8 @@
   "desktop_video_renderer_title": "Moteur de rendu des vidéos 360°",
   "desktop_video_seek_back": "Reculer de 10 secondes",
   "desktop_video_seek_forward": "Avancer de 10 secondes",
+  "desktop_video_stabilization_off_tooltip": "Non stabilisée. Cliquer pour stabiliser avec le gyroscope de la caméra",
+  "desktop_video_stabilization_on_tooltip": "Stabilisée avec le gyroscope de la caméra. Cliquer pour la désactiver",
   "desktop_video_unmute": "Réactiver le son",
   "desktop_zoom_hint": "La molette zoome ; une fois zoomé, faites glisser pour déplacer l'image, et un double-clic, 0 ou Échap l'affiche en entier.",
   "details": "Détails",

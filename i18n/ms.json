@@ -1583,6 +1583,8 @@
   "desktop_video_renderer_title": "Pemapar video 360°",
   "desktop_video_seek_back": "Undur 10 saat",
   "desktop_video_seek_forward": "Maju 10 saat",
+  "desktop_video_stabilization_off_tooltip": "Tidak distabilkan. Klik untuk menstabilkan dengan giroskop kamera",
+  "desktop_video_stabilization_on_tooltip": "Distabilkan dengan giroskop kamera. Klik untuk mematikannya",
   "desktop_video_unmute": "Nyahsenyap",
   "desktop_zoom_hint": "Roda tetikus mengezum; semasa dizum, seret untuk menggerakkan gambar, dan dwiklik, 0 atau Esc memaparkannya sepenuhnya.",
   "details": "Butiran",

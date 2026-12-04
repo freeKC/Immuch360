@@ -923,6 +923,8 @@
   "desktop_video_renderer_title": "360° ਵੀਡੀਓ ਰੈਂਡਰਰ",
   "desktop_video_seek_back": "10 ਸਕਿੰਟ ਪਿੱਛੇ",
   "desktop_video_seek_forward": "10 ਸਕਿੰਟ ਅੱਗੇ",
+  "desktop_video_stabilization_off_tooltip": "ਸਥਿਰ ਨਹੀਂ। ਕੈਮਰੇ ਦੇ ਜਾਇਰੋਸਕੋਪ ਨਾਲ ਸਥਿਰ ਕਰਨ ਲਈ ਕਲਿੱਕ ਕਰੋ",
+  "desktop_video_stabilization_on_tooltip": "ਕੈਮਰੇ ਦੇ ਜਾਇਰੋਸਕੋਪ ਨਾਲ ਸਥਿਰ ਕੀਤਾ। ਬੰਦ ਕਰਨ ਲਈ ਕਲਿੱਕ ਕਰੋ",
   "desktop_video_unmute": "ਆਵਾਜ਼ ਚਾਲੂ ਕਰੋ",
   "desktop_zoom_hint": "ਮਾਊਸ ਵ੍ਹੀਲ ਨਾਲ ਜ਼ੂਮ ਹੁੰਦਾ ਹੈ; ਜ਼ੂਮ ਕੀਤੇ ਹੋਣ 'ਤੇ, ਘਸੀਟਣ ਨਾਲ ਤਸਵੀਰ ਹਿੱਲਦੀ ਹੈ, ਅਤੇ ਡਬਲ ਕਲਿੱਕ, 0 ਜਾਂ Esc ਇਸ ਨੂੰ ਪੂਰਾ ਦਿਖਾਉਂਦੇ ਹਨ।",
   "device_folder_browse": "ਫੋਲਡਰ ਬ੍ਰਾਊਜ਼ ਕਰੋ",

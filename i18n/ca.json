@@ -1786,6 +1786,8 @@
   "desktop_video_renderer_title": "Renderitzador de vídeo 360°",
   "desktop_video_seek_back": "Enrere 10 segons",
   "desktop_video_seek_forward": "Endavant 10 segons",
+  "desktop_video_stabilization_off_tooltip": "Sense estabilitzar. Feu clic per estabilitzar amb el giroscopi de la càmera",
+  "desktop_video_stabilization_on_tooltip": "Estabilitzat amb el giroscopi de la càmera. Feu clic per desactivar-ho",
   "desktop_video_unmute": "Activa el so",
   "desktop_zoom_hint": "La roda fa zoom; amb zoom, arrossegar mou la imatge, i un doble clic, 0 o Esc la mostra sencera.",
   "details": "Detalls",

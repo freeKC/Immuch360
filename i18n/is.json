@@ -1774,6 +1774,8 @@
   "desktop_video_renderer_title": "Birtingarvél 360° myndskeiða",
   "desktop_video_seek_back": "10 sekúndur til baka",
   "desktop_video_seek_forward": "10 sekúndur áfram",
+  "desktop_video_stabilization_off_tooltip": "Ekki stöðgað. Smelltu til að stöðga með snúðvísi myndavélarinnar",
+  "desktop_video_stabilization_on_tooltip": "Stöðgað með snúðvísi myndavélarinnar. Smelltu til að slökkva",
   "desktop_video_unmute": "Kveikja á hljóði",
   "desktop_zoom_hint": "Skrunhjólið þysjar; þegar þysjað er inn færir dráttur myndina, og tvísmellur, 0 eða Esc sýnir hana alla.",
   "details": "Smáatriði",

@@ -1786,6 +1786,8 @@
   "desktop_video_renderer_title": "360° video renderdaja",
   "desktop_video_seek_back": "10 sekundit tagasi",
   "desktop_video_seek_forward": "10 sekundit edasi",
+  "desktop_video_stabilization_off_tooltip": "Stabiliseerimata. Klõpsa, et stabiliseerida kaamera güroskoobiga",
+  "desktop_video_stabilization_on_tooltip": "Stabiliseeritud kaamera güroskoobiga. Klõpsa väljalülitamiseks",
   "desktop_video_unmute": "Taasta heli",
   "desktop_zoom_hint": "Ratas suumib; suurendatult liigutab lohistamine pilti ning topeltklõps, 0 või Esc näitab seda tervikuna.",
   "details": "Üksikasjad",

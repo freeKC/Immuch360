@@ -1777,6 +1777,8 @@
   "desktop_video_renderer_title": "360° video oluşturucu",
   "desktop_video_seek_back": "10 saniye geri",
   "desktop_video_seek_forward": "10 saniye ileri",
+  "desktop_video_stabilization_off_tooltip": "Sabitlenmedi. Kameranın jiroskopuyla sabitlemek için tıklayın",
+  "desktop_video_stabilization_on_tooltip": "Kameranın jiroskopuyla sabitlendi. Kapatmak için tıklayın",
   "desktop_video_unmute": "Sesi aç",
   "desktop_zoom_hint": "Tekerlek yakınlaştırır; yakınlaştırılmışken sürüklemek görüntüyü taşır, çift tıklama, 0 veya Esc ise tamamını gösterir.",
   "details": "Detaylar",

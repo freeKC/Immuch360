@@ -1098,6 +1098,8 @@
   "desktop_video_renderer_title": "360° ვიდეოს რენდერერი",
   "desktop_video_seek_back": "10 წამით უკან",
   "desktop_video_seek_forward": "10 წამით წინ",
+  "desktop_video_stabilization_off_tooltip": "არ არის სტაბილიზებული. დააწკაპუნეთ კამერის გიროსკოპით სტაბილიზაციისთვის",
+  "desktop_video_stabilization_on_tooltip": "სტაბილიზებულია კამერის გიროსკოპით. დააწკაპუნეთ გამოსართავად",
   "desktop_video_unmute": "ხმის ჩართვა",
   "desktop_zoom_hint": "ბორბლით ხდება მასშტაბირება; გადიდებისას გადათრევა სურათს ამოძრავებს, ხოლო ორმაგი დაწკაპუნება, 0 ან Esc მას მთლიანად აჩვენებს.",
   "details": "დეტალები",

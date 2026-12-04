@@ -1786,6 +1786,8 @@
   "desktop_video_renderer_title": "Motore di rendering dei video 360°",
   "desktop_video_seek_back": "Indietro di 10 secondi",
   "desktop_video_seek_forward": "Avanti di 10 secondi",
+  "desktop_video_stabilization_off_tooltip": "Non stabilizzato. Clicca per stabilizzare con il giroscopio della fotocamera",
+  "desktop_video_stabilization_on_tooltip": "Stabilizzato con il giroscopio della fotocamera. Clicca per disattivarlo",
   "desktop_video_unmute": "Riattiva audio",
   "desktop_zoom_hint": "La rotellina ingrandisce; con lo zoom, trascina per spostare l'immagine, e un doppio clic, 0 o Esc la mostra intera.",
   "details": "Dettagli",

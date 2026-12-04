@@ -1786,6 +1786,8 @@
   "desktop_video_renderer_title": "Rindreálaí físeán 360°",
   "desktop_video_seek_back": "Siar 10 soicind",
   "desktop_video_seek_forward": "Ar aghaidh 10 soicind",
+  "desktop_video_stabilization_off_tooltip": "Gan chobhsú. Cliceáil chun cobhsú le gírisceop an cheamara",
+  "desktop_video_stabilization_on_tooltip": "Cobhsaithe le gírisceop an cheamara. Cliceáil chun é a mhúchadh",
   "desktop_video_unmute": "Díbhalbhaigh",
   "desktop_zoom_hint": "Zúmálann an roth; agus é zúmáilte isteach, bogann tarraingt an pictiúr, agus taispeánann cliceáil dhúbailte, 0 nó Esc an pictiúr iomlán.",
   "details": "Sonraí",

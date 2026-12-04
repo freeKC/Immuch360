@@ -1777,6 +1777,8 @@
   "desktop_video_renderer_title": "מנוע רינדור לסרטוני 360°",
   "desktop_video_seek_back": "10 שניות אחורה",
   "desktop_video_seek_forward": "10 שניות קדימה",
+  "desktop_video_stabilization_off_tooltip": "לא מיוצב. לחצו כדי לייצב עם הג'ירוסקופ של המצלמה",
+  "desktop_video_stabilization_on_tooltip": "מיוצב עם הג'ירוסקופ של המצלמה. לחצו כדי לכבות",
   "desktop_video_unmute": "ביטול השתקה",
   "desktop_zoom_hint": "גלגלת העכבר מבצעת זום; בזמן זום, גרירה מזיזה את התמונה, ולחיצה כפולה, 0 או Esc מציגים אותה במלואה.",
   "details": "פרטים",

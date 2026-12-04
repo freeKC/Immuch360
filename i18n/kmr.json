@@ -1007,6 +1007,8 @@
   "desktop_video_renderer_title": "Nîşandera vîdyoyên 360°",
   "desktop_video_seek_back": "10 çirke paşve",
   "desktop_video_seek_forward": "10 çirke pêşve",
+  "desktop_video_stabilization_off_tooltip": "Ne sabît e. Ji bo bi jîroskopa kamerayê sabît bikî bitikîne",
+  "desktop_video_stabilization_on_tooltip": "Bi jîroskopa kamerayê sabît kirî. Ji bo girtinê bitikîne",
   "desktop_video_unmute": "Deng veke",
   "desktop_zoom_hint": "Tekera mişkê zoom dike; dema zoom kirî be, kişandin wêneyê dilivîne, û du-klîk, 0 an Esc wê bi temamî nîşan dide.",
   "device_folder_browse": "Li peldankekê bigere",

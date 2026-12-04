@@ -1713,6 +1713,8 @@
   "desktop_video_renderer_title": "360° video renderētājs",
   "desktop_video_seek_back": "Atpakaļ 10 sekundes",
   "desktop_video_seek_forward": "Uz priekšu 10 sekundes",
+  "desktop_video_stabilization_off_tooltip": "Nav stabilizēts. Noklikšķiniet, lai stabilizētu ar kameras žiroskopu",
+  "desktop_video_stabilization_on_tooltip": "Stabilizēts ar kameras žiroskopu. Noklikšķiniet, lai izslēgtu",
   "desktop_video_unmute": "Ieslēgt skaņu",
   "desktop_zoom_hint": "Peles ritenītis tuvina un tālina; pietuvinātu attēlu var pārvietot, velkot, bet dubultklikšķis, 0 vai Esc parāda to visu.",
   "details": "Sīkāka informācija",

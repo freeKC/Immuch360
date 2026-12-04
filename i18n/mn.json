@@ -1066,6 +1066,8 @@
   "desktop_video_renderer_title": "360° видео рендерер",
   "desktop_video_seek_back": "10 секунд ухрах",
   "desktop_video_seek_forward": "10 секунд урагшлах",
+  "desktop_video_stabilization_off_tooltip": "Тогтворжуулаагүй. Камерын гироскопоор тогтворжуулахын тулд дарна уу",
+  "desktop_video_stabilization_on_tooltip": "Камерын гироскопоор тогтворжуулсан. Унтраахын тулд дарна уу",
   "desktop_video_unmute": "Дууг асаах",
   "desktop_zoom_hint": "Хулганы дугуй томруулж жижигрүүлнэ; томруулсан үед чирвэл зураг зөөгдөнө, харин давхар товшилт, 0 эсвэл Esc зургийг бүтнээр нь харуулна.",
   "device_folder_browse": "Хавтас үзэх",

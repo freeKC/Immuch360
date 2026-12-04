@@ -1786,6 +1786,8 @@
   "desktop_video_renderer_title": "Renderizador de vídeo 360°",
   "desktop_video_seek_back": "Retroceder 10 segundos",
   "desktop_video_seek_forward": "Avanzar 10 segundos",
+  "desktop_video_stabilization_off_tooltip": "Sin estabilizar. Haz clic para estabilizar con el giroscopio de la cámara",
+  "desktop_video_stabilization_on_tooltip": "Estabilizado con el giroscopio de la cámara. Haz clic para desactivarlo",
   "desktop_video_unmute": "Activar sonido",
   "desktop_zoom_hint": "La rueda hace zoom; con la imagen ampliada, arrastrar la mueve, y un doble clic, 0 o Esc la muestra entera.",
   "details": "Detalles",

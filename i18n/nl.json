@@ -1786,6 +1786,8 @@
   "desktop_video_renderer_title": "Renderer voor 360°-video",
   "desktop_video_seek_back": "10 seconden terug",
   "desktop_video_seek_forward": "10 seconden vooruit",
+  "desktop_video_stabilization_off_tooltip": "Niet gestabiliseerd. Klik om te stabiliseren met de gyroscoop van de camera",
+  "desktop_video_stabilization_on_tooltip": "Gestabiliseerd met de gyroscoop van de camera. Klik om uit te zetten",
   "desktop_video_unmute": "Dempen opheffen",
   "desktop_zoom_hint": "Het scrollwiel zoomt; ingezoomd verplaats je de afbeelding door te slepen, en een dubbelklik, 0 of Esc toont de hele afbeelding.",
   "details": "Details",

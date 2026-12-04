@@ -1764,6 +1764,8 @@
   "desktop_video_renderer_title": "Renderuesi i videove 360°",
   "desktop_video_seek_back": "10 sekonda prapa",
   "desktop_video_seek_forward": "10 sekonda përpara",
+  "desktop_video_stabilization_off_tooltip": "E pastabilizuar. Klikoni për ta stabilizuar me xhiroskopin e kamerës",
+  "desktop_video_stabilization_on_tooltip": "E stabilizuar me xhiroskopin e kamerës. Klikoni për ta çaktivizuar",
   "desktop_video_unmute": "Aktivizo zërin",
   "desktop_zoom_hint": "Rrota e miut zmadhon; kur është zmadhuar, tërheqja e lëviz figurën, dhe një klikim i dyfishtë, 0 ose Esc e shfaq të plotë.",
   "details": "Detajet",

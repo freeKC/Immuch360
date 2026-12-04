@@ -895,6 +895,8 @@
   "desktop_video_renderer_title": "360°-Videorenderer",
   "desktop_video_seek_back": "10 Sekonnen zréck",
   "desktop_video_seek_forward": "10 Sekonne vir",
+  "desktop_video_stabilization_off_tooltip": "Net stabiliséiert. Klickt fir mam Gyroskop vun der Kamera ze stabiliséieren",
+  "desktop_video_stabilization_on_tooltip": "Mam Gyroskop vun der Kamera stabiliséiert. Klickt fir et auszeschalten",
   "desktop_video_unmute": "Toun uschalten",
   "desktop_zoom_hint": "D'Mausrad zoomt; wann s du ageszoomt hues, verréckels du d'Bild duerch Zéien, an en Duebelklick, 0 oder Esc weist et ganz.",
   "device_folder_browse": "En Dossier duerchsichen",

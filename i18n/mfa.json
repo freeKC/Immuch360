@@ -895,6 +895,8 @@
   "desktop_video_renderer_title": "Pemapar video 360°",
   "desktop_video_seek_back": "Undur 10 saat",
   "desktop_video_seek_forward": "Maju 10 saat",
+  "desktop_video_stabilization_off_tooltip": "Tak distabilka. Klik untuk stabilka dengan giroskop kamera",
+  "desktop_video_stabilization_on_tooltip": "Distabilka dengan giroskop kamera. Klik untuk matika",
   "desktop_video_unmute": "Hidupkan bunyi",
   "desktop_zoom_hint": "Roda tetikus zum; bilo doh zum, seret nok gerak gambo, nga klik duo kali, 0 atau Esc tunjuk gambo penuh.",
   "device_folder_browse": "Lihat folder",

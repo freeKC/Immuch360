@@ -1776,6 +1776,8 @@
   "desktop_video_renderer_title": "Bildigilo de 360°-videoj",
   "desktop_video_seek_back": "10 sekundojn malantaŭen",
   "desktop_video_seek_forward": "10 sekundojn antaŭen",
+  "desktop_video_stabilization_off_tooltip": "Ne stabiligita. Alklaku por stabiligi per la giroskopo de la fotilo",
+  "desktop_video_stabilization_on_tooltip": "Stabiligita per la giroskopo de la fotilo. Alklaku por malŝalti",
   "desktop_video_unmute": "Malsilentigi",
   "desktop_zoom_hint": "La rado zomas; zomite, trenado movas la bildon, kaj duobla klako, 0 aŭ Esc montras ĝin tutan.",
   "details": "Detaloj",

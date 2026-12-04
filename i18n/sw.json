@@ -895,6 +895,8 @@
   "desktop_video_renderer_title": "Kionyeshi cha video za 360°",
   "desktop_video_seek_back": "Rudi nyuma sekunde 10",
   "desktop_video_seek_forward": "Songa mbele sekunde 10",
+  "desktop_video_stabilization_off_tooltip": "Haijatulizwa. Bofya ili kutuliza kwa gyroskopu ya kamera",
+  "desktop_video_stabilization_on_tooltip": "Imetulizwa kwa gyroskopu ya kamera. Bofya ili kuzima",
   "desktop_video_unmute": "Washa sauti",
   "desktop_zoom_hint": "Gurudumu hukuza; ukiwa umekuza, kuburuta husogeza picha, na kubofya mara mbili, 0 au Esc huonyesha picha nzima.",
   "device_folder_browse": "Vinjari folda",

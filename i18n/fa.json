@@ -1773,6 +1773,8 @@
   "desktop_video_renderer_title": "رندرگر ویدیوی 360°",
   "desktop_video_seek_back": "10 ثانیه به عقب",
   "desktop_video_seek_forward": "10 ثانیه به جلو",
+  "desktop_video_stabilization_off_tooltip": "پایدار نشده است. برای پایدارسازی با ژیروسکوپ دوربین کلیک کنید",
+  "desktop_video_stabilization_on_tooltip": "با ژیروسکوپ دوربین پایدار شده است. برای خاموش کردن کلیک کنید",
   "desktop_video_unmute": "لغو بی‌صدا",
   "desktop_zoom_hint": "چرخ ماوس بزرگنمایی می‌کند؛ در حالت بزرگنمایی، کشیدن تصویر را جابه‌جا می‌کند، و دوبار کلیک، 0 یا Esc آن را کامل نشان می‌دهد.",
   "details": "جزئیات",

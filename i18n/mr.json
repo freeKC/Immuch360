@@ -1716,6 +1716,8 @@
   "desktop_video_renderer_title": "360° व्हिडिओ रेंडरर",
   "desktop_video_seek_back": "10 सेकंद मागे",
   "desktop_video_seek_forward": "10 सेकंद पुढे",
+  "desktop_video_stabilization_off_tooltip": "स्थिर केलेले नाही. कॅमेऱ्याच्या जायरोस्कोपने स्थिर करण्यासाठी क्लिक करा",
+  "desktop_video_stabilization_on_tooltip": "कॅमेऱ्याच्या जायरोस्कोपने स्थिर केले. बंद करण्यासाठी क्लिक करा",
   "desktop_video_unmute": "आवाज चालू करा",
   "desktop_zoom_hint": "माउस व्हील झूम करते; झूम केल्यावर, ओढल्याने चित्र हलते, आणि डबल क्लिक, 0 किंवा Esc ते पूर्ण दाखवते.",
   "details": "तपशील",

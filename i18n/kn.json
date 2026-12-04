@@ -1671,6 +1671,8 @@
   "desktop_video_renderer_title": "360° ವೀಡಿಯೊ ರೆಂಡರರ್",
   "desktop_video_seek_back": "10 ಸೆಕೆಂಡು ಹಿಂದಕ್ಕೆ",
   "desktop_video_seek_forward": "10 ಸೆಕೆಂಡು ಮುಂದಕ್ಕೆ",
+  "desktop_video_stabilization_off_tooltip": "ಸ್ಥಿರಗೊಳಿಸಿಲ್ಲ. ಕ್ಯಾಮೆರಾದ ಗೈರೋಸ್ಕೋಪ್‌ನಿಂದ ಸ್ಥಿರಗೊಳಿಸಲು ಕ್ಲಿಕ್ ಮಾಡಿ",
+  "desktop_video_stabilization_on_tooltip": "ಕ್ಯಾಮೆರಾದ ಗೈರೋಸ್ಕೋಪ್‌ನಿಂದ ಸ್ಥಿರಗೊಳಿಸಲಾಗಿದೆ. ಆಫ್ ಮಾಡಲು ಕ್ಲಿಕ್ ಮಾಡಿ",
   "desktop_video_unmute": "ಅನ್‌ಮ್ಯೂಟ್ ಮಾಡಿ",
   "desktop_zoom_hint": "ಮೌಸ್ ವೀಲ್ ಜೂಮ್ ಮಾಡುತ್ತದೆ; ಜೂಮ್ ಮಾಡಿದಾಗ, ಎಳೆದರೆ ಚಿತ್ರ ಸರಿಯುತ್ತದೆ, ಮತ್ತು ಡಬಲ್ ಕ್ಲಿಕ್, 0 ಅಥವಾ Esc ಅದನ್ನು ಪೂರ್ತಿಯಾಗಿ ತೋರಿಸುತ್ತದೆ.",
   "details": "ವಿವರಗಳು",

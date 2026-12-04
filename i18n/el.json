@@ -1779,6 +1779,8 @@
   "desktop_video_renderer_title": "Μηχανή απόδοσης βίντεο 360°",
   "desktop_video_seek_back": "Πίσω 10 δευτερόλεπτα",
   "desktop_video_seek_forward": "Μπροστά 10 δευτερόλεπτα",
+  "desktop_video_stabilization_off_tooltip": "Χωρίς σταθεροποίηση. Κάντε κλικ για σταθεροποίηση με το γυροσκόπιο της κάμερας",
+  "desktop_video_stabilization_on_tooltip": "Σταθεροποιημένο με το γυροσκόπιο της κάμερας. Κάντε κλικ για απενεργοποίηση",
   "desktop_video_unmute": "Ενεργοποίηση ήχου",
   "desktop_zoom_hint": "Ο τροχός κάνει ζουμ· με ζουμ, η μεταφορά μετακινεί την εικόνα, και ένα διπλό κλικ, το 0 ή το Esc την εμφανίζει ολόκληρη.",
   "details": "Λεπτομέρειες",

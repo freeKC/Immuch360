@@ -1786,6 +1786,8 @@
   "desktop_video_renderer_title": "Рендерер за 360° видео",
   "desktop_video_seek_back": "10 секунди назад",
   "desktop_video_seek_forward": "10 секунди напред",
+  "desktop_video_stabilization_off_tooltip": "Не е стабилизирано. Щракнете, за да стабилизирате с жироскопа на камерата",
+  "desktop_video_stabilization_on_tooltip": "Стабилизирано с жироскопа на камерата. Щракнете, за да го изключите",
   "desktop_video_unmute": "Включи звука",
   "desktop_zoom_hint": "Колелцето увеличава; при увеличен изглед плъзгането мести картината, а двоен клик, 0 или Esc я показват цялата.",
   "details": "Детайли",

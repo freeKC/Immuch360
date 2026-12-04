@@ -1064,6 +1064,8 @@
   "desktop_video_renderer_title": "360° video render mühərriki",
   "desktop_video_seek_back": "10 saniyə geri",
   "desktop_video_seek_forward": "10 saniyə irəli",
+  "desktop_video_stabilization_off_tooltip": "Sabitləşdirilməyib. Kameranın giroskopu ilə sabitləşdirmək üçün klikləyin",
+  "desktop_video_stabilization_on_tooltip": "Kameranın giroskopu ilə sabitləşdirilib. Söndürmək üçün klikləyin",
   "desktop_video_unmute": "Səsi aç",
   "desktop_zoom_hint": "Təkər böyüdür; böyüdüləndə sürükləmə şəkli hərəkət etdirir, iki dəfə klik, 0 və ya Esc isə onu tam göstərir.",
   "device_folder_browse": "Qovluğa bax",

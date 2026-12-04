@@ -1786,6 +1786,8 @@
   "desktop_video_renderer_title": "360° 動画のレンダラー",
   "desktop_video_seek_back": "10 秒戻る",
   "desktop_video_seek_forward": "10 秒進む",
+  "desktop_video_stabilization_off_tooltip": "補正なし。クリックでカメラのジャイロスコープで補正",
+  "desktop_video_stabilization_on_tooltip": "カメラのジャイロスコープで補正中。クリックでオフ",
   "desktop_video_unmute": "ミュート解除",
   "desktop_zoom_hint": "ホイールで拡大・縮小します。拡大中はドラッグで画像を動かせ、ダブルクリック、0、Esc キーで全体を表示します。",
   "details": "詳細",

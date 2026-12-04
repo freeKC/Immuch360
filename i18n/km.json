@@ -993,6 +993,8 @@
   "desktop_video_renderer_title": "កម្មវិធីបង្ហាញវីដេអូ 360°",
   "desktop_video_seek_back": "ថយក្រោយ 10 វិនាទី",
   "desktop_video_seek_forward": "ទៅមុខ 10 វិនាទី",
+  "desktop_video_stabilization_off_tooltip": "មិនទាន់នឹង។ ចុចដើម្បីធ្វើឱ្យនឹងដោយហ្ស៊ីរ៉ូស្កុបរបស់កាមេរ៉ា",
+  "desktop_video_stabilization_on_tooltip": "បានធ្វើឱ្យនឹងដោយហ្ស៊ីរ៉ូស្កុបរបស់កាមេរ៉ា។ ចុចដើម្បីបិទ",
   "desktop_video_unmute": "បើកសំឡេង",
   "desktop_zoom_hint": "កង់កណ្ដុរពង្រីកបង្រួម។ ពេលពង្រីក អូសដើម្បីផ្លាស់ទីរូបភាព ហើយចុចពីរដង 0 ឬ Esc បង្ហាញរូបភាពទាំងមូល។",
   "device_folder_browse": "រុករកថតឯកសារ",

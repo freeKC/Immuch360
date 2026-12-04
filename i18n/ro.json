@@ -1777,6 +1777,8 @@
   "desktop_video_renderer_title": "Motor de redare video 360°",
   "desktop_video_seek_back": "Înapoi 10 secunde",
   "desktop_video_seek_forward": "Înainte 10 secunde",
+  "desktop_video_stabilization_off_tooltip": "Nestabilizat. Faceți clic pentru a stabiliza cu giroscopul camerei",
+  "desktop_video_stabilization_on_tooltip": "Stabilizat cu giroscopul camerei. Faceți clic pentru a dezactiva",
   "desktop_video_unmute": "Activați sunetul",
   "desktop_zoom_hint": "Rotița face zoom; după mărire, tragerea mută imaginea, iar un dublu clic, 0 sau Esc o afișează întreagă.",
   "details": "Detalii",

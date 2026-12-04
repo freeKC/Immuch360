@@ -1786,6 +1786,8 @@
   "desktop_video_renderer_title": "Рендерер видео 360°",
   "desktop_video_seek_back": "Назад на 10 секунд",
   "desktop_video_seek_forward": "Вперёд на 10 секунд",
+  "desktop_video_stabilization_off_tooltip": "Не стабилизировано. Нажмите, чтобы стабилизировать гироскопом камеры",
+  "desktop_video_stabilization_on_tooltip": "Стабилизировано гироскопом камеры. Нажмите, чтобы выключить",
   "desktop_video_unmute": "Включить звук",
   "desktop_zoom_hint": "Колесо мыши меняет масштаб; при увеличении изображение можно перетаскивать, а двойной щелчок, 0 или Esc показывают его целиком.",
   "details": "Подробности",

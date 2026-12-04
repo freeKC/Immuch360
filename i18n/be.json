@@ -1756,6 +1756,8 @@
   "desktop_video_renderer_title": "Рэндэрэр 360° відэа",
   "desktop_video_seek_back": "Назад на 10 секунд",
   "desktop_video_seek_forward": "Наперад на 10 секунд",
+  "desktop_video_stabilization_off_tooltip": "Не стабілізавана. Націсніце, каб стабілізаваць гіраскопам камеры",
+  "desktop_video_stabilization_on_tooltip": "Стабілізавана гіраскопам камеры. Націсніце, каб выключыць",
   "desktop_video_unmute": "Уключыць гук",
   "desktop_zoom_hint": "Колца мышы павялічвае; пры павелічэнні перацягванне рухае выяву, а двайная пстрычка, 0 або Esc паказвае яе цалкам.",
   "details": "Падрабязнасці",

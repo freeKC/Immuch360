@@ -917,6 +917,8 @@
   "desktop_video_renderer_title": "360° бейне рендерері",
   "desktop_video_seek_back": "10 секунд артқа",
   "desktop_video_seek_forward": "10 секунд алға",
+  "desktop_video_stabilization_off_tooltip": "Тұрақтандырылмаған. Камера гироскопымен тұрақтандыру үшін басыңыз",
+  "desktop_video_stabilization_on_tooltip": "Камера гироскопымен тұрақтандырылған. Өшіру үшін басыңыз",
   "desktop_video_unmute": "Дыбысты қосу",
   "desktop_zoom_hint": "Дөңгелек масштабтайды; үлкейтілген кезде сүйреу суретті жылжытады, ал екі рет басу, 0 немесе Esc оны толық көрсетеді.",
   "device_folder_browse": "Қалтаны шолу",

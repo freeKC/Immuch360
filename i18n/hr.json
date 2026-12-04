@@ -1761,6 +1761,8 @@
   "desktop_video_renderer_title": "Iscrtavač 360° videozapisa",
   "desktop_video_seek_back": "10 sekundi natrag",
   "desktop_video_seek_forward": "10 sekundi naprijed",
+  "desktop_video_stabilization_off_tooltip": "Nije stabilizirano. Kliknite za stabilizaciju žiroskopom kamere",
+  "desktop_video_stabilization_on_tooltip": "Stabilizirano žiroskopom kamere. Kliknite za isključivanje",
   "desktop_video_unmute": "Uključi zvuk",
   "desktop_zoom_hint": "Kotačić zumira; kad je slika uvećana, povlačenjem je pomičete, a dvostruki klik, 0 ili Esc prikazuje je cijelu.",
   "details": "Detalji",

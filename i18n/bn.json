@@ -1766,6 +1766,8 @@
   "desktop_video_renderer_title": "360° ভিডিও রেন্ডারার",
   "desktop_video_seek_back": "10 সেকেন্ড পিছনে",
   "desktop_video_seek_forward": "10 সেকেন্ড সামনে",
+  "desktop_video_stabilization_off_tooltip": "স্থিতিশীল নয়। ক্যামেরার জাইরোস্কোপ দিয়ে স্থিতিশীল করতে ক্লিক করুন",
+  "desktop_video_stabilization_on_tooltip": "ক্যামেরার জাইরোস্কোপ দিয়ে স্থিতিশীল। বন্ধ করতে ক্লিক করুন",
   "desktop_video_unmute": "আনমিউট",
   "desktop_zoom_hint": "মাউসের চাকা দিয়ে জুম হয়; জুম করা অবস্থায় টেনে ছবি সরান, আর ডাবল ক্লিক, 0 বা Esc পুরো ছবি দেখায়।",
   "details": "বিস্তারিত",

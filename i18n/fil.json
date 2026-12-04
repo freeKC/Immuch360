@@ -983,6 +983,8 @@
   "desktop_video_renderer_title": "Renderer ng 360° na video",
   "desktop_video_seek_back": "Bumalik nang 10 segundo",
   "desktop_video_seek_forward": "Umabante nang 10 segundo",
+  "desktop_video_stabilization_off_tooltip": "Hindi pinatatag. I-click para patatagin gamit ang gyroscope ng camera",
+  "desktop_video_stabilization_on_tooltip": "Pinatatag gamit ang gyroscope ng camera. I-click para i-off",
   "desktop_video_unmute": "I-on ang tunog",
   "desktop_zoom_hint": "Nagzu-zoom ang wheel ng mouse; kapag naka-zoom in, inililipat ng pag-drag ang larawan, at ipinapakita itong buo ng double-click, 0 o Esc.",
   "device_folder_browse": "Mag-browse ng folder",

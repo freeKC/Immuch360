@@ -1776,6 +1776,8 @@
   "desktop_video_renderer_title": "Perender video 360°",
   "desktop_video_seek_back": "Mundur 10 detik",
   "desktop_video_seek_forward": "Maju 10 detik",
+  "desktop_video_stabilization_off_tooltip": "Tidak distabilkan. Klik untuk menstabilkan dengan giroskop kamera",
+  "desktop_video_stabilization_on_tooltip": "Distabilkan dengan giroskop kamera. Klik untuk mematikan",
   "desktop_video_unmute": "Aktifkan suara",
   "desktop_zoom_hint": "Roda mouse memperbesar; saat diperbesar, seret untuk menggeser gambar, dan klik dua kali, 0, atau Esc menampilkannya secara utuh.",
   "details": "Detail",

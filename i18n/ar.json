@@ -1758,6 +1758,8 @@
   "desktop_video_renderer_title": "محرك عرض فيديو 360°",
   "desktop_video_seek_back": "رجوع 10 ثوانٍ",
   "desktop_video_seek_forward": "تقدّم 10 ثوانٍ",
+  "desktop_video_stabilization_off_tooltip": "غير مثبّت. انقر للتثبيت بجيروسكوب الكاميرا",
+  "desktop_video_stabilization_on_tooltip": "مثبّت بجيروسكوب الكاميرا. انقر لإيقافه",
   "desktop_video_unmute": "إلغاء كتم الصوت",
   "desktop_zoom_hint": "تُكبّر عجلة الماوس الصورة؛ عند التكبير، يحرّك السحب الصورة، والنقر المزدوج أو 0 أو Esc يعرضها كاملة.",
   "details": "تفاصيل",

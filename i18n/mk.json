@@ -1061,6 +1061,8 @@
   "desktop_video_renderer_title": "Рендерер за 360° видео",
   "desktop_video_seek_back": "Назад 10 секунди",
   "desktop_video_seek_forward": "Напред 10 секунди",
+  "desktop_video_stabilization_off_tooltip": "Не е стабилизирано. Кликнете за да стабилизирате со жироскопот на камерата",
+  "desktop_video_stabilization_on_tooltip": "Стабилизирано со жироскопот на камерата. Кликнете за да го исклучите",
   "desktop_video_unmute": "Вклучи го звукот",
   "desktop_zoom_hint": "Тркалцето зумира; кога е зумирано, со влечење се поместува сликата, а двоен клик, 0 или Esc ја прикажуваат цела.",
   "details": "Детали",

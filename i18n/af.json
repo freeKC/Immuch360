@@ -1082,6 +1082,8 @@
   "desktop_video_renderer_title": "360°-videoweergawer",
   "desktop_video_seek_back": "10 sekondes terug",
   "desktop_video_seek_forward": "10 sekondes vorentoe",
+  "desktop_video_stabilization_off_tooltip": "Nie gestabiliseer nie. Klik om met die kamera se giroskoop te stabiliseer",
+  "desktop_video_stabilization_on_tooltip": "Gestabiliseer met die kamera se giroskoop. Klik om dit af te skakel",
   "desktop_video_unmute": "Ontdemp",
   "desktop_zoom_hint": "Die muiswiel zoem; as jy ingezoem is, skuif jy die beeld deur te sleep, en ’n dubbelklik, 0 of Esc wys dit in sy geheel.",
   "details": "Besonderhede",

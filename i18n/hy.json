@@ -954,6 +954,8 @@
   "desktop_video_renderer_title": "360° տեսանյութերի արտապատկերիչ",
   "desktop_video_seek_back": "10 վայրկյան հետ",
   "desktop_video_seek_forward": "10 վայրկյան առաջ",
+  "desktop_video_stabilization_off_tooltip": "Կայունացված չէ։ Սեղմեք՝ տեսախցիկի գիրոսկոպով կայունացնելու համար",
+  "desktop_video_stabilization_on_tooltip": "Կայունացված է տեսախցիկի գիրոսկոպով։ Սեղմեք՝ անջատելու համար",
   "desktop_video_unmute": "Միացնել ձայնը",
   "desktop_zoom_hint": "Անիվը մեծացնում և փոքրացնում է. մեծացված վիճակում քաշելը տեղաշարժում է պատկերը, իսկ կրկնակի սեղմումը, 0-ն կամ Esc-ը ցույց են տալիս այն ամբողջությամբ։",
   "device_folder_browse": "Թերթել թղթապանակը",

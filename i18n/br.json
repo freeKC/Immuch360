@@ -895,6 +895,8 @@
   "desktop_video_renderer_title": "Keflusker video 360°",
   "desktop_video_seek_back": "10 eilenn war-gil",
   "desktop_video_seek_forward": "10 eilenn war-raok",
+  "desktop_video_stabilization_off_tooltip": "N'eo ket stabilaet. Klikit evit stabilaat gant jiroskop ar c'hamera",
+  "desktop_video_stabilization_on_tooltip": "Stabilaet gant jiroskop ar c'hamera. Klikit evit e lazhañ",
   "desktop_video_unmute": "Dimudañ",
   "desktop_zoom_hint": "Ar rodell a zoum; pa vez zoumet, ur stlejadenn a zilec'h ar skeudenn, hag ur c'hlik doubl, 0 pe Esc a ziskouez anezhi a-bezh.",
   "device_folder_browse": "Furchal un teuliad",

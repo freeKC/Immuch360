@@ -986,6 +986,8 @@
   "desktop_video_renderer_title": "360° વિડિઓ રેન્ડરર",
   "desktop_video_seek_back": "10 સેકન્ડ પાછળ",
   "desktop_video_seek_forward": "10 સેકન્ડ આગળ",
+  "desktop_video_stabilization_off_tooltip": "સ્થિર નથી. કૅમેરાના જાયરોસ્કોપથી સ્થિર કરવા ક્લિક કરો",
+  "desktop_video_stabilization_on_tooltip": "કૅમેરાના જાયરોસ્કોપથી સ્થિર કરેલું. બંધ કરવા ક્લિક કરો",
   "desktop_video_unmute": "અનમ્યૂટ કરો",
   "desktop_zoom_hint": "વ્હીલ ઝૂમ કરે છે; ઝૂમ કર્યા પછી ખેંચવાથી ચિત્ર ખસે છે, અને ડબલ ક્લિક, 0 અથવા Esc તેને આખું બતાવે છે.",
   "device_folder_browse": "ફોલ્ડર બ્રાઉઝ કરો",

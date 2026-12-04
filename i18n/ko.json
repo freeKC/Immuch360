@@ -1786,6 +1786,8 @@
   "desktop_video_renderer_title": "360° 동영상 렌더러",
   "desktop_video_seek_back": "10초 뒤로",
   "desktop_video_seek_forward": "10초 앞으로",
+  "desktop_video_stabilization_off_tooltip": "안정화 안 됨. 클릭하면 카메라 자이로스코프로 안정화합니다",
+  "desktop_video_stabilization_on_tooltip": "카메라 자이로스코프로 안정화됨. 클릭하면 끕니다",
   "desktop_video_unmute": "음소거 해제",
   "desktop_zoom_hint": "휠로 확대/축소합니다. 확대한 상태에서는 드래그로 이미지를 옮기고, 두 번 클릭하거나 0 또는 Esc 키를 누르면 전체가 표시됩니다.",
   "details": "상세 정보",

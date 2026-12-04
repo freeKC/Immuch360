@@ -979,6 +979,8 @@
   "desktop_video_renderer_title": "360° ویڈیو رینڈرر",
   "desktop_video_seek_back": "10 سیکنڈ پیچھے",
   "desktop_video_seek_forward": "10 سیکنڈ آگے",
+  "desktop_video_stabilization_off_tooltip": "مستحکم نہیں۔ کیمرے کے جائروسکوپ سے مستحکم کرنے کے لیے کلک کریں",
+  "desktop_video_stabilization_on_tooltip": "کیمرے کے جائروسکوپ سے مستحکم کیا گیا۔ بند کرنے کے لیے کلک کریں",
   "desktop_video_unmute": "آواز کھولیں",
   "desktop_zoom_hint": "وہیل سے زوم ہوتا ہے؛ زوم ہونے پر، گھسیٹنے سے تصویر سرکتی ہے، اور ڈبل کلک، 0 یا Esc پوری تصویر دکھاتا ہے۔",
   "device_folder_browse": "فولڈر براؤز کریں",

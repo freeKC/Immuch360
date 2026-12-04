@@ -1538,6 +1538,8 @@
   "desktop_video_renderer_title": "Рендеровање 360° видеа",
   "desktop_video_seek_back": "10 секунди уназад",
   "desktop_video_seek_forward": "10 секунди унапред",
+  "desktop_video_stabilization_off_tooltip": "Није стабилизовано. Кликните да стабилизујете жироскопом камере",
+  "desktop_video_stabilization_on_tooltip": "Стабилизовано жироскопом камере. Кликните да искључите",
   "desktop_video_unmute": "Укључи звук",
   "desktop_zoom_hint": "Точкић зумира; када је слика зумирана, превлачење је помера, а двоклик, 0 или Esc је приказује целу.",
   "details": "Детаљи",

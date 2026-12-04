@@ -1770,6 +1770,8 @@
   "desktop_video_renderer_title": "360° video renderer",
   "desktop_video_seek_back": "Back 10 seconds",
   "desktop_video_seek_forward": "Forward 10 seconds",
+  "desktop_video_stabilization_off_tooltip": "Not stabilised. Click to stabilise with the camera's gyroscope",
+  "desktop_video_stabilization_on_tooltip": "Stabilised with the camera's gyroscope. Click to turn it off",
   "desktop_video_unmute": "Unmute",
   "desktop_zoom_hint": "The wheel zooms; zoomed in, a drag moves the picture, and a double click, 0 or Escape shows it whole.",
   "details": "Details",

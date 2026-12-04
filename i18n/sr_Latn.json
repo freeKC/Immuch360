@@ -1767,6 +1767,8 @@
   "desktop_video_renderer_title": "Renderovanje 360° videa",
   "desktop_video_seek_back": "10 sekundi unazad",
   "desktop_video_seek_forward": "10 sekundi unapred",
+  "desktop_video_stabilization_off_tooltip": "Nije stabilizovano. Kliknite da stabilizujete žiroskopom kamere",
+  "desktop_video_stabilization_on_tooltip": "Stabilizovano žiroskopom kamere. Kliknite da isključite",
   "desktop_video_unmute": "Uključi zvuk",
   "desktop_zoom_hint": "Točkić zumira; kada je slika zumirana, prevlačenje je pomera, a dvoklik, 0 ili Esc je prikazuje celu.",
   "details": "Detalji",

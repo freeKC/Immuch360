@@ -1696,6 +1696,8 @@
   "desktop_video_renderer_title": "360° वीडियो रेंडरर",
   "desktop_video_seek_back": "10 सेकंड पीछे",
   "desktop_video_seek_forward": "10 सेकंड आगे",
+  "desktop_video_stabilization_off_tooltip": "स्थिर नहीं। कैमरे के जाइरोस्कोप से स्थिर करने के लिए क्लिक करें",
+  "desktop_video_stabilization_on_tooltip": "कैमरे के जाइरोस्कोप से स्थिर किया गया। बंद करने के लिए क्लिक करें",
   "desktop_video_unmute": "अनम्यूट करें",
   "desktop_zoom_hint": "व्हील से ज़ूम होता है; ज़ूम होने पर खींचने से तस्वीर खिसकती है, और डबल क्लिक, 0 या Esc से पूरी तस्वीर दिखती है।",
   "details": "विवरण",

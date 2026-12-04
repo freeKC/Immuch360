@@ -1719,6 +1719,8 @@
   "desktop_video_renderer_title": "360°-videoiden renderöijä",
   "desktop_video_seek_back": "10 sekuntia taaksepäin",
   "desktop_video_seek_forward": "10 sekuntia eteenpäin",
+  "desktop_video_stabilization_off_tooltip": "Ei vakautettu. Vakauta kameran gyroskoopilla napsauttamalla",
+  "desktop_video_stabilization_on_tooltip": "Vakautettu kameran gyroskoopilla. Poista käytöstä napsauttamalla",
   "desktop_video_unmute": "Poista mykistys",
   "desktop_zoom_hint": "Rulla zoomaa; zoomattuna vetäminen siirtää kuvaa, ja kaksoisnapsautus, 0 tai Esc näyttää sen kokonaan.",
   "details": "Tiedot",
