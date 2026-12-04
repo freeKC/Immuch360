@@ -177,6 +177,45 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
+  testWidgets('Delete while the description field has the keyboard deletes no photo', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    await pumpViewer(tester, owned());
+    ProviderScope.containerOf(
+      tester.element(find.byType(AssetViewer)),
+    ).read(assetViewerProvider.notifier).setShowingDetails(true);
+    await settle(tester);
+    final field = find.byType(TextField);
+    expect(field, findsWidgets);
+    await tester.showKeyboard(field.first);
+    await settle(tester);
+    expect(
+      tester.widget<EditableText>(find.descendant(of: field.first, matching: find.byType(EditableText))).focusNode,
+      FocusManager.instance.primaryFocus,
+    );
+
+    await pressDelete(tester);
+
+    verifyNever(() => assetService.trash(any()));
+    verifyNever(() => assetService.delete(any()));
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('Delete held down deletes one photo, not one per repeat of the key', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    final asset = owned();
+    await pumpViewer(tester, asset);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.delete);
+    for (var repeat = 0; repeat < 3; repeat++) {
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.delete);
+    }
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.delete);
+    await settle(tester);
+
+    verify(() => assetService.trash([asset.id])).called(1);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
   testWidgets('a phone is not changed', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     await pumpViewer(tester, owned());
