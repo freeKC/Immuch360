@@ -54,13 +54,7 @@ void main() {
       return null;
     });
     addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(
-          body: SizedBox(width: 400, child: PathText(_moped)),
-        ),
-      ),
-    );
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: SizedBox(width: 400, child: PathText(_moped)))));
     expect(find.text(breakablePath(_moped)), findsOneWidget);
 
     await tester.tap(find.byType(PathText));
