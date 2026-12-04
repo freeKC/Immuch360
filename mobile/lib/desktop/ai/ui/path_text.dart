@@ -5,6 +5,8 @@
 // Shown with a zero width space after each separator and a word joiner after the colon of a drive, the path wraps
 // after one of its folders and never after "D:". What is copied, by the keys or by the menu, is the path as it is.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -55,7 +57,7 @@ class PathText extends StatelessWidget {
 
 void _copyPlain(TextEditingValue value) {
   if (value.selection.isValid && !value.selection.isCollapsed) {
-    Clipboard.setData(ClipboardData(text: plainPath(value.selection.textInside(value.text))));
+    unawaited(Clipboard.setData(ClipboardData(text: plainPath(value.selection.textInside(value.text)))));
   }
 }
 
@@ -65,7 +67,7 @@ class _CopyPlainPath extends ContextAction<CopySelectionTextIntent> {
   void invoke(CopySelectionTextIntent intent, [BuildContext? context]) {
     final state = context?.findAncestorStateOfType<EditableTextState>();
     if (state == null) {
-      callingAction?.invoke(intent, context);
+      callingAction?.invoke(intent);
       return;
     }
     _copyPlain(state.textEditingValue);
