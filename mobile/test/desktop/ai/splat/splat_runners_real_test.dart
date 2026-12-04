@@ -155,13 +155,16 @@ void main() {
       expect(File(p.join(work.aligned.path, 'images.bin')).existsSync(), isTrue);
     }, skip: _skip(_colmap, 'IMMUCH360_FAKE_COLMAP'));
 
-    test('a video: every pair of its frames matched, one camera', () async {
+    test('a short video: its frames in order matched by the list of their pairs too, one camera', () async {
       photos(24, cameras: 1);
       final progress = <ColmapProgress>[];
       final poses = await colmap('ok').poses(work, images: 24, video: true, cancel: cancel, onProgress: progress.add);
       expect(poses.model.cameras, hasLength(1));
       expect(progress.where((x) => x.stage == ImmersiveStage.matching).map((x) => (x.done, x.total)), [(1, 1)]);
-      expect(work.logOf('colmap-matching').readAsStringSync(), contains('Generating exhaustive image pairs...'));
+      expect(work.pairs.readAsLinesSync(), hasLength(colmapVideoPairs(24).length));
+      final log = work.logOf('colmap-matching').readAsStringSync();
+      expect(log, contains('Importing image pairs...'));
+      expect(log, isNot(contains('Generating exhaustive image pairs...')));
     }, skip: _skip(_colmap, 'IMMUCH360_FAKE_COLMAP'));
 
     test('a video of 210 frames: the list of its pairs, every name one COLMAP holds, matched by matches_importer; its '
