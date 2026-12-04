@@ -1,7 +1,8 @@
 // A path of this computer as the panel of the conversions shows it. The Windows take of 2 December 2026 saw the end
 // message of a splat scene with "D:" alone on its line and the rest of the path below: Flutter breaks lines by the
-// rules of Unicode (UAX #14), which keep a letter and a backslash or a slash together (LB24) but allow a break between
-// the colon of a drive and the backslash after it, so the drive was the only place a long Windows path could wrap.
+// rules of Unicode (UAX #14), which keep a letter and a backslash or a slash together (LB24), so a long Windows path
+// offers no break after any of its separators and is cut where the line breaker can (after "D:" in the take, inside
+// a folder's name with the font of the tests on the Linux and Windows CI).
 // Shown with a zero width space after each separator and a word joiner after the colon of a drive, the path wraps
 // after one of its folders and never after "D:". What is copied, by the keys or by the menu, is the path as it is.
 
