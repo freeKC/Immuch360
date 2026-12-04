@@ -687,16 +687,27 @@ void main() {
         conversionStageText(t, job(ConversionState.features, step: 87, steps: 150)),
         'Placing the photos in 3D: finding features, 87 of 150',
       );
-      // The photos and the frames of a video are matched in blocks (exhaustive_matcher, or matches_importer for a
-      // video of more than 200 frames: lot SPF1)
+      // The photos and the frames of a video are matched in blocks (exhaustive_matcher for photos, matches_importer for
+      // a video); a video's are frames, not photos (the Windows take of 2 December read "Placing the photos" for one)
       expect(
         conversionStageText(t, job(ConversionState.matching, step: 4, steps: 9)),
         'Placing the photos in 3D: matching, block 4 of 9',
       );
       expect(
         conversionStageText(t, job(ConversionState.matching, step: 2, steps: 5, video: true)),
-        'Placing the photos in 3D: matching, block 2 of 5',
+        'Placing the frames in 3D: matching, block 2 of 5',
       );
+      expect(
+        conversionStageText(t, job(ConversionState.features, step: 20, steps: 150, video: true)),
+        'Placing the frames in 3D: finding features, 20 of 150',
+      );
+      expect(
+        conversionStageText(t, job(ConversionState.mapping, step: 134, steps: 150, video: true)),
+        'Placing the frames in 3D: rebuilding, 134 of 150 placed',
+      );
+      for (final state in [ConversionState.features, ConversionState.matching, ConversionState.mapping]) {
+        expect(conversionStageText(t, job(state, video: true)), 'Placing the frames in 3D', reason: '$state');
+      }
       // A job knows it is made from a video, whatever happens to it
       final video = job(ConversionState.waiting, video: true);
       expect(video.copyWith(state: ConversionState.matching, step: () => 1).fromVideo, isTrue);

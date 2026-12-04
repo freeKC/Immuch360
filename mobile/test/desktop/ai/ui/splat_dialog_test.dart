@@ -946,11 +946,31 @@ void main() {
     expect(find.text('Next to the video'), findsOneWidget);
     expect(
       find.text(
-        'About 13 min on this computer: 8 min on the processor to place the photos, 5 min on the graphics card to '
+        'About 13 min on this computer: 8 min on the processor to place the frames, 5 min on the graphics card to '
         'train the splat',
       ),
       findsOneWidget,
     );
+    // The box speaks of the video and its frames, not of photos (the Windows take of 2 December read "rebuilt from your
+    // photos" and "A blurred photo is worse than none" for a video)
+    expect(
+      find.text(
+        'A Gaussian splat rebuilt from your video, to walk through in a Meta Quest 3 or 3S. Only what the video saw is '
+        'rebuilt: places it never saw stay empty or blurred.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Walk slowly along the walls looking across the room, then through the middle.'), findsOneWidget);
+    expect(
+      find.text(
+        'Even light, no zoom, nothing moving. Avoid mirrors, windows against the light and shiny surfaces. Film '
+        'slowly: a blurred frame is worse than none.',
+      ),
+      findsOneWidget,
+    );
+    for (final words in ['your photos', 'place the photos', 'blurred photo', 'two photos', 'no photo']) {
+      expect(find.textContaining(words), findsNothing, reason: words);
+    }
     await tapIn(tester, start());
     await settle(tester);
     final launch = launches.single;
@@ -1031,7 +1051,7 @@ void main() {
     await openDialog(tester, [_video('Salon tour.mp4', const Duration(minutes: 1, seconds: 51))]);
     expect(
       find.text(
-        'About 16 min on this computer: 11 min on the processor to place the photos, 5 min on the graphics card to '
+        'About 16 min on this computer: 11 min on the processor to place the frames, 5 min on the graphics card to '
         'train the splat',
       ),
       findsOneWidget,

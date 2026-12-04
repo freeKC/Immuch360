@@ -679,14 +679,17 @@ void main() {
     expect(details.withoutPly().headsetGaussians, 150000);
   });
 
-  testWidgets('the frames of a video are matched in blocks, as photos are', (tester) async {
+  testWidgets('the frames of a video are matched in blocks, as photos are, and said frames of a video', (tester) async {
     await pumpPanel(tester, [
       _splat('conversion-14', state: ConversionState.matching, fromVideo: true, step: 4, steps: 16),
     ]);
     expect(
-      inRow('conversion-14', find.textContaining('Placing the photos in 3D: matching, block 4 of 16')),
+      inRow('conversion-14', find.textContaining('Placing the frames in 3D: matching, block 4 of 16')),
       findsOneWidget,
     );
+    // Its honesty label speaks of the video (the Windows take of 2 December read "Rebuilt from your photos")
+    expect(find.text('Rebuilt from your video: places it never saw stay empty or blurred'), findsOneWidget);
+    expect(find.textContaining('Rebuilt from your photos'), findsNothing);
   });
 
   group('the close of the window', () {
