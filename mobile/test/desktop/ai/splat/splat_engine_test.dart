@@ -737,6 +737,22 @@ void main() {
     await again.afterSaved!();
   }, skip: _skip());
 
+  test('the photos left out as blurred are told with every progress once prepared, not only in the result', () async {
+    final progress = <ImmersiveProgress>[];
+    final result = await engine(
+      images: _Images(usable: 50),
+    ).run(job(photos(60)), cancel: cancel, onProgress: progress.add);
+
+    expect(result.isDone, isTrue, reason: '${result.error}: ${result.message}');
+    expect((result.details! as SplatResultDetails).blurred, 10);
+    // Nothing while the photos are read, then the count from the features to the end
+    expect(progress.where((x) => x.stage == ImmersiveStage.reading).map((x) => x.leftOut).toSet(), {null});
+    final after = progress.where((x) => x.stage.index >= ImmersiveStage.features.index);
+    expect(after, isNotEmpty);
+    expect(after.map((x) => x.leftOut).toSet(), {const SplatLeftOut(10, 50)});
+    await result.afterSaved!();
+  }, skip: _skip());
+
   test('two fifths placed: made all the same, the count told from the poses to the end and in the result', () async {
     final progress = <ImmersiveProgress>[];
     final result = await engine(

@@ -81,6 +81,7 @@ ConversionJob _splat(
   ImmersiveErrorCode? error,
   String? message,
   SplatPlaced? placed,
+  SplatLeftOut? leftOut,
   String? keptFolder,
   SplatSubject subject = SplatSubject.place,
 }) => ConversionJob(
@@ -100,6 +101,7 @@ ConversionJob _splat(
   error: error,
   message: message,
   placed: placed,
+  leftOut: leftOut,
   keptFolder: keptFolder,
   splat: SplatSelection(
     members: const [],
@@ -404,6 +406,60 @@ void main() {
     expect(inRow('conversion-10', find.byKey(const Key('ai_job_splat_partial'))), findsNothing);
     // 129 of 139: nothing said while it trains
     expect(inRow('conversion-11', find.byKey(const Key('ai_job_splat_incomplete'))), findsNothing);
+  });
+
+  testWidgets('while a scene is made, the photos or frames it leaves out are said as soon as it knows them, not only '
+      'at its end (Windows take of 2 December)', (tester) async {
+    await pumpPanel(tester, [
+      // Photos prepared, 10 left out as blurred: said from the features on
+      _splat(
+        'conversion-12',
+        state: ConversionState.features,
+        step: 87,
+        steps: 140,
+        leftOut: const SplatLeftOut(10, 140),
+      ),
+      // A video, 40 of 150 frames blurred: said as at the end
+      _splat(
+        'conversion-13',
+        label: 'moped (video)',
+        state: ConversionState.matching,
+        fromVideo: true,
+        leftOut: const SplatLeftOut(40, 110),
+      ),
+      // Placed 120 of 139 frames: those left out said while it trains
+      _splat(
+        'conversion-14',
+        label: 'moped (video)',
+        state: ConversionState.training,
+        fromVideo: true,
+        step: 400,
+        steps: 20000,
+        leftOut: const SplatLeftOut(0, 139),
+        placed: const SplatPlaced(120, 139),
+      ),
+      // Nothing left out: nothing said
+      _splat(
+        'conversion-15',
+        state: ConversionState.training,
+        step: 400,
+        steps: 20000,
+        leftOut: const SplatLeftOut(0, 150),
+        placed: const SplatPlaced(150, 150),
+      ),
+    ]);
+
+    const blurredFrames =
+        'Many frames of this video are blurred (40 of 150): the scene may be poor. Film more slowly, with more light.';
+    const framesLeftOut =
+        '19 of 139 frames could not be placed and were left out: the scene may miss what only they saw.';
+    expect(inRow('conversion-12', find.text('10 photos left out: blurred')), findsOneWidget);
+    expect(inRow('conversion-13', find.text(blurredFrames)), findsOneWidget);
+    expect(inRow('conversion-13', find.byKey(const Key('ai_job_splat_blurred_photos'))), findsNothing);
+    expect(inRow('conversion-14', find.text(framesLeftOut)), findsOneWidget);
+    for (final key in ['ai_job_splat_blurred_photos', 'ai_job_splat_blurred', 'ai_job_splat_partial']) {
+      expect(inRow('conversion-15', find.byKey(Key(key))), findsNothing, reason: key);
+    }
   });
 
   testWidgets('a failure of COLMAP: its refusal, and the work folder kept until the next scene named; none after a '

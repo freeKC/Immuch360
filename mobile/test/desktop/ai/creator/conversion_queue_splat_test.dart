@@ -91,6 +91,9 @@ class _ScriptedSplat implements ImmersiveEngine {
   /// The images COLMAP placed, told with the training
   SplatPlaced? placed;
 
+  /// The photos or frames left out as blurred, told from the features on
+  SplatLeftOut? leftOut;
+
   static ImmersiveResult _made(SplatJob job) {
     File(job.partPath).writeAsBytesSync(Uint8List.fromList([1, 2, 3]));
     final ply = job.plyPartPath;
@@ -141,7 +144,7 @@ class _ScriptedSplat implements ImmersiveEngine {
     void Function(ImmersiveProgress progress)? onProgress,
   }) async {
     specs.add(job);
-    onProgress?.call(const ImmersiveProgress(ImmersiveStage.features, 120, step: 87, steps: 150));
+    onProgress?.call(ImmersiveProgress(ImmersiveStage.features, 120, step: 87, steps: 150, leftOut: leftOut));
     onProgress?.call(
       ImmersiveProgress(
         ImmersiveStage.training,
@@ -150,6 +153,7 @@ class _ScriptedSplat implements ImmersiveEngine {
         steps: 20000,
         remaining: const Duration(minutes: 3, seconds: 7),
         placed: placed,
+        leftOut: leftOut,
       ),
     );
     if (hold) {
@@ -473,6 +477,32 @@ void main() {
       }
       expect(output.discarded, hasLength(2));
       expect(output.discarded.every((path) => !File(path).existsSync()), isTrue);
+    });
+
+    test('the photos left out as blurred, told once prepared, go with the job; a Retry starts without them', () async {
+      var runs = 0;
+      final engine = _ScriptedSplat()
+        ..hold = true
+        ..leftOut = const SplatLeftOut(10, 140)
+        ..result = (job) => ++runs == 1
+            ? const ImmersiveResult.failed(ImmersiveErrorCode.trainingFailed, message: 'panic')
+            : _ScriptedSplat._made(job);
+      container = containerWith(engine);
+      final id = addSplat(photos(3));
+      await until((state) => job(id).state == ConversionState.training);
+      expect(job(id).leftOut, const SplatLeftOut(10, 140));
+      engine.release();
+      await until((state) => job(id).state.isEnded);
+      expect((job(id).state, job(id).leftOut), (ConversionState.failed, const SplatLeftOut(10, 140)));
+      engine
+        ..hold = true
+        ..leftOut = null;
+      queue().retry(id);
+      expect(job(id).leftOut, isNull);
+      await until((state) => job(id).state == ConversionState.training);
+      expect(job(id).leftOut, isNull);
+      engine.release();
+      await until((state) => job(id).state.isEnded);
     });
 
     test('the images placed, told from the poses on, go with the job; a Retry starts without them', () async {
