@@ -848,6 +848,7 @@
   "desktop_spatial_reverse": "Whakahuripokotia te ahunga",
   "desktop_spatial_reverse_subtitle": "Ka neke te tirohanga ki tērā atu ahunga",
   "desktop_spatial_sensitivity": "Te kaha o te nekehanga: {percent} %",
+  "desktop_spatial_sensitivity_subtitle": "Ki runga ake i te 100 %, ka haere te tirohanga ki tua atu i ngā kanohi e rua o te whakaahua: ka toro paku ngā tapa o ngā mea tata",
   "desktop_spatial_setting_subtitle": "Ka whiwhi hōhonutanga ngā whakaahua 3D, me ngā ataata 3D i Windows me macOS, i runga i te mata papatahi: ka neke te tirohanga i tō māhunga, i te kiore, mā ōna anō, mā ngā pātene pere rānei",
   "desktop_spatial_sphere_hint": "Tōia kia tirotiro huri noa, ka topa te wīra",
   "desktop_spatial_tracker_failed": "Kāore i taea te tīmata i te aroturuki māhunga: mā te kiore te tirohanga e neke.",

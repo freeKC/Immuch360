@@ -1739,6 +1739,7 @@
   "desktop_spatial_reverse": "反轉方向",
   "desktop_spatial_reverse_subtitle": "畫面會向相反方向移動",
   "desktop_spatial_sensitivity": "移動強度：{percent} %",
+  "desktop_spatial_sensitivity_subtitle": "超過 100 % 時，視點會超出相片兩隻眼嘅範圍：近處物件嘅邊緣會稍為拉長",
   "desktop_spatial_setting_subtitle": "3D 相，同埋 Windows 同 macOS 上嘅 3D 影片，喺平面螢幕上都有深度：畫面會隨你個頭、滑鼠或者方向鍵移動，亦可以自動移動",
   "desktop_spatial_sphere_hint": "拖曳就可以四圍睇，用滾輪縮放",
   "desktop_spatial_tracker_failed": "頭部追蹤啟動唔到：改由滑鼠移動畫面。",

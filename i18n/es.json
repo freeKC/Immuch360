@@ -1739,6 +1739,7 @@
   "desktop_spatial_reverse": "Invertir el sentido",
   "desktop_spatial_reverse_subtitle": "La vista se mueve en sentido contrario",
   "desktop_spatial_sensitivity": "Intensidad del movimiento: {percent} %",
+  "desktop_spatial_sensitivity_subtitle": "Por encima del 100 %, la vista va más allá de los dos ojos de la foto: los bordes de los objetos cercanos se estiran un poco",
   "desktop_spatial_setting_subtitle": "Las fotos 3D, y los vídeos 3D en Windows y macOS, ganan profundidad en una pantalla plana: la vista se mueve con tu cabeza, el ratón, por sí sola o con las flechas del teclado",
   "desktop_spatial_sphere_hint": "Arrastra para mirar alrededor, la rueda hace zoom",
   "desktop_spatial_tracker_failed": "No se ha podido iniciar el seguimiento de la cabeza: el ratón mueve la vista.",

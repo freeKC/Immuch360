@@ -1672,6 +1672,7 @@
   "desktop_spatial_reverse": "Käänteinen suunta",
   "desktop_spatial_reverse_subtitle": "Näkymä liikkuu toiseen suuntaan",
   "desktop_spatial_sensitivity": "Liikkeen voimakkuus: {percent} %",
+  "desktop_spatial_sensitivity_subtitle": "Yli 100 %:ssa näkymä menee kuvan kahden silmän ohi: lähellä olevien esineiden reunat venyvät hieman",
   "desktop_spatial_setting_subtitle": "3D-kuvat ja Windowsissa ja macOS:ssä myös 3D-videot saavat syvyyttä tasaisella näytöllä: näkymä liikkuu pääsi tai hiiren mukana, itsestään tai nuolinäppäimillä",
   "desktop_spatial_sphere_hint": "Vedä katsellaksesi ympärillesi, rulla zoomaa",
   "desktop_spatial_tracker_failed": "Pään seurantaa ei voitu käynnistää: hiiri liikuttaa näkymää.",

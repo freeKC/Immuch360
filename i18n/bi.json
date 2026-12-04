@@ -861,6 +861,7 @@
   "desktop_spatial_reverse": "Tanem narafala saed",
   "desktop_spatial_reverse_subtitle": "Viu i muv long narafala saed",
   "desktop_spatial_sensitivity": "Strong blong muv: {percent} %",
+  "desktop_spatial_sensitivity_subtitle": "Antap long 100 %, viu i go moa long tu ae blong foto: ol saed blong ol samting we i kolosap oli longfala smol",
   "desktop_spatial_setting_subtitle": "Ol 3D foto, mo ol 3D video long Windows mo macOS, oli kasem dip long wan flat skrin: viu i muv wetem hed blong yu, maos, hem wan o wetem ol aro ki",
   "desktop_spatial_sphere_hint": "Pulum blong lukluk raon, wil i zum",
   "desktop_spatial_tracker_failed": "Folem hed i no save stat: maos i muvum viu.",

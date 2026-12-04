@@ -1035,6 +1035,7 @@
   "desktop_spatial_reverse": "Keer rigting om",
   "desktop_spatial_reverse_subtitle": "Die aansig beweeg die ander kant toe",
   "desktop_spatial_sensitivity": "Sterkte van die beweging: {percent} %",
+  "desktop_spatial_sensitivity_subtitle": "Bo 100 % gaan die aansig verder as die twee oë van die foto: die rande van nabye voorwerpe rek 'n bietjie uit",
   "desktop_spatial_setting_subtitle": "3D-foto’s, en 3D-video’s op Windows en macOS, kry diepte op ’n plat skerm: die aansig beweeg saam met jou kop, die muis, vanself of met die pyltjiesleutels",
   "desktop_spatial_sphere_hint": "Sleep om rond te kyk, die muiswiel zoem",
   "desktop_spatial_tracker_failed": "Kopvolging kon nie begin nie: die muis skuif die aansig.",

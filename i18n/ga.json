@@ -1739,6 +1739,7 @@
   "desktop_spatial_reverse": "Aisiompaigh an treo",
   "desktop_spatial_reverse_subtitle": "Bogann an t-amharc an bealach eile",
   "desktop_spatial_sensitivity": "Neart na gluaiseachta: {percent}%",
+  "desktop_spatial_sensitivity_subtitle": "Os cionn 100%, téann an radharc thar dhá shúil an ghrianghraif: síneann imill na rudaí gar beagán",
   "desktop_spatial_setting_subtitle": "Faigheann grianghraif 3D, agus físeáin 3D ar Windows agus macOS, doimhneacht ar scáileán cothrom: bogann an t-amharc le do cheann, leis an luch, leis féin nó leis na saigheadeochracha",
   "desktop_spatial_sphere_hint": "Tarraing chun breathnú timpeall, zúmálann an roth",
   "desktop_spatial_tracker_failed": "Níorbh fhéidir an rianú cinn a thosú: bogann an luch an t-amharc.",

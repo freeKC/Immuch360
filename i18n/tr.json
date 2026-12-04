@@ -1730,6 +1730,7 @@
   "desktop_spatial_reverse": "Yönü ters çevir",
   "desktop_spatial_reverse_subtitle": "Görünüm ters yöne hareket eder",
   "desktop_spatial_sensitivity": "Hareketin gücü: %{percent}",
+  "desktop_spatial_sensitivity_subtitle": "%100'ün üzerinde görünüm fotoğrafın iki gözünün ötesine geçer: yakın nesnelerin kenarları biraz uzar",
   "desktop_spatial_setting_subtitle": "3D fotoğraflar ve Windows ile macOS’ta 3D videolar düz ekranda derinlik kazanır: görünüm başınızla, fareyle, kendiliğinden veya ok tuşlarıyla hareket eder",
   "desktop_spatial_sphere_hint": "Etrafa bakmak için sürükleyin, tekerlek yakınlaştırır",
   "desktop_spatial_tracker_failed": "Baş izleme başlatılamadı: görünümü fare hareket ettirir.",

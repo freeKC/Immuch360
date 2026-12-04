@@ -1717,6 +1717,7 @@
   "desktop_spatial_reverse": "Зворотний напрямок",
   "desktop_spatial_reverse_subtitle": "Зображення рухається в інший бік",
   "desktop_spatial_sensitivity": "Сила руху: {percent} %",
+  "desktop_spatial_sensitivity_subtitle": "Понад 100 % вигляд виходить за межі двох очей фото: краї близьких предметів трохи розтягуються",
   "desktop_spatial_setting_subtitle": "3D-фото, а також 3D-відео у Windows і macOS отримують глибину на пласкому екрані: зображенням керує голова, миша або клавіші зі стрілками, або воно рухається саме",
   "desktop_spatial_sphere_hint": "Перетягуйте, щоб роззирнутися довкола; коліщатко миші змінює масштаб",
   "desktop_spatial_tracker_failed": "Не вдалося запустити відстеження голови: миша переміщує зображення.",

@@ -1739,6 +1739,7 @@
   "desktop_spatial_reverse": "Odwróć kierunek",
   "desktop_spatial_reverse_subtitle": "Widok porusza się w przeciwną stronę",
   "desktop_spatial_sensitivity": "Siła ruchu: {percent} %",
+  "desktop_spatial_sensitivity_subtitle": "Powyżej 100 % widok wychodzi poza dwoje oczu zdjęcia: krawędzie bliskich przedmiotów lekko się rozciągają",
   "desktop_spatial_setting_subtitle": "Zdjęcia 3D oraz filmy 3D w Windows i macOS zyskują głębię na płaskim ekranie: widok porusza się za Twoją głową, za myszą, samoczynnie lub klawiszami strzałek",
   "desktop_spatial_sphere_hint": "Przeciągaj, aby rozejrzeć się dookoła; kółko myszy powiększa",
   "desktop_spatial_tracker_failed": "Nie udało się uruchomić śledzenia głowy: widokiem steruje mysz.",

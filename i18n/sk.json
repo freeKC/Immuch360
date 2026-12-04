@@ -1739,6 +1739,7 @@
   "desktop_spatial_reverse": "Obrátiť smer",
   "desktop_spatial_reverse_subtitle": "Pohľad sa pohybuje opačným smerom",
   "desktop_spatial_sensitivity": "Sila pohybu: {percent} %",
+  "desktop_spatial_sensitivity_subtitle": "Nad 100 % ide pohľad za obe oči fotky: okraje blízkych predmetov sa trochu natiahnu",
   "desktop_spatial_setting_subtitle": "3D fotky a v systémoch Windows a macOS aj 3D videá získajú hĺbku na plochej obrazovke: pohľad sa pohybuje s vašou hlavou, s myšou, sám od seba alebo šípkami",
   "desktop_spatial_sphere_hint": "Ťahaním sa rozhliadnete dookola, koliesko mení priblíženie",
   "desktop_spatial_tracker_failed": "Sledovanie hlavy sa nepodarilo spustiť: pohľad posúva myš.",

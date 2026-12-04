@@ -1491,6 +1491,7 @@
   "desktop_spatial_reverse": "Обрнути смер",
   "desktop_spatial_reverse_subtitle": "Приказ се помера у супротном смеру",
   "desktop_spatial_sensitivity": "Јачина покрета: {percent} %",
+  "desktop_spatial_sensitivity_subtitle": "Изнад 100 % приказ иде даље од два ока фотографије: ивице блиских предмета се мало развуку",
   "desktop_spatial_setting_subtitle": "3D фотографије, и 3D видео записи на системима Windows и macOS, добијају дубину на равном екрану: приказ се помера са вашом главом, мишем, сам од себе или стрелицама на тастатури",
   "desktop_spatial_sphere_hint": "Превлачите да бисте разгледали унаоколо; точкић зумира",
   "desktop_spatial_tracker_failed": "Праћење главе није могло да се покрене: миш помера приказ.",

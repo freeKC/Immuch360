@@ -1719,6 +1719,7 @@
   "desktop_spatial_reverse": "দিক উল্টান",
   "desktop_spatial_reverse_subtitle": "দৃশ্য উল্টো দিকে সরে",
   "desktop_spatial_sensitivity": "নড়াচড়ার মাত্রা: {percent} %",
+  "desktop_spatial_sensitivity_subtitle": "100 %-এর বেশি হলে দৃশ্যটি ছবির দুই চোখ ছাড়িয়ে যায়: কাছের জিনিসের কিনারা একটু টেনে লম্বা হয়",
   "desktop_spatial_setting_subtitle": "3D ছবি, এবং Windows ও macOS-এ 3D ভিডিও, সমতল স্ক্রিনে গভীরতা পায়: দৃশ্য আপনার মাথা, মাউস, নিজে থেকে বা তীর কী দিয়ে সরে",
   "desktop_spatial_sphere_hint": "চারপাশে দেখতে টেনে সরান, মাউসের চাকা দিয়ে জুম হয়",
   "desktop_spatial_tracker_failed": "হেড ট্র্যাকিং চালু করা যায়নি: মাউস দৃশ্য সরায়।",

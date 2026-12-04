@@ -860,6 +860,7 @@
   "desktop_spatial_reverse": "Yo'nalishni teskari qilish",
   "desktop_spatial_reverse_subtitle": "Ko'rinish teskari tomonga siljiydi",
   "desktop_spatial_sensitivity": "Harakat kuchi: {percent} %",
+  "desktop_spatial_sensitivity_subtitle": "100 % dan yuqorida ko'rinish suratning ikki ko'zidan nariga o'tadi: yaqin narsalarning chetlari biroz cho'ziladi",
   "desktop_spatial_setting_subtitle": "3D suratlar, Windows va macOS da esa 3D videolar ham, tekis ekranda chuqurlik kasb etadi: ko'rinish boshingiz, sichqoncha, o'z-o'zidan yoki strelka tugmalari bilan harakatlanadi",
   "desktop_spatial_sphere_hint": "Atrofga qarash uchun sichqoncha bilan torting, g'ildirak kattalashtiradi",
   "desktop_spatial_tracker_failed": "Boshni kuzatishni boshlab bo'lmadi: sichqoncha ko'rinishni siljitadi.",

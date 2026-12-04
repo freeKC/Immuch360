@@ -1207,6 +1207,7 @@
   "desktop_spatial_reverse": "Motsett retning",
   "desktop_spatial_reverse_subtitle": "Visinga flyttar seg den andre vegen",
   "desktop_spatial_sensitivity": "Styrken på rørsla: {percent} %",
+  "desktop_spatial_sensitivity_subtitle": "Over 100 % går visinga forbi dei to auga til biletet: kantane på nære ting blir strekte litt",
   "desktop_spatial_setting_subtitle": "3D-bilete, og 3D-videoar på Windows og macOS, får djupn på ein flat skjerm: visinga rører seg med hovudet ditt, musa, av seg sjølv eller med piltastane",
   "desktop_spatial_sphere_hint": "Dra for å sjå deg rundt, hjulet zoomar",
   "desktop_spatial_tracker_failed": "Hovudsporinga kunne ikkje starte: musa flyttar visinga.",

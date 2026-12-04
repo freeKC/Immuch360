@@ -1709,6 +1709,7 @@
   "desktop_spatial_reverse": "Адваротны кірунак",
   "desktop_spatial_reverse_subtitle": "Выява рухаецца ў адваротны бок",
   "desktop_spatial_sensitivity": "Сіла руху: {percent} %",
+  "desktop_spatial_sensitivity_subtitle": "Вышэй за 100 % від выходзіць за межы двух вачэй фота: краі блізкіх прадметаў крыху расцягваюцца",
   "desktop_spatial_setting_subtitle": "3D-фота, а таксама 3D-відэа ў Windows і macOS атрымліваюць глыбіню на плоскім экране: выява рухаецца ўслед за вашай галавой, за мышшу, сама або са стрэлкамі клавіятуры",
   "desktop_spatial_sphere_hint": "Перацягвайце, каб агледзецца вакол; колца мышы змяняе маштаб",
   "desktop_spatial_tracker_failed": "Не ўдалося запусціць адсочванне галавы: выяву рухае мыш.",
