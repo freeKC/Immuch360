@@ -1391,8 +1391,12 @@ void main() {
       expect(noticeOpacity(tester), 0);
 
       await showControls(tester);
+      // Tester of issue 26: "Disabled" read as a function that cannot be turned on. The tooltip says the state and
+      // what a click does
+      expect(find.byTooltip("Stabilized with the camera's gyroscope. Click to turn it off"), findsOneWidget);
       await tester.tap(find.byKey(const Key('spherical_stabilization')));
       await tester.pump();
+      expect(find.byTooltip("Not stabilized. Click to stabilize with the camera's gyroscope"), findsOneWidget);
       expect(channel.stabilizations.last, (false, false, built), reason: 'the switch alone, the table stays');
       expect(session.stabilizations, [false], reason: 'the setting of the app follows, as on Android');
       await tester.tap(find.byKey(const Key('spherical_stabilization')));

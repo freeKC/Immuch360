@@ -338,7 +338,8 @@ class SphericalControls extends StatelessWidget {
         if (model.stabilization case final on?)
           IconButton(
             key: const Key('spherical_stabilization'),
-            tooltip: '${t.setting_video_stabilization_title}: ${on ? t.enabled : t.disabled}',
+            // The state and what a click does: "Disabled" read as a function that cannot be turned on (issue 26)
+            tooltip: on ? t.desktop_video_stabilization_on_tooltip : t.desktop_video_stabilization_off_tooltip,
             onPressed: model.onStabilization,
             isSelected: on,
             // Dimmed while off, as the Android player's button
