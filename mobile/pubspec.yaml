@@ -231,6 +231,7 @@ flutter:
   # Stitches the raw dual fisheye photos of Insta360 cameras into equirect pictures (dual_fisheye_stitcher.dart)
   shaders:
     - shaders/dual_fisheye.frag
+    - shaders/panorama_sphere.frag
     - shaders/spatial_photo.frag
     - shaders/spatial_sphere.frag
   assets:

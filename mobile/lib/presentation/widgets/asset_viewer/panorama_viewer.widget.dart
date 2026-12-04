@@ -666,6 +666,56 @@ const _maxTextureSize = Size(8192, 4096);
 /// Largest texture on a TV that Android calls a low RAM device (1 or 2 GB boxes): 32 MB
 const lowRamTextureSize = Size(4096, 2048);
 
+/// Asset key of the shader that draws the sphere on the computers, as pubspec.yaml lists it
+const panoramaSphereShaderAsset = 'shaders/panorama_sphere.frag';
+
+/// Loads the shader of the sphere on the computers (see [_SpherePainter]); the tests may give another
+final panoramaSphereProgramProvider = Provider<Future<ui.FragmentProgram> Function()>(
+  (ref) =>
+      () => ui.FragmentProgram.fromAsset(panoramaSphereShaderAsset),
+);
+
+/// The uniforms of shaders/panorama_sphere.frag, in its order, for a view of [size] looking at [longitude] and
+/// [latitude] with the vertical field of view [fov] (degrees) on an image of [image] pixels, whose [textureRect] part
+/// textures the [crop] part of the sphere. Four points of each pixel are read where the image is shrunk on screen, more
+/// than 1.25 texels per pixel at the centre of the view.
+@visibleForTesting
+List<double> panoramaSphereUniforms({
+  required Size size,
+  required Size image,
+  required Rect crop,
+  required Rect textureRect,
+  required double longitude,
+  required double latitude,
+  required double fov,
+}) {
+  final focalLength = size.height / 2 / math.tan(fov * math.pi / 360);
+  final texelsPerPixel =
+      math.max(
+        image.width * textureRect.width / crop.width / (2 * math.pi),
+        image.height * textureRect.height / crop.height / math.pi,
+      ) /
+      focalLength;
+  return [
+    size.width,
+    size.height,
+    longitude * math.pi / 180,
+    latitude * math.pi / 180,
+    focalLength,
+    if (texelsPerPixel > 1.25) 1 else 0,
+    crop.left,
+    crop.top,
+    crop.width,
+    crop.height,
+    textureRect.left,
+    textureRect.top,
+    textureRect.width,
+    textureRect.height,
+    0.5 / image.width,
+    0.5 / image.height,
+  ];
+}
+
 /// How much a zoom key or button of a remote control zooms in or out
 const _remoteZoomFactor = 1.25;
 
@@ -896,6 +946,23 @@ class _PanoramaViewerPageState extends ConsumerState<PanoramaViewerPage>
     RateAppSignals.viewingOpened(RateAppViewing.panorama);
     // Back on a TV depends on where the focus is
     _appBarFocus.addListener(_onAppBarFocus);
+    if (CurrentPlatform.isDesktop) {
+      unawaited(_loadSphereProgram());
+    }
+  }
+
+  // The shader of the sphere on a computer, once loaded: the mesh draws it meanwhile, and if it cannot be loaded
+  ui.FragmentProgram? _sphereProgram;
+
+  Future<void> _loadSphereProgram() async {
+    try {
+      final program = await ref.read(panoramaSphereProgramProvider)();
+      if (mounted) {
+        setState(() => _sphereProgram = program);
+      }
+    } catch (error, stackTrace) {
+      _log.warning('The shader of the sphere did not load, the mesh draws it', error, stackTrace);
+    }
   }
 
   void _onAppBarFocus() {
@@ -1800,6 +1867,7 @@ class _PanoramaViewerPageState extends ConsumerState<PanoramaViewerPage>
                       children: [
                         CustomPaint(
                           painter: _SpherePainter(
+                            program: _sphereProgram,
                             image: image,
                             crop: sphereCrop(view.coverage, gpanoCrop: gpanoCrop),
                             textureRect: stereoLayout.leftEyeRect,
@@ -2098,9 +2166,34 @@ class _PhotoRegionPainter extends CustomPainter {
       oldDelegate.fov != fov;
 }
 
+/// The painter of the sphere of the viewer, for the tests
+@visibleForTesting
+CustomPainter panoramaSpherePainter({
+  required ui.FragmentProgram? program,
+  required ui.Image image,
+  required Rect crop,
+  required Rect textureRect,
+  required double longitude,
+  required double latitude,
+  required double fov,
+}) => _SpherePainter(
+  program: program,
+  image: image,
+  crop: crop,
+  textureRect: textureRect,
+  longitude: longitude,
+  latitude: latitude,
+  fov: fov,
+);
+
 /// Paints a sphere textured with an equirectangular image, as seen from its centre. Only the [textureRect] part of
 /// the image textures it, the left eye of a 3D panorama, and only the [crop] part of the sphere: the rest, the back
 /// of a VR180 photo for example, stays the black of the background.
+///
+/// With [program] (the computers), each pixel is drawn by shaders/panorama_sphere.frag from the direction it looks
+/// at. Without it (the phones and the TVs, on a GPU), with a mesh and drawVertices: under software OpenGL (Mesa
+/// llvmpipe) the texture coordinates of the mesh lost their precision, square blocks of a few texels on an 8191 px
+/// wide panorama.
 class _SpherePainter extends CustomPainter {
   static const _rows = 32;
   static const _columns = 64;
@@ -2109,6 +2202,7 @@ class _SpherePainter extends CustomPainter {
   // Vertices further than ~80° from the view direction are off screen
   static const _minDepth = 0.15;
 
+  final ui.FragmentProgram? program;
   final ui.Image image;
   final Rect crop;
   // Part of the image the sphere shows, normalised to [0, 1]
@@ -2118,6 +2212,7 @@ class _SpherePainter extends CustomPainter {
   final double fov;
 
   const _SpherePainter({
+    required this.program,
     required this.image,
     required this.crop,
     required this.textureRect,
@@ -2128,6 +2223,27 @@ class _SpherePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    final program = this.program;
+    if (program != null) {
+      final uniforms = panoramaSphereUniforms(
+        size: size,
+        image: Size(image.width.toDouble(), image.height.toDouble()),
+        crop: crop,
+        textureRect: textureRect,
+        longitude: longitude,
+        latitude: latitude,
+        fov: fov,
+      );
+      final shader = program.fragmentShader();
+      for (var i = 0; i < uniforms.length; i++) {
+        shader.setFloat(i, uniforms[i]);
+      }
+      shader.setImageSampler(0, image, filterQuality: FilterQuality.low);
+      canvas.drawRect(Offset.zero & size, Paint()..shader = shader);
+      shader.dispose();
+      return;
+    }
+
     final yaw = longitude * math.pi / 180;
     final cosPitch = math.cos(latitude * math.pi / 180);
     final sinPitch = math.sin(latitude * math.pi / 180);
