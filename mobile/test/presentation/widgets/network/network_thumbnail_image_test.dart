@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/domain/models/network_source.dart';
 import 'package:immich_mobile/presentation/widgets/network/network_media_tile.widget.dart';
 
+import '../../../domain/services/linear_dng_fixture.dart';
 import '../../pages/network/network_viewer_fakes.dart';
 
 const _source = NetworkSource(id: 'nas', type: NetworkSourceType.smb, name: 'Home NAS', host: 'nas', share: 'media');
@@ -131,6 +132,42 @@ void main() {
 
     await endRealIo(tester);
   });
+
+  testWidgets('loads a few LinearRaw DNGs at a time, as the other photos', (tester) async {
+    for (var i = 0; i < 6; i++) {
+      share.files['/$i.dng'] = buildLinearDng(width: 16, height: 8, samples: (_, _) => const [3000, 3000, 3000]);
+    }
+    server.gate = Completer<void>();
+    final sizes = <Size>[];
+    final streams = [
+      for (var i = 0; i < 6; i++) NetworkThumbnailImage(server.urlOf('/$i.dng')).resolve(ImageConfiguration.empty),
+    ];
+    final listener = ImageStreamListener((info, _) {
+      sizes.add(Size(info.image.width.toDouble(), info.image.height.toDouble()));
+      info.dispose();
+    });
+    for (final stream in streams) {
+      stream.addListener(listener);
+    }
+
+    await pumpRealIo(tester, () => server.inFlight == NetworkThumbnailImage.maxConcurrent);
+    // Time for more requests, were there any
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    await tester.pump();
+    expect(server.requests, hasLength(NetworkThumbnailImage.maxConcurrent));
+
+    server.gate!.complete();
+    await pumpRealIo(tester, () => sizes.length == 6);
+
+    expect(sizes, everyElement(const Size(16, 8)));
+    expect(server.maxInFlight, NetworkThumbnailImage.maxConcurrent);
+    for (final stream in streams) {
+      stream.removeListener(listener);
+    }
+
+    await endRealIo(tester);
+    // On the computers, whose shares the DNG reader serves
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
 
   testWidgets('tells when no photo thumbnail is loading any more, for the video frames to come after', (tester) async {
     share.files['/a.png'] = await png(tester, 16, 16);

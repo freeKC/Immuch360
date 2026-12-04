@@ -9,6 +9,7 @@ import 'package:immich_mobile/domain/models/ai_immersive/immersive_xmp.dart';
 import 'package:immich_mobile/domain/models/ai_immersive/stereo_photo_xmp.dart';
 import 'package:path/path.dart' as p;
 
+import '../../domain/services/linear_dng_fixture.dart';
 import '../ai/fakes/fake_immersive_engine.dart';
 import 'library_fixtures.dart';
 
@@ -192,6 +193,20 @@ void main() {
 
       expect((metadata.width, metadata.height), (6000, 4000));
       expect(metadata.takenAt, DateTime.utc(2022, 8, 9, 9, 11, 12));
+    });
+
+    test('a LinearRaw DNG of a 360° camera: its size, its date and the GPano projection of its XMP', () {
+      final dng = buildLinearDng(
+        width: 64,
+        height: 32,
+        samples: (_, _) => const [100, 100, 100],
+        xmp: '<x:xmpmeta><rdf:Description GPano:ProjectionType="equirectangular"/></x:xmpmeta>',
+      );
+      final metadata = _image(dng);
+
+      expect((metadata.width, metadata.height), (64, 32));
+      expect(metadata.takenAt, DateTime.utc(2026, 10, 15, 14, 28, 38));
+      expect(metadata.projection, 'equirectangular');
     });
 
     test('a file of no known format gives nothing', () {

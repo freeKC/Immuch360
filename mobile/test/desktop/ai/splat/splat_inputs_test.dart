@@ -21,6 +21,7 @@ import 'package:immich_mobile/desktop/library/isolate_cancel.dart';
 import 'package:immich_mobile/domain/models/ai_immersive/immersive_format.dart';
 import 'package:path/path.dart' as p;
 
+import '../../../domain/services/linear_dng_fixture.dart';
 import 'splat_input_support.dart';
 
 /// A member whose bytes are given, which tells when it is read and released
@@ -52,6 +53,28 @@ class _Member implements SplatMember {
   Future<void> release() async {
     log?.add('release $name');
   }
+}
+
+/// A member that is a file of this computer at [path]
+class _FileMember implements SplatMember {
+  _FileMember(this.name, this.path);
+
+  @override
+  final String name;
+  final String path;
+
+  @override
+  DateTime? get taken => null;
+
+  @override
+  String? get camera => null;
+
+  @override
+  Future<ImmersiveSource> load(NativeCancelFlag cancel) async =>
+      ImmersiveSource(name: name, size: File(path).lengthSync(), sha1: 'sha1', path: path);
+
+  @override
+  Future<void> release() async {}
 }
 
 /// Twenty-four photos of a walk, 320 x 240, one camera; those of [plain] sharp but of a wall with few edges (cells of
@@ -294,6 +317,27 @@ void main() {
       expect(inputs.images.map((image) => image.source), isNot(contains('IMG_1005.JPG')));
       final files = Directory(images()).listSync(recursive: true).whereType<File>();
       expect(files, hasLength(22));
+    });
+
+    test('a LinearRaw DNG is told from its picture and its XMP: a 360° one is left out as such', () async {
+      // The PureShot DNG of an X3 in small, a file of this computer: before, read whole and refused as unreadable
+      final path = p.join(Directory(images()).parent.path, 'IMG_20261015_152835_00_001_PureShot.dng');
+      File(path).writeAsBytesSync(
+        buildLinearDng(
+          width: 400,
+          height: 200,
+          samples: (x, y) => [(x * 37) % 16000, (y * 53) % 16000, 4000],
+          xmp: '<x:xmpmeta><rdf:Description GPano:ProjectionType="equirectangular"/></x:xmpmeta>',
+        ),
+      );
+      final inputs = await prepareSplatPhotos(
+        [..._walk(24), _FileMember('IMG_20261015_152835_00_001_PureShot.dng', path)],
+        imagesFolder: images(),
+        cancel: cancel,
+        decodeOther: (bytes, {maxWidth}) async => throw const SbsCodecException('no DNG decoder here'),
+      );
+      final reasons = {for (final out in inputs.leftOut) out.name: out.reason};
+      expect(reasons['IMG_20261015_152835_00_001_PureShot.dng'], SplatLeftOutReason.sphere);
     });
 
     test('sharp photos of a plain wall, far under the median of the others, are kept as their neighbours keep them: no '

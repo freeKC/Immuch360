@@ -8,7 +8,8 @@
 // last scan:
 //  - JPEG: the segments up to the image data, for the EXIF (APP1 "Exif"), the XMP (APP1: GPano, Immuch360) and the
 //    frame size (SOFn);
-//  - TIFF and the raw formats built on it (DNG, CR2, NEF, ARW, ORF, RW2...): the EXIF of the first 256 KiB;
+//  - TIFF and the raw formats built on it (DNG, CR2, NEF, ARW, ORF, RW2...): the EXIF of the first 256 KiB, and the
+//    XMP of IFD0 there (the GPano projection of the DNG of a 360° camera);
 //  - HEIF and AVIF: the meta box (primary item, its ispe and irot properties, the Exif item);
 //  - PNG, GIF, WebP, BMP: their headers;
 //  - MP4 and MOV (the raw videos of 360° cameras included): mvhd for the duration and the date, the tkhd and hdlr of the
@@ -186,7 +187,9 @@ MediaMetadata readMediaMetadata(ByteSource source, LibraryMediaKind kind) {
     }
     if (head.length >= 8 && (_ascii(head, 0, 2) == 'II' || _ascii(head, 0, 2) == 'MM')) {
       final tiff = source.read(0, 256 * 1024);
-      return _exifToMetadata(_parseTiff(tiff, 0));
+      final exif = _parseTiff(tiff, 0);
+      final xmp = exif.xmp == null ? null : _readXmp(exif.xmp!);
+      return _exifToMetadata(exif, projection: xmp?.projection, immersive: xmp?.immersive);
     }
     final brand = _isoBmffBrand(head);
     if (brand != null) {
@@ -242,6 +245,10 @@ class _Exif {
   String? offsetTime;
   double? latitude;
   double? longitude;
+
+  /// The XMP packet of IFD0 (tag 700) of a TIFF or a raw file built on it (a DNG of a 360° camera carries its GPano
+  /// projection there), null without one or past what was read
+  Uint8List? xmp;
 }
 
 // TIFF field types and their sizes in bytes
@@ -332,6 +339,10 @@ _Exif _parseTiff(Uint8List data, int start) {
     ..width = integer(ifd0[0x0100])
     ..height = integer(ifd0[0x0101])
     ..dateTime = text(ifd0[0x0132]);
+  final xmp = ifd0[0x02bc];
+  if (xmp != null && (xmp.$1 == 1 || xmp.$1 == 7)) {
+    exif.xmp = Uint8List.sublistView(data, xmp.$3, xmp.$3 + xmp.$2);
+  }
 
   final exifPointer = integer(ifd0[0x8769]);
   if (exifPointer != null) {

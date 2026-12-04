@@ -33,6 +33,7 @@ import 'package:immich_mobile/desktop/library/native_sha1.dart';
 import 'package:immich_mobile/domain/models/ai_immersive/derived_file_rule.dart';
 import 'package:immich_mobile/domain/models/ai_immersive/immersive_format.dart';
 import 'package:immich_mobile/domain/models/ai_immersive/relief_strength.dart';
+import 'package:immich_mobile/domain/services/linear_dng.dart';
 import 'package:path/path.dart' as p;
 
 /// The two lanes of the queue (design-final 2026-10-27, section 4.5), one job at a time on each: the processor, and
@@ -407,6 +408,35 @@ abstract interface class ConversionSource {
 
   /// Deletes what [prepare] copied; nothing for a file read in place
   Future<void> release();
+}
+
+/// [source] as the engines read it: a LinearRaw DNG (the PureShot DNG of an Insta360 X3, see linear_dng.dart), which no
+/// decoder of theirs takes and which is never read whole, comes as the picture of the reader, a JPEG of at most 8192
+/// pixels on its long side carrying the XMP of the DNG (its GPano projection and crop, which the engines read), its
+/// path, size and sum still those of the original; any other source as it is. Throws a
+/// [ConversionException] (decodeFailed) when its image does not decode.
+Future<ImmersiveSource> pictureForAi(ImmersiveSource source) async {
+  final path = source.path;
+  if (path == null || source.bytes != null || !isDngName(source.name)) {
+    return source;
+  }
+  final DngHead? head;
+  try {
+    head = await readDngHeadOfFile(path);
+  } on LinearDngException {
+    return source;
+  } on FileSystemException catch (error) {
+    throw ConversionException(ImmersiveErrorCode.sourceLost, error.osError?.message ?? error.message);
+  }
+  if (head == null || head.refusal != null) {
+    return source;
+  }
+  try {
+    final jpeg = jpegWithXmp(await linearDngJpegOfFile(path), head.xmp);
+    return ImmersiveSource(name: source.name, size: source.size, sha1: source.sha1, path: path, bytes: jpeg);
+  } on LinearDngException catch (error) {
+    throw ConversionException(ImmersiveErrorCode.decodeFailed, error.reason);
+  }
 }
 
 /// An original that is not a file of this computer (a photo of the Immich server, a file of a share), of which a copy

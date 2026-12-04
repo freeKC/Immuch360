@@ -5,15 +5,22 @@
 // a double click and the keys + - 0 1 zoom as in the viewers (lib/desktop/window/desktop_photo_zoom.dart, release
 // 53); zoomed in, a drag moves the picture rather than the divider, and Escape shows it whole first. Escape then closes
 // it as any dialog: the other keys go on to the shell (lot feat-desktop-escape-51).
+//
+// The original of a LinearRaw DNG (the PureShot DNG of an Insta360 X3, hundreds of MB, see linear_dng.dart) is shown
+// as the picture of its reader, the one the AI was given (pictureForAi): read by ranges, never whole.
 
 import 'dart:io';
+import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:immich_mobile/desktop/window/desktop_photo_zoom.dart';
 import 'package:immich_mobile/desktop/window/desktop_shortcuts.dart';
+import 'package:immich_mobile/domain/services/linear_dng.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
+import 'package:immich_mobile/infrastructure/loaders/image_request.dart' show codecOfTiffPixels;
 
 /// Opens the comparison of [enhancedPath] with [originalPath]
 Future<void> showEnhanceCompare(BuildContext context, {required String originalPath, required String enhancedPath}) =>
@@ -21,6 +28,49 @@ Future<void> showEnhanceCompare(BuildContext context, {required String originalP
       context: context,
       builder: (context) => EnhanceCompareDialog(originalPath: originalPath, enhancedPath: enhancedPath),
     );
+
+/// The picture of the original at [path] in a comparison: the picture of the reader for a DNG (a LinearRaw one, read by
+/// ranges; any other DNG as the file), the file itself for any other photo
+ImageProvider enhanceCompareOriginal(String path) => isDngName(path) ? LinearDngFileImage(path) : FileImage(File(path));
+
+/// The DNG at [path] as the AI features read it: a LinearRaw DNG as the picture of its reader, at most [maxSide] pixels
+/// on its long side (the size of the JPEG the AI was given, see pictureForAi), read by ranges in a background isolate;
+/// any other DNG decoded from its file as a FileImage is
+class LinearDngFileImage extends ImageProvider<LinearDngFileImage> {
+  const LinearDngFileImage(this.path, {this.maxSide = linearDngMaxSide});
+
+  final String path;
+  final int maxSide;
+
+  @override
+  Future<LinearDngFileImage> obtainKey(ImageConfiguration configuration) => SynchronousFuture(this);
+
+  @override
+  ImageStreamCompleter loadImage(LinearDngFileImage key, ImageDecoderCallback decode) =>
+      MultiFrameImageStreamCompleter(codec: _load(decode), scale: 1, debugLabel: path);
+
+  Future<ui.Codec> _load(ImageDecoderCallback decode) async {
+    DngHead? head;
+    try {
+      head = await readDngHeadOfFile(path);
+    } on LinearDngException {
+      head = null;
+    }
+    if (head == null || head.refusal != null) {
+      return decode(await ui.ImmutableBuffer.fromFilePath(path));
+    }
+    return codecOfTiffPixels(await decodeLinearDngFile(path, maxSide: maxSide));
+  }
+
+  @override
+  bool operator ==(Object other) => other is LinearDngFileImage && other.path == path && other.maxSide == maxSide;
+
+  @override
+  int get hashCode => Object.hash(path, maxSide);
+
+  @override
+  String toString() => 'LinearDngFileImage($path, maxSide: $maxSide)';
+}
 
 /// See the top of this file
 class EnhanceCompareDialog extends StatefulWidget {
@@ -55,7 +105,7 @@ class _EnhanceCompareDialogState extends State<EnhanceCompareDialog> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     // The same provider as the picture shown: no second decode
-    _pixelStream ??= FileImage(File(widget.originalPath)).resolve(createLocalImageConfiguration(context))
+    _pixelStream ??= enhanceCompareOriginal(widget.originalPath).resolve(createLocalImageConfiguration(context))
       ..addListener(_pixelListener);
   }
 
@@ -119,8 +169,8 @@ class _EnhanceCompareDialogState extends State<EnhanceCompareDialog> {
       controller: _zoom,
       pixelSize: _pixels,
       child: _Wipe(
-        original: File(widget.originalPath),
-        enhanced: File(widget.enhancedPath),
+        original: enhanceCompareOriginal(widget.originalPath),
+        enhanced: FileImage(File(widget.enhancedPath)),
         divider: _divider,
         // Zoomed in, a drag moves the picture
         onDrag: _zoomed ? null : (fraction) => setState(() => _divider = fraction.clamp(0.0, 1.0)),
@@ -195,8 +245,8 @@ class _EnhanceCompareDialogState extends State<EnhanceCompareDialog> {
 class _Wipe extends StatelessWidget {
   const _Wipe({required this.original, required this.enhanced, required this.divider, required this.onDrag});
 
-  final File original;
-  final File enhanced;
+  final ImageProvider original;
+  final ImageProvider enhanced;
   final double divider;
 
   /// Null while the picture is zoomed in: the drag moves it then
@@ -208,8 +258,13 @@ class _Wipe extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.hasBoundedWidth ? constraints.maxWidth : null;
-        Widget picture(File file, Key key) =>
-            Image.file(file, key: key, fit: BoxFit.contain, filterQuality: FilterQuality.none, gaplessPlayback: true);
+        Widget picture(ImageProvider image, Key key) => Image(
+          image: image,
+          key: key,
+          fit: BoxFit.contain,
+          filterQuality: FilterQuality.none,
+          gaplessPlayback: true,
+        );
         final content = Stack(
           fit: width == null ? StackFit.loose : StackFit.expand,
           children: [

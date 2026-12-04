@@ -15,6 +15,10 @@ import 'package:immich_mobile/repositories/asset_media.repository.dart';
 import 'package:immich_mobile/utils/option.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 
+/// Immuch360 Desktop: the EXIF of the file of a local asset no server knows, for the info panel (set at the start of
+/// the window, lib/desktop/library/local_file_exif.dart); null on the phones, where such an asset shows no EXIF
+Future<ExifInfo?> Function(LocalAsset asset)? localFileExifOf;
+
 class AssetService {
   final RemoteAssetRepository _remoteRepository;
   final RemoteExifRepository _exifRepository;
@@ -65,7 +69,8 @@ class AssetService {
 
   Stream<ExifInfo?> watchExif(BaseAsset asset) {
     if (!asset.hasRemote) {
-      return Stream.value(null);
+      final readFile = localFileExifOf;
+      return asset is LocalAsset && readFile != null ? Stream.fromFuture(readFile(asset)) : Stream.value(null);
     }
 
     final id = asset is LocalAsset ? asset.remoteId! : (asset as RemoteAsset).id;
