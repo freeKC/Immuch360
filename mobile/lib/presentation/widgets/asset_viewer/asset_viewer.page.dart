@@ -168,6 +168,10 @@ class _AssetViewerState extends ConsumerState<AssetViewer> {
   Offset? _mouseWhenHidden;
   static const _mouseJitter = 8.0;
 
+  /// Immuch360 Desktop: the bars of a photo hide [videoControlsHideAfter] after the last move of the mouse, as the
+  /// controls of a video do (VideoControls), never while it rests on a bar
+  Timer? _photoBarsTimer;
+
   /// OK held with the remote control layout, on the viewer itself or on a button of its bars: released before it
   /// fires, it was a plain OK; else the details open (see [remoteOkHoldForDetails])
   Timer? _okHold;
@@ -354,6 +358,7 @@ class _AssetViewerState extends ConsumerState<AssetViewer> {
     _bottomBarFocus.removeListener(_onBarsFocus);
     FocusManager.instance.removeEarlyKeyEventHandler(_onEarlyKey);
     _okHold?.cancel();
+    _photoBarsTimer?.cancel();
     _rootFocus.dispose();
     _topBarFocus.dispose();
     _topActionsFocus.dispose();
@@ -924,7 +929,8 @@ class _AssetViewerState extends ConsumerState<AssetViewer> {
   }
 
   /// The mouse moved over the viewer of a computer: the hidden bars come back, as in a desktop player, and the
-  /// controls of a video count 5 s from this move (VideoControls). Not over the details, which keep the bars.
+  /// controls of a video and the bars of a photo count 5 s from this move. Not over the details, which keep the bars,
+  /// nor over a zoomed photo, which hid them on purpose (AssetPage): a click brings them back there.
   void _onMouseHover(PointerHoverEvent event) {
     _mouseAt = event.position;
     final hiddenAt = _mouseWhenHidden;
@@ -932,10 +938,35 @@ class _AssetViewerState extends ConsumerState<AssetViewer> {
       return;
     }
     final viewer = ref.read(assetViewerProvider);
-    if (!viewer.showingControls && !viewer.showingDetails) {
+    if (!viewer.showingControls && !viewer.showingDetails && !viewer.isZoomed) {
       ref.read(assetViewerProvider.notifier).setControls(true);
     }
     ref.read(viewerPointerProvider.notifier).moved();
+  }
+
+  /// Counts the 5 s of the bars of a photo again (see [_onPhotoBarsTimer])
+  void _restartPhotoBarsTimer() {
+    _photoBarsTimer?.cancel();
+    _photoBarsTimer = Timer(videoControlsHideAfter, _onPhotoBarsTimer);
+  }
+
+  /// The mouse of a computer rested 5 s: the bars of a photo hide, as the controls of a video do (VideoControls), which
+  /// keeps its own timer. Not while the mouse rests on a bar, nor under a menu or a dialog of the viewer, nor over the
+  /// details.
+  void _onPhotoBarsTimer() {
+    if (!mounted) {
+      return;
+    }
+    final viewer = ref.read(assetViewerProvider);
+    final asset = viewer.currentAsset;
+    if (asset == null || asset.isVideo || !viewer.showingControls || viewer.showingDetails) {
+      return;
+    }
+    if (ref.read(viewerPointerProvider).onBars || !(ModalRoute.isCurrentOf(context) ?? true)) {
+      _restartPhotoBarsTimer();
+      return;
+    }
+    ref.read(assetViewerProvider.notifier).setControls(false);
   }
 
   /// A bar of the viewer of a computer, which tells when the mouse rests on it while it shows: the controls of a video
@@ -1035,6 +1066,19 @@ class _AssetViewerState extends ConsumerState<AssetViewer> {
         _rootFocus.requestFocus();
       }
       _mouseWhenHidden = showing ? null : _mouseAt;
+      // Shown on a computer that has a mouse over the viewer (a click, a key), the bars of a photo count their 5 s
+      if (showing && _mouseAt != null && CurrentPlatform.isDesktop) {
+        _restartPhotoBarsTimer();
+      } else if (!showing) {
+        _photoBarsTimer?.cancel();
+      }
+    });
+
+    // The mouse of a computer moved over the viewer, or left its bars
+    ref.listen(viewerPointerProvider, (_, _) {
+      if (CurrentPlatform.isDesktop) {
+        _restartPhotoBarsTimer();
+      }
     });
 
     final tvMode = ref.watch(tvModeProvider);
