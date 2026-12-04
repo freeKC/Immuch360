@@ -114,6 +114,7 @@ import 'package:immich_mobile/desktop/ai/scene/focal_shift.dart' show halfDiagon
 import 'package:immich_mobile/desktop/ai/settings/desktop_ai_settings.dart';
 import 'package:immich_mobile/desktop/ai/ui/conversion_parts.dart';
 import 'package:immich_mobile/desktop/ai/ui/conversions_panel.dart';
+import 'package:immich_mobile/desktop/ai/ui/dialog_scroll_area.dart';
 import 'package:immich_mobile/desktop/ai/ui/share_conversion.dart';
 import 'package:immich_mobile/desktop/ai/video3d/ffmpeg_commands.dart';
 import 'package:immich_mobile/desktop/ai/video3d/video_engine.dart';
@@ -2427,7 +2428,7 @@ class _ConversionDialogState extends ConsumerState<ConversionDialog> {
       title: Text(count > 1 ? t.ai_immersive_make_3d_count(count: count) : t.ai_immersive_make_3d),
       content: SizedBox(
         width: 520,
-        child: SingleChildScrollView(
+        child: DialogScrollArea(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,

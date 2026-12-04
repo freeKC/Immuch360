@@ -316,9 +316,15 @@ void main() {
 
   /// A page with a button that opens the dialog for [assets] (on the type [kind]), in a window the size of a computer
   /// screen
-  Future<ProviderContainer> openDialog(WidgetTester tester, List<BaseAsset> assets, {ConversionKind? kind}) async {
-    tester.view.physicalSize = const Size(1600, 1200);
-    tester.view.devicePixelRatio = 1;
+  Future<ProviderContainer> openDialog(
+    WidgetTester tester,
+    List<BaseAsset> assets, {
+    ConversionKind? kind,
+    Size window = const Size(1600, 1200),
+    double pixelRatio = 1,
+  }) async {
+    tester.view.physicalSize = window;
+    tester.view.devicePixelRatio = pixelRatio;
     addTearDown(tester.view.reset);
     await tester.pumpConsumerWidget(
       Scaffold(
@@ -488,6 +494,39 @@ void main() {
     expect(find.byKey(const Key('ai_conversion_install')), findsNothing);
     expect(convertEnabled(tester), isTrue);
   });
+
+  testWidgets(
+    'a box taller than the window shows its scroll bar, so that the line cut at its bottom reads as more below',
+    (tester) async {
+      // The Windows session of 1 Dec 2026: a 2560 x 1440 screen at 150 %, two photos, the types of 3D listed
+      kinds = fakeConversionEngines(
+        scene: FakeSceneEngine(),
+        panorama: FakePanoramaEngine(),
+        stereoPanorama: FakeStereoPanoramaEngine(),
+      );
+      original('salon.jpg');
+      original('jardin.jpg');
+      await openDialog(
+        tester,
+        [_photo('salon.jpg'), _photo('jardin.jpg')],
+        window: const Size(2560, 1440),
+        pixelRatio: 1.5,
+      );
+
+      final content = find
+          .descendant(of: find.byKey(const Key('ai_conversion_dialog')), matching: find.byType(Scrollable))
+          .first;
+      expect(tester.state<ScrollableState>(content).position.maxScrollExtent, greaterThan(0));
+      expect(
+        find.ancestor(
+          of: content,
+          matching: find.byWidgetPredicate((w) => w is RawScrollbar && w.thumbVisibility == true),
+        ),
+        findsOneWidget,
+        reason: 'build 38 showed its scroll bar only while the mouse was over it or the box scrolled',
+      );
+    },
+  );
 
   testWidgets('a network folder: nothing is tried there before the yes; Yes keeps it and checks the folder', (
     tester,

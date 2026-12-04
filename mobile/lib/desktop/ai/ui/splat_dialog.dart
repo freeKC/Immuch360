@@ -61,6 +61,7 @@ import 'package:immich_mobile/desktop/ai/splat/splat_quality.dart';
 import 'package:immich_mobile/desktop/ai/ui/conversion_dialog.dart';
 import 'package:immich_mobile/desktop/ai/ui/conversion_parts.dart';
 import 'package:immich_mobile/desktop/ai/ui/conversions_panel.dart';
+import 'package:immich_mobile/desktop/ai/ui/dialog_scroll_area.dart';
 import 'package:immich_mobile/desktop/ai/ui/share_conversion.dart';
 import 'package:immich_mobile/desktop/ai/ui/splat_plan.dart';
 import 'package:immich_mobile/desktop/files/file_pickers.dart';
@@ -945,7 +946,7 @@ class _SplatDialogState extends ConsumerState<SplatDialog> {
       title: Text(t.ai_immersive_splat_make),
       content: SizedBox(
         width: 560,
-        child: SingleChildScrollView(
+        child: DialogScrollArea(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,

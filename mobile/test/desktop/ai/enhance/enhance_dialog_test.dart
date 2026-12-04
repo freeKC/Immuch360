@@ -213,9 +213,15 @@ void main() {
   }
 
   /// A page whose button opens the dialog for [assets]; the dialog's answer goes to [answer]
-  Future<ProviderContainer> open(WidgetTester tester, List<BaseAsset> assets, {List<bool?>? answer}) async {
-    tester.view.physicalSize = const Size(1600, 1400);
-    tester.view.devicePixelRatio = 1;
+  Future<ProviderContainer> open(
+    WidgetTester tester,
+    List<BaseAsset> assets, {
+    List<bool?>? answer,
+    Size window = const Size(1600, 1400),
+    double pixelRatio = 1,
+  }) async {
+    tester.view.physicalSize = window;
+    tester.view.devicePixelRatio = pixelRatio;
     addTearDown(tester.view.reset);
     await tester.pumpConsumerWidget(
       Scaffold(
@@ -273,6 +279,29 @@ void main() {
     await choose(tester, EnhanceLevel.natural);
     expect(find.text('Strength: 100 %'), findsOneWidget);
   });
+
+  testWidgets(
+    'a box taller than the window shows its scroll bar, so that the line cut at its bottom reads as more below',
+    (tester) async {
+      // The Windows session of 1 Dec 2026: a 2560 x 1440 screen at 150 %, Rebuild details
+      original('salon.jpg');
+      await open(tester, [_photo('salon.jpg')], window: const Size(2560, 1440), pixelRatio: 1.5);
+      await choose(tester, EnhanceLevel.rebuild);
+
+      final content = find
+          .descendant(of: find.byKey(const Key('ai_enhance_dialog')), matching: find.byType(Scrollable))
+          .first;
+      expect(tester.state<ScrollableState>(content).position.maxScrollExtent, greaterThan(0));
+      expect(
+        find.ancestor(
+          of: content,
+          matching: find.byWidgetPredicate((w) => w is RawScrollbar && w.thumbVisibility == true),
+        ),
+        findsOneWidget,
+        reason: 'build 38 showed its scroll bar only while the mouse was over it or the box scrolled',
+      );
+    },
+  );
 
   testWidgets('Enhance hands every photo to the queue at the level and strength chosen', (tester) async {
     original('salon.jpg');
