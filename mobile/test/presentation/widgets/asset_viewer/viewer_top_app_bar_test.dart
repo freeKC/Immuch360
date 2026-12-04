@@ -8,7 +8,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:immich_mobile/desktop/video/spherical_start.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -18,6 +17,7 @@ import 'package:immich_mobile/desktop/ai/scene_preview/scene_preview.dart'
     show DesktopScenePreviewButton, SceneFile, sceneFileOfAssetProvider;
 import 'package:immich_mobile/desktop/video/desktop_enhance_menu.dart';
 import 'package:immich_mobile/desktop/video/media_kit_controller_adapter.dart';
+import 'package:immich_mobile/desktop/video/spherical_start.dart';
 import 'package:immich_mobile/desktop/video/video_picture.dart';
 import 'package:immich_mobile/domain/models/ai_immersive/ai_components_manifest.dart';
 import 'package:immich_mobile/domain/models/ai_immersive/immersive_format.dart';
