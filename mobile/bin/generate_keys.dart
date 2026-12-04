@@ -109,6 +109,10 @@ const _kParamTypeOverrides = <String, String>{
   'ai_immersive_components_total.size': 'String',
   'ai_immersive_install_prompt.size': 'String',
   'ai_immersive_relief_cache_size.size': 'String',
+  // The question before a Remove of the tile, what goes and its size ("6.9 GiB")
+  'ai_immersive_remove_all_confirm.size': 'String',
+  'ai_immersive_remove_confirm.size': 'String',
+  'ai_immersive_remove_group_confirm.size': 'String',
   // The room to move of a 3D scene and the most triangles a headset takes: the headset of the viewer writes them in
   // ("18 cm", "400000"), so the labels it gets keep {size} and {max}, and the button of the 2D panel gives the digits
   'ai_immersive_scene_too_heavy.max': 'String',
