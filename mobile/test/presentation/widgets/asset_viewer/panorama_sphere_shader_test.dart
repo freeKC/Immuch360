@@ -355,7 +355,11 @@ void main() {
           longitude: 120,
           latitude: 10,
         ),
-        'across the seam of the image, behind the start of the view': await check(tester, longitude: 180, latitude: -20),
+        'across the seam of the image, behind the start of the view': await check(
+          tester,
+          longitude: 180,
+          latitude: -20,
+        ),
         'near the top pole': await check(tester, longitude: -60, latitude: 70),
         'zoomed in, 4.7 px per texel': await check(tester, longitude: 33, latitude: 0, fov: 2),
         'a VR180 eye, the left half of a side by side picture': await check(

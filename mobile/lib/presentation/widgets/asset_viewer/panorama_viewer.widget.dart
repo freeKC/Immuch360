@@ -671,7 +671,8 @@ const panoramaSphereShaderAsset = 'shaders/panorama_sphere.frag';
 
 /// Loads the shader of the sphere on the computers (see [_SpherePainter]); the tests may give another
 final panoramaSphereProgramProvider = Provider<Future<ui.FragmentProgram> Function()>(
-  (ref) => () => ui.FragmentProgram.fromAsset(panoramaSphereShaderAsset),
+  (ref) =>
+      () => ui.FragmentProgram.fromAsset(panoramaSphereShaderAsset),
 );
 
 /// The uniforms of shaders/panorama_sphere.frag, in its order, for a view of [size] looking at [longitude] and
@@ -689,10 +690,12 @@ List<double> panoramaSphereUniforms({
   required double fov,
 }) {
   final focalLength = size.height / 2 / math.tan(fov * math.pi / 360);
-  final texelsPerPixel = math.max(
-    image.width * textureRect.width / crop.width / (2 * math.pi),
-    image.height * textureRect.height / crop.height / math.pi,
-  ) / focalLength;
+  final texelsPerPixel =
+      math.max(
+        image.width * textureRect.width / crop.width / (2 * math.pi),
+        image.height * textureRect.height / crop.height / math.pi,
+      ) /
+      focalLength;
   return [
     size.width,
     size.height,
@@ -944,7 +947,7 @@ class _PanoramaViewerPageState extends ConsumerState<PanoramaViewerPage>
     // Back on a TV depends on where the focus is
     _appBarFocus.addListener(_onAppBarFocus);
     if (CurrentPlatform.isDesktop) {
-      _loadSphereProgram();
+      unawaited(_loadSphereProgram());
     }
   }
 
