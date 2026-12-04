@@ -22,8 +22,10 @@ import 'package:immich_mobile/domain/utils/event_stream.dart';
 import 'package:immich_mobile/generated/codegen_loader.g.dart';
 import 'package:immich_mobile/presentation/widgets/asset_viewer/asset_details/description.widget.dart';
 import 'package:immich_mobile/presentation/widgets/asset_viewer/asset_viewer.page.dart';
+import 'package:immich_mobile/presentation/widgets/asset_viewer/viewer_top_app_bar.widget.dart';
 import 'package:immich_mobile/presentation/widgets/tv/remote_keys.dart';
 import 'package:immich_mobile/providers/asset_viewer/asset_viewer.provider.dart';
+import 'package:immich_mobile/providers/asset_viewer/viewer_pointer.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/timeline.provider.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -145,6 +147,83 @@ void main() {
     // Let the hiding timer end with the test
     await tester.pump(const Duration(seconds: 4));
     tester.takeException();
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  // The Windows session of 1 Dec 2026 (queue, desktop build 39): hidden, the bars did not come back with the mouse,
+  // and the first click on one of their buttons only showed them
+  testWidgets('the mouse brings the hidden bars back on a computer; a jitter of the hand after they hid does not', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    final container = await pumpViewer(tester);
+    bool showing() => container.read(assetViewerProvider).showingControls;
+    final mouse = await hover(tester);
+    expect(showing(), isTrue);
+
+    container.read(assetViewerProvider.notifier).setControls(false);
+    await tester.pump();
+    await mouse.moveBy(const Offset(3, 2));
+    await tester.pump();
+    expect(showing(), isFalse, reason: 'the hand that clicked to hide them still moves a little');
+
+    await mouse.moveBy(const Offset(40, 0));
+    await tester.pump();
+    expect(showing(), isTrue);
+
+    // Let the hiding timer of the chevrons end with the test
+    await tester.pump(const Duration(seconds: 4));
+    tester.takeException();
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('the viewer of a computer knows when the mouse rests on its bars, and counts its moves', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    final container = await pumpViewer(tester);
+    final mouse = await hover(tester);
+    final moves = container.read(viewerPointerProvider).moves;
+    expect(moves, greaterThan(0));
+    expect(container.read(viewerPointerProvider).onBars, isFalse);
+
+    await mouse.moveTo(tester.getCenter(find.byType(ViewerTopAppBar)));
+    await tester.pump();
+    expect(container.read(viewerPointerProvider).onBars, isTrue);
+    expect(container.read(viewerPointerProvider).moves, greaterThan(moves));
+
+    await mouse.moveTo(tester.getCenter(find.byType(AssetViewer)));
+    await tester.pump();
+    expect(container.read(viewerPointerProvider).onBars, isFalse);
+
+    await tester.pump(const Duration(seconds: 4));
+    tester.takeException();
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('a viewer closed under the mouse on its bar does not keep the bars of the next one', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    final container = await pumpViewer(tester);
+    // The Back button of the top bar closed the last viewer: its bar never told that the mouse left it
+    container.read(viewerPointerProvider.notifier).setOnBars(true);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: tester.getCenter(find.byType(AssetViewer)));
+    await tester.pump();
+    expect(container.read(viewerPointerProvider).onBars, isFalse);
+
+    await tester.pump(const Duration(seconds: 4));
+    tester.takeException();
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('a phone keeps its bars hidden when a mouse moves', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    final container = await pumpViewer(tester);
+    final mouse = await hover(tester);
+    container.read(assetViewerProvider.notifier).setControls(false);
+    await tester.pump();
+    await mouse.moveBy(const Offset(60, 0));
+    await tester.pump();
+    expect(container.read(assetViewerProvider).showingControls, isFalse);
     debugDefaultTargetPlatformOverride = null;
   });
 

@@ -15,6 +15,7 @@ import 'package:immich_mobile/generated/codegen_loader.g.dart';
 import 'package:immich_mobile/presentation/widgets/tv/remote_seek_series.dart';
 import 'package:immich_mobile/providers/asset_viewer/asset_viewer.provider.dart';
 import 'package:immich_mobile/providers/asset_viewer/video_player_provider.dart';
+import 'package:immich_mobile/providers/asset_viewer/viewer_pointer.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/tv.provider.dart';
 import 'package:immich_mobile/services/gcast.service.dart';
 import 'package:immich_mobile/widgets/asset_viewer/animated_play_pause.dart';
@@ -128,6 +129,33 @@ void main() {
     await tester.pump(const Duration(seconds: 4));
     expect(showing(), isTrue);
     await tester.pump(const Duration(seconds: 2));
+    expect(showing(), isFalse);
+  });
+
+  testWidgets('on a computer each move of the mouse starts the 5 s again', (tester) async {
+    await pump(tester);
+
+    await tester.pump(const Duration(seconds: 4));
+    container.read(viewerPointerProvider.notifier).moved();
+    await tester.pump(const Duration(seconds: 4));
+    expect(showing(), isTrue, reason: '8 s after they showed, 4 s after the mouse moved');
+    await tester.pump(const Duration(milliseconds: 1100));
+    expect(showing(), isFalse, reason: '5 s after the last move');
+  });
+
+  testWidgets('on a computer they stay while the mouse rests on a bar of the viewer, and hide 5 s after it leaves', (
+    tester,
+  ) async {
+    await pump(tester);
+    container.read(viewerPointerProvider.notifier).setOnBars(true);
+
+    await tester.pump(const Duration(seconds: 12));
+    expect(showing(), isTrue, reason: 'a click on a button there must not land on a hidden bar');
+
+    container.read(viewerPointerProvider.notifier).setOnBars(false);
+    await tester.pump(const Duration(seconds: 4));
+    expect(showing(), isTrue);
+    await tester.pump(const Duration(milliseconds: 1100));
     expect(showing(), isFalse);
   });
 

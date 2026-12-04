@@ -14,12 +14,14 @@ import 'package:immich_mobile/presentation/widgets/tv/remote_seek_series.dart';
 import 'package:immich_mobile/presentation/widgets/tv/remote_time_bar.dart';
 import 'package:immich_mobile/providers/asset_viewer/asset_viewer.provider.dart';
 import 'package:immich_mobile/providers/asset_viewer/video_player_provider.dart';
+import 'package:immich_mobile/providers/asset_viewer/viewer_pointer.provider.dart';
 import 'package:immich_mobile/providers/cast.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/tv.provider.dart';
 import 'package:immich_mobile/widgets/asset_viewer/animated_play_pause.dart';
 
 /// Play, pause and seek for the video of the asset viewer. They hide 5 s after they show while it plays, and 5 s after
-/// the last key that reaches them.
+/// the last key that reaches them. On a computer, 5 s after the last move of the mouse over the viewer, and never while
+/// it rests on one of the viewer's bars (viewerPointerProvider).
 ///
 /// On a TV (the remote control layout) they also hide while the video loads, every key of the remote starts the 5 s
 /// again wherever it goes, they show when the video ends, and -10 s and +10 s buttons follow play and pause, for the
@@ -83,6 +85,11 @@ class _VideoControlsState extends ConsumerState<VideoControls> {
     final tvMode = ref.read(tvModeProvider);
     // On a TV, not under a menu or a dialog of the viewer: 5 s once it closes
     if (tvMode && !(ModalRoute.of(context)?.isCurrent ?? true)) {
+      _hideTimer.reset();
+      return;
+    }
+    // A click there must land on a shown button, never on a bar that hid under the mouse
+    if (ref.read(viewerPointerProvider).onBars) {
       _hideTimer.reset();
       return;
     }
@@ -162,6 +169,8 @@ class _VideoControlsState extends ConsumerState<VideoControls> {
       }
     });
     ref.listen(_provider.select((v) => v.status), _onStatus);
+    // The mouse of a computer moved over the viewer, or left its bars
+    ref.listen(viewerPointerProvider, (_, _) => _hideTimer.reset());
 
     final notifier = ref.watch(_provider.notifier);
     final isLoaded = duration != Duration.zero;

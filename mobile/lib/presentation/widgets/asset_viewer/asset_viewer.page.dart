@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -33,6 +34,7 @@ import 'package:immich_mobile/presentation/widgets/tv/remote_seek_series.dart';
 import 'package:immich_mobile/presentation/widgets/tv/tv_photo_zoom.dart';
 import 'package:immich_mobile/presentation/widgets/watch_progress/resume_notice.widget.dart';
 import 'package:immich_mobile/providers/asset_viewer/asset_viewer.provider.dart';
+import 'package:immich_mobile/providers/asset_viewer/viewer_pointer.provider.dart';
 import 'package:immich_mobile/providers/asset_viewer/video_player_provider.dart';
 import 'package:immich_mobile/providers/asset_viewer/view_rotation.provider.dart';
 import 'package:immich_mobile/providers/cast.provider.dart';
@@ -158,6 +160,12 @@ class _AssetViewerState extends ConsumerState<AssetViewer> {
   final _topBarFocus = FocusNode(debugLabel: 'Asset viewer top bar', canRequestFocus: false, skipTraversal: true);
   final _topActionsFocus = FocusNode(debugLabel: 'Asset viewer actions', canRequestFocus: false, skipTraversal: true);
   final _bottomBarFocus = FocusNode(debugLabel: 'Asset viewer bottom bar', canRequestFocus: false, skipTraversal: true);
+
+  /// Immuch360 Desktop: where the mouse last moved over the viewer, and where it was when the bars hid. A move of more
+  /// than [_mouseJitter] from there brings them back: the hand that clicked to hide them still moves a little.
+  Offset? _mouseAt;
+  Offset? _mouseWhenHidden;
+  static const _mouseJitter = 8.0;
 
   /// OK held with the remote control layout, on the viewer itself or on a button of its bars: released before it
   /// fires, it was a plain OK; else the details open (see [remoteOkHoldForDetails])
@@ -903,6 +911,34 @@ class _AssetViewerState extends ConsumerState<AssetViewer> {
     }
   }
 
+  /// The mouse moved over the viewer of a computer: the hidden bars come back, as in a desktop player, and the
+  /// controls of a video count 5 s from this move (VideoControls). Not over the details, which keep the bars.
+  void _onMouseHover(PointerHoverEvent event) {
+    _mouseAt = event.position;
+    final hiddenAt = _mouseWhenHidden;
+    if (hiddenAt != null && (event.position - hiddenAt).distance <= _mouseJitter) {
+      return;
+    }
+    final viewer = ref.read(assetViewerProvider);
+    if (!viewer.showingControls && !viewer.showingDetails) {
+      ref.read(assetViewerProvider.notifier).setControls(true);
+    }
+    ref.read(viewerPointerProvider.notifier).moved();
+  }
+
+  /// A bar of the viewer of a computer, which tells when the mouse rests on it while it shows: the controls of a video
+  /// stay then, so that a click lands on a shown button (VideoControls). Hidden, the bar takes no pointer, and the
+  /// mouse counts as off it.
+  Widget _desktopBar(Widget bar) => CurrentPlatform.isDesktop
+      ? MouseRegion(
+          opaque: false,
+          hitTestBehavior: HitTestBehavior.deferToChild,
+          onEnter: (_) => ref.read(viewerPointerProvider.notifier).setOnBars(true),
+          onExit: (_) => ref.read(viewerPointerProvider.notifier).setOnBars(false),
+          child: bar,
+        )
+      : bar;
+
   void _toggleDetails() {
     final showing = ref.read(assetViewerProvider).showingDetails;
     EventStream.shared.emit(showing ? const ViewerHideDetailsEvent() : const ViewerShowDetailsEvent());
@@ -986,6 +1022,7 @@ class _AssetViewerState extends ConsumerState<AssetViewer> {
       if (!showing && _barsHaveFocus) {
         _rootFocus.requestFocus();
       }
+      _mouseWhenHidden = showing ? null : _mouseAt;
     });
 
     final tvMode = ref.watch(tvModeProvider);
@@ -998,9 +1035,11 @@ class _AssetViewerState extends ConsumerState<AssetViewer> {
         resizeToAvoidBottomInset: false,
         appBar: PreferredSize(
           preferredSize: topBar.preferredSize,
-          child: Focus(
-            focusNode: _topBarFocus,
-            child: ViewerTopAppBar(trailingFocusNode: _topActionsFocus),
+          child: _desktopBar(
+            Focus(
+              focusNode: _topBarFocus,
+              child: ViewerTopAppBar(trailingFocusNode: _topActionsFocus),
+            ),
           ),
         ),
         extendBody: true,
@@ -1017,7 +1056,7 @@ class _AssetViewerState extends ConsumerState<AssetViewer> {
             ),
           ),
         ),
-        bottomNavigationBar: Focus(focusNode: _bottomBarFocus, child: const ViewerBottomAppBar()),
+        bottomNavigationBar: _desktopBar(Focus(focusNode: _bottomBarFocus, child: const ViewerBottomAppBar())),
         body: Stack(
           children: [
             // A phone's 360° item on a big screen: its 360° view, as the 360° button opens it (Play on, release 53)
@@ -1107,7 +1146,18 @@ class _AssetViewerState extends ConsumerState<AssetViewer> {
             offer: ref.read(timelineServiceProvider).origin != TimelineOrigin.trash,
             copy: _copyToClipboard,
             name: () => ref.read(assetViewerProvider).currentAsset?.name,
-            child: viewer,
+            // Immuch360 Desktop: the mouse brings the hidden bars back. Translucent: the photo keeps its clicks.
+            child: CurrentPlatform.isDesktop
+                ? MouseRegion(
+                    opaque: false,
+                    hitTestBehavior: HitTestBehavior.translucent,
+                    // A region that goes away under the mouse never says it left: the bar of a viewer closed by its
+                    // Back button would keep the controls of the next one. A bar under the mouse says so right after.
+                    onEnter: (_) => ref.read(viewerPointerProvider.notifier).setOnBars(false),
+                    onHover: _onMouseHover,
+                    child: viewer,
+                  )
+                : viewer,
           ),
         ),
       ),
