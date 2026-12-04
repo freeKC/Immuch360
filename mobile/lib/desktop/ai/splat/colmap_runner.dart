@@ -6,11 +6,14 @@
 //    definition, 2.3 times faster in the measure), one camera per folder of photos (one folder per group of cameras,
 //    lot SP5), one camera for the frames of a video; its threads chosen from the memory free now, (free - 1.5 GiB) /
 //    307 MiB, from 2 to the processors less two: the measure saw it crash with 0xC0000005 at 24 threads and 2.9 GB free;
-//  - exhaustive_matcher for photos (200 at most) and for a video of up to SplatV1.maxExhaustiveFrames frames; a longer
-//    video by matches_importer, the list of its pairs written to colmap/pairs.txt first ([colmapVideoPairs]); the
-//    processors less two. Until lot SPF1 a video was matched by sequential_matcher without loop detection (the
-//    vocabulary tree of COLMAP has no written licence), which tries the frames 1, 2, 4 ... 128 apart and never ties two
-//    turns around an object together: 68 of FreeKC's 139 frames placed on 3 November, 129 now (diag-2026-11-03.md);
+//  - exhaustive_matcher for photos (200 at most, in no known order); a video, its frames in the order of time, by
+//    matches_importer, the list of its pairs written to colmap/pairs.txt first ([colmapVideoPairs]); the processors
+//    less two. Until lot SPF1 a video was matched by sequential_matcher without loop detection (the vocabulary tree of
+//    COLMAP has no written licence), which tries the frames 1, 2, 4 ... 128 apart and never ties two turns around an
+//    object together: 68 of FreeKC's 139 frames placed on 3 November (diag-2026-11-03.md). Lot SPF1 then matched every
+//    pair of a video of up to 200 frames (129 of 139 placed, 125 by the list), which took 10.5 min of the 23 of FreeKC's
+//    moped on the RTX 4060 Laptop (2 December, 11 175 pairs); since desktop build 39 every video goes by its list
+//    (2 887 pairs for 150 frames, matched in 49 s where every pair took 286 s on the lighthouse);
 //  - mapper into colmap/sparse, which must be there first, the processors less two, an image placed from
 //    SplatV1.absPoseMinInliers inliers; then the largest of its models (colmap_model.dart), refused under
 //    SplatV1.minPlaced images or SplatV1.minPlacedShare of them (notEnoughOverlap, "placed/all"), said incomplete
@@ -160,9 +163,9 @@ enum ColmapMatching {
   pairs,
 }
 
-/// How [images] images are matched: every pair, but for a video of more than SplatV1.maxExhaustiveFrames frames
+/// How [images] images are matched: every pair of photos; the frames of a video, in the order of time, by their list
 ColmapMatching colmapMatchingOf(int images, {required bool video}) =>
-    video && images > SplatV1.maxExhaustiveFrames ? ColmapMatching.pairs : ColmapMatching.exhaustive;
+    video ? ColmapMatching.pairs : ColmapMatching.exhaustive;
 
 /// The pairs of [frames] frames of a video matched by a list, by their indexes in the order of time from 0, the first
 /// below the second, sorted: each frame with the 1st, 2nd, 4th ... 512th frame after it (what sequential_matcher tries
@@ -454,7 +457,7 @@ class ColmapRunner {
       onProgress: onProgress,
       times: times,
     );
-    // A long video by the list of its pairs, by the names of its frames
+    // A video by the list of its pairs, by the names of its frames
     final listed = colmapMatchingOf(images, video: video) == ColmapMatching.pairs;
     if (listed) {
       _files(() {

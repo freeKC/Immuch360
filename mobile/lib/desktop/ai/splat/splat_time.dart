@@ -6,11 +6,13 @@
 // those of a job of [splatReferenceImages] images, 150 photos or 150 frames, at 20 000 steps: the defaults of the plan
 // until this computer finished one, then the mean of what it measured. A job of other counts scales them: the photos
 // or frames prepared, the points of the images and the mapping with its images; the matching with the pairs it tries
-// (colmapPairsOf: n (n - 1) / 2 for every pair, the photos and a video of up to 200 frames; the list of pairs of a
-// longer video, 7 322 for 250 frames); the training with its steps (one image a step, at the definition of the
+// (colmapPairsOf: n (n - 1) / 2 for every pair of photos; the list of pairs of a video, 2 887 for 150 frames, 7 322 for
+// 250); the training with its steps (one image a step, at the definition of the
 // settings); the rest not at all. The times a job measured go back to the reference the same way before they are kept
 // ([SplatTimeModel.normalized]). Until lot SPF1 a video was matched by sequential_matcher, its time by its images: a
-// time of a video kept then would tell the matching far too short (only the test build T1 could have kept one).
+// time of a video kept then would tell the matching far too short (only the test build T1 could have kept one). Until
+// desktop build 39 every pair of a video of up to 200 frames was matched: a time kept then tells the list of its pairs
+// too long, the error halved at each scene made since (AiTimings.merged).
 //
 // Before a computer finished a scene, the defaults of the steps of COLMAP follow its threads (lot SPF2,
 // [splatProcessorFactor]): measured on 24 processors, they told a laptop of 4 cores its first scene far too short.
@@ -54,16 +56,18 @@ const splatSceneDefaultTimings = <String, int>{
   'writing': 1000,
 };
 
-/// The same for a splat scene of a video of two minutes ("splatSceneVideo"): some 12 min. The matching and the mapping
-/// of lot SPF1, measured on 3 November on the 22 threads of the PC: every pair of the 150 frames of the lighthouse,
-/// rich in points (2 455 an image), 285.7 s, and its mapper at 15 inliers, 36.3 s (FreeKC's object, poor in points: 11
-/// and 10 s); sequential_matcher took 58 to 81 s there
+/// The same for a splat scene of a video of two minutes ("splatSceneVideo"): some 13 min. The matching and the mapping
+/// as the RTX 4060 Laptop (32 processors) took them on FreeKC's moped, 150 frames of a 4K video, on 2 December (Windows
+/// take B4, build 38: 23 min 23 s where 12 min were told): every pair matched in 10.5 min, so the list of its pairs in
+/// 630 s times 49 / 286, what the list took of the time of every pair on the lighthouse in lot SPF1 (2 887 and 11 175
+/// pairs, 49 s and 286 s on the 22 threads of the PC); the mapper in 4.5 min after every pair. Lot SPF1 had measured
+/// 286 s and 36 s on the PC, which told that laptop half of its time
 const splatSceneVideoDefaultTimings = <String, int>{
   'reading': 5000,
   'frames': 60000,
   'features': 15000,
-  'matching': 286000,
-  'mapping': 36000,
+  'matching': 108000,
+  'mapping': 270000,
   'training': 306000,
   'splatCopy': 10000,
   'writing': 1000,
@@ -74,7 +78,8 @@ const splatProcessorStages = {'features', 'matching', 'mapping'};
 
 /// How many times longer than the defaults the steps of COLMAP take on a computer of [processors] processors, before
 /// it finished a scene (lot SPF2, m1 of the review of lot SPF1): the defaults were measured on the 22 threads of the
-/// PC of the measure (24 processors less two, colmapCommonThreadsFor), some 31.4 s a block of 1 225 pairs in the 286 s
+/// PC of the measure (24 processors less two, colmapCommonThreadsFor; the matching and the mapping of a video on the 30
+/// of the RTX 4060 Laptop since desktop build 39, the slower of the two), some 31.4 s a block of 1 225 pairs in the 286 s
 /// of the 11 175 pairs of 150 frames. The same blocks of the lighthouse took 68.5 s on 2 threads and 47.2 s on 6 of the
 /// same processor (review of lot SPF1): 2.19 and 1.51 times as long. Between two measures, by the logarithm of the
 /// threads; 1 from 22 threads on, never faster than measured; the cores of an older laptop are slower still, which the
