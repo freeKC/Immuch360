@@ -503,6 +503,35 @@ void main() {
       });
     });
 
+    // The Windows session of 1 Dec 2026 (queue, desktop build 39): "Sharper picture" turned while the video was paused
+    // changed the menu, not the picture, until a seek drew the frame again
+    test('a switch turned while the video is paused draws its frame again at once, where it is', () {
+      fakeAsync((async) {
+        VideoPictureStore.probe.value = const DriverProbeResult(key: 'card', upscaler: DriverUpscaler.nvidia);
+        final video = controller();
+        video.setPictureView((width: 1920, height: 1080));
+        load(async, video, '$_bridge/small.mp4');
+        final engine = made.single..hwdec.value = 'd3d11va';
+        unawaited(video.play());
+        async.elapse(const Duration(seconds: 2));
+        async.flushMicrotasks();
+        unawaited(video.pause());
+        async.flushMicrotasks();
+        final at = engine.position.value.inMilliseconds;
+        final calls = engine.calls.length;
+
+        unawaited(VideoPictureStore.setSharper(false));
+        async.flushMicrotasks();
+        async.elapse(MediaKitVideoPlayerController.pictureDelay * 2);
+        async.flushMicrotasks();
+        expect(engine.appliedPicture.mpvOptions(PictureContent.flat)['scale'], 'bilinear');
+        expect(restarts(engine, calls), ['seek $at'], reason: 'the paused frame drawn again, at its place');
+        expect(engine.calls.skip(calls), isNot(contains('play')), reason: 'it stays paused');
+        video.dispose();
+        async.flushMicrotasks();
+      });
+    });
+
     test('turned on: the probe asked once, the filter set at run time, what mpv says of it told', () {
       fakeAsync((async) {
         var probes = 0;

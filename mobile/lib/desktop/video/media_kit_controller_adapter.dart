@@ -304,6 +304,10 @@ class MediaKitVideoPlayerController with ChangeNotifier implements NativeVideoPl
   bool _driverRefused = false;
   StreamSubscription<DriverSignal>? _driverSignals;
 
+  /// The load ([_generation]) the picture was last planned for: a plan applied again for the same video is a change
+  /// the user or the view asked, which a paused frame must show
+  int? _pictureGeneration;
+
   /// mpv's video-params/gamma of the video loaded now, read once its frames are sized
   ({int generation, String gamma})? _gamma;
 
@@ -406,16 +410,29 @@ class MediaKitVideoPlayerController with ChangeNotifier implements NativeVideoPl
         unawaited(DriverUpscalingProbe.ensure(windows: windows));
       }
       if (!plan.sameDrawingAs(pictureEngine.appliedPicture)) {
+        // A paused frame is not drawn again by mpv for a new texture or scaler (the Windows session of 1 Dec 2026: the
+        // picture changed at the next seek only): a seek where it is draws it again. Not for the first picture of a
+        // video, before its first frame, nor while it plays, where the next frame shows it.
+        final redraw =
+            _pictureGeneration == generation &&
+            !_unloaded &&
+            !engine.playing.value &&
+            !engine.completed.value &&
+            _status == PlaybackStatus.paused;
         if (!await _onEngine(engine, () => pictureEngine.applyPicture(plan, content))) {
           return;
         }
         _log.fine('Picture: $plan');
+        if (redraw && !_disposed && generation == _generation && identical(_engine, engine)) {
+          await _onEngine(engine, () => engine.seek(engine.position.value));
+        }
         if (plan.filter != null) {
           _driverSignal = null;
           unawaited(_checkFilter(pictureEngine, plan, generation));
         }
       }
       if (!_disposed && identical(_engine, engine)) {
+        _pictureGeneration = generation;
         _picture.value = (plan: plan, driver: _driverSignal);
       }
     } catch (error, stackTrace) {
