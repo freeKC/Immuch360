@@ -11,6 +11,7 @@ import 'package:immich_mobile/desktop/ai/creator/server_original_source.dart';
 import 'package:immich_mobile/desktop/ai/splat/splat_work_folder.dart';
 import 'package:immich_mobile/desktop/clipboard/clipboard_copy.dart';
 import 'package:immich_mobile/desktop/files/open_files.dart';
+import 'package:immich_mobile/desktop/library/local_file_exif.dart';
 import 'package:immich_mobile/desktop/platform/linux_secret_storage.dart';
 import 'package:immich_mobile/desktop/share/desktop_share.dart';
 import 'package:immich_mobile/desktop/spatial/head_tracker_licenses.dart';
@@ -22,6 +23,7 @@ import 'package:immich_mobile/desktop/window/session_presence.dart';
 import 'package:immich_mobile/desktop/window/single_instance.dart';
 import 'package:immich_mobile/desktop/window/window_setup.dart';
 import 'package:immich_mobile/domain/services/ai_immersive/ai_components_service.dart';
+import 'package:immich_mobile/domain/services/asset.service.dart' show localFileExifOf;
 import 'package:immich_mobile/extensions/platform_extensions.dart';
 
 /// Whether [args] are those desktop_webview_window gives the engine of a title bar: `web_view_title_bar <id>`
@@ -58,6 +60,8 @@ Future<void> startDesktop(List<String> args) async {
   // Where the mouse went down last, for the place of the Share menu
   trackDesktopSharePointer();
   setUpDesktopVideo();
+  // The camera, exposure and date of a DNG of the folders in the info panel, read from its head
+  localFileExifOf = localFileExif;
   // The video player's native libraries on the licence page, from the texts the app carries (Windows and macOS)
   registerVideoLicenses();
   // The AV2 decoder, dav2d and the patent licence of AV2, from its folder once installed (the three systems)

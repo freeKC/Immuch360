@@ -49,6 +49,7 @@ import 'package:immich_mobile/presentation/widgets/asset_viewer/immersive_viewer
 import 'package:immich_mobile/presentation/widgets/asset_viewer/panorama_viewer.widget.dart';
 import 'package:immich_mobile/presentation/widgets/images/guarded_image.dart';
 import 'package:immich_mobile/presentation/widgets/images/tiff_views.dart';
+import 'package:immich_mobile/presentation/widgets/network/network_linear_dng_image.dart';
 import 'package:immich_mobile/presentation/widgets/network/network_status.widget.dart';
 import 'package:immich_mobile/presentation/widgets/network/network_tiff_image.dart';
 import 'package:immich_mobile/presentation/widgets/network/network_upload.widget.dart';
@@ -78,16 +79,22 @@ const _maxFlatSize = 4096;
 /// TIFF decoder, by its name or the type its share gives ([mimeType]), is decoded in Dart (see NetworkTiffImage), unless
 /// its file ([size] bytes) is larger than the device reads. On Android a HEIF, AVIF or raw file is decoded by the
 /// native decoder at the same size, never by the fallback decoder of the engine (see GuardedNetworkImage).
-ImageProvider networkPhotoImage(Uri url, {String? mimeType, int? size, int maxSide = _maxFlatSize}) =>
-    isDartTiffUrl(url, mimeType: mimeType)
-    ? NetworkTiffImage(url, maxSide: math.min(maxSide, TiffBudget.current.maxViewerSide), size: size)
-    : GuardedNetworkImage(
-        url.toString(),
-        source: 'sharePage',
-        maxWidth: maxSide,
-        maxHeight: maxSide,
-        undecodableKey: undecodableShareKey(url),
-      );
+///
+/// Immuch360 Desktop: a DNG goes through NetworkLinearDngImage, which reads a LinearRaw DNG by ranges at that size, and
+/// takes this path for the others.
+ImageProvider networkPhotoImage(Uri url, {String? mimeType, int? size, int maxSide = _maxFlatSize}) {
+  if (isDartTiffUrl(url, mimeType: mimeType)) {
+    return NetworkTiffImage(url, maxSide: math.min(maxSide, TiffBudget.current.maxViewerSide), size: size);
+  }
+  final image = GuardedNetworkImage(
+    url.toString(),
+    source: 'sharePage',
+    maxWidth: maxSide,
+    maxHeight: maxSide,
+    undecodableKey: undecodableShareKey(url),
+  );
+  return NetworkLinearDngImage.handles(url) ? NetworkLinearDngImage(url, maxSide: maxSide, fallback: image) : image;
+}
 
 /// Immuch360 Desktop: the largest side a photo zoomed in on a computer is decoded at, as the files of the library
 /// (local_image_request.dart): its pixels one to one, up to the largest texture
@@ -103,13 +110,15 @@ ImageProvider networkPanoramaImage(Uri url, {bool lowRam = false, String? mimeTy
   if (isDartTiffUrl(url, mimeType: mimeType)) {
     return NetworkTiffImage(url, maxSide: math.min(width, TiffBudget.current.maxViewerSide), size: size);
   }
-  return GuardedNetworkImage(
+  final image = GuardedNetworkImage(
     url.toString(),
     source: 'share360',
     maxWidth: width,
     maxHeight: height,
     undecodableKey: undecodableShareKey(url),
   );
+  // Immuch360 Desktop: a LinearRaw DNG by ranges, at most the width of the texture (see NetworkLinearDngImage)
+  return NetworkLinearDngImage.handles(url) ? NetworkLinearDngImage(url, maxSide: width, fallback: image) : image;
 }
 
 /// A photo of a share and its media bridge URL
