@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
@@ -6,6 +7,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/data/store.dart';
 import 'package:immich_mobile/domain/models/person.model.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
+import 'package:immich_mobile/extensions/platform_extensions.dart';
 import 'package:immich_mobile/extensions/string_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/presentation/widgets/images/remote_image_provider.dart';
@@ -15,6 +17,18 @@ import 'package:immich_mobile/routing/router.dart';
 import 'package:immich_mobile/utils/image_url_builder.dart';
 import 'package:immich_mobile/utils/people.utils.dart';
 import 'package:immich_mobile/widgets/common/search_field.dart';
+
+/// The widest cell of a face on a computer: a window 1920 pixels wide shows 11 faces per row
+const _desktopCellExtent = 180.0;
+
+/// The radius of a face in a cell [cellWidth] wide: on a computer the face fills its cell but for a margin, on a phone
+/// or a tablet it keeps its fixed size
+double _faceRadius(double cellWidth, {required bool isTablet}) {
+  if (CurrentPlatform.isDesktop) {
+    return math.max(24, cellWidth - 32) / 2;
+  }
+  return isTablet ? 100 / 2 : 96 / 2;
+}
 
 @RoutePage()
 class PeopleCollectionPage extends ConsumerStatefulWidget {
@@ -81,57 +95,66 @@ class _PeopleCollectionPageState extends ConsumerState<PeopleCollectionPage> {
                   filtered = people;
                 }
                 return GridView.builder(
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: isTablet ? 6 : 3,
-                    childAspectRatio: 0.85,
-                    mainAxisSpacing: isPortrait && isTablet ? 36 : 0,
-                  ),
+                  // A computer fits as many faces as the window takes, each sized to its cell (see _faceRadius); a
+                  // phone or a tablet keeps its 3 or 6 columns of fixed faces
+                  gridDelegate: CurrentPlatform.isDesktop
+                      ? const SliverGridDelegateWithMaxCrossAxisExtent(
+                          maxCrossAxisExtent: _desktopCellExtent,
+                          childAspectRatio: 0.85,
+                        )
+                      : SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: isTablet ? 6 : 3,
+                          childAspectRatio: 0.85,
+                          mainAxisSpacing: isPortrait && isTablet ? 36 : 0,
+                        ),
                   padding: const EdgeInsets.symmetric(vertical: 32),
                   itemCount: filtered.length,
                   itemBuilder: (context, index) {
                     final person = filtered[index];
 
-                    return Column(
+                    return LayoutBuilder(
                       key: ValueKey(person.id),
-                      children: [
-                        RemoteFocusable(
-                          autofocus: tvMode && index == 0,
-                          onTap: () {
-                            unawaited(context.pushRoute(PersonRoute(person: person)));
-                          },
-                          child: Material(
-                            shape: const CircleBorder(side: BorderSide.none),
-                            elevation: 3,
-                            child: CircleAvatar(
-                              key: ValueKey(person.id),
-                              maxRadius: isTablet ? 100 / 2 : 96 / 2,
-                              backgroundImage: RemoteImageProvider(
-                                url: getFaceThumbnailUrl(person.id, updatedAt: person.updatedAt),
+                      builder: (context, cell) => Column(
+                        children: [
+                          RemoteFocusable(
+                            autofocus: tvMode && index == 0,
+                            onTap: () {
+                              unawaited(context.pushRoute(PersonRoute(person: person)));
+                            },
+                            child: Material(
+                              shape: const CircleBorder(side: BorderSide.none),
+                              elevation: 3,
+                              child: CircleAvatar(
+                                key: ValueKey(person.id),
+                                maxRadius: _faceRadius(cell.maxWidth, isTablet: isTablet),
+                                backgroundImage: RemoteImageProvider(
+                                  url: getFaceThumbnailUrl(person.id, updatedAt: person.updatedAt),
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                        const SizedBox(height: 12),
-                        GestureDetector(
-                          onTap: () => showNameEditModal(context, person),
-                          child: person.name.isEmpty
-                              ? Text(
-                                  context.t.add_a_name,
-                                  style: context.textTheme.titleSmall?.copyWith(
-                                    fontWeight: FontWeight.w500,
-                                    color: context.colorScheme.primary,
+                          const SizedBox(height: 12),
+                          GestureDetector(
+                            onTap: () => showNameEditModal(context, person),
+                            child: person.name.isEmpty
+                                ? Text(
+                                    context.t.add_a_name,
+                                    style: context.textTheme.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.w500,
+                                      color: context.colorScheme.primary,
+                                    ),
+                                  )
+                                : Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                                    child: Text(
+                                      person.name,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: context.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w500),
+                                    ),
                                   ),
-                                )
-                              : Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                                  child: Text(
-                                    person.name,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: context.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w500),
-                                  ),
-                                ),
-                        ),
-                      ],
+                          ),
+                        ],
+                      ),
                     );
                   },
                 );
