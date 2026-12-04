@@ -631,7 +631,12 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text('A finished conversion does not guarantee a good result.'), findsOneWidget);
+    // FreeKC's rule of 3 December: the quality is said as what it depends on, never as a guarantee missing
+    expect(
+      find.text('The quality of the result depends on the quality of the photos or the video you start from.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('guarantee'), findsNothing);
     expect(find.text('150 photos, from 1 folder'), findsOneWidget);
     expect(find.byKey(const Key('ai_splat_left_out_sphere360')), findsNothing);
     expect(find.text('What did you film?'), findsOneWidget);

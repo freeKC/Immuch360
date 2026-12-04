@@ -480,7 +480,10 @@ void main() {
     await openDialog(tester, [_photo('salon.jpg')]);
 
     expect(find.text('Relief estimated by AI from a single photo'), findsOneWidget);
-    expect(find.text('A finished conversion does not guarantee a good result.'), findsOneWidget);
+    expect(
+      find.text('The quality of the result depends on the quality of the photos or the video you start from.'),
+      findsOneWidget,
+    );
     expect(find.byKey(const Key('ai_conversion_install')), findsOneWidget);
     expect(find.text('ONNX Runtime 1.31.0'), findsOneWidget);
     expect(find.text('Depth Anything V2 Small'), findsOneWidget);
