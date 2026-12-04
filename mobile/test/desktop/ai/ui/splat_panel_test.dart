@@ -1,8 +1,8 @@
 // A splat scene in the panel of the conversions (plan 2026-11-01, section 2.1, points 5 and 6, lot SP7), from the
 // states of the queue: "Done: 150,000 gaussians, 3.4 MiB, from 150 of 150 photos" or "of frames", the .ply kept for
 // other 3D apps, the photos COLMAP could not place, the photos left out as blurred, the blurred frames of a video,
-// Open folder and "How to open it in the headset" with the line of a folder of the network or of this computer; no
-// View and no Delete for a file the computer neither shows nor marks as ours; the training with its step and the time
+// View (the app's own splat viewer on the scene written), Open folder and "How to open it in the headset" with the line
+// of a folder of the network or of this computer; no Delete for a file the computer does not mark as ours; the training with its step and the time
 // left; a refusal of integrated graphics in the words of the splat scenes; a scene of fewer than half of its images
 // placed, said from the poses to the result, and the work folder kept after a failure of COLMAP, named (lot SPF1); the
 // matching of a video in blocks; and the close of the window that names the step of a scene being made.
@@ -109,10 +109,12 @@ ConversionJob _splat(
 void main() {
   late Map<String, int> sizes;
   late List<String> openedFolders;
+  late List<String> viewedScenes;
 
   setUp(() {
     sizes = {'/photos/salon/salon_splat.spz': 3612448, '/nas/splats/salon_splat.spz': 3612448};
     openedFolders = [];
+    viewedScenes = [];
   });
 
   Future<void> pumpPanel(
@@ -129,6 +131,7 @@ void main() {
         conversionQueueProvider.overrideWith(() => _ShownQueue(ConversionQueueState(jobs: jobs))),
         splatFileSizeProvider.overrideWith((ref, path) async => sizes[path]),
         conversionFolderOpenerProvider.overrideWithValue((folder) async => openedFolders.add(folder)),
+        splatSceneViewerProvider.overrideWithValue((context, ref, path) async => viewedScenes.add(path)),
         conversionThumbnailProvider.overrideWithValue((asset) => const ColoredBox(color: Colors.grey)),
         aiFeaturesEnabledProvider.overrideWith((ref) => true),
       ],
@@ -170,9 +173,18 @@ void main() {
     expect(inRow('conversion-1', find.byKey(const Key('ai_job_splat_partial'))), findsNothing);
     expect(inRow('conversion-1', find.byKey(const Key('ai_job_splat_blurred_photos'))), findsNothing);
     expect(inRow('conversion-1', find.byKey(const Key('ai_job_splat_ply'))), findsNothing);
-    // No viewer of splat scenes on the computer, and a .spz carries no XMP to tell it is ours
+    // View opens the scene in the app's own splat viewer (none in build 38: the Windows take of 2 December found it
+    // only through Library, Network shares, "+", "Open a splat file"); no Delete, a .spz carries no XMP to tell it is
+    // ours
     expect(inRow('conversion-1', find.byKey(const Key('ai_job_view'))), findsNothing);
     expect(inRow('conversion-1', find.byKey(const Key('ai_job_delete'))), findsNothing);
+    final view = inRow('conversion-1', find.byKey(const Key('ai_job_splat_view')));
+    expect(view, findsOneWidget);
+    expect(find.descendant(of: view, matching: find.text('View')), findsOneWidget);
+    await tester.tap(view);
+    await tester.pump();
+    expect(viewedScenes, ['/photos/salon/salon_splat.spz']);
+    expect(openedFolders, isEmpty);
     // Saved on this computer: how the headset gets the file, never "Share this computer", which serves the media of
     // the library only (seen in the test build T1)
     expect(
@@ -334,6 +346,7 @@ void main() {
     expect(inRow('conversion-4', find.textContaining('Training the splat')), findsOneWidget);
     expect(inRow('conversion-4', find.text('step 12,400 of 20,000, about 3 min left')), findsOneWidget);
     expect(inRow('conversion-4', find.byKey(const Key('ai_job_splat_headset'))), findsNothing);
+    expect(inRow('conversion-4', find.byKey(const Key('ai_job_splat_view'))), findsNothing);
     expect(
       inRow(
         'conversion-5',
