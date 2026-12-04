@@ -32,8 +32,11 @@ void main() {
   });
 
   test('a long Windows path wraps after one of its folders, not after "D:" as in build 38', () {
-    // The Windows take: the path is wider than the panel. Laid out as it is, its only break is after the drive
-    expect(_firstLine(_moped, 400), 'D:', reason: 'the cause: no break between a letter and a backslash (UAX #14)');
+    // The Windows take: the path is wider than the panel. Laid out as it is, it never breaks after a separator (UAX #14
+    // keeps a letter and a backslash together): the take broke it after "D:", the test font inside a folder's name
+    final plain = _firstLine(_moped, 400);
+    expect(plain.length, lessThan(_moped.length));
+    expect(plain, isNot(endsWith(r'\')), reason: 'the cause: no break after a separator');
     final first = plainPath(_firstLine(breakablePath(_moped), 400));
     expect(first, isNot('D:'));
     expect(first, startsWith(r'D:\DEV\'));

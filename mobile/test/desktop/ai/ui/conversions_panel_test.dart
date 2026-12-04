@@ -197,7 +197,7 @@ void main() {
     // b.jpg computing, held; c.jpg waiting
     expect(inRow(ids[1], find.textContaining('Computing')), findsOneWidget);
     expect(inRow(ids[1], find.byType(LinearProgressIndicator)), findsOneWidget);
-    expect(inRow(ids[1], find.text(photos)), findsOneWidget, reason: 'where its 3D photo goes');
+    expect(inRow(ids[1], find.text(breakablePath(photos))), findsOneWidget, reason: 'where its 3D photo goes');
     expect(inRow(ids[2], find.text('Waiting')), findsOneWidget);
 
     // Open folder and View, by the path of the opened files

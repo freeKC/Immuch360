@@ -707,7 +707,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text(publish.keptPath!), findsOneWidget, reason: 'its path');
+      expect(find.text(breakablePath(publish.keptPath!)), findsOneWidget, reason: 'its path');
       expect(find.textContaining('kept on this computer'), findsNothing);
       expect(find.textContaining('smb://nas/photos/2024'), findsNothing, reason: 'never named as a file of the share');
       expect(find.byKey(const Key('ai_job_open_folder')), findsOneWidget);
