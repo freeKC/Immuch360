@@ -326,11 +326,21 @@ void main() {
 
     final written = File(p.join(folder.path, 'for blender.glb'));
     await tester.tap(export);
-    for (var step = 0; step < 300 && !written.existsSync(); step++) {
+    // The export writes a partial file and renames it, so the name holds the whole file once it shows; but on Windows
+    // another program (the antivirus scanning a new file) may still hold it a moment: read it once it lets go
+    // (PathAccessException, errno 32, on the CI of 4 Dec 2026)
+    Uint8List? bytes;
+    for (var step = 0; step < 300 && bytes == null; step++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
       await tester.pump();
+      bytes = _readable(written);
     }
-    expect(written.readAsBytesSync(), FakeSceneTail.fixture.glb);
+    expect(bytes, FakeSceneTail.fixture.glb);
+    expect(
+      folder.listSync().map((entry) => p.basename(entry.path)),
+      unorderedEquals(['salon_scene3D.jpg', 'for blender.glb']),
+      reason: 'no partial file left beside it',
+    );
     expect(opened, isEmpty, reason: 'the export does not open the version');
 
     await pump(
@@ -470,4 +480,13 @@ void main() {
       expect(find.text('Versions'), findsNothing);
     });
   });
+}
+
+/// The bytes of [file], null while it does not exist or another program holds it
+Uint8List? _readable(File file) {
+  try {
+    return file.existsSync() ? file.readAsBytesSync() : null;
+  } on FileSystemException {
+    return null;
+  }
 }
