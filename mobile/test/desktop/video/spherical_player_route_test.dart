@@ -22,6 +22,7 @@ import 'dart:typed_data';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/constants/locales.dart';
@@ -36,6 +37,7 @@ import 'package:immich_mobile/desktop/video/render/sphere_renderer.dart';
 import 'package:immich_mobile/desktop/video/spherical_controls.dart';
 import 'package:immich_mobile/desktop/video/spherical_player_route.dart';
 import 'package:immich_mobile/desktop/video/xr/headset_view_service.dart';
+import 'package:immich_mobile/desktop/window/desktop_shell.dart';
 import 'package:immich_mobile/desktop/window/full_screen.dart';
 import 'package:immich_mobile/domain/models/sphere_coverage.dart';
 import 'package:immich_mobile/domain/models/stereo_layout.dart';
@@ -282,6 +284,7 @@ void main() {
     String? refusePartner,
     bool pluginSupported = true,
     DesktopStabilizationInbox? stabilization,
+    bool inShell = false,
   }) async {
     tester.view.physicalSize = const Size(1600, 900);
     tester.view.devicePixelRatio = 1;
@@ -320,7 +323,11 @@ void main() {
                     onPressed: () => unawaited(
                       Navigator.of(context).push(
                         MaterialPageRoute<void>(
-                          builder: (_) => DesktopSphericalPlayerPage(args: args, dependencies: deps),
+                          builder: (_) {
+                            final page = DesktopSphericalPlayerPage(args: args, dependencies: deps);
+                            // The keys of the window, as the app has them over every page
+                            return inShell ? DesktopShell(child: page) : page;
+                          },
                         ),
                       ),
                     ),
@@ -391,6 +398,27 @@ void main() {
     expect(engine.calls, contains('open /videos/sphere.mp4 at 7000'));
     expect(engine.calls.last, 'play');
     await close(tester);
+  });
+
+  // Tester of issue 26: the 360° view seemed impossible to turn off. Its cross says where it goes, and Escape does it,
+  // as on the Spatial photo page
+  testWidgets('the cross says it goes back to the flat view, and Escape does the same', (tester) async {
+    final window = FakeFullScreenWindow();
+    container.dispose();
+    container = ProviderContainer(overrides: [desktopWindowProvider.overrideWithValue(window)]);
+    await pumpLauncher(
+      tester,
+      const SphericalPlayerArgs(url: '/videos/sphere.mp4', title: 'sphere.mp4'),
+      inShell: true,
+    );
+    expect(find.byTooltip('Back to the flat view (Esc)'), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.byType(DesktopSphericalPlayerPage), findsNothing);
+    expect(session.closings, isNotEmpty, reason: 'the viewer behind takes its video back');
   });
 
   testWidgets('a drag turns the view through the plugin, never through mpv', (tester) async {
@@ -1182,6 +1210,52 @@ void main() {
       await close(tester);
     },
   );
+
+  // Tester of issue 26 (Linux, 1 Dec 2026): once the view went flat, nothing brought the sphere back until the video
+  // was opened again, and the 360 / 180 button that stayed only changed the coverage of a sphere no longer drawn
+  testWidgets('after a fall to the flat view, its button shows the 360° view again, measured again', (tester) async {
+    await pumpLauncher(
+      tester,
+      const SphericalPlayerArgs(url: '/videos/8k.mp4', title: '8k.mp4'),
+      hwdec: 'd3d11va',
+    );
+    channel.counts = () => _second(frames: 10, drawMs: 40);
+    await probe(tester);
+    expect(page(tester).rendering, const SphereRendering.flat(FlatReason.tooSlow));
+    expect(find.byKey(const Key('spherical_coverage')), findsNothing, reason: 'no coverage for a flat frame');
+    expect(find.byTooltip('Show the 360° view again'), findsOneWidget);
+
+    channel.counts = null;
+    final setups = channel.setups.length;
+    // The controls hid while the video played: the mouse brings them back
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(800, 450));
+    await mouse.moveTo(const Offset(810, 455));
+    await tester.pump();
+    await mouse.removePointer();
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('spherical_retry_360')));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(page(tester).rendering?.isFlat, isFalse);
+    expect(channel.setups.length, setups + 1, reason: 'renderer C attached again');
+    expect(find.textContaining('The graphics card cannot keep up'), findsNothing);
+    expect(find.byKey(const Key('spherical_coverage')), findsOneWidget);
+    expect(find.byKey(const Key('spherical_retry_360')), findsNothing);
+    await close(tester);
+  });
+
+  testWidgets('a video this system plays flat by design offers no way back to a sphere it never drew', (tester) async {
+    await pumpLauncher(
+      tester,
+      const SphericalPlayerArgs(url: '/videos/sphere.mp4', title: 'sphere.mp4'),
+      pluginSupported: false,
+    );
+    expect(page(tester).rendering?.isFlat, isTrue);
+    expect(find.byKey(const Key('spherical_retry_360')), findsNothing);
+    await close(tester);
+  });
 
   testWidgets('renderer C attached but draws nothing while the video plays: flat with the message', (tester) async {
     await pumpLauncher(tester, const SphericalPlayerArgs(url: '/videos/sphere.mp4', title: 'sphere.mp4'));

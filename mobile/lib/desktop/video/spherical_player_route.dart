@@ -1096,7 +1096,7 @@ class DesktopSphericalPlayerPageState extends ConsumerState<DesktopSphericalPlay
     }
   }
 
-  void _setRendering(SphereRendering rendering) {
+  void _setRendering(SphereRendering? rendering) {
     _rendering = rendering;
     if (mounted) {
       setState(() {});
@@ -1138,6 +1138,30 @@ class DesktopSphericalPlayerPageState extends ConsumerState<DesktopSphericalPlay
               : (_flatEyeCrop != null ? t.desktop_video_3d_flat_one_eye : t.desktop_video_360_flat),
         );
     }
+  }
+
+  /// The view fell to the flat frame where renderer C draws (refused, or not keeping up at the lowest tier), for a video
+  /// played by one player: the user may ask for the sphere again (issue 26: once flat, nothing brought it back until
+  /// the video was opened again). A raw file of two streams goes down its own chain instead.
+  bool get _canRetrySphere {
+    final reason = _rendering?.flatReason;
+    return (reason == FlatReason.tooSlow || reason == FlatReason.refused) &&
+        _pluginHere &&
+        _rendererEngine != null &&
+        _step == null;
+  }
+
+  /// The sphere again, as at the open: renderer C attached at the start tier of the GPU, then measured by the probe,
+  /// which may take it flat again
+  Future<void> _retrySphere() async {
+    final engine = _rendererEngine;
+    if (engine == null || !_canRetrySphere) {
+      return;
+    }
+    _log.info('The 360° view asked again by the user after ${_rendering?.flatReason?.name}');
+    _setNotice(null);
+    _setRendering(null);
+    await _prepare(engine);
   }
 
   void _startProbe() {
@@ -1806,6 +1830,7 @@ class DesktopSphericalPlayerPageState extends ConsumerState<DesktopSphericalPlay
                       onCoverage: _onCoverage,
                       stabilization: _stabilization.buttonVisible ? _stabilization.enabled : null,
                       onStabilization: _toggleStabilization,
+                      onRetry360: _canRetrySphere ? () => unawaited(_retrySphere()) : null,
                     ),
                   ),
                   if (stabilizationNotice != null)

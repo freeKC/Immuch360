@@ -156,6 +156,7 @@ class SphericalControlsModel {
     required this.onCoverage,
     this.stabilization,
     this.onStabilization,
+    this.onRetry360,
   });
 
   final String title;
@@ -184,6 +185,11 @@ class SphericalControlsModel {
   /// the video has no track to stabilise with (no button)
   final bool? stabilization;
   final VoidCallback? onStabilization;
+
+  /// The view fell to the flat frame (the graphics card refused the sphere or did not keep up): its button, in place
+  /// of the coverage of a sphere no longer drawn, shows the 360° view again; null while the sphere draws, or where
+  /// this system plays 360° videos flat
+  final VoidCallback? onRetry360;
 }
 
 /// The overlay of the controls, see the top of this file
@@ -284,7 +290,8 @@ class SphericalControls extends StatelessWidget {
       children: [
         IconButton(
           key: const Key('spherical_close'),
-          tooltip: t.close,
+          // Where the cross goes, which the tester of issue 26 did not find: the viewer of the video, flat
+          tooltip: t.desktop_video_360_leave,
           onPressed: model.onClose,
           icon: const Icon(Icons.close, color: Colors.white, shadows: _shadows),
         ),
@@ -297,18 +304,26 @@ class SphericalControls extends StatelessWidget {
             style: const TextStyle(color: Colors.white, fontSize: 16, shadows: _shadows),
           ),
         ),
+        if (model.onRetry360 case final retry?)
+          IconButton(
+            key: const Key('spherical_retry_360'),
+            tooltip: t.desktop_video_360_retry,
+            onPressed: retry,
+            icon: const Icon(Icons.threesixty, color: Colors.white, shadows: _shadows),
+          ),
         if (!model.raw) ...[
-          TextButton(
-            key: const Key('spherical_coverage'),
-            onPressed: model.onCoverage,
-            child: Tooltip(
-              message: '${t.panorama_coverage}: ${model.coverage.label(t)}',
-              child: Text(
-                model.coverage.shortLabel,
-                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, shadows: _shadows),
+          if (model.onRetry360 == null)
+            TextButton(
+              key: const Key('spherical_coverage'),
+              onPressed: model.onCoverage,
+              child: Tooltip(
+                message: '${t.panorama_coverage}: ${model.coverage.label(t)}',
+                child: Text(
+                  model.coverage.shortLabel,
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, shadows: _shadows),
+                ),
               ),
             ),
-          ),
           IconButton(
             key: const Key('spherical_layout'),
             tooltip: '${t.panorama_stereo_layout}: ${model.layout.label(t)}',
