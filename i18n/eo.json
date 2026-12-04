@@ -1729,6 +1729,7 @@
   "desktop_spatial_reverse": "Inversigi la direkton",
   "desktop_spatial_reverse_subtitle": "La vido moviĝas en la alia direkto",
   "desktop_spatial_sensitivity": "Forto de la movo: {percent} %",
+  "desktop_spatial_sensitivity_subtitle": "Super 100 % la vido iras preter la du okuloj de la foto: la randoj de proksimaj objektoj iom streĉiĝas",
   "desktop_spatial_setting_subtitle": "3D-fotoj, kaj 3D-videoj en Windows kaj macOS, gajnas profundon sur plata ekrano: la vido moviĝas kun via kapo, la muso, per si mem aŭ per la sagoklavoj",
   "desktop_spatial_sphere_hint": "Trenu por ĉirkaŭrigardi, la rado zomas",
   "desktop_spatial_tracker_failed": "Kapospurado ne povis starti: la muso movas la vidon.",

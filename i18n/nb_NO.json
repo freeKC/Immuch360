@@ -1739,6 +1739,7 @@
   "desktop_spatial_reverse": "Motsatt retning",
   "desktop_spatial_reverse_subtitle": "Visningen beveger seg den andre veien",
   "desktop_spatial_sensitivity": "Bevegelsens styrke: {percent} %",
+  "desktop_spatial_sensitivity_subtitle": "Over 100 % går visningen forbi fotoets to øyne: kantene på nære gjenstander strekkes litt",
   "desktop_spatial_setting_subtitle": "3D-bilder, og 3D-videoer på Windows og macOS, får dybde på en flat skjerm: visningen beveger seg med hodet ditt, musen, av seg selv eller med piltastene",
   "desktop_spatial_sphere_hint": "Dra for å se deg rundt, musehjulet zoomer",
   "desktop_spatial_tracker_failed": "Hodesporingen kunne ikke starte: musen flytter visningen.",

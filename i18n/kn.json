@@ -1624,6 +1624,7 @@
   "desktop_spatial_reverse": "ದಿಕ್ಕನ್ನು ಹಿಮ್ಮುಖಗೊಳಿಸಿ",
   "desktop_spatial_reverse_subtitle": "ನೋಟ ವಿರುದ್ಧ ದಿಕ್ಕಿಗೆ ಚಲಿಸುತ್ತದೆ",
   "desktop_spatial_sensitivity": "ಚಲನೆಯ ತೀವ್ರತೆ: {percent} %",
+  "desktop_spatial_sensitivity_subtitle": "100 % ಕ್ಕಿಂತ ಹೆಚ್ಚಾದರೆ ನೋಟವು ಫೋಟೋದ ಎರಡು ಕಣ್ಣುಗಳನ್ನು ಮೀರಿ ಹೋಗುತ್ತದೆ: ಹತ್ತಿರದ ವಸ್ತುಗಳ ಅಂಚುಗಳು ಸ್ವಲ್ಪ ಹಿಗ್ಗುತ್ತವೆ",
   "desktop_spatial_setting_subtitle": "3D ಫೋಟೋಗಳು, ಮತ್ತು Windows ಹಾಗೂ macOS ನಲ್ಲಿ 3D ವೀಡಿಯೊಗಳು, ಸಮತಟ್ಟಾದ ಪರದೆಯಲ್ಲಿ ಆಳವನ್ನು ಪಡೆಯುತ್ತವೆ: ನೋಟವು ನಿಮ್ಮ ತಲೆಯೊಂದಿಗೆ, ಮೌಸ್‌ನೊಂದಿಗೆ, ತಾನಾಗಿಯೇ ಅಥವಾ ಬಾಣದ ಕೀಗಳೊಂದಿಗೆ ಚಲಿಸುತ್ತದೆ",
   "desktop_spatial_sphere_hint": "ಸುತ್ತಲೂ ನೋಡಲು ಎಳೆಯಿರಿ, ಮೌಸ್ ವೀಲ್ ಜೂಮ್ ಮಾಡುತ್ತದೆ",
   "desktop_spatial_tracker_failed": "ತಲೆ ಟ್ರ್ಯಾಕಿಂಗ್ ಪ್ರಾರಂಭವಾಗಲಿಲ್ಲ: ಮೌಸ್ ನೋಟವನ್ನು ಸರಿಸುತ್ತದೆ.",

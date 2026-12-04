@@ -848,6 +848,7 @@
   "desktop_spatial_reverse": "Terbalikke arah",
   "desktop_spatial_reverse_subtitle": "Pandange gerak ko arah sebaliknyo",
   "desktop_spatial_sensitivity": "Kuat gerake: {percent} %",
+  "desktop_spatial_sensitivity_subtitle": "Lebih 100 %, pandange gi lepah duo mato gambo: tepi bende dekat regang sikit",
   "desktop_spatial_setting_subtitle": "Gambo 3D, nga video 3D kat Windows nga macOS, dapat kedalame atah skrin rata: pandange gerak ikut kepalo demo, tetikus, sendiri atau nga kekunci anak panah",
   "desktop_spatial_sphere_hint": "Seret nok tengok keliling, roda tetikus zum",
   "desktop_spatial_tracker_failed": "Jejak kepalo tok leh mulo: tetikus gerak pandange.",

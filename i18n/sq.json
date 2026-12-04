@@ -1717,6 +1717,7 @@
   "desktop_spatial_reverse": "Përmbys drejtimin",
   "desktop_spatial_reverse_subtitle": "Pamja lëviz në drejtim të kundërt",
   "desktop_spatial_sensitivity": "Forca e lëvizjes: {percent} %",
+  "desktop_spatial_sensitivity_subtitle": "Mbi 100 %, pamja shkon përtej dy syve të fotos: skajet e objekteve të afërta zgjaten pak",
   "desktop_spatial_setting_subtitle": "Fotot 3D, dhe videot 3D në Windows dhe macOS, fitojnë thellësi në një ekran të sheshtë: pamja lëviz me kokën tuaj, me miun, vetë ose me tastet e shigjetave",
   "desktop_spatial_sphere_hint": "Tërhiqni për të parë përreth; rrota e miut zmadhon",
   "desktop_spatial_tracker_failed": "Gjurmimi i kokës nuk mundi të nisej: pamjen e lëviz miu.",

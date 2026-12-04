@@ -1017,6 +1017,7 @@
   "desktop_spatial_reverse": "İstiqaməti tərsinə çevir",
   "desktop_spatial_reverse_subtitle": "Görüntü əks istiqamətdə hərəkət edir",
   "desktop_spatial_sensitivity": "Hərəkətin gücü: {percent} %",
+  "desktop_spatial_sensitivity_subtitle": "100 %-dən yuxarı görüntü fotonun iki gözündən o yana keçir: yaxın əşyaların kənarları bir az uzanır",
   "desktop_spatial_setting_subtitle": "3D fotolar, Windows və macOS-da isə 3D videolar da düz ekranda dərinlik qazanır: görüntü başınızla, siçanla, öz-özünə və ya ox düymələri ilə hərəkət edir",
   "desktop_spatial_sphere_hint": "Ətrafa baxmaq üçün siçanla sürükləyin, təkər böyüdür",
   "desktop_spatial_tracker_failed": "Başın izlənməsini başlatmaq mümkün olmadı: görüntünü siçan hərəkət etdirir.",

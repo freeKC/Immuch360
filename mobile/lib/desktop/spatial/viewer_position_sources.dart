@@ -2,7 +2,8 @@
 // (viewer_position.dart). The head tracked by the webcam is the lot feat-25d-tracker-53.
 // - Mouse: the pointer over the picture is where the viewer looks from; the view follows it within 80 ms, so that the
 //   steps of a mouse never show. Leaving the picture counts as no one seen: the view glides back to its centre.
-// - Automatic sway: a slow back and forth (p from about 0.29 to 0.71 every four seconds), with no input at all.
+// - Automatic sway: a slow back and forth (p from about 0.29 to 0.71 every four seconds at the strength of 100 %), with
+//   no input at all.
 // - Keys: the left and right arrows move the view by steps, which it glides through.
 
 import 'dart:async';

@@ -92,7 +92,7 @@ void main() {
       expect(uniforms[12], closeTo(-8 / 640, 1e-12));
       expect(uniforms[13], closeTo(32 / 640, 1e-12));
       expect(uniforms.sublist(14, 16), [1 / 640, 2 / 640]);
-      expect(uniforms[17], 1.0, reason: 'the viewpoint is clamped');
+      expect(uniforms[17], 1.4, reason: 'a viewpoint beyond the right eye reaches the shader as it is');
       expect(uniforms[18], 0);
     });
   });
@@ -159,6 +159,28 @@ void main() {
           }
         }
         expect(error / n, lessThan(12));
+
+        // Beyond the eyes (a strength above 100 percent) the scene keeps moving: at p 1.5 the pixel x shows what the
+        // left eye shows at x + 9, at p -0.5 what it shows at x - 3
+        Future<double> errorAt(double p, int offset) async {
+          viewpoint.value = p;
+          final out = await _render(painter, const Size(eye * 1.0, eye * 1.0));
+          var error = 0.0;
+          var n = 0;
+          for (var y = 10; y < eye - 10; y++) {
+            for (var x = 16; x < eye - 16; x++) {
+              error += (out[(y * eye + x) * 4] - frameRed(x + offset, y, right: false)).abs();
+              n++;
+            }
+          }
+          return error / n;
+        }
+
+        final beyondRight = await errorAt(1.5, shift + shift ~/ 2);
+        final beyondLeft = await errorAt(-0.5, -shift ~/ 2);
+        debugPrint('p 1.5: $beyondRight; p -0.5: $beyondLeft');
+        expect(beyondRight, lessThan(12));
+        expect(beyondLeft, lessThan(12));
 
         final depthView = SpatialPhotoPainter(
           program: program,

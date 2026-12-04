@@ -1,7 +1,8 @@
 #version 460 core
 
 // Spatial 2.5D of a 3D photo on the computers (release 53, lot P2): the view of the scene from the viewpoint p,
-// between the left eye (0) and the right one (1), drawn from both eyes of the photo and its disparity map
+// between the left eye (0) and the right one (1), or beyond either eye (below 0, above 1: a strength of the movement
+// above 100 %, the same steps extrapolating), drawn from both eyes of the photo and its disparity map
 // (lib/desktop/spatial/stereo_disparity.dart, computed once per photo). The steps are those of the SYNTHESIS pass of
 // the phones (SpatialShaders.kt): for an output pixel x, the left source is xL = x + p d(xL) and the right source
 // xR = x - (1 - p) d(xR), each found by three fixed point steps; an eye whose step does not settle sees an occluded

@@ -848,6 +848,7 @@
   "desktop_spatial_reverse": "Richtong omkehra",
   "desktop_spatial_reverse_subtitle": "D Aasicht bewegt sich en die andre Richtong",
   "desktop_spatial_sensitivity": "Stärke vo dr Bewegong: {percent} %",
+  "desktop_spatial_sensitivity_subtitle": "Über 100 % gôht d Aasicht über die zwoi Auge vom Foto naus: D Ränder vo nahe Sacha werdet a bissle zoge",
   "desktop_spatial_setting_subtitle": "3D-Fotos, ond 3D-Videos onder Windows ond macOS, kriagat Tiefe auf ma flacha Bildschirm: d Aasicht bewegt sich mit deim Kopf, dr Maus, vo selber oder mit de Pfeiltaste",
   "desktop_spatial_sphere_hint": "Zieh, om di rondrom omzgucka; s Mausrad zoomt",
   "desktop_spatial_tracker_failed": "D Kopfverfolgong hot ned starta kenna: d Maus bewegt d Aasicht.",

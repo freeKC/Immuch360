@@ -1,7 +1,9 @@
 // Spatial 2.5D on the computers (release 53): from the positions of the viewer (viewer_position.dart) to the viewpoint
 // p of the view, between the left eye (0) and the right one (1). The same for every source:
-// - p = 0.5 + 0.35 x sensitivity x, reversed on request, kept between 0.15 and 0.85 as on the phones (HeadViewpoint of
-//   HeadTracker.kt): beyond, the views would show too much of what neither eye saw;
+// - p = 0.5 + 0.35 x sensitivity x clamp(x, -1, 1), reversed on request: at the sensitivity of 100 % ("Strength of
+//   the movement") it stays between 0.15 and 0.85 as on the phones (HeadViewpoint of HeadTracker.kt), a margin that
+//   keeps a blend of both eyes; the strength is the amplitude, so that above 100 % the view goes beyond the eyes of the
+//   photo (more movement, the edges of near objects stretched a little) and below it moves less;
 // - the view follows a new position with the time constant of its source (none for a source that smooths itself);
 // - no one seen: p glides back to 0.5 over one second; someone seen again: p glides in over 0.3 s from where it was.
 //   Both as on the phones, with the same smooth step.
@@ -10,7 +12,7 @@ import 'dart:math' as math;
 
 import 'package:immich_mobile/desktop/spatial/viewer_position.dart';
 
-/// The limits of the viewpoint and its centre, as on the phones
+/// The limits of the viewpoint at the sensitivity of 100 % and its centre, as on the phones
 const spatialViewpointMin = 0.15;
 const spatialViewpointMax = 0.85;
 const spatialViewpointCentre = 0.5;
@@ -27,13 +29,12 @@ const spatialSensitivityMin = 25;
 const spatialSensitivityMax = 200;
 const spatialSensitivityDefault = 100;
 
-/// The viewpoint of a 2.5D view at [ViewerPosition.x] of [x]: [sensitivity] (1 by default) and [reverse] applied, kept
-/// within the limits
+/// The viewpoint of a 2.5D view at [ViewerPosition.x] of [x]: [reverse] applied, the position kept within the end of
+/// its range (x of -1 to 1), then [sensitivity] (1 by default) as the amplitude. At 1, p stays between
+/// [spatialViewpointMin] and [spatialViewpointMax] as on the phones; at 2, p goes from -0.2 to 1.2, beyond the eyes of
+/// the photo (the shader extrapolates), twice the movement.
 double spatialViewpointOf(double x, {double sensitivity = 1, bool reverse = false}) =>
-    (spatialViewpointCentre + spatialViewpointGain * sensitivity * (reverse ? -x : x)).clamp(
-      spatialViewpointMin,
-      spatialViewpointMax,
-    );
+    spatialViewpointCentre + spatialViewpointGain * sensitivity * (reverse ? -x : x).clamp(-1.0, 1.0);
 
 double _smoothStep(double t) {
   final c = t.clamp(0.0, 1.0);

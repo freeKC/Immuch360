@@ -88,11 +88,16 @@ void main() {
     if (sources != null) viewerPositionSourcesProvider.overrideWithValue(sources),
   ];
 
-  Future<void> pumpPage(WidgetTester tester, {List<Override> overrides = const [], bool estimated = false}) async {
+  Future<void> pumpPage(
+    WidgetTester tester, {
+    List<Override> overrides = const [],
+    bool estimated = false,
+    ui.Image? image,
+  }) async {
     await tester.pumpTestWidget(
       context,
       SpatialPhotoPage(
-        image: _ImageOf(frame),
+        image: _ImageOf(image ?? frame),
         layout: _sbs,
         title: 'salon_3D_LRF_Full_SBS.jpg',
         estimatedRelief: estimated,
@@ -185,6 +190,51 @@ void main() {
       }
       expect(painter(tester).viewpoint.value, closeTo(0.15, 0.01));
       await mouse.removePointer();
+    });
+
+    /// A portrait photo between black bars: where the photo is drawn on the canvas, and the viewpoint once the mouse
+    /// has stayed a while at each x
+    Future<(Rect, Future<double> Function(double x))> portraitPage(WidgetTester tester) async {
+      final portrait = await tester.runAsync(() => _picture(32, 32, const Color(0xFF336699)));
+      await pumpPage(tester, overrides: pageOverrides(), image: portrait);
+      final canvas = tester.getRect(find.byKey(const Key('spatial_photo_canvas')));
+      final photo = spatialPhotoArea(const Size(32, 32), _sbs, canvas.size).shift(canvas.topLeft);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: canvas.center);
+      addTearDown(mouse.removePointer);
+      await advance(tester, 16);
+      return (
+        photo,
+        (double x) async {
+          await mouse.moveTo(Offset(x, canvas.center.dy));
+          for (var i = 0; i < 60; i++) {
+            await advance(tester, 16);
+          }
+          return painter(tester).viewpoint.value;
+        },
+      );
+    }
+
+    testWidgets('the mouse is measured over the photo: its edges are the ends of the range, the bars beyond them', (
+      tester,
+    ) async {
+      final (photo, viewpointAt) = await portraitPage(tester);
+      final canvas = tester.getRect(find.byKey(const Key('spatial_photo_canvas')));
+      expect(photo.width, lessThan(canvas.width / 2), reason: 'black bars on both sides');
+      expect(await viewpointAt(photo.right - 0.5), closeTo(0.85, 0.01));
+      expect(await viewpointAt(photo.left + 0.5), closeTo(0.15, 0.01));
+      expect(await viewpointAt(photo.center.dx + photo.width / 4), closeTo(0.675, 0.01));
+      expect(await viewpointAt(canvas.right - 1), closeTo(0.85, 0.01), reason: 'the bar beyond the end');
+    });
+
+    testWidgets('at 200 percent the mouse at the photo edges takes the view twice as far, beyond the eyes', (
+      tester,
+    ) async {
+      await SettingsRepository.instance.write(SettingsKey.viewerSpatialSensitivity, 200);
+      final (photo, viewpointAt) = await portraitPage(tester);
+      expect(await viewpointAt(photo.right - 0.5), closeTo(1.2, 0.01));
+      expect(await viewpointAt(photo.left + 0.5), closeTo(-0.2, 0.01));
+      expect(await viewpointAt(photo.center.dx), closeTo(0.5, 0.01));
     });
 
     testWidgets('keys only: the arrows step the view, R recenters, and the choice is kept in the settings', (
@@ -323,6 +373,12 @@ void main() {
       );
       expect(find.text('Move the view with'), findsOneWidget);
       expect(find.text('Strength of the movement: 100 %'), findsOneWidget);
+      expect(
+        find.text(
+          'Above 100 %, the view goes beyond the two eyes of the photo: the edges of near objects stretch a little',
+        ),
+        findsOneWidget,
+      );
       await tester.tap(find.byType(DropdownButton<ViewerPositionKind>));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Automatic sway').last);

@@ -1739,6 +1739,7 @@
   "desktop_spatial_reverse": "Omvänd riktning",
   "desktop_spatial_reverse_subtitle": "Vyn rör sig åt andra hållet",
   "desktop_spatial_sensitivity": "Rörelsens styrka: {percent} %",
+  "desktop_spatial_sensitivity_subtitle": "Över 100 % går vyn bortom fotots två ögon: kanterna på nära föremål sträcks ut lite",
   "desktop_spatial_setting_subtitle": "3D-foton, och 3D-videor på Windows och macOS, får djup på en platt skärm: vyn rör sig med ditt huvud, musen, av sig själv eller med piltangenterna",
   "desktop_spatial_sphere_hint": "Dra för att se dig omkring, mushjulet zoomar",
   "desktop_spatial_tracker_failed": "Huvudspårningen kunde inte starta: musen flyttar vyn.",

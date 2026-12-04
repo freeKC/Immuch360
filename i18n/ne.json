@@ -869,6 +869,7 @@
   "desktop_spatial_reverse": "दिशा उल्टाउनुहोस्",
   "desktop_spatial_reverse_subtitle": "दृश्य उल्टो दिशामा सर्छ",
   "desktop_spatial_sensitivity": "चालको तीव्रता: {percent} %",
+  "desktop_spatial_sensitivity_subtitle": "100 % भन्दा माथि दृश्य फोटोका दुई आँखाभन्दा पर जान्छ: नजिकका वस्तुहरूका किनारा अलिकति तन्किन्छन्",
   "desktop_spatial_setting_subtitle": "3D फोटोहरू, र Windows तथा macOS मा 3D भिडियोहरूले समतल स्क्रिनमा गहिराइ पाउँछन्: दृश्य तपाईंको टाउको, माउस, आफैं वा एरो कीसँगै सर्छ",
   "desktop_spatial_sphere_hint": "वरिपरि हेर्न ड्र्याग गर्नुहोस्, माउस ह्विलले जुम गर्छ",
   "desktop_spatial_tracker_failed": "टाउको ट्र्याकिङ सुरु हुन सकेन: माउसले दृश्य सार्छ।",

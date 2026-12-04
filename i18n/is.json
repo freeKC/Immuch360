@@ -1727,6 +1727,7 @@
   "desktop_spatial_reverse": "Öfug stefna",
   "desktop_spatial_reverse_subtitle": "Sjónarhornið færist í hina áttina",
   "desktop_spatial_sensitivity": "Styrkur hreyfingarinnar: {percent} %",
+  "desktop_spatial_sensitivity_subtitle": "Yfir 100 % fer sýnin út fyrir bæði augu myndarinnar: brúnir nálægra hluta teygjast aðeins",
   "desktop_spatial_setting_subtitle": "3D myndir, og 3D myndskeið á Windows og macOS, fá dýpt á flötum skjá: sjónarhornið hreyfist með höfðinu þínu, músinni, af sjálfu sér eða með örvalyklunum",
   "desktop_spatial_sphere_hint": "Dragðu til að líta í kringum þig, skrunhjólið þysjar",
   "desktop_spatial_tracker_failed": "Ekki tókst að ræsa höfuðrakningu: músin færir sjónarhornið.",

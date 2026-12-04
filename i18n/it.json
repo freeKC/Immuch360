@@ -1739,6 +1739,7 @@
   "desktop_spatial_reverse": "Inverti la direzione",
   "desktop_spatial_reverse_subtitle": "La vista si sposta nel verso opposto",
   "desktop_spatial_sensitivity": "Intensità del movimento: {percent} %",
+  "desktop_spatial_sensitivity_subtitle": "Oltre il 100 %, la vista va oltre i due occhi della foto: i bordi degli oggetti vicini si allungano un po'",
   "desktop_spatial_setting_subtitle": "Le foto 3D, e i video 3D su Windows e macOS, acquistano profondità su uno schermo piatto: la vista si muove con la tua testa, con il mouse, da sola o con i tasti freccia",
   "desktop_spatial_sphere_hint": "Trascina per guardarti intorno; la rotellina regola lo zoom",
   "desktop_spatial_tracker_failed": "Impossibile avviare il tracciamento della testa: il mouse sposta la vista.",

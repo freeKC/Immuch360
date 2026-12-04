@@ -1100,6 +1100,7 @@
   "desktop_spatial_reverse": "Richtig umkehre",
   "desktop_spatial_reverse_subtitle": "D Aasicht bewegt sich i di anderi Richtig",
   "desktop_spatial_sensitivity": "Stärchi vo de Bewegig: {percent} %",
+  "desktop_spatial_sensitivity_subtitle": "Über 100 % gaht d Aasicht über di zwei Auge vom Foto use: D Ränder vo nöche Sache wärde chli zoge",
   "desktop_spatial_setting_subtitle": "3D-Fotos, und under Windows und macOS au 3D-Videos, überchömed Tüüfi uf emne flache Bildschirm: D Aasicht bewegt sich mit dim Chopf, de Muus, vo sälber oder mit de Pfiiltaste",
   "desktop_spatial_sphere_hint": "Zieh, zum dich umzluege, s Muusrad zoomt",
   "desktop_spatial_tracker_failed": "S Chopf-Tracking het nöd chöne starte: D Muus bewegt d Aasicht.",

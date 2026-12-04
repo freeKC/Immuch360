@@ -1536,6 +1536,7 @@
   "desktop_spatial_reverse": "Terbalikkan arah",
   "desktop_spatial_reverse_subtitle": "Paparan bergerak ke arah bertentangan",
   "desktop_spatial_sensitivity": "Kekuatan pergerakan: {percent} %",
+  "desktop_spatial_sensitivity_subtitle": "Melebihi 100 %, paparan melangkaui kedua-dua mata foto: tepi objek yang dekat sedikit meregang",
   "desktop_spatial_setting_subtitle": "Foto 3D, dan video 3D pada Windows dan macOS, mendapat kedalaman pada skrin rata: paparan bergerak mengikut kepala anda, tetikus, dengan sendirinya atau dengan kekunci anak panah",
   "desktop_spatial_sphere_hint": "Seret untuk melihat sekeliling, roda tetikus mengezum",
   "desktop_spatial_tracker_failed": "Penjejakan kepala tidak dapat dimulakan: tetikus menggerakkan paparan.",

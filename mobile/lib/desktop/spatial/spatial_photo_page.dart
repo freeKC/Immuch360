@@ -4,7 +4,8 @@
 // cannot be measured, the left eye shows as it is.
 //
 // What moves the view (viewer_position.dart), picked in the bar and kept in the settings:
-// - Mouse: the pointer across the picture; leaving the window glides the view back to its centre;
+// - Mouse: the pointer across the photo, its edges the ends of the range; leaving the window glides the view back to
+//   its centre;
 // - Automatic sway: a slow back and forth, no input;
 // - Keys only: the left and right arrows;
 // - Head (webcam): the head tracked by the webcam (head_position_source.dart), offered when this computer has the
@@ -453,6 +454,16 @@ class _SpatialPhotoPageState extends ConsumerState<SpatialPhotoPage> with Single
     ),
   );
 
+  /// The pointer at [local] on a picture of [size]: over a flat 3D photo it is measured over the photo, so that its
+  /// edges are the ends of the range (the bars beside it beyond them); over a 3D sphere, which fills the picture, over
+  /// the whole picture
+  void _pointerAt(Offset local, Size size, ui.Image frame) {
+    final area = _isSphere
+        ? Offset.zero & size
+        : spatialPhotoArea(Size(frame.width.toDouble(), frame.height.toDouble()), widget.layout, size);
+    _mouse?.pointerAt(local - area.topLeft, area.size);
+  }
+
   /// A 3D sphere: shown as the 360° viewer shows it
   bool get _isSphere => widget.layout.sphere != null;
 
@@ -532,7 +543,7 @@ class _SpatialPhotoPageState extends ConsumerState<SpatialPhotoPage> with Single
         builder: (context, constraints) => _sphereGestures(
           height: constraints.maxHeight,
           child: MouseRegion(
-            onHover: (event) => _mouse?.pointerAt(event.localPosition, constraints.biggest),
+            onHover: (event) => _pointerAt(event.localPosition, constraints.biggest, info.image),
             onExit: (_) => _mouse?.pointerLeft(),
             child: Stack(
               fit: StackFit.expand,

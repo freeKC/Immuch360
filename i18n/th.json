@@ -1722,6 +1722,7 @@
   "desktop_spatial_reverse": "กลับทิศทาง",
   "desktop_spatial_reverse_subtitle": "มุมมองจะเคลื่อนไปทางตรงกันข้าม",
   "desktop_spatial_sensitivity": "ความแรงของการเคลื่อนไหว: {percent} %",
+  "desktop_spatial_sensitivity_subtitle": "เกิน 100 % มุมมองจะไปไกลกว่าตาทั้งสองข้างของรูปภาพ: ขอบของวัตถุที่อยู่ใกล้จะยืดออกเล็กน้อย",
   "desktop_spatial_setting_subtitle": "ภาพ 3D และวิดีโอ 3D บน Windows และ macOS ได้ความลึกบนจอแบน: มุมมองเคลื่อนตามศีรษะของคุณ ตามเมาส์ เคลื่อนเอง หรือด้วยปุ่มลูกศร",
   "desktop_spatial_sphere_hint": "ลากเพื่อมองไปรอบ ๆ ล้อเมาส์ใช้ซูม",
   "desktop_spatial_tracker_failed": "เริ่มการติดตามศีรษะไม่ได้: เมาส์จะเลื่อนมุมมองแทน",

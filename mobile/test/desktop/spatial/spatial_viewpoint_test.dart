@@ -26,7 +26,31 @@ void main() {
       expect(spatialViewpointOf(0.5, sensitivity: 0.5), closeTo(0.5875, 1e-12));
       expect(spatialViewpointOf(0.5, reverse: true), closeTo(0.325, 1e-12));
       expect(spatialViewpointOf(3), 0.85);
-      expect(spatialViewpointOf(-0.6, sensitivity: 2), 0.15);
+      expect(spatialViewpointOf(-0.6, sensitivity: 2), closeTo(0.08, 1e-12));
+    });
+
+    test('the strength is the amplitude: 200 percent goes twice as far, beyond the eyes, and no further', () {
+      expect(spatialViewpointOf(1, sensitivity: 2), closeTo(1.2, 1e-12));
+      expect(spatialViewpointOf(-1, sensitivity: 2), closeTo(-0.2, 1e-12));
+      expect(spatialViewpointOf(3, sensitivity: 2), closeTo(1.2, 1e-12), reason: 'the end of the range is the end');
+      expect(spatialViewpointOf(0.5, sensitivity: 2), closeTo(0.85, 1e-12));
+      expect(spatialViewpointOf(-1, sensitivity: 2, reverse: true), closeTo(1.2, 1e-12));
+      expect(spatialViewpointOf(1.25, sensitivity: 1.25), closeTo(0.5 + 0.35 * 1.25, 1e-12));
+      // Below 100 percent, less motion, wherever the viewer is
+      expect(spatialViewpointOf(3, sensitivity: 0.5), closeTo(0.675, 1e-12));
+    });
+
+    test('at 100 percent every position gives the viewpoint of build 38, the head beyond its range included', () {
+      for (var i = -60; i <= 60; i++) {
+        final x = i / 20;
+        expect(spatialViewpointOf(x), closeTo((0.5 + 0.35 * x).clamp(0.15, 0.85), 1e-12), reason: 'x $x');
+        expect(spatialViewpointOf(x, reverse: true), closeTo((0.5 - 0.35 * x).clamp(0.15, 0.85), 1e-12));
+      }
+    });
+
+    test('the automatic sway scales with the strength like the other sources', () {
+      expect(spatialViewpointOf(SwayPositionSource.amplitude), closeTo(0.71, 1e-12));
+      expect(spatialViewpointOf(SwayPositionSource.amplitude, sensitivity: 2), closeTo(0.92, 1e-12));
     });
   });
 

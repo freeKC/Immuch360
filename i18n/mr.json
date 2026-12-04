@@ -1669,6 +1669,7 @@
   "desktop_spatial_reverse": "दिशा उलट करा",
   "desktop_spatial_reverse_subtitle": "दृश्य उलट दिशेने हलते",
   "desktop_spatial_sensitivity": "हालचालीची तीव्रता: {percent} %",
+  "desktop_spatial_sensitivity_subtitle": "100 % च्या वर दृश्य फोटोच्या दोन डोळ्यांच्या पलीकडे जाते: जवळच्या वस्तूंच्या कडा थोड्या ताणल्या जातात",
   "desktop_spatial_setting_subtitle": "3D फोटोंना, आणि Windows व macOS वर 3D व्हिडिओंना, सपाट स्क्रीनवर खोली मिळते: दृश्य तुमच्या डोक्याबरोबर, माउसने, आपोआप किंवा बाण कींनी हलते",
   "desktop_spatial_sphere_hint": "चहूकडे पाहण्यासाठी ओढा, माउस व्हील झूम करते",
   "desktop_spatial_tracker_failed": "डोक्याचा मागोवा सुरू होऊ शकला नाही: माउस दृश्य हलवतो.",

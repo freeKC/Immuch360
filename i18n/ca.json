@@ -1739,6 +1739,7 @@
   "desktop_spatial_reverse": "Inverteix el sentit",
   "desktop_spatial_reverse_subtitle": "La vista es mou en sentit contrari",
   "desktop_spatial_sensitivity": "Intensitat del moviment: {percent} %",
+  "desktop_spatial_sensitivity_subtitle": "Per sobre del 100 %, la vista va més enllà dels dos ulls de la foto: les vores dels objectes propers s'estiren una mica",
   "desktop_spatial_setting_subtitle": "Les fotos 3D, i els vídeos 3D a Windows i macOS, guanyen profunditat en una pantalla plana: la vista es mou amb el teu cap, amb el ratolí, sola o amb les fletxes del teclat",
   "desktop_spatial_sphere_hint": "Arrossega per mirar al voltant; la roda fa zoom",
   "desktop_spatial_tracker_failed": "No s’ha pogut iniciar el seguiment del cap: el ratolí mou la vista.",

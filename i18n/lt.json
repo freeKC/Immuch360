@@ -1727,6 +1727,7 @@
   "desktop_spatial_reverse": "Atvirkštinė kryptis",
   "desktop_spatial_reverse_subtitle": "Vaizdas juda priešinga kryptimi",
   "desktop_spatial_sensitivity": "Judesio stiprumas: {percent} %",
+  "desktop_spatial_sensitivity_subtitle": "Virš 100 % vaizdas išeina už abiejų nuotraukos akių: artimų daiktų kraštai šiek tiek ištempiami",
   "desktop_spatial_setting_subtitle": "3D nuotraukos, o Windows ir macOS sistemose ir 3D vaizdo įrašai, įgauna gylį plokščiame ekrane: vaizdas juda kartu su jūsų galva, pele, pats savaime arba rodyklių klavišais",
   "desktop_spatial_sphere_hint": "Vilkite, kad apsidairytumėte aplink; pelės ratukas keičia mastelį",
   "desktop_spatial_tracker_failed": "Nepavyko paleisti galvos sekimo: vaizdą judina pelė.",

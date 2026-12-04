@@ -1739,6 +1739,7 @@
   "desktop_spatial_reverse": "Đảo chiều",
   "desktop_spatial_reverse_subtitle": "Góc nhìn di chuyển theo chiều ngược lại",
   "desktop_spatial_sensitivity": "Cường độ chuyển động: {percent} %",
+  "desktop_spatial_sensitivity_subtitle": "Trên 100 %, góc nhìn vượt ra ngoài hai mắt của ảnh: mép của các vật ở gần bị kéo giãn một chút",
   "desktop_spatial_setting_subtitle": "Ảnh 3D, và video 3D trên Windows và macOS, có thêm chiều sâu trên màn hình phẳng: góc nhìn di chuyển theo đầu bạn, theo chuột, tự di chuyển hoặc bằng phím mũi tên",
   "desktop_spatial_sphere_hint": "Kéo để nhìn xung quanh, lăn con lăn chuột để thu phóng",
   "desktop_spatial_tracker_failed": "Không khởi động được tính năng theo dõi đầu: chuột sẽ di chuyển góc nhìn.",

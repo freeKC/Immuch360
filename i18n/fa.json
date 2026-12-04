@@ -1726,6 +1726,7 @@
   "desktop_spatial_reverse": "وارونه کردن جهت",
   "desktop_spatial_reverse_subtitle": "نما در جهت مخالف حرکت می‌کند",
   "desktop_spatial_sensitivity": "شدت حرکت: {percent} %",
+  "desktop_spatial_sensitivity_subtitle": "بالای 100 %، نما از دو چشم عکس فراتر می‌رود: لبه‌های اشیای نزدیک کمی کشیده می‌شوند",
   "desktop_spatial_setting_subtitle": "عکس‌های 3D، و ویدیوهای 3D در Windows و macOS، روی صفحهٔ تخت عمق پیدا می‌کنند: نما با سر شما، با ماوس، خودبه‌خود یا با کلیدهای جهت‌نما حرکت می‌کند",
   "desktop_spatial_sphere_hint": "برای نگاه کردن به اطراف بکشید؛ چرخ ماوس بزرگنمایی می‌کند",
   "desktop_spatial_tracker_failed": "ردیابی سر شروع نشد: ماوس نما را جابه‌جا می‌کند.",
