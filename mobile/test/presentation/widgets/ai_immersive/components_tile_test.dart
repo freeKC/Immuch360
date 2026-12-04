@@ -1,6 +1,6 @@
 // The tile of the AI components in the settings: the sizes before the installation (from the catalogue) and after (the
-// space the folder takes), the licence link, the removal refused while a conversion runs (and the offer to cancel it),
-// "space freed at the next start" for a file the system keeps, and Remove all.
+// space the folder takes), the licence link, the one question before any removal (what goes, its size, the conversion
+// it cancels when one runs), "space freed at the next start" for a file the system keeps, and Remove all.
 
 import 'dart:io';
 
@@ -27,6 +27,7 @@ void main() {
 
   setUp(() {
     service = FakeAiComponentsService();
+    service.inUse = () => service.converting;
     cancelled = 0;
   });
 
@@ -58,6 +59,14 @@ void main() {
       await tester.pump();
     }
   }
+
+  /// The answer to the question a Remove asks first
+  Future<void> answer(WidgetTester tester, {required bool remove}) async {
+    await tester.tap(find.byKey(Key(remove ? 'ai_components_remove_confirm' : 'ai_components_remove_cancel')));
+    await tester.pumpAndSettle();
+  }
+
+  const conversion = 'A conversion is running: Remove cancels it first.';
 
   String sizes(AiComponent component) =>
       '${formatBytes(AiComponentsService.downloadBytesOf([component]))} to download, '
@@ -145,7 +154,41 @@ void main() {
     expect(find.text('BSD-3-Clause'), findsOneWidget);
   });
 
-  testWidgets('a removal refused while a conversion runs asks to cancel it, then removes', (tester) async {
+  // The audit of desktop build 39 (4 Dec 2026): a Remove deleted gigabytes without a question
+  testWidgets('Remove asks first, naming the component and its size; Cancel removes nothing, Remove removes it', (
+    tester,
+  ) async {
+    service
+      ..setStatus(model, const AiComponentStatus(AiComponentState.installed))
+      ..space = AiComponentsService.diskBytesOf([model]);
+    await pumpTile(tester);
+
+    await tester.tap(find.byKey(Key('ai_component_remove_${model.id}')));
+    await tester.pumpAndSettle();
+    final size = formatBytes(AiComponentsService.diskBytesOf([model]));
+    expect(
+      find.text('Remove Depth Anything V2 Small ($size) from this device? You can download it again later.'),
+      findsOneWidget,
+    );
+    expect(find.text(conversion), findsNothing);
+    expect(service.removals, isEmpty, reason: 'nothing goes before the answer');
+    expect(tester.widget<TextButton>(find.byKey(const Key('ai_components_remove_cancel'))).autofocus, isTrue);
+
+    await answer(tester, remove: false);
+    expect(service.removals, isEmpty);
+    expect(service.statusOf(model).state, AiComponentState.installed);
+
+    await tester.tap(find.byKey(Key('ai_component_remove_${model.id}')));
+    await tester.pumpAndSettle();
+    await answer(tester, remove: true);
+    expect(service.removals, [model.id]);
+    expect(service.statusOf(model).state, AiComponentState.notInstalled);
+    expect(inRow(model, find.text('Not installed')), findsOneWidget);
+  });
+
+  testWidgets('while a conversion runs, the one question says Remove cancels it; Cancel leaves it running', (
+    tester,
+  ) async {
     service
       ..setStatus(runtime, const AiComponentStatus(AiComponentState.installed))
       ..setStatus(model, const AiComponentStatus(AiComponentState.installed))
@@ -153,25 +196,24 @@ void main() {
       ..converting = true;
     await pumpTile(tester);
 
-    // No: the conversion goes on, nothing is removed
+    // Cancel: the conversion goes on, nothing is removed
     await tester.tap(find.byKey(Key('ai_component_remove_${model.id}')));
     await tester.pumpAndSettle();
-    expect(find.text('A conversion is running. Cancel it to remove the components?'), findsOneWidget);
-    await tester.tap(find.text('No'));
-    await tester.pumpAndSettle();
+    expect(find.text(conversion), findsOneWidget);
+    await answer(tester, remove: false);
 
     expect(cancelled, 0);
-    expect(service.removals, [model.id]);
+    expect(service.removals, isEmpty);
     expect(service.statusOf(model).state, AiComponentState.installed);
 
-    // Yes: the conversions are cancelled, then the model goes
+    // Remove: the conversions are cancelled, then the model goes, with no other question
     await tester.tap(find.byKey(Key('ai_component_remove_${model.id}')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('ai_components_cancel_conversions')));
-    await tester.pumpAndSettle();
+    await answer(tester, remove: true);
 
     expect(cancelled, 1);
-    expect(service.removals, [model.id, model.id, model.id]);
+    expect(service.removals, [model.id]);
+    expect(find.byType(AlertDialog), findsNothing, reason: 'one question, never two in a row');
     expect(service.statusOf(model).state, AiComponentState.notInstalled);
     expect(inRow(model, find.text('Not installed')), findsOneWidget);
     expect(find.text('Total: ${formatBytes(AiComponentsService.diskBytesOf([runtime]))}'), findsOneWidget);
@@ -188,15 +230,37 @@ void main() {
 
     await tester.tap(find.byKey(Key('ai_component_remove_${model.id}')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('ai_components_cancel_conversions')));
-    await tester.pumpAndSettle();
+    await answer(tester, remove: true);
 
     expect(cancelled, 1);
-    expect(service.removals, [model.id, model.id], reason: 'one more try after the cancel, no loop');
+    expect(service.removals, [model.id], reason: 'one try after the cancel, no loop');
     final message = find.descendant(of: find.byType(SnackBar), matching: find.byType(Text));
     expect(tester.widget<Text>(message).data, 'The conversion is still stopping. Try again in a moment.');
-    expect(find.text('A conversion is running. Cancel it to remove the components?'), findsNothing);
+    expect(find.byType(AlertDialog), findsNothing);
     expect(service.statusOf(model).state, AiComponentState.installed);
+  });
+
+  testWidgets('a conversion that starts while the question is open is named before anything is cancelled', (
+    tester,
+  ) async {
+    service
+      ..setStatus(model, const AiComponentStatus(AiComponentState.installed))
+      ..space = AiComponentsService.diskBytesOf([model]);
+    await pumpTile(tester);
+
+    await tester.tap(find.byKey(Key('ai_component_remove_${model.id}')));
+    await tester.pumpAndSettle();
+    expect(find.text(conversion), findsNothing);
+    service.converting = true;
+    await answer(tester, remove: true);
+
+    expect(cancelled, 0, reason: 'never cancelled unasked');
+    expect(service.removals, isEmpty);
+    expect(find.text(conversion), findsOneWidget);
+    await answer(tester, remove: true);
+    expect(cancelled, 1);
+    expect(service.removals, [model.id]);
+    expect(service.statusOf(model).state, AiComponentState.notInstalled);
   });
 
   testWidgets('a file the system keeps: "space freed at the next start", on the row and in a message', (tester) async {
@@ -207,6 +271,8 @@ void main() {
     await pumpTile(tester);
 
     await tester.tap(find.byKey(Key('ai_component_remove_${runtime.id}')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('ai_components_remove_confirm')));
     await tester.pump();
 
     expect(find.descendant(of: find.byType(SnackBar), matching: find.text('Space freed at the next start')), findsOne);
@@ -215,7 +281,9 @@ void main() {
     expect(find.byKey(Key('ai_component_remove_${runtime.id}')), findsNothing);
   });
 
-  testWidgets('Remove all removes every component; a list that cannot be written is said', (tester) async {
+  testWidgets('Remove all asks first with the space taken, then removes every component; a failed list is said', (
+    tester,
+  ) async {
     service
       ..setStatus(runtime, const AiComponentStatus(AiComponentState.installed))
       ..setStatus(model, const AiComponentStatus(AiComponentState.installed))
@@ -224,6 +292,19 @@ void main() {
     await pumpTile(tester);
 
     await tester.tap(find.byKey(const Key('ai_components_remove_all')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'Remove all AI components (${formatBytes(service.space)}) from this device? You can download them again later.',
+      ),
+      findsOneWidget,
+    );
+    await answer(tester, remove: false);
+    expect(service.removals, isEmpty);
+
+    await tester.tap(find.byKey(const Key('ai_components_remove_all')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('ai_components_remove_confirm')));
     await tester.pump();
 
     expect(find.text('Not removed: the list of the components could not be written'), findsOneWidget);
@@ -233,6 +314,7 @@ void main() {
     service.removeOutcome = AiRemoveOutcome.removed;
     await tester.tap(find.byKey(const Key('ai_components_remove_all')));
     await tester.pumpAndSettle();
+    await answer(tester, remove: true);
 
     expect(service.removals, [null, null]);
     expect(find.text('Not installed'), findsNWidgets(2));

@@ -1,8 +1,8 @@
 // The tile of the AI components of a computer, by group of features (design-final 2026-10-27, sections 7.1 and 9.1):
 // "3D photos", "3D scenes" and "360° panoramas" (offered since ai-components-3 was published) with the size of what
 // each needs (a shared component counted in each), each component under the first group that needs it, Download and
-// Remove by group, Remove only where it would remove something, a shared component that stays said as such, and every
-// button greyed while the components are being moved.
+// Remove by group, Remove only where it would remove something and only after its question, a shared component that
+// stays said as such, and every button greyed while the components are being moved.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -28,6 +28,7 @@ void main() {
 
   setUp(() {
     service = FakeAiComponentsService();
+    service.inUse = () => service.converting;
     cancelled = 0;
   });
 
@@ -51,6 +52,12 @@ void main() {
 
   Finder inGroup(AiFeatureGroup group, Finder finder) =>
       find.descendant(of: find.byKey(Key('ai_components_group_${group.name}')), matching: finder);
+
+  /// The answer to the question a Remove asks first
+  Future<void> answer(WidgetTester tester, {required bool remove}) async {
+    await tester.tap(find.byKey(Key(remove ? 'ai_components_remove_confirm' : 'ai_components_remove_cancel')));
+    await tester.pumpAndSettle();
+  }
 
   void installed(List<AiComponent> components) {
     for (final component in components) {
@@ -140,7 +147,10 @@ void main() {
       expect(inEnhance(find.text('Download')), findsNothing, reason: 'downloaded by Enhance (AI) itself');
     });
 
-    testWidgets('an installed one is removed on its own; one not installed has no Remove', (tester) async {
+    // The audit of desktop build 39 (4 Dec 2026): these Removes deleted gigabytes without a question
+    testWidgets('an installed one is removed on its own after its question; one not installed has no Remove', (
+      tester,
+    ) async {
       installed([seedVr2DitComponent]);
       await pumpTile(tester, enhance: enhance);
 
@@ -148,11 +158,22 @@ void main() {
       await tester.ensureVisible(find.byKey(Key('ai_component_remove_${seedVr2DitComponent.id}')));
       await tester.tap(find.byKey(Key('ai_component_remove_${seedVr2DitComponent.id}')));
       await tester.pumpAndSettle();
+      final size = formatBytes(AiComponentsService.diskBytesOf([seedVr2DitComponent]));
+      expect(
+        find.text('Remove ${seedVr2DitComponent.title} ($size) from this device? You can download it again later.'),
+        findsOneWidget,
+      );
+      await answer(tester, remove: false);
+      expect(service.removals, isEmpty, reason: 'Cancel removes nothing');
+      expect(service.statusOf(seedVr2DitComponent).state, AiComponentState.installed);
 
+      await tester.tap(find.byKey(Key('ai_component_remove_${seedVr2DitComponent.id}')));
+      await tester.pumpAndSettle();
+      await answer(tester, remove: true);
       expect(service.removals, [seedVr2DitComponent.id]);
     });
 
-    testWidgets('a removal refused while a conversion runs asks to cancel it first', (tester) async {
+    testWidgets('while a conversion runs, its one question cancels it, then removes', (tester) async {
       installed([seedVr2DitComponent]);
       service.converting = true;
       await pumpTile(tester, enhance: enhance);
@@ -160,11 +181,12 @@ void main() {
       await tester.ensureVisible(find.byKey(Key('ai_component_remove_${seedVr2DitComponent.id}')));
       await tester.tap(find.byKey(Key('ai_component_remove_${seedVr2DitComponent.id}')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('ai_components_cancel_conversions')));
-      await tester.pumpAndSettle();
+      expect(find.text('A conversion is running: Remove cancels it first.'), findsOneWidget);
+      await answer(tester, remove: true);
 
       expect(cancelled, 1);
-      expect(service.removals, [seedVr2DitComponent.id, seedVr2DitComponent.id]);
+      expect(service.removals, [seedVr2DitComponent.id]);
+      expect(find.byType(AlertDialog), findsNothing, reason: 'one question, never two in a row');
     });
   });
 
@@ -193,6 +215,18 @@ void main() {
 
       await tester.tap(find.byKey(const Key('ai_components_group_remove_scenes')));
       await tester.pumpAndSettle();
+      // ONNX Runtime stays for the 3D photos: the size is that of what goes
+      final size = formatBytes(AiComponentsService.diskBytesOf([moge, lama]));
+      expect(
+        find.text('Remove the components of 3D scenes ($size) from this device? You can download them again later.'),
+        findsOneWidget,
+      );
+      await answer(tester, remove: false);
+      expect(service.groupRemovals, isEmpty, reason: 'Cancel removes nothing');
+
+      await tester.tap(find.byKey(const Key('ai_components_group_remove_scenes')));
+      await tester.pumpAndSettle();
+      await answer(tester, remove: true);
 
       expect(service.groupRemovals, [AiFeatureGroup.scenes]);
       expect(service.statusOf(moge).state, AiComponentState.notInstalled);
@@ -212,6 +246,7 @@ void main() {
 
     await tester.tap(find.byKey(const Key('ai_components_group_remove_scenes')));
     await tester.pumpAndSettle();
+    await answer(tester, remove: true);
     expect(service.statusOf(runtime).state, AiComponentState.notInstalled, reason: 'no other group keeps it');
     expect(find.byKey(const Key('ai_components_group_remove_photos')), findsNothing);
   });
@@ -233,18 +268,18 @@ void main() {
     expect(tester.widget<IconButton>(find.byKey(const Key('ai_components_group_remove_photos'))).onPressed, isNotNull);
   });
 
-  testWidgets('a removal refused while a conversion runs offers to cancel it, then removes', (tester) async {
+  testWidgets('while a conversion runs, the question of a group cancels it, then removes', (tester) async {
     installed([runtime, depth, moge, lama]);
     service.converting = true;
     await pumpTile(tester);
 
     await tester.tap(find.byKey(const Key('ai_components_group_remove_photos')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('ai_components_cancel_conversions')));
-    await tester.pumpAndSettle();
+    expect(find.text('A conversion is running: Remove cancels it first.'), findsOneWidget);
+    await answer(tester, remove: true);
 
     expect(cancelled, 1);
-    expect(service.groupRemovals, [AiFeatureGroup.photos, AiFeatureGroup.photos]);
+    expect(service.groupRemovals, [AiFeatureGroup.photos]);
     expect(service.statusOf(depth).state, AiComponentState.notInstalled);
     // The scenes keep ONNX Runtime
     expect(service.statusOf(runtime).state, AiComponentState.installed);
