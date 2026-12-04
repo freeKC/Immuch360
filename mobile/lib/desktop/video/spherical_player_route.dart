@@ -221,6 +221,10 @@ class DesktopSphericalPlayerPageState extends ConsumerState<DesktopSphericalPlay
   PlaybackEngine? _rendererEngine;
   SphereRendererSettings _settings = const SphereRendererSettings();
 
+  /// Whether renderer C took the sphere once on this page: only then may a fall to the flat view offer it again
+  /// ([_canRetrySphere]); a refusal at the open is the computer's, and would only come again
+  bool _sphereAttached = false;
+
   /// Why the probe went down a tier, kept with the tier it then keeps
   String? _stepDownReason;
   String? _appVersion;
@@ -611,6 +615,7 @@ class DesktopSphericalPlayerPageState extends ConsumerState<DesktopSphericalPlay
       // tier the probe kept for that kind (_tierForThisVideo)
       _startTier = attached.tier;
     }
+    _sphereAttached = true;
     _setRendering(SphereRendering.plugin(attached.tier!));
     // The table of the video, kept by the page, goes to this renderer (a new player of the chain has a new one)
     unawaited(_applyStabilization());
@@ -1142,10 +1147,12 @@ class DesktopSphericalPlayerPageState extends ConsumerState<DesktopSphericalPlay
 
   /// The view fell to the flat frame where renderer C draws (refused, or not keeping up at the lowest tier), for a video
   /// played by one player: the user may ask for the sphere again (issue 26: once flat, nothing brought it back until
-  /// the video was opened again). A raw file of two streams goes down its own chain instead.
+  /// the video was opened again). A raw file of two streams goes down its own chain instead; a sphere refused at the
+  /// open was never drawn here, and is not offered.
   bool get _canRetrySphere {
     final reason = _rendering?.flatReason;
     return (reason == FlatReason.tooSlow || reason == FlatReason.refused) &&
+        _sphereAttached &&
         _pluginHere &&
         _rendererEngine != null &&
         _step == null;

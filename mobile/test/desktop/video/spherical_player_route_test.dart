@@ -1257,6 +1257,19 @@ void main() {
     await close(tester);
   });
 
+  // A refusal at the open is the computer's (an OpenGL ES 2.0 context, a software renderer of Linux): the sphere was
+  // never drawn, and a click would only be refused again
+  testWidgets('a sphere renderer C refused at the open offers no way back to a sphere it never drew', (tester) async {
+    await pumpLauncher(
+      tester,
+      const SphericalPlayerArgs(url: '/videos/sphere.mp4', title: 'sphere.mp4'),
+      refuse: 'OpenGL ES 2.0 context: renderer C needs ES 3.0',
+    );
+    expect(page(tester).rendering, const SphereRendering.flat(FlatReason.refused));
+    expect(find.byKey(const Key('spherical_retry_360')), findsNothing);
+    await close(tester);
+  });
+
   testWidgets('renderer C attached but draws nothing while the video plays: flat with the message', (tester) async {
     await pumpLauncher(tester, const SphericalPlayerArgs(url: '/videos/sphere.mp4', title: 'sphere.mp4'));
     channel.counts = () => _second(frames: 0, failed: 30, error: 'shader: ERROR: 0:12: syntax error');
