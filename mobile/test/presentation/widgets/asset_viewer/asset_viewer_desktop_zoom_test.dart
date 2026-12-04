@@ -214,6 +214,42 @@ void main() {
     });
   });
 
+  // The audit of desktop build 39 (4 Dec 2026): the first move of the mouse brought back the bars a zoom had hidden
+  testWidgets('a computer: zoomed in, the mouse leaves the bars hidden and a click shows them; whole, a move does', (
+    tester,
+  ) async {
+    await onWindows(() async {
+      final (container, _) = await pumpViewer(tester);
+      bool showing() => container.read(assetViewerProvider).showingControls;
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: const Offset(400, 300));
+      await press(tester, LogicalKeyboardKey.digit1, character: '1');
+      expect(container.read(assetViewerProvider).isZoomed, isTrue);
+      expect(showing(), isFalse);
+
+      await mouse.moveBy(const Offset(60, 20));
+      await settle(tester);
+      await mouse.moveBy(const Offset(-120, 10));
+      await settle(tester);
+      expect(showing(), isFalse, reason: 'the zoom hid them for the photo');
+
+      await tester.tapAt(const Offset(340, 330), kind: PointerDeviceKind.mouse);
+      await tester.pump(kDoubleTapTimeout);
+      await settle(tester);
+      expect(showing(), isTrue, reason: 'a click shows them, as in desktop build 38');
+      container.read(assetViewerProvider.notifier).setControls(false);
+      await settle(tester);
+
+      await press(tester, LogicalKeyboardKey.digit0, character: '0');
+      expect(container.read(assetViewerProvider).isZoomed, isFalse);
+      await mouse.moveBy(const Offset(60, 0));
+      await settle(tester);
+      expect(showing(), isTrue, reason: 'whole again, the mouse brings them back');
+      await tester.pumpWidget(const SizedBox());
+    });
+  });
+
   testWidgets('a computer: Escape shows a zoomed photo whole first, then goes on to the window', (tester) async {
     await onWindows(() async {
       final (_, zoom) = await pumpViewer(tester);

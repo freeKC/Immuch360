@@ -177,6 +177,72 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
+  // The audit of desktop build 39 (4 Dec 2026): a photo had no timer, its bars once back stayed for good
+  testWidgets('the bars of a photo hide again once the mouse rests 5 s, never while it rests on a bar', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    final container = await pumpViewer(tester);
+    bool showing() => container.read(assetViewerProvider).showingControls;
+    final mouse = await hover(tester);
+    expect(showing(), isTrue);
+
+    await tester.pump(const Duration(seconds: 4));
+    tester.takeException();
+    expect(showing(), isTrue, reason: 'the mouse rested less than 5 s');
+    await mouse.moveBy(const Offset(30, 0));
+    await tester.pump(const Duration(seconds: 4));
+    tester.takeException();
+    expect(showing(), isTrue, reason: 'a move counts the 5 s again');
+    await tester.pump(const Duration(seconds: 2));
+    tester.takeException();
+    expect(showing(), isFalse);
+
+    await mouse.moveBy(const Offset(40, 0));
+    await tester.pump();
+    expect(showing(), isTrue);
+    await mouse.moveTo(tester.getCenter(find.byType(ViewerTopAppBar)));
+    await tester.pump(const Duration(seconds: 12));
+    tester.takeException();
+    expect(showing(), isTrue, reason: 'the mouse rests on a bar');
+
+    await mouse.moveTo(tester.getCenter(find.byType(AssetViewer)));
+    await tester.pump(const Duration(seconds: 6));
+    tester.takeException();
+    expect(showing(), isFalse, reason: 'off the bars, 5 s after the last move');
+
+    await tester.pump(const Duration(seconds: 4));
+    tester.takeException();
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('bars a click hid on a photo come back with a move of the mouse, then hide again after 5 s', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    final container = await pumpViewer(tester);
+    bool showing() => container.read(assetViewerProvider).showingControls;
+    final mouse = await hover(tester);
+
+    // A click on the photo hides them (AssetPage toggles the controls)
+    container.read(assetViewerProvider.notifier).toggleControls();
+    await tester.pump();
+    expect(showing(), isFalse);
+    await mouse.moveBy(const Offset(2, 3));
+    await tester.pump(const Duration(seconds: 10));
+    tester.takeException();
+    expect(showing(), isFalse, reason: 'hidden by a click, they stay while the mouse rests');
+
+    await mouse.moveBy(const Offset(40, 0));
+    await tester.pump();
+    expect(showing(), isTrue);
+    await tester.pump(const Duration(seconds: 6));
+    tester.takeException();
+    expect(showing(), isFalse);
+
+    await tester.pump(const Duration(seconds: 4));
+    tester.takeException();
+    debugDefaultTargetPlatformOverride = null;
+  });
+
   testWidgets('the viewer of a computer knows when the mouse rests on its bars, and counts its moves', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     final container = await pumpViewer(tester);
