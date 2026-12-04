@@ -106,6 +106,10 @@ void main() {
       overrides: overrides,
       expectSettle: false,
     );
+    // The page goes before tearDown clears the settings, also when the test failed: a failed test leaves its tree
+    // mounted, and the clear woke the settings stream of that tree, whose query held the database for ever, so the
+    // next test hung in its setUp
+    addTearDown(() => tester.pumpWidget(const SizedBox.shrink()));
     // The shader and the depth come in futures
     await tester.pump();
     await tester.pump();
