@@ -22,6 +22,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:immich_mobile/constants/enums.dart';
 import 'package:immich_mobile/desktop/video/desktop_video_setup.dart';
+import 'package:immich_mobile/desktop/video/spherical_start.dart';
 import 'package:immich_mobile/desktop/window/desktop_shortcuts.dart';
 import 'package:immich_mobile/desktop/window/desktop_trackpad_pinch.dart';
 import 'package:immich_mobile/desktop/window/full_screen.dart';
@@ -95,6 +96,9 @@ final _log = Logger('PanoramaViewer');
 /// until the user picks another layout or coverage. The coverage the user picked is remembered for the asset, see
 /// [SphericalVideoSession].
 ///
+/// On a computer the 360° player starts where the viewer's player was, from its start for a video that ended (see
+/// [SphericalStarts]).
+///
 /// A raw video of a 360° camera (see [rawMediaKindProvider]) goes with the rawProjection JSON of its plan (see
 /// [RawVideoResolver]): the tracks to decode, the other file of a split pair, and the calibration or the cube faces
 /// the player maps on the sphere itself, one picture over the whole sphere. One that does not open (the other file of
@@ -123,6 +127,10 @@ Future<void> openPanoramaVideo(BuildContext context, WidgetRef ref, BaseAsset as
   final probeService = ref.read(sphericalProbeServiceProvider);
   final storage = ref.read(storageRepositoryProvider);
   final player = ref.read(videoPlayerProvider(asset.id).notifier);
+  // The 360° player of a computer carries on from where the viewer's player is, unless it reached the end
+  // (spherical_start.dart); read here with the rest, before the first await
+  final playback = ref.read(videoPlayerProvider(asset.id));
+  final startAt = playback.status == VideoPlaybackStatus.completed ? Duration.zero : playback.position;
   final videoSources = ref.read(videoSourceServiceProvider);
   final policy = ref.read(appConfigProvider).viewer.videoSourcePolicy;
   final rawKind = ref.read(rawMediaKindProvider(asset));
@@ -205,6 +213,7 @@ Future<void> openPanoramaVideo(BuildContext context, WidgetRef ref, BaseAsset as
       await warnOfTwoRawStreams(plan, videoSources, messenger, t);
     }
     final url = plan?.url ?? source.url;
+    SphericalStarts.instance.post(url, startAt);
     await openStabilizedSphericalVideo(
       api: api,
       session: session,

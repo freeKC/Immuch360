@@ -382,6 +382,17 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('the video starts where the viewer was when the user switched to the 360° view', (tester) async {
+    await pumpLauncher(
+      tester,
+      const SphericalPlayerArgs(url: '/videos/sphere.mp4', title: 'sphere.mp4', startAt: Duration(seconds: 7)),
+    );
+    final engine = players.made.single;
+    expect(engine.calls, contains('open /videos/sphere.mp4 at 7000'));
+    expect(engine.calls.last, 'play');
+    await close(tester);
+  });
+
   testWidgets('a drag turns the view through the plugin, never through mpv', (tester) async {
     await pumpLauncher(tester, const SphericalPlayerArgs(url: '/videos/sphere.mp4', title: 'sphere.mp4'));
     channel.views.clear();

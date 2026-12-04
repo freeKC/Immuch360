@@ -10,16 +10,26 @@ import 'package:flutter/widgets.dart';
 import 'package:immich_mobile/desktop/video/desktop_stabilization.dart';
 import 'package:immich_mobile/desktop/video/desktop_video_setup.dart';
 import 'package:immich_mobile/desktop/video/spherical_player_route.dart';
+import 'package:immich_mobile/desktop/video/spherical_start.dart';
 import 'package:immich_mobile/platform/spherical_video_api.g.dart';
 
 class DesktopSphericalVideoApi implements SphericalVideoApi {
   /// [navigator] gives the root navigator of the app (the router's), null when there is none yet; [stabilization]
-  /// keeps what Flutter says of the stabilisation of each video until its player reads it
-  DesktopSphericalVideoApi({this.navigator, DesktopStabilizationInbox? stabilization})
-    : stabilization = stabilization ?? DesktopStabilizationInbox.instance;
+  /// keeps what Flutter says of the stabilisation of each video until its player reads it; [starts] where the viewer
+  /// was when the user switched to the 360° view (spherical_start.dart); [route] the route of the player, the tests' own
+  DesktopSphericalVideoApi({
+    this.navigator,
+    DesktopStabilizationInbox? stabilization,
+    SphericalStarts? starts,
+    Route<void> Function(SphericalPlayerArgs args)? route,
+  }) : stabilization = stabilization ?? DesktopStabilizationInbox.instance,
+       starts = starts ?? SphericalStarts.instance,
+       route = route ?? DesktopSphericalPlayerPage.route;
 
   final GlobalKey<NavigatorState>? Function()? navigator;
   final DesktopStabilizationInbox stabilization;
+  final SphericalStarts starts;
+  final Route<void> Function(SphericalPlayerArgs args) route;
 
   @override
   // ignore: non_constant_identifier_names
@@ -50,7 +60,7 @@ class DesktopSphericalVideoApi implements SphericalVideoApi {
     // Not awaited: the route's future ends when it closes, the native open returns once the player started
     unawaited(
       state.push(
-        DesktopSphericalPlayerPage.route(
+        route(
           SphericalPlayerArgs(
             url: url,
             title: title,
@@ -59,6 +69,7 @@ class DesktopSphericalVideoApi implements SphericalVideoApi {
             fallbackUrl: fallbackUrl,
             rawProjection: rawProjection,
             errorMessage: errorMessage,
+            startAt: starts.take(url),
           ),
         ),
       ),

@@ -82,6 +82,7 @@ class SphericalPlayerArgs {
     this.fallbackUrl,
     this.rawProjection,
     this.errorMessage,
+    this.startAt,
   });
 
   /// A file:// URI of this computer, a path, a media bridge URL or a URL of the Immich server
@@ -98,6 +99,10 @@ class SphericalPlayerArgs {
 
   /// The translated "unable to play" text the caller gave, null for the app's own
   final String? errorMessage;
+
+  /// Where the video starts: where the viewer's player was when the user switched to the 360° view (spherical_start.dart),
+  /// null for its beginning
+  final Duration? startAt;
 }
 
 /// The source of the controller for [url]: a file of this computer for file:// URIs and paths, else a network URL
@@ -474,7 +479,7 @@ class DesktopSphericalPlayerPageState extends ConsumerState<DesktopSphericalPlay
       url = step.url;
       _log.info('Raw file: $step');
     }
-    await _controller.loadVideoSource(sphericalVideoSource(url));
+    await _controller.loadVideoSource(sphericalVideoSource(url), startAt: widget.args.startAt);
   }
 
   /// The first step of a raw file of two streams (see raw_two_streams.dart), null for any other video

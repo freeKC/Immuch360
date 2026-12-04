@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:immich_mobile/desktop/video/spherical_start.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -793,6 +794,42 @@ void main() {
       ]);
       expect(router.current.name, isNot(PanoramaViewerRoute.name), reason: 'the photo viewer is for images only');
       verifyNever(() => storage.getFileForAsset(any()));
+    });
+
+    // The Windows session of 1 Dec 2026 (queue, desktop build 39): the 360° player of a computer started the video
+    // again from 0:00
+    testWidgets('carries a video on in the 360° player of a computer from where the viewer plays it', (tester) async {
+      for (final (status, expected) in [
+        (VideoPlaybackStatus.playing, 12000),
+        (VideoPlaybackStatus.paused, 12000),
+        (VideoPlaybackStatus.completed, 0),
+      ]) {
+        calls.clear();
+        clearInteractions(sphericalVideoApi);
+        final asset = owned(type: .video);
+        await pumpTopBar(
+          tester,
+          asset,
+          projectionType: .equirectangular,
+          panoramaVideoSupported: true,
+          playerState: VideoPlayerState(
+            position: const Duration(seconds: 12),
+            duration: const Duration(minutes: 1),
+            status: status,
+          ),
+        );
+        // The video viewer keeps its player alive meanwhile
+        final container = ProviderScope.containerOf(tester.element(find.byType(ViewerTopAppBar)));
+        final subscription = container.listen(videoPlayerProvider(asset.id), (_, _) {});
+
+        await tester.tap(panoramaButton);
+        await tester.pumpAndSettle();
+
+        expect(calls, ['suspend', 'open']);
+        final url = '${PresentationContext.serverEndpoint}/assets/${asset.id}/video/playback';
+        expect(SphericalStarts.instance.take(url)?.inMilliseconds, expected, reason: '$status');
+        subscription.close();
+      }
     });
 
     testWidgets('plays the copy on the phone in the native 360° player, like the viewer', (tester) async {
