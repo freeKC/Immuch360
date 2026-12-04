@@ -2,6 +2,7 @@
 // splat scene wrap right after "D:", the rest of the path on the next line. A long path now wraps after one of its
 // folders, never after the drive, and what is copied is the path as it is.
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
