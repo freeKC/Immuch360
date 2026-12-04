@@ -38,8 +38,8 @@
 // scene" or "Video to splat scene", named "salon (150 photos)": its steps in words with their counts ("Placing the
 // photos in 3D: matching, block 4 of 9", "Training the splat" with "step 12,400 of 20,000, about 3 min left"), then
 // "Done: 150,000 gaussians, 3.4 MiB, from 150 of 150 photos", the photos COLMAP could not place, the blurred frames of a
-// video, the .ply kept for other 3D apps, Open folder and "How to open it in the headset". No View and no Delete: the
-// computer shows no splat scene, and a .spz carries no XMP to tell it is ours.
+// video, the .ply kept for other 3D apps, View (the app's own splat viewer, splat_viewer_launch.dart), Open folder and
+// "How to open it in the headset". No Delete: a .spz carries no XMP to tell it is ours.
 //
 // A 3D video (release 49, store/m2/release-49/lots/video3d-plan.md, section 4.5): "2D video to 3D side by side
 // (experimental)", its frames done of all with its pace and its segment ("1,200 of 5,400 frames, 0.85 a second  •
@@ -84,6 +84,7 @@ import 'package:immich_mobile/domain/models/ai_immersive/stereo_photo_xmp.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/presentation/widgets/images/thumbnail.widget.dart';
+import 'package:immich_mobile/presentation/widgets/splat/splat_viewer_launch.dart';
 import 'package:immich_mobile/routing/router.dart';
 import 'package:immich_mobile/utils/bytes_units.dart';
 import 'package:logging/logging.dart';
@@ -1192,13 +1193,19 @@ class _JobRowState extends ConsumerState<_JobRow> {
             onPressed: () => ref.read(scenePreviewOpenerProvider)(context, written),
             child: Text(t.ai_immersive_preview_3d),
           ),
+        // A splat scene opens in the app's own splat viewer, a window of its own: the panel stays
+        if (splat)
+          TextButton(
+            key: const Key('ai_job_splat_view'),
+            onPressed: () => unawaited(ref.read(splatSceneViewerProvider)(context, ref, written)),
+            child: Text(t.view),
+          ),
         TextButton(
           key: const Key('ai_job_open_folder'),
           onPressed: () => unawaited(ref.read(conversionFolderOpenerProvider)(p.dirname(written))),
           child: Text(t.ai_immersive_open_folder),
         ),
-        // A splat scene has no viewer on the computer, and a .spz carries no XMP that tells it is ours: the headset
-        // opens it, its folder holds it
+        // A .spz carries no XMP that tells it is ours: no Delete; the headset opens it from a folder it sees
         if (splat)
           TextButton(
             key: const Key('ai_job_splat_headset'),
@@ -1405,6 +1412,13 @@ final shareVersionViewerProvider = Provider<void Function(BuildContext context, 
       _log.warning('The page of $path could not be opened: $error');
     }
   },
+);
+
+/// Opens the splat scene written at [path] in the app's own splat viewer, the way a splat file of Network shares opens;
+/// replaced in tests
+final splatSceneViewerProvider = Provider<Future<void> Function(BuildContext context, WidgetRef ref, String path)>(
+  (ref) =>
+      (context, widgetRef, path) => openSplatFile(context, widgetRef, (sourceId: null, path: path, size: null)),
 );
 
 /// The thumbnail of the photo of a job; replaced in tests
