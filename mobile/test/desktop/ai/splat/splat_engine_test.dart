@@ -749,7 +749,7 @@ void main() {
     expect(progress.where((x) => x.stage == ImmersiveStage.reading).map((x) => x.leftOut).toSet(), {null});
     final after = progress.where((x) => x.stage.index >= ImmersiveStage.features.index);
     expect(after, isNotEmpty);
-    expect(after.map((x) => x.leftOut).toSet(), {const SplatLeftOut(10, 50)});
+    expect(after.map((x) => x.leftOut).toSet(), {const SplatBlurred(10, 50)});
     await result.afterSaved!();
   }, skip: _skip());
 

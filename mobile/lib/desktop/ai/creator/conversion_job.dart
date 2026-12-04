@@ -737,7 +737,7 @@ class ConversionJob {
 
   /// A splat scene: the photos or frames left out as blurred, once prepared (ImmersiveProgress.leftOut), named in the
   /// panel while the scene is made
-  final SplatLeftOut? leftOut;
+  final SplatBlurred? leftOut;
 
   /// The work folder a failure left until the next scene or a day (ImmersiveResult.keptFolder), named in the panel
   final String? keptFolder;
@@ -796,7 +796,7 @@ class ConversionJob {
     GpuShortfall? Function()? gpuShortfall,
     bool? keepsWaiting,
     SplatPlaced? placed,
-    SplatLeftOut? leftOut,
+    SplatBlurred? leftOut,
     String? keptFolder,
     int? Function()? segments,
     ImmersiveTilePhase? Function()? tilePhase,

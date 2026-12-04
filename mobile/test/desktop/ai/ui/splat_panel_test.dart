@@ -81,7 +81,7 @@ ConversionJob _splat(
   ImmersiveErrorCode? error,
   String? message,
   SplatPlaced? placed,
-  SplatLeftOut? leftOut,
+  SplatBlurred? leftOut,
   String? keptFolder,
   SplatSubject subject = SplatSubject.place,
 }) => ConversionJob(
@@ -417,7 +417,7 @@ void main() {
         state: ConversionState.features,
         step: 87,
         steps: 140,
-        leftOut: const SplatLeftOut(10, 140),
+        leftOut: const SplatBlurred(10, 140),
       ),
       // A video, 40 of 150 frames blurred: said as at the end
       _splat(
@@ -425,7 +425,7 @@ void main() {
         label: 'moped (video)',
         state: ConversionState.matching,
         fromVideo: true,
-        leftOut: const SplatLeftOut(40, 110),
+        leftOut: const SplatBlurred(40, 110),
       ),
       // Placed 120 of 139 frames: those left out said while it trains
       _splat(
@@ -435,7 +435,7 @@ void main() {
         fromVideo: true,
         step: 400,
         steps: 20000,
-        leftOut: const SplatLeftOut(0, 139),
+        leftOut: const SplatBlurred(0, 139),
         placed: const SplatPlaced(120, 139),
       ),
       // Nothing left out: nothing said
@@ -444,7 +444,7 @@ void main() {
         state: ConversionState.training,
         step: 400,
         steps: 20000,
-        leftOut: const SplatLeftOut(0, 150),
+        leftOut: const SplatBlurred(0, 150),
         placed: const SplatPlaced(150, 150),
       ),
     ]);

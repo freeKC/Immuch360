@@ -92,7 +92,7 @@ class _ScriptedSplat implements ImmersiveEngine {
   SplatPlaced? placed;
 
   /// The photos or frames left out as blurred, told from the features on
-  SplatLeftOut? leftOut;
+  SplatBlurred? leftOut;
 
   static ImmersiveResult _made(SplatJob job) {
     File(job.partPath).writeAsBytesSync(Uint8List.fromList([1, 2, 3]));
@@ -483,17 +483,17 @@ void main() {
       var runs = 0;
       final engine = _ScriptedSplat()
         ..hold = true
-        ..leftOut = const SplatLeftOut(10, 140)
+        ..leftOut = const SplatBlurred(10, 140)
         ..result = (job) => ++runs == 1
             ? const ImmersiveResult.failed(ImmersiveErrorCode.trainingFailed, message: 'panic')
             : _ScriptedSplat._made(job);
       container = containerWith(engine);
       final id = addSplat(photos(3));
       await until((state) => job(id).state == ConversionState.training);
-      expect(job(id).leftOut, const SplatLeftOut(10, 140));
+      expect(job(id).leftOut, const SplatBlurred(10, 140));
       engine.release();
       await until((state) => job(id).state.isEnded);
-      expect((job(id).state, job(id).leftOut), (ConversionState.failed, const SplatLeftOut(10, 140)));
+      expect((job(id).state, job(id).leftOut), (ConversionState.failed, const SplatBlurred(10, 140)));
       engine
         ..hold = true
         ..leftOut = null;

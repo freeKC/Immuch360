@@ -773,20 +773,20 @@ class SplatPlaced {
 /// The photos or frames of a splat scene left out as blurred while they were prepared, and the [images] kept: told
 /// with every progress from then on, so that the panel names them while the scene is made, not only at its end (the
 /// Windows take of 2 December)
-class SplatLeftOut {
-  const SplatLeftOut(this.blurred, this.images);
+class SplatBlurred {
+  const SplatBlurred(this.blurred, this.images);
 
   final int blurred;
   final int images;
 
   @override
-  bool operator ==(Object other) => other is SplatLeftOut && other.blurred == blurred && other.images == images;
+  bool operator ==(Object other) => other is SplatBlurred && other.blurred == blurred && other.images == images;
 
   @override
   int get hashCode => Object.hash(blurred, images);
 
   @override
-  String toString() => 'SplatLeftOut($blurred blurred, $images kept)';
+  String toString() => 'SplatBlurred($blurred blurred, $images kept)';
 }
 
 /// Where a job is: its step and how far, in thousandths of the whole job. A long step may also count what it goes
@@ -822,7 +822,7 @@ class ImmersiveProgress {
   final SplatPlaced? placed;
 
   /// A splat scene: the photos or frames left out as blurred, once they were prepared
-  final SplatLeftOut? leftOut;
+  final SplatBlurred? leftOut;
 
   /// The pieces the generator runs in, null when it runs its work whole
   final int? segments;
