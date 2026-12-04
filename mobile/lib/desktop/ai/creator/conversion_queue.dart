@@ -2180,6 +2180,7 @@ class ConversionQueueNotifier extends Notifier<ConversionQueueState> {
       step: current ? () => progress.step : null,
       steps: current ? () => progress.steps : null,
       placed: progress.placed,
+      leftOut: progress.leftOut,
       // Each step of the generation says it (null: whole, also when sd-cli goes back to one); kept after it
       segments: reported == ConversionState.generating ? () => progress.segments : null,
       tilePhase: current ? () => progress.tilePhase : null,

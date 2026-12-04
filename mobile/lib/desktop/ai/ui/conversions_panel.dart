@@ -943,6 +943,7 @@ class _JobRowState extends ConsumerState<_JobRow> {
         // A splat scene of fewer than half of its images placed goes on: said as soon as COLMAP placed them
         if (job.placed case final placed? when placed.isIncomplete)
           _splatIncomplete(t, placed.placed, placed.images, colors),
+        ..._splatLeftOutNow(t, job, secondary),
       ],
       if (job.state == ConversionState.paused) ...[
         if (downloadLine != null) Text(downloadLine, key: const Key('ai_job_video_download'), style: secondary),
@@ -1289,6 +1290,38 @@ class _JobRowState extends ConsumerState<_JobRow> {
     key: const Key('ai_job_splat_incomplete'),
     style: TextStyle(color: colors.error),
   );
+
+  /// While a splat scene is made, the photos or frames it leaves out, as soon as it knows them, in the words of its
+  /// result: those left out as blurred once they are prepared, those COLMAP could not place once it placed the others
+  /// (the Windows take of 2 December heard of them only at the end; the box cannot know them, they are found while the
+  /// photos are read)
+  List<Widget> _splatLeftOutNow(Translations t, ConversionJob job, TextStyle secondary) {
+    final leftOut = job.leftOut;
+    final placed = job.placed;
+    final seen = leftOut == null ? 0 : leftOut.images + leftOut.blurred;
+    return [
+      if (leftOut != null && !job.fromVideo && leftOut.blurred > 0)
+        Text(
+          t.ai_immersive_splat_left_out(count: leftOut.blurred, reason: t.ai_immersive_splat_left_out_blurred),
+          key: const Key('ai_job_splat_blurred_photos'),
+          style: secondary,
+        ),
+      if (leftOut != null && job.fromVideo && leftOut.blurred > 0 && leftOut.blurred >= seen * splatBlurredShareSaid)
+        Text(
+          t.ai_immersive_splat_blurred_video(blurred: leftOut.blurred, total: seen),
+          key: const Key('ai_job_splat_blurred'),
+          style: secondary,
+        ),
+      if (placed != null && placed.isPartial && !placed.isIncomplete)
+        Text(
+          job.fromVideo
+              ? t.ai_immersive_splat_partial_video(left: placed.images - placed.placed, total: placed.images)
+              : t.ai_immersive_splat_partial(left: placed.images - placed.placed, total: placed.images),
+          key: const Key('ai_job_splat_partial'),
+          style: secondary,
+        ),
+    ];
+  }
 
   /// "Done: 150,000 gaussians, 3.4 MiB, from 150 of 150 photos" (of frames for a video), and for a scene of Detailed or
   /// Maximum both counts, the whole scene in the .spz and its copy for the headset beside it ("...; 150,000 of them in

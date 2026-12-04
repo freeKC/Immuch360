@@ -615,6 +615,7 @@ class ConversionJob {
     this.fromVideo = false,
     this.splat,
     this.placed,
+    this.leftOut,
     this.keptFolder,
     this.segments,
     this.tilePhase,
@@ -734,6 +735,10 @@ class ConversionJob {
   /// in 3D: the scene may be incomplete" while it trains
   final SplatPlaced? placed;
 
+  /// A splat scene: the photos or frames left out as blurred, once prepared (ImmersiveProgress.leftOut), named in the
+  /// panel while the scene is made
+  final SplatLeftOut? leftOut;
+
   /// The work folder a failure left until the next scene or a day (ImmersiveResult.keptFolder), named in the panel
   final String? keptFolder;
 
@@ -765,9 +770,9 @@ class ConversionJob {
   double get progress => perMille / 1000;
 
   /// A copy with the values given; [inputPath], [step], [steps], [remaining], [waitingFor], [gpuShortfall],
-  /// [segments], [videoProgress], [videoMissing] and [videoDownload] are given as functions, so that they may go back to null; [placed]
-  /// and [keptFolder] go back to null with [restarted] only. [source]: a 3D video of the server or of a share whose
-  /// source was made again at Resume
+  /// [segments], [videoProgress], [videoMissing] and [videoDownload] are given as functions, so that they may go back
+  /// to null; [placed], [leftOut] and [keptFolder] go back to null with [restarted] only. [source]: a 3D video of the
+  /// server or of a share whose source was made again at Resume
   ConversionJob copyWith({
     ConversionSource? source,
     ConversionState? state,
@@ -791,6 +796,7 @@ class ConversionJob {
     GpuShortfall? Function()? gpuShortfall,
     bool? keepsWaiting,
     SplatPlaced? placed,
+    SplatLeftOut? leftOut,
     String? keptFolder,
     int? Function()? segments,
     ImmersiveTilePhase? Function()? tilePhase,
@@ -834,6 +840,7 @@ class ConversionJob {
     fromVideo: fromVideo,
     splat: splat,
     placed: placed ?? this.placed,
+    leftOut: leftOut ?? this.leftOut,
     keptFolder: keptFolder ?? this.keptFolder,
     segments: segments == null ? this.segments : segments(),
     tilePhase: tilePhase == null ? this.tilePhase : tilePhase(),

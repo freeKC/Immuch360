@@ -215,8 +215,9 @@ class SplatEngine implements ImmersiveEngine {
     );
     var stage = ImmersiveStage.reading;
     var stageStarted = _elapsed();
-    // The images COLMAP placed, once it did, told with every progress
+    // The images COLMAP placed, once it did, and those left out as blurred, once prepared, told with every progress
     SplatPlaced? placedNow;
+    SplatLeftOut? leftOutNow;
     void report(ImmersiveStage at, double fraction, {int? done, int? total, Duration? stageLeft}) {
       if (at != stage) {
         stage = at;
@@ -230,6 +231,7 @@ class SplatEngine implements ImmersiveEngine {
           steps: total,
           remaining: model.left(at, inStage: _elapsed() - stageStarted, done: done, total: total, stageLeft: stageLeft),
           placed: placedNow,
+          leftOut: leftOutNow,
         ),
       );
     }
@@ -339,6 +341,7 @@ class SplatEngine implements ImmersiveEngine {
           });
         }
 
+        leftOutNow = SplatLeftOut(prepared.blurred, prepared.images);
         report(ImmersiveStage.features, 0, done: 0, total: prepared.images);
         final poses = await colmap.poses(
           work,
@@ -379,6 +382,7 @@ class SplatEngine implements ImmersiveEngine {
           ..read = found.total
           ..images = found.images;
       }
+      leftOutNow = SplatLeftOut(found.blurred, found.images);
       placedNow = SplatPlaced(found.placed!, found.images);
       checkCancel();
 

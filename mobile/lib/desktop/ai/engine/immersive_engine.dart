@@ -763,8 +763,30 @@ class SplatPlaced {
   @override
   int get hashCode => Object.hash(placed, images);
 
+  /// Fewer than SplatV1.partialShare of them: the scene says which share it could not place
+  bool get isPartial => images > 0 && placed < images * SplatV1.partialShare;
+
   @override
   String toString() => 'SplatPlaced($placed of $images)';
+}
+
+/// The photos or frames of a splat scene left out as blurred while they were prepared, and the [images] kept: told
+/// with every progress from then on, so that the panel names them while the scene is made, not only at its end (the
+/// Windows take of 2 December)
+class SplatLeftOut {
+  const SplatLeftOut(this.blurred, this.images);
+
+  final int blurred;
+  final int images;
+
+  @override
+  bool operator ==(Object other) => other is SplatLeftOut && other.blurred == blurred && other.images == images;
+
+  @override
+  int get hashCode => Object.hash(blurred, images);
+
+  @override
+  String toString() => 'SplatLeftOut($blurred blurred, $images kept)';
 }
 
 /// Where a job is: its step and how far, in thousandths of the whole job. A long step may also count what it goes
@@ -785,6 +807,7 @@ class ImmersiveProgress {
     this.steps,
     this.remaining,
     this.placed,
+    this.leftOut,
     this.segments,
     this.tilePhase,
   });
@@ -797,6 +820,9 @@ class ImmersiveProgress {
   final int? steps;
   final Duration? remaining;
   final SplatPlaced? placed;
+
+  /// A splat scene: the photos or frames left out as blurred, once they were prepared
+  final SplatLeftOut? leftOut;
 
   /// The pieces the generator runs in, null when it runs its work whole
   final int? segments;
@@ -814,11 +840,12 @@ class ImmersiveProgress {
       other.steps == steps &&
       other.remaining == remaining &&
       other.placed == placed &&
+      other.leftOut == leftOut &&
       other.segments == segments &&
       other.tilePhase == tilePhase;
 
   @override
-  int get hashCode => Object.hash(stage, perMille, step, steps, remaining, placed, segments, tilePhase);
+  int get hashCode => Object.hash(stage, perMille, step, steps, remaining, placed, leftOut, segments, tilePhase);
 
   @override
   String toString() => 'ImmersiveProgress($stage, $perMille${steps == null ? '' : ', $step of $steps'})';
