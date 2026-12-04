@@ -20,10 +20,7 @@ String _firstLine(String text, double width) {
 
 void main() {
   test('a zero width space after each separator, a word joiner after the colon of a drive; nothing else changes', () {
-    expect(
-      breakablePath(_moped),
-      'D:\u2060\\\u200BDEV\\\u200Bimmuch\\\u200Bpromo\\\u200Brec\\\u200Bmedia\\\u200BSplat\\\u200Bmoped_splat.spz',
-    );
+    expect(breakablePath(r'D:\DEV\Splat\moped_splat.spz'), 'D:\u2060\\\u200BDEV\\\u200BSplat\\\u200Bmoped_splat.spz');
     expect(breakablePath('/photos/salon/salon_splat.spz'), '/\u200Bphotos/\u200Bsalon/\u200Bsalon_splat.spz');
     expect(breakablePath(r'\\nas\photos\a.jpg'), '\\\\\u200Bnas\\\u200Bphotos\\\u200Ba.jpg');
     expect(breakablePath('salon_splat.spz'), 'salon_splat.spz');
@@ -43,15 +40,17 @@ void main() {
     expect(plainPath(_firstLine(breakablePath(_moped), 2000)), _moped);
   });
 
-  testWidgets('what is copied with the keys is the path as it is', (tester) async {
+  testWidgets('what is copied with the keys (Ctrl+A, Ctrl+C of Windows) is the path as it is', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     String? copied;
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
       if (call.method == 'Clipboard.setData') {
         copied = (call.arguments as Map)['text'] as String?;
       }
       return null;
     });
-    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
     await tester.pumpWidget(const MaterialApp(home: Scaffold(body: SizedBox(width: 400, child: PathText(_moped)))));
     expect(find.text(breakablePath(_moped)), findsOneWidget);
 
@@ -63,6 +62,7 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pump();
 
+    debugDefaultTargetPlatformOverride = null;
     expect(copied, _moped);
-  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+  });
 }
