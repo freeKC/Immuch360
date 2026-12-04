@@ -42,24 +42,24 @@ void main() {
     expect(model.expected(ImmersiveStage.frames), Duration.zero, reason: 'a job of photos takes no frames');
   });
 
-  test('a video: its matching by its pairs, every pair up to 200 frames, its list of pairs beyond', () {
+  test('a video: its matching by the list of its pairs, whatever its length', () {
     SplatTimeModel video(int images) => SplatTimeModel(
       reference: _reference('splatSceneVideo'),
       stages: ImmersiveStage.splatOf(video: true),
       images: images,
       video: true,
     );
-    // The default: every pair of the 150 frames of the lighthouse, 285.7 s on the 22 threads of the PC (lot SPF1)
+    // The default: the list of the 2 887 pairs of 150 frames as the RTX 4060 Laptop takes it (every pair of FreeKC's
+    // moped 630 s on 2 December, times 49 / 286, the share of the list on the lighthouse in lot SPF1)
     final matching = aiDefaultTimings['splatSceneVideo']!['matching']!;
-    expect(matching, 286000);
-    expect(video(150).expected(ImmersiveStage.matching), const Duration(milliseconds: 286000));
-    expect(video(200).expected(ImmersiveStage.matching).inMilliseconds, closeTo(matching * 19900 / 11175, 1));
-    // 7 322 pairs listed for 250 frames, fewer than the 19 900 of 200 frames matched pair by pair
-    expect(video(250).expected(ImmersiveStage.matching).inMilliseconds, closeTo(matching * 7322 / 11175, 1));
+    expect(matching, 108000);
+    expect(video(150).expected(ImmersiveStage.matching), const Duration(milliseconds: 108000));
+    expect(video(200).expected(ImmersiveStage.matching).inMilliseconds, closeTo(matching * 4867 / 2887, 1));
+    expect(video(250).expected(ImmersiveStage.matching).inMilliseconds, closeTo(matching * 7322 / 2887, 1));
     expect(video(150).expected(ImmersiveStage.photos), Duration.zero);
     expect(
       video(200).normalized(ImmersiveStage.matching, const Duration(seconds: 100)).inMilliseconds,
-      closeTo(100000 * 11175 / 19900, 1),
+      closeTo(100000 * 2887 / 4867, 1),
     );
   });
 
@@ -94,9 +94,9 @@ void main() {
       'splatSceneVideo': {'matching': 90000},
     }, 4);
     expect(measured.of('splatSceneVideo', 'matching'), 90000);
-    expect(measured.of('splatSceneVideo', 'mapping'), (36000 * splatProcessorFactor(4)).round());
+    expect(measured.of('splatSceneVideo', 'mapping'), (270000 * splatProcessorFactor(4)).round());
     expect(laptop.of('sceneFromPhoto', 'geometry'), 4500);
-    expect(const AiTimings().of('splatSceneVideo', 'matching'), 286000);
+    expect(const AiTimings().of('splatSceneVideo', 'matching'), 108000);
   });
 
   test('the images a job plans: a video its frames, whatever its one member; photos 200 at most', () {

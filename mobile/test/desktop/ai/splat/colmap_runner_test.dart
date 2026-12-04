@@ -247,14 +247,17 @@ void main() {
       expect(colmapIn('/e', windows: false), p.join('/e', 'colmap'));
     });
 
-    test('a video is matched pair by pair up to 200 frames; beyond, by its list: the 2 526 pairs of the diagnosis', () {
+    test('photos by every pair; a video, its frames in order, by its list: the 2 526 pairs of the diagnosis', () {
       expect(colmapMatchingOf(150, video: false), ColmapMatching.exhaustive);
       expect(colmapMatchingOf(200, video: false), ColmapMatching.exhaustive);
-      expect(colmapMatchingOf(139, video: true), ColmapMatching.exhaustive);
-      expect(colmapMatchingOf(200, video: true), ColmapMatching.exhaustive);
+      // Every pair of the 150 frames of FreeKC's moped took 10.5 min of the 23 on the RTX 4060 Laptop (Windows take B4
+      // of 2 December): a video goes by its list whatever its length
+      expect(colmapMatchingOf(20, video: true), ColmapMatching.pairs);
+      expect(colmapMatchingOf(139, video: true), ColmapMatching.pairs);
+      expect(colmapMatchingOf(150, video: true), ColmapMatching.pairs);
+      expect(colmapMatchingOf(200, video: true), ColmapMatching.pairs);
       expect(colmapMatchingOf(201, video: true), ColmapMatching.pairs);
       expect(colmapMatchingOf(250, video: true), ColmapMatching.pairs);
-      expect(SplatV1.maxExhaustiveFrames, 200);
 
       // The pairs q-r2 of the diagnosis (pairs-r2.txt): 125 of 139 frames placed with the mapper at 15 inliers
       final pairs = colmapVideoPairs(139);
@@ -275,8 +278,10 @@ void main() {
 
       expect(colmapPairsOf(150, video: false), 11175);
       expect(colmapPairsOf(200, video: false), 19900);
-      expect(colmapPairsOf(150, video: true), 11175);
-      expect(colmapPairsOf(200, video: true), 19900);
+      // The list of the 150 frames of a video: the 2 887 pairs of the lighthouse, matched in 49 s where its every pair
+      // took 286 s (lot SPF1)
+      expect(colmapPairsOf(150, video: true), 2887);
+      expect(colmapPairsOf(200, video: true), 4867);
       expect(colmapPairsOf(201, video: true), 5067);
       expect(colmapPairsOf(250, video: true), 7322);
     });
@@ -408,14 +413,24 @@ void main() {
       expect(work.logOf('colmap-mapping').readAsStringSync(), contains('(num_reg_frames=149)'));
     });
 
-    test('a video of up to 200 frames: one camera for all its frames, every pair matched, block after block', () async {
+    test('a video of 150 frames: one camera, matched by the list of its pairs, block after block', () async {
+      for (var k = 1; k <= 150; k++) {
+        File(p.join(work.images.path, 'video', '${'$k'.padLeft(5, '0')}.jpg')).createSync(recursive: true);
+      }
       final runner = _ColmapRunner(scripts());
       final progress = <ColmapProgress>[];
       await colmap(runner).poses(work, images: 150, video: true, cancel: cancel, onProgress: progress.add);
       expect(runner.launches[0].arguments, containsAllInOrder(['--ImageReader.single_camera', '1']));
-      expect(runner.launches[1].arguments, colmapMatchArguments(database: work.database.path, threads: 14));
-      expect(progress.where((x) => x.stage == ImmersiveStage.matching).map((x) => x.done), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
-      expect(work.pairs.existsSync(), isFalse);
+      expect(
+        runner.launches[1].arguments,
+        colmapMatchArguments(database: work.database.path, threads: 14, pairs: work.pairs.path),
+      );
+      expect(work.pairs.readAsLinesSync(), hasLength(2887));
+      expect(progress.where((x) => x.stage == ImmersiveStage.matching).map((x) => (x.done, x.total)), [
+        (1, 3),
+        (2, 3),
+        (3, 3),
+      ]);
       expect(runner.launches[2].arguments, containsAllInOrder(['--Mapper.abs_pose_min_num_inliers', '15']));
     });
 

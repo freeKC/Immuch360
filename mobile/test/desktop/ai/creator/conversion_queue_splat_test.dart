@@ -574,7 +574,7 @@ void main() {
         await until((state) => job(id).state.isEnded);
 
         final timings = engine.specs.single.timings;
-        expect(timings[ImmersiveStage.matching], Duration(milliseconds: (286000 * splatProcessorFactor(8)).round()));
+        expect(timings[ImmersiveStage.matching], Duration(milliseconds: (108000 * splatProcessorFactor(8)).round()));
         expect(timings[ImmersiveStage.features], Duration(milliseconds: (15000 * splatProcessorFactor(8)).round()));
         expect(timings[ImmersiveStage.training], const Duration(milliseconds: 306000));
       },

@@ -116,7 +116,7 @@ void main() {
       // 30 % placed at least since FreeKC's object of 3 November (68 of 139 frames), said maybe incomplete under half
       expect((SplatV1.minPlacedShare, SplatV1.minPlaced, SplatV1.partialShare), (0.3, 20, 0.9));
       expect(SplatV1.incompleteShare, 0.5);
-      expect((SplatV1.maxExhaustiveFrames, SplatV1.keyFrameStep, SplatV1.absPoseMinInliers), (200, 10, 15));
+      expect((SplatV1.keyFrameStep, SplatV1.absPoseMinInliers), (10, 15));
       expect(
         (SplatV1.colmapSilence, SplatV1.brushSilence),
         (const Duration(seconds: 600), const Duration(seconds: 300)),
@@ -341,13 +341,14 @@ void main() {
       expect(ConversionKind.splatScene.timingsKey(fromVideo: true), 'splatSceneVideo');
       expect(ConversionKind.panoramaFromPhoto.timingsKey(fromVideo: true), 'panoramaFromPhoto');
 
-      // Some 12 minutes for a video of two minutes: the frames of the measure, every pair of its 150 frames matched
-      // (285.7 s for the lighthouse) and the mapping (36.3 s) of lot SPF1, the training of M1 (306 s)
+      // Some 13 minutes for a video of two minutes: the frames of the measure, the list of the pairs of its 150 frames
+      // matched and the mapping as the RTX 4060 Laptop took them on 2 December (every pair 630 s, times 49 / 286 for the
+      // list; 270 s), the training of M1 (306 s). Build 38 told 12 min there for 23 min 23 s
       final video = ConversionKind.splatScene.expectedDuration(const AiTimings(), fromVideo: true);
-      expect(video, greaterThan(const Duration(minutes: 11)));
-      expect(video, lessThan(const Duration(minutes: 12)));
-      expect(aiDefaultTimings['splatSceneVideo']!['matching'], 286000);
-      expect(aiDefaultTimings['splatSceneVideo']!['mapping'], 36000);
+      expect(video, greaterThan(const Duration(minutes: 12)));
+      expect(video, lessThan(const Duration(minutes: 14)));
+      expect(aiDefaultTimings['splatSceneVideo']!['matching'], 108000);
+      expect(aiDefaultTimings['splatSceneVideo']!['mapping'], 270000);
       // What a video took never weighs on the time of photos, nor the other way around
       const slowVideo = AiTimings({
         'splatSceneVideo': {'frames': 3600000, 'matching': 3600000},

@@ -941,7 +941,7 @@ void main() {
     expect(find.text('Next to the video'), findsOneWidget);
     expect(
       find.text(
-        'About 12 min on this computer: 7 min on the processor to place the photos, 5 min on the graphics card to '
+        'About 13 min on this computer: 8 min on the processor to place the photos, 5 min on the graphics card to '
         'train the splat',
       ),
       findsOneWidget,
@@ -1026,7 +1026,7 @@ void main() {
     await openDialog(tester, [_video('Salon tour.mp4', const Duration(minutes: 1, seconds: 51))]);
     expect(
       find.text(
-        'About 15 min on this computer: 10 min on the processor to place the photos, 5 min on the graphics card to '
+        'About 16 min on this computer: 11 min on the processor to place the photos, 5 min on the graphics card to '
         'train the splat',
       ),
       findsOneWidget,

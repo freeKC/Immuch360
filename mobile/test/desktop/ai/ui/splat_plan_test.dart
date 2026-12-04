@@ -379,14 +379,14 @@ void main() {
   test('the time on a computer of 8 processors before its first scene: the steps of COLMAP half as long again', () {
     final fast = splatTimeOf(const AiTimings({}, 24), images: 150, video: true);
     final laptop = splatTimeOf(const AiTimings({}, 8), images: 150, video: true);
-    // 15 + 286 + 36 s of COLMAP times 1.51; the frames, the training and the copy as they are
+    // 15 + 108 + 270 s of COLMAP times 1.51; the frames, the training and the copy as they are
     expect(
       (laptop.poses - fast.poses).inMilliseconds,
-      closeTo((15000 + 286000 + 36000) * (splatProcessorFactor(8) - 1), 3),
+      closeTo((15000 + 108000 + 270000) * (splatProcessorFactor(8) - 1), 3),
     );
     expect(laptop.training, fast.training);
-    expect(fast.total, const Duration(seconds: 719));
-    expect(laptop.total.inSeconds, inInclusiveRange(885, 895));
+    expect(fast.total, const Duration(seconds: 775));
+    expect(laptop.total.inSeconds, inInclusiveRange(970, 978));
   });
 
   test('the time on this computer: the poses follow the images and the pairs, the training stays', () {
@@ -403,11 +403,12 @@ void main() {
     // counts it (SplatTimeModel)
     expect(half.poses.inMilliseconds, closeTo(5000 + 110000 / 2 + 195000 * 75 * 74 / (150 * 149), 1));
 
-    // A video: 5 + 60 + 15 + 286 + 36 s of poses since lot SPF1 (every pair of its frames matched, 81 s before)
+    // A video: 5 + 60 + 15 + 108 + 270 s of poses since desktop build 39 (the list of the pairs of its frames, as the
+    // RTX 4060 Laptop takes it with the mapping; every pair and 286 + 36 s before)
     final video = splatTimeOf(timings, images: 150, video: true);
-    expect(video.poses, const Duration(seconds: 402));
+    expect(video.poses, const Duration(seconds: 458));
     expect(video.training, const Duration(seconds: 306));
-    expect(video.total, const Duration(seconds: 719));
+    expect(video.total, const Duration(seconds: 775));
 
     // What this computer measured replaces the defaults
     final measured = splatTimeOf(
