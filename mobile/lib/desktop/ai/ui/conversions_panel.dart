@@ -315,7 +315,9 @@ String conversionFailureText(
     ),
     null => t.ai_immersive_splat_too_few(min: SplatV1.minImages, good: SplatV1.fewImages, max: SplatV1.maxPhotos),
   },
+  ImmersiveErrorCode.posesFailed when fromVideo => t.ai_immersive_failed_splat_poses_video(message: message ?? ''),
   ImmersiveErrorCode.posesFailed => t.ai_immersive_failed_splat_poses(message: message ?? ''),
+  ImmersiveErrorCode.posesStalled when fromVideo => t.ai_immersive_failed_splat_poses_stalled_video,
   ImmersiveErrorCode.posesStalled => t.ai_immersive_failed_splat_poses_stalled,
   // A Retry of the same images would place the same ones (the mapper gave 69 and 69, 129 and 129, diagnosis of 3
   // November): what to film or to add instead, for a video of an object as the diagnosis of FreeKC's repeater
@@ -363,17 +365,20 @@ String conversionKindLabel(Translations t, ConversionKind kind) => switch (kind)
 };
 
 /// The honesty label of the file of [job]: that of its kind, but the 3D version of a panorama the app generated (chained
-/// after it, or its source one of ours as the dialog said in [info]) is generated beyond the edges of the photo too
+/// after it, or its source one of ours as the dialog said in [info]) is generated beyond the edges of the photo too, and
+/// a splat scene of a video is rebuilt from that video
 String conversionJobLabel(Translations t, ConversionJob job, ConversionJobInfo? info) =>
     job.kind == ConversionKind.stereoPanoramaFromPanorama && (job.parentId != null || (info?.generatedSource ?? false))
     ? t.ai_immersive_panorama_honesty
+    : job.kind == ConversionKind.splatScene && job.fromVideo
+    ? t.ai_immersive_splat_honesty_video
     : conversionKindLabel(t, job.kind);
 
 /// The step of a long job in words ("Estimating the geometry", "Filling hidden areas: 2 of 5", "Placing the photos in
 /// 3D: finding features, 87 of 150"), null for the steps the state says well enough (those of the 3D photo). The
-/// photos and the frames of a splat scene are matched in blocks ("matching, block 4 of 9": exhaustive_matcher, or
-/// matches_importer for a video of more than 200 frames; until lot SPF1 the frames of a video were matched one after
-/// the other).
+/// photos and the frames of a splat scene are matched in blocks ("matching, block 4 of 9": exhaustive_matcher for photos,
+/// matches_importer for the frames of a video since desktop build 39; until lot SPF1 the frames of a video were matched
+/// one after the other); "Placing the frames in 3D" for a video.
 String? conversionStageText(Translations t, ConversionJob job) => switch (job.state) {
   // "Enhance (AI)": its model runs tile after tile, Rebuild details in three phases, then the colour fix and the
   // strength
@@ -406,16 +411,23 @@ String? conversionStageText(Translations t, ConversionJob job) => switch (job.st
     (final step?, final steps?) => t.ai_immersive_stage_splat_frames(index: step, total: steps),
     _ => null,
   },
-  ConversionState.features => switch ((job.step, job.steps)) {
-    (final step?, final steps?) => t.ai_immersive_stage_splat_features(index: step, total: steps),
+  // The frames of a video are placed, not photos
+  ConversionState.features => switch ((job.step, job.steps, job.fromVideo)) {
+    (final step?, final steps?, true) => t.ai_immersive_stage_splat_features_video(index: step, total: steps),
+    (final step?, final steps?, false) => t.ai_immersive_stage_splat_features(index: step, total: steps),
+    (_, _, true) => t.ai_immersive_stage_splat_poses_video,
     _ => t.ai_immersive_stage_splat_poses,
   },
-  ConversionState.matching => switch ((job.step, job.steps)) {
-    (final step?, final steps?) => t.ai_immersive_stage_splat_matching_blocks(index: step, total: steps),
+  ConversionState.matching => switch ((job.step, job.steps, job.fromVideo)) {
+    (final step?, final steps?, true) => t.ai_immersive_stage_splat_matching_blocks_video(index: step, total: steps),
+    (final step?, final steps?, false) => t.ai_immersive_stage_splat_matching_blocks(index: step, total: steps),
+    (_, _, true) => t.ai_immersive_stage_splat_poses_video,
     _ => t.ai_immersive_stage_splat_poses,
   },
-  ConversionState.mapping => switch ((job.step, job.steps)) {
-    (final step?, final steps?) => t.ai_immersive_stage_splat_mapping(index: step, total: steps),
+  ConversionState.mapping => switch ((job.step, job.steps, job.fromVideo)) {
+    (final step?, final steps?, true) => t.ai_immersive_stage_splat_mapping_video(index: step, total: steps),
+    (final step?, final steps?, false) => t.ai_immersive_stage_splat_mapping(index: step, total: steps),
+    (_, _, true) => t.ai_immersive_stage_splat_poses_video,
     _ => t.ai_immersive_stage_splat_poses,
   },
   ConversionState.training => t.ai_immersive_stage_splat_training,

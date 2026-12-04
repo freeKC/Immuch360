@@ -390,12 +390,18 @@ String splatQualityEstimateText(Translations t, SplatTime time, SplatQuality qua
     );
 
 /// "About 13 min on this computer: 5 min on the processor to place the photos, 8 min on the graphics card to train the
-/// splat"
-String splatTimeText(Translations t, SplatTime time) => t.ai_immersive_splat_time(
-  time: aiDurationText(t, time.total),
-  poses: aiDurationText(t, time.poses),
-  training: aiDurationText(t, time.training),
-);
+/// splat", "to place the frames" for a video
+String splatTimeText(Translations t, SplatTime time, {bool video = false}) => video
+    ? t.ai_immersive_splat_time_video(
+        time: aiDurationText(t, time.total),
+        poses: aiDurationText(t, time.poses),
+        training: aiDurationText(t, time.training),
+      )
+    : t.ai_immersive_splat_time(
+        time: aiDurationText(t, time.total),
+        poses: aiDurationText(t, time.poses),
+        training: aiDurationText(t, time.training),
+      );
 
 /// "Make a splat scene (AI)" for the photos or the video of [source]: a menu item of the viewer of a video, or a button
 /// of the bottom sheet of a selection
@@ -570,6 +576,12 @@ class _SplatDialogState extends ConsumerState<SplatDialog> {
 
   /// What went wrong while the selection was read, or when the scene was handed to the queue, in its own words
   String? _failure;
+
+  /// The scene is made from a video: the box speaks of the video and its frames, not of photos (the Windows take of 2
+  /// December read "rebuilt from your photos" for a video); before the plan, from what was selected
+  bool get _fromVideo =>
+      _plan?.isVideo ??
+      (widget.assets.any((asset) => asset.isVideo) || widget.shareFiles.any((entry) => entry.isVideo));
 
   @override
   void initState() {
@@ -951,7 +963,11 @@ class _SplatDialogState extends ConsumerState<SplatDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(t.ai_immersive_splat_intro, key: const Key('ai_splat_intro'), style: theme.textTheme.titleSmall),
+              Text(
+                _fromVideo ? t.ai_immersive_splat_intro_video : t.ai_immersive_splat_intro,
+                key: const Key('ai_splat_intro'),
+                style: theme.textTheme.titleSmall,
+              ),
               const SizedBox(height: 4),
               Text(t.ai_immersive_no_guarantee, style: theme.textTheme.bodySmall),
               const SizedBox(height: 8),
@@ -994,7 +1010,10 @@ class _SplatDialogState extends ConsumerState<SplatDialog> {
                   onChanged: _launched ? null : (on) => setState(() => _keepPly = on ?? false),
                 ),
                 ..._gate(t, gate, refusedByGate: refusedByGate, missing: missing, moving: moving),
-                ConversionNote(key: const Key('ai_splat_time'), text: splatTimeText(t, _time(plan))),
+                ConversionNote(
+                  key: const Key('ai_splat_time'),
+                  text: splatTimeText(t, _time(plan), video: plan.isVideo),
+                ),
                 ConversionNote(key: const Key('ai_splat_gpu_busy'), text: t.ai_immersive_gpu_busy_warning),
                 const SizedBox(height: 8),
                 TextField(
@@ -1106,11 +1125,15 @@ class _SplatDialogState extends ConsumerState<SplatDialog> {
     ConversionNote(
       key: const Key('ai_splat_tip'),
       text: switch (_subject) {
+        SplatSubject.place when _fromVideo => t.ai_immersive_splat_tip_place_video,
         SplatSubject.place => t.ai_immersive_splat_tip_place,
         SplatSubject.object => t.ai_immersive_splat_tip_object,
       },
     ),
-    ConversionNote(key: const Key('ai_splat_tip_always'), text: t.ai_immersive_splat_tip_always),
+    ConversionNote(
+      key: const Key('ai_splat_tip_always'),
+      text: _fromVideo ? t.ai_immersive_splat_tip_always_video : t.ai_immersive_splat_tip_always,
+    ),
   ];
 
   /// "Quality": Headset, Detailed and Maximum, each with its targets, its time on this computer and the size of its
