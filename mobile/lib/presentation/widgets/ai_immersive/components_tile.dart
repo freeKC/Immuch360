@@ -4,9 +4,11 @@
 // takes and Remove all. Shared by the computers ("AI and 3D" of This computer, lot A5c) and the Meta Quest (its
 // advanced settings, lot A9b), which pass the components of their system and the way to cancel what uses them.
 //
-// A removal is refused while a conversion runs: the tile asks whether to cancel it, then removes. A file the system
-// keeps (a loaded DLL on Windows) is freed at the next start, which the row and a message say. Nothing is downloaded
-// from here unless the user taps Download, which opens the install sheet.
+// Every Remove asks one question first: what goes and its size, that it can be downloaded again, Cancel the safe
+// answer. A removal is refused while a conversion runs: the same question then says that Remove cancels it first,
+// never a second question in a row. A file the system keeps (a loaded DLL on Windows) is freed at the next start,
+// which the row and a message say. Nothing is downloaded from here unless the user taps Download, which opens the
+// install sheet.
 //
 // On a computer (design-final 2026-10-27, sections 7.1 and 9.1) the tile is given its system and shows the groups of
 // features: "3D photos: 116 MB", "3D scenes: 378 MB", and the 360° panoramas once their engine is in the catalogue,
@@ -35,10 +37,10 @@ import 'package:logging/logging.dart';
 final _log = Logger('AiComponentsTile');
 
 /// See the top of this file. [components] are those of this system (aiComponentsFor); [onCancelConversions] stops
-/// what uses them (the conversions on a computer, the relief on the Quest), offered when a removal is refused. Its
-/// future must complete only once nothing uses the components any more (the queue stopped, the ONNX Runtime session
-/// or the relief closed): the tile tries the removal once more right after, and when that try is refused too, it says
-/// the conversion is still stopping and removes nothing. [canDownload] false (the AI features off) leaves Remove only.
+/// what uses them (the conversions on a computer, the relief on the Quest), run when the user answers Remove while
+/// one runs. Its future must complete only once nothing uses the components any more (the queue stopped, the ONNX
+/// Runtime session or the relief closed): the tile tries the removal right after, and when that try is refused, it
+/// says the conversion is still stopping and removes nothing. [canDownload] false (the AI features off) leaves Remove only.
 class AiComponentsTile extends ConsumerStatefulWidget {
   const AiComponentsTile({
     super.key,
@@ -95,31 +97,56 @@ class _AiComponentsTileState extends ConsumerState<AiComponentsTile> {
     }
   }
 
-  /// Removes [component], or every component when null; asks to cancel the conversions when one runs
-  Future<void> _remove(AiComponent? component) =>
-      _removeWith(() => component == null ? _service.removeAll() : _service.remove(component));
+  /// Removes [component], or every component when null, once the user said so
+  Future<void> _remove(AiComponent? component) {
+    final t = context.t;
+    final size = formatBytes(component == null ? _spaceUsed ?? 0 : AiComponentsService.diskBytesOf([component]));
+    final question = component == null
+        ? t.ai_immersive_remove_all_confirm(size: size)
+        : t.ai_immersive_remove_confirm(name: component.title, size: size);
+    return _removeWith(question, () => component == null ? _service.removeAll() : _service.remove(component));
+  }
 
-  /// Removes the components of [group], those another installed group needs apart
-  Future<void> _removeGroup(AiFeatureGroup group) =>
-      _removeWith(() async => (await _service.removeGroup(widget.platform!, group)).outcome);
+  /// Removes the components of [group], those another installed group needs apart, once the user said so; [removed]
+  /// are those that go
+  Future<void> _removeGroup(AiFeatureGroup group, List<AiComponent> removed) {
+    final t = context.t;
+    final question = t.ai_immersive_remove_group_confirm(
+      feature: aiFeatureGroupName(t, group),
+      size: formatBytes(AiComponentsService.diskBytesOf(removed)),
+    );
+    return _removeWith(question, () async => (await _service.removeGroup(widget.platform!, group)).outcome);
+  }
 
-  Future<void> _removeWith(Future<AiRemoveOutcome> Function() attempt) async {
+  /// Asks [question], then removes with [attempt]; a conversion that runs is named in the same question and cancelled
+  /// first
+  Future<void> _removeWith(String question, Future<AiRemoveOutcome> Function() attempt) async {
     final t = context.t;
     final messenger = ScaffoldMessenger.maybeOf(context);
+    var converting = _service.inUse();
+    if (!await _askToRemove(question, converting: converting)) {
+      return;
+    }
+    // A conversion that began while the question was open: named before anything is cancelled
+    if (!converting && _service.inUse()) {
+      converting = true;
+      if (!mounted || !await _askToRemove(question, converting: true)) {
+        return;
+      }
+    }
+    if (!mounted) {
+      return;
+    }
     setState(() => _removing = true);
     try {
-      var outcome = await attempt();
-      if (outcome == AiRemoveOutcome.busy) {
-        if (!mounted || !await _askToCancel()) {
-          return;
-        }
+      if (converting) {
         await widget.onCancelConversions();
-        outcome = await attempt();
       }
+      final outcome = await attempt();
       final message = switch (outcome) {
         AiRemoveOutcome.removed => null,
         AiRemoveOutcome.nextStart => t.ai_immersive_removed_next_start,
-        // Only after Yes: what used the components had not stopped yet
+        // After the cancel: what used the components had not stopped yet
         AiRemoveOutcome.busy => t.ai_immersive_components_still_busy,
         AiRemoveOutcome.writeFailed => t.ai_immersive_remove_failed,
       };
@@ -134,17 +161,33 @@ class _AiComponentsTileState extends ConsumerState<AiComponentsTile> {
     }
   }
 
-  Future<bool> _askToCancel() async {
+  /// The one question before a removal: [question] names what goes and its size, and says it can be downloaded again;
+  /// [converting], that Remove cancels the conversion first. Cancel, the safe answer, has the focus; Escape or a click
+  /// outside the dialog answers it too.
+  Future<bool> _askToRemove(String question, {required bool converting}) async {
     final answer = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        content: Text(context.t.ai_immersive_components_busy),
+        key: const Key('ai_components_remove_question'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(question),
+            if (converting) ...[const SizedBox(height: 12), Text(context.t.ai_immersive_remove_confirm_conversion)],
+          ],
+        ),
         actions: [
-          TextButton(autofocus: true, onPressed: () => Navigator.of(context).pop(false), child: Text(context.t.no)),
           TextButton(
-            key: const Key('ai_components_cancel_conversions'),
+            key: const Key('ai_components_remove_cancel'),
+            autofocus: true,
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(context.t.cancel),
+          ),
+          TextButton(
+            key: const Key('ai_components_remove_confirm'),
             onPressed: () => Navigator.of(context).pop(true),
-            child: Text(context.t.yes),
+            child: Text(context.t.ai_immersive_remove),
           ),
         ],
       ),
@@ -171,13 +214,15 @@ class _AiComponentsTileState extends ConsumerState<AiComponentsTile> {
     final t = context.t;
     final missing = aiMissingComponents(_service, group.all);
     // What removeGroup takes: a component of the group installed (or damaged) that no other installed group keeps
-    final removable = group.all.any((component) {
+    bool goes(AiComponent component) {
       final state = _service.statusOf(component).state;
       return (state == AiComponentState.installed ||
               state == AiComponentState.damaged ||
               state == AiComponentState.outdated) &&
           _service.groupsUsing(platform, component, besides: group.group).isEmpty;
-    });
+    }
+
+    final removed = group.all.where(goes).toList();
     // Older versions alone: the install sheet updates them
     final updating =
         missing.isNotEmpty &&
@@ -199,12 +244,12 @@ class _AiComponentsTileState extends ConsumerState<AiComponentsTile> {
                   onPressed: moving ? null : () => unawaited(_install(missing)),
                   child: Text(updating ? t.ai_immersive_update : t.ai_immersive_download),
                 ),
-              if (removable)
+              if (removed.isNotEmpty)
                 IconButton(
                   key: Key('ai_components_group_remove_$name'),
                   icon: const Icon(Icons.delete_outline_rounded),
                   tooltip: t.ai_immersive_remove,
-                  onPressed: _removing || moving ? null : () => unawaited(_removeGroup(group.group)),
+                  onPressed: _removing || moving ? null : () => unawaited(_removeGroup(group.group, removed)),
                 ),
             ],
           ),
