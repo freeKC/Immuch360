@@ -28,6 +28,7 @@ import 'package:immich_mobile/desktop/ai/settings/desktop_ai_settings.dart';
 import 'package:immich_mobile/desktop/ai/ui/conversion_dialog.dart';
 import 'package:immich_mobile/desktop/ai/ui/conversions_bar_button.dart';
 import 'package:immich_mobile/desktop/ai/ui/conversions_panel.dart';
+import 'package:immich_mobile/desktop/ai/ui/path_text.dart';
 import 'package:immich_mobile/desktop/library/folder_library.dart';
 import 'package:immich_mobile/desktop/library/folder_roots.dart';
 import 'package:immich_mobile/desktop/library/isolate_cancel.dart';
@@ -189,7 +190,7 @@ void main() {
     expect(inRow(ids[0], find.text('a.jpg')), findsOneWidget);
     expect(inRow(ids[0], find.text('2D to 3D SBS  •  1 of 3')), findsOneWidget);
     expect(inRow(ids[0], find.text('Done')), findsOneWidget);
-    expect(inRow(ids[0], find.text(written)), findsOneWidget);
+    expect(inRow(ids[0], find.text(breakablePath(written))), findsOneWidget);
     expect(inRow(ids[0], find.text('Dark photo: the relief may be wrong')), findsOneWidget);
     expect(inRow(ids[0], find.byKey(const Key('ai_job_local_only'))), findsOneWidget);
     expect(inRow(ids[0], find.byKey(const Key('ai_job_cancel'))), findsNothing);

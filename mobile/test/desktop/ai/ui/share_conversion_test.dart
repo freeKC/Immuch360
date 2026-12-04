@@ -29,6 +29,7 @@ import 'package:immich_mobile/desktop/ai/hardware_gate.dart';
 import 'package:immich_mobile/desktop/ai/settings/desktop_ai_settings.dart';
 import 'package:immich_mobile/desktop/ai/ui/conversion_dialog.dart';
 import 'package:immich_mobile/desktop/ai/ui/conversions_panel.dart';
+import 'package:immich_mobile/desktop/ai/ui/path_text.dart';
 import 'package:immich_mobile/desktop/ai/ui/share_conversion.dart';
 import 'package:immich_mobile/desktop/library/folder_roots.dart';
 import 'package:immich_mobile/desktop/library/library_index.dart';
@@ -673,7 +674,7 @@ void main() {
         find.text('Not saved on the share (This folder does not accept new files): kept on this computer'),
         findsOneWidget,
       );
-      expect(find.text(p.join(chosen, 'salon_3D_LRF_Full_SBS.jpg')), findsOneWidget);
+      expect(find.text(breakablePath(p.join(chosen, 'salon_3D_LRF_Full_SBS.jpg'))), findsOneWidget);
       expect(find.byKey(const Key('ai_job_open_folder')), findsOneWidget, reason: 'it is on this computer');
       expect(find.byKey(const Key('ai_job_local_only')), findsOneWidget, reason: 'the folder of my choice is local');
     });

@@ -1,0 +1,76 @@
+// A path in the panel of the conversions (path_text.dart): the Windows take of 2 December 2026 saw the end message of a
+// splat scene wrap right after "D:", the rest of the path on the next line. A long path now wraps after one of its
+// folders, never after the drive, and what is copied is the path as it is.
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:immich_mobile/desktop/ai/ui/path_text.dart';
+
+const _moped = r'D:\DEV\immuch\promo\rec\media\Splat\moped_splat.spz';
+
+/// The first line of [text] laid out [width] pixels wide, as the panel lays it out
+String _firstLine(String text, double width) {
+  final painter = TextPainter(
+    text: TextSpan(text: text, style: const TextStyle(fontSize: 10)),
+    textDirection: TextDirection.ltr,
+  )..layout(maxWidth: width);
+  addTearDown(painter.dispose);
+  final line = painter.getLineBoundary(const TextPosition(offset: 0));
+  return text.substring(line.start, line.end);
+}
+
+void main() {
+  test('a zero width space after each separator, a word joiner after the colon of a drive; nothing else changes', () {
+    expect(
+      breakablePath(_moped),
+      'D:\u2060\\\u200BDEV\\\u200Bimmuch\\\u200Bpromo\\\u200Brec\\\u200Bmedia\\\u200BSplat\\\u200Bmoped_splat.spz',
+    );
+    expect(breakablePath('/photos/salon/salon_splat.spz'), '/\u200Bphotos/\u200Bsalon/\u200Bsalon_splat.spz');
+    expect(breakablePath(r'\\nas\photos\a.jpg'), '\\\\\u200Bnas\\\u200Bphotos\\\u200Ba.jpg');
+    expect(breakablePath('salon_splat.spz'), 'salon_splat.spz');
+    for (final path in [_moped, '/photos/salon/salon_splat.spz', r'\\nas\photos\a.jpg', 'C:/Users/me/a b.jpg', '']) {
+      expect(plainPath(breakablePath(path)), path);
+    }
+  });
+
+  test('a long Windows path wraps after one of its folders, not after "D:" as in build 38', () {
+    // The Windows take: the path is wider than the panel. Laid out as it is, its only break is after the drive
+    expect(_firstLine(_moped, 400), 'D:', reason: 'the cause: no break between a letter and a backslash (UAX #14)');
+    final first = plainPath(_firstLine(breakablePath(_moped), 400));
+    expect(first, isNot('D:'));
+    expect(first, startsWith(r'D:\DEV\'));
+    expect(first, endsWith(r'\'));
+    // A path that fits stays on one line
+    expect(plainPath(_firstLine(breakablePath(_moped), 2000)), _moped);
+  });
+
+  testWidgets('what is copied with the keys is the path as it is', (tester) async {
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied = (call.arguments as Map)['text'] as String?;
+      }
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SizedBox(width: 400, child: PathText(_moped)),
+        ),
+      ),
+    );
+    expect(find.text(breakablePath(_moped)), findsOneWidget);
+
+    await tester.tap(find.byType(PathText));
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+
+    expect(copied, _moped);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+}

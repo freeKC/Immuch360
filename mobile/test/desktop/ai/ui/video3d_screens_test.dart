@@ -34,6 +34,7 @@ import 'package:immich_mobile/desktop/ai/memory_probe.dart';
 import 'package:immich_mobile/desktop/ai/settings/desktop_ai_settings.dart';
 import 'package:immich_mobile/desktop/ai/ui/conversion_dialog.dart';
 import 'package:immich_mobile/desktop/ai/ui/conversions_panel.dart';
+import 'package:immich_mobile/desktop/ai/ui/path_text.dart';
 import 'package:immich_mobile/desktop/ai/ui/video_resume_offer.dart';
 import 'package:immich_mobile/desktop/ai/video3d/ffmpeg_commands.dart';
 import 'package:immich_mobile/desktop/ai/video3d/video_jobs.dart';
@@ -1180,7 +1181,7 @@ void main() {
       final written = p.join(videos, 'clip_3D_LRF_Full_SBS.mp4');
       expect(inRow(id, find.text('Done')), findsOneWidget);
       expect(inRow(id, find.text('110 frames made 3D, 1 scene cuts found, encoded with AV1')), findsOneWidget);
-      expect(inRow(id, find.text(written)), findsOneWidget);
+      expect(inRow(id, find.text(breakablePath(written))), findsOneWidget);
       expect(inRow(id, find.byKey(const Key('ai_job_delete'))), findsNothing);
       expect(inRow(id, find.byKey(const Key('ai_job_view'))), findsNothing);
       await tester.tap(inRow(id, find.byKey(const Key('ai_job_video_folder'))));

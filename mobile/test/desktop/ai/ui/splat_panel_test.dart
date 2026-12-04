@@ -16,6 +16,7 @@ import 'package:immich_mobile/desktop/ai/engine/immersive_engine.dart';
 import 'package:immich_mobile/desktop/ai/hardware_gate.dart';
 import 'package:immich_mobile/desktop/ai/ui/conversion_dialog.dart';
 import 'package:immich_mobile/desktop/ai/ui/conversions_panel.dart';
+import 'package:immich_mobile/desktop/ai/ui/path_text.dart';
 import 'package:immich_mobile/desktop/library/isolate_cancel.dart';
 import 'package:immich_mobile/desktop/window/close_guard.dart';
 import 'package:immich_mobile/domain/models/ai_immersive/immersive_format.dart';
@@ -169,7 +170,7 @@ void main() {
       inRow('conversion-1', find.text('Done: 150,000 gaussians, 3.4 MiB, from 150 of 150 photos')),
       findsOneWidget,
     );
-    expect(inRow('conversion-1', find.text('/photos/salon/salon_splat.spz')), findsOneWidget);
+    expect(inRow('conversion-1', find.text(breakablePath('/photos/salon/salon_splat.spz'))), findsOneWidget);
     expect(inRow('conversion-1', find.byKey(const Key('ai_job_splat_partial'))), findsNothing);
     expect(inRow('conversion-1', find.byKey(const Key('ai_job_splat_blurred_photos'))), findsNothing);
     expect(inRow('conversion-1', find.byKey(const Key('ai_job_splat_ply'))), findsNothing);
