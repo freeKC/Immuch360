@@ -13,7 +13,8 @@ const _moped = r'D:\DEV\immuch\promo\rec\media\Splat\moped_splat.spz';
 /// The first line of [text] laid out [width] pixels wide, as the panel lays it out
 String _firstLine(String text, double width) {
   final span = TextSpan(text: text, style: const TextStyle(fontSize: 10));
-  final painter = TextPainter(text: span, textDirection: TextDirection.ltr)..layout(maxWidth: width);
+  final painter = TextPainter(text: span, textDirection: TextDirection.ltr);
+  painter.layout(maxWidth: width);
   addTearDown(painter.dispose);
   final line = painter.getLineBoundary(const TextPosition(offset: 0));
   return text.substring(line.start, line.end);
