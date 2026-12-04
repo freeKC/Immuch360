@@ -66,6 +66,10 @@ class DeleteAction extends AssetActionBuilder {
     );
   }
 
+  /// What a press of the button does, for a key: the Delete key of the viewer on a computer (asset_viewer.page.dart).
+  /// Nothing when the button is not offered.
+  Future<void> run(BuildContext context, WidgetRef ref) => _delete(context, ref);
+
   Future<void> _delete(BuildContext context, WidgetRef ref) async {
     final state = ref.read(_stateProvider(source));
     if (state == null) {

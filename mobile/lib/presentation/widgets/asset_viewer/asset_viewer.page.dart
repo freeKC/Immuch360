@@ -18,6 +18,7 @@ import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/platform_extensions.dart';
 import 'package:immich_mobile/extensions/scroll_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
+import 'package:immich_mobile/presentation/actions/delete.action.dart';
 import 'package:immich_mobile/presentation/widgets/action_buttons/download_status_floating_button.widget.dart';
 import 'package:immich_mobile/presentation/widgets/asset_viewer/asset_page.widget.dart';
 import 'package:immich_mobile/presentation/widgets/asset_viewer/asset_preloader.dart';
@@ -41,6 +42,7 @@ import 'package:immich_mobile/providers/infrastructure/current_album.provider.da
 import 'package:immich_mobile/providers/infrastructure/immersive.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/timeline.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/tv.provider.dart';
+import 'package:immich_mobile/providers/routes.provider.dart';
 import 'package:immich_mobile/providers/splat/splat_photo.provider.dart';
 import 'package:immich_mobile/utils/system_ui.utils.dart';
 import 'package:immich_mobile/widgets/photo_view/photo_view.dart';
@@ -617,6 +619,17 @@ class _AssetViewerState extends ConsumerState<AssetViewer> {
         target.requestFocus();
         return KeyEventResult.handled;
       }
+    }
+    // Delete of a computer: what the delete button of the bottom bar does, with its confirmation, while that button
+    // is offered (not in the read only mode or the locked folder) and no text field has the keyboard
+    if (key == LogicalKeyboardKey.delete && CurrentPlatform.isDesktop && !tvMode && !isTypingText()) {
+      if (ref.read(viewOnlyProvider) || ref.read(inLockedViewProvider)) {
+        return KeyEventResult.ignored;
+      }
+      if (press) {
+        unawaited(const DeleteAction(source: .viewer).run(context, ref));
+      }
+      return KeyEventResult.handled;
     }
     if (!node.hasPrimaryFocus) {
       return KeyEventResult.ignored;
