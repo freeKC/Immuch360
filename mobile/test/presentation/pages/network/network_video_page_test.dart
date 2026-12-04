@@ -13,6 +13,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/data/db/main/database.dart';
+import 'package:immich_mobile/desktop/video/spherical_start.dart';
 import 'package:immich_mobile/domain/models/config/app_config.dart';
 import 'package:immich_mobile/domain/models/config/viewer_config.dart';
 import 'package:immich_mobile/domain/models/network_source.dart';
@@ -537,6 +538,40 @@ void main() {
 
     await endRealIo(tester);
   });
+
+  // Queue of desktop build 39: the 360° player of a computer started the video again from 0:00. A share's video
+  // carries on from where its page plays it, as the library's viewer does, from the start once it ended
+  for (final (status, expected) in [
+    (VideoPlaybackStatus.playing, 12000),
+    (VideoPlaybackStatus.paused, 12000),
+    (VideoPlaybackStatus.completed, 0),
+  ]) {
+    testWidgets('a video of a share ${status.name} carries on in the 360° player from where the page was', (
+      tester,
+    ) async {
+      SphericalStarts.instance.take('');
+      await pumpVideoPage(
+        tester,
+        '/trip360.mp4',
+        playerState: VideoPlayerState(
+          position: const Duration(seconds: 12),
+          duration: const Duration(minutes: 1),
+          status: status,
+        ),
+      );
+      await pumpUntilDetected(tester);
+
+      await tester.tap(find.byTooltip('360°'));
+      await tester.pump();
+      await tester.pump();
+
+      expect(sphericalApi.opened, hasLength(1));
+      final url = server.urlOf('/trip360.mp4').toString();
+      expect(SphericalStarts.instance.take(url)?.inMilliseconds, expected);
+
+      await endRealIo(tester);
+    });
+  }
 
   testWidgets('opens a raw Insta360 video in the native 360° player with the calibration of its trailer', (
     tester,

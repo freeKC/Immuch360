@@ -1893,6 +1893,9 @@ class NetworkVideoPageState extends ConsumerState<NetworkVideoPage> with Widgets
     if (!mounted) {
       return;
     }
+    // The 360° player of a computer carries on from where the page's player is, from the start once it ended, as the
+    // library's viewer does: read right before openSphericalVideoUrl stops the player
+    final playback = ref.read(videoPlayerProvider(_playerKey));
     final opened = await openSphericalVideoUrl(
       context,
       ref,
@@ -1903,6 +1906,7 @@ class NetworkVideoPageState extends ConsumerState<NetworkVideoPage> with Widgets
       player: _notifier,
       fallbackUrl: plan?.fallbackUrl,
       plan: plan,
+      startAt: playback.status == VideoPlaybackStatus.completed ? Duration.zero : playback.position,
     );
     if (!opened) {
       messenger?.showSnackBar(SnackBar(content: Text(errorMessage)));

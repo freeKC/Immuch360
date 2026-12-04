@@ -332,6 +332,9 @@ Future<Future<StabilizationTable?>?> openStabilizedSphericalVideo({
 /// Meanwhile [player], the page's own player when there is one, is stopped (see
 /// [VideoPlayerNotifier.suspendForExternalPlayer]): the page lifts this when the app resumes, which closing the 360°
 /// player brings about, and a failure to open gives it back right away. Returns whether the 360° player opened.
+///
+/// On a computer the 360° player starts at [startAt], where the page's player was (see [SphericalStarts]); null for
+/// the beginning.
 Future<bool> openSphericalVideoUrl(
   BuildContext context,
   WidgetRef ref, {
@@ -343,7 +346,11 @@ Future<bool> openSphericalVideoUrl(
   VideoPlayerNotifier? player,
   String? fallbackUrl,
   RawVideoPlan? plan,
+  Duration? startAt,
 }) async {
+  if (startAt != null) {
+    SphericalStarts.instance.post(url, startAt);
+  }
   // Read before the first await: the page may be gone by then
   final api = ref.read(sphericalVideoApiProvider);
   final stabilizationSupported = ref.read(videoStabilizationSupportedProvider);
