@@ -25,6 +25,7 @@ import 'package:immich_mobile/desktop/ai/hardware_gate.dart';
 import 'package:immich_mobile/desktop/ai/process/managed_process.dart';
 import 'package:immich_mobile/desktop/library/isolate_cancel.dart';
 import 'package:immich_mobile/domain/models/ai_immersive/ai_components_manifest.dart';
+import 'package:immich_mobile/domain/models/ai_immersive/ai_enhance_manifest.dart';
 import 'package:immich_mobile/domain/services/ai_immersive/ai_components_service.dart' show AiComponentState;
 import 'package:path/path.dart' as p;
 
@@ -78,6 +79,30 @@ void main() {
 
   setUp(() => root = Directory.systemTemp.createTempSync('enhance-files-'));
   tearDown(() => root.deleteSync(recursive: true));
+
+  test('every component of Enhance (AI) of a system, each once, for Settings (issue 27)', () {
+    final windows = enhanceComponentsOn(AiPlatform.windowsX64).map((component) => component.id).toList();
+    expect(windows, [
+      sdCppWindowsComponent.id,
+      upscalerComponent.id,
+      sdCppSeedVr2WindowsComponent.id,
+      seedVr2DitComponent.id,
+      seedVr2VaeComponent.id,
+      onnxRuntimeWindowsComponent.id,
+      ...vosrComponents.map((component) => component.id),
+    ]);
+    expect(enhanceComponentsOn(AiPlatform.linuxX64), contains(sdCppSeedVr2LinuxComponent));
+    expect(
+      enhanceComponentsOn(AiPlatform.macosArm64, macRebuild: false),
+      isNot(contains(seedVr2DitComponent)),
+      reason: 'Rebuild details is not offered on a Mac',
+    );
+    expect(
+      enhanceComponentsOn(AiPlatform.macosArm64, macRebuild: false).where((c) => c == sdCppSeedVr2MacArmComponent),
+      hasLength(1),
+      reason: 'the Metal engine of Sharpen once',
+    );
+  });
 
   group('the program of the sd-cli levels in the installed archive', () {
     for (final (platform, program, launcher) in [

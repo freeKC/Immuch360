@@ -85,6 +85,21 @@ List<AiComponent> enhanceComponentsOf(EnhanceLevel level, AiPlatform platform) {
   };
 }
 
+/// The components of every level of Enhance (AI) on [platform], each once, in the order of the levels: what Settings
+/// lists under Enhance (AI) (issue 27). Rebuild details of a Mac is left out while it is not offered there.
+List<AiComponent> enhanceComponentsOn(AiPlatform platform, {bool macRebuild = aiEnhanceMacRebuildOffered}) {
+  final all = <String, AiComponent>{};
+  for (final level in EnhanceLevel.values) {
+    if (level == EnhanceLevel.rebuild && platform == AiPlatform.macosArm64 && !macRebuild) {
+      continue;
+    }
+    for (final component in enhanceComponentsOf(level, platform)) {
+      all.putIfAbsent(component.id, () => component);
+    }
+  }
+  return all.values.toList(growable: false);
+}
+
 /// What the components of [level] give on [platform]: the files when all are installed, else those missing (to
 /// download) or, for a component of this version without its size or sum, of ai-components-7 while it is not
 /// published ([published], aiEnhanceComponentsPublished), the Metal engine while it is not published

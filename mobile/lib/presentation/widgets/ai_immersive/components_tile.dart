@@ -47,6 +47,7 @@ class AiComponentsTile extends ConsumerStatefulWidget {
     this.canDownload = true,
     this.platform,
     this.onUpdate,
+    this.enhanceComponents = const [],
   });
 
   /// The one list of a system without groups (the Quest)
@@ -59,6 +60,10 @@ class AiComponentsTile extends ConsumerStatefulWidget {
 
   /// Updates one component whose older version is installed; null where the group's Update is the only way
   final Future<void> Function(AiComponent component)? onUpdate;
+
+  /// The components of "Enhance (AI)" on this computer (issue 27): they belong to no group of features, so each is
+  /// listed under Enhance (AI) with its own Remove, those a group lists apart; they are downloaded by Enhance itself
+  final List<AiComponent> enhanceComponents;
 
   @override
   ConsumerState<AiComponentsTile> createState() => _AiComponentsTileState();
@@ -218,6 +223,39 @@ class _AiComponentsTileState extends ConsumerState<AiComponentsTile> {
     );
   }
 
+  /// The components of Enhance (AI) that no group lists, each with its own Remove; nothing when there is none
+  Widget _enhance(BuildContext context, List<AiGroupComponents> groups) {
+    final grouped = {
+      for (final group in groups)
+        for (final component in group.all) component.id,
+    };
+    final own = [
+      for (final component in widget.enhanceComponents)
+        if (!grouped.contains(component.id)) component,
+    ];
+    if (own.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final moving = _service.isMoving;
+    return Column(
+      key: const Key('ai_components_enhance'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ListTile(
+          title: Text(context.t.ai_enhance_action, style: const TextStyle(fontWeight: FontWeight.w500)),
+        ),
+        for (final component in own)
+          _ComponentRow(
+            component: component,
+            status: _service.statusOf(component),
+            onRemove: _removing || moving ? null : () => unawaited(_remove(component)),
+            installedVersion: _service.installedVersionOf(component),
+            onUpdate: _updateOf(component),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = context.t;
@@ -248,8 +286,7 @@ class _AiComponentsTileState extends ConsumerState<AiComponentsTile> {
                   installedVersion: _service.installedVersionOf(component),
                   onUpdate: _updateOf(component),
                 )
-            else
-              for (final group in groups) _group(context, platform!, group),
+            else ...[for (final group in groups) _group(context, platform!, group), _enhance(context, groups)],
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Wrap(

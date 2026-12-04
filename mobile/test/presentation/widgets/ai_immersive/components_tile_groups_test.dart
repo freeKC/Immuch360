@@ -7,6 +7,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/domain/models/ai_immersive/ai_components_manifest.dart';
+import 'package:immich_mobile/domain/models/ai_immersive/ai_enhance_manifest.dart';
 import 'package:immich_mobile/domain/services/ai_immersive/ai_components_service.dart';
 import 'package:immich_mobile/presentation/widgets/ai_immersive/components_tile.dart';
 import 'package:immich_mobile/providers/ai_immersive/ai_components.provider.dart';
@@ -30,21 +31,23 @@ void main() {
     cancelled = 0;
   });
 
-  Future<void> pumpTile(WidgetTester tester, {bool canDownload = true}) => tester.pumpConsumerWidget(
-    Scaffold(
-      body: SingleChildScrollView(
-        child: AiComponentsTile(
-          platform: platform,
-          canDownload: canDownload,
-          onCancelConversions: () async {
-            cancelled++;
-            service.converting = false;
-          },
+  Future<void> pumpTile(WidgetTester tester, {bool canDownload = true, List<AiComponent> enhance = const []}) =>
+      tester.pumpConsumerWidget(
+        Scaffold(
+          body: SingleChildScrollView(
+            child: AiComponentsTile(
+              platform: platform,
+              canDownload: canDownload,
+              enhanceComponents: enhance,
+              onCancelConversions: () async {
+                cancelled++;
+                service.converting = false;
+              },
+            ),
+          ),
         ),
-      ),
-    ),
-    overrides: [aiComponentsServiceProvider.overrideWithValue(service)],
-  );
+        overrides: [aiComponentsServiceProvider.overrideWithValue(service)],
+      );
 
   Finder inGroup(AiFeatureGroup group, Finder finder) =>
       find.descendant(of: find.byKey(Key('ai_components_group_${group.name}')), matching: finder);
@@ -96,6 +99,74 @@ void main() {
       expect(service.installs, isEmpty);
     },
   );
+
+  group('Enhance (AI), whose components belong to no group of features (issue 27)', () {
+    // What its three levels take on Windows (enhanceComponentsOf): Sharpen shares the sd-cli and the upscaler of the
+    // 360° panoramas, Natural ONNX Runtime of the 3D photos
+    final enhance = [
+      sdCppWindowsComponent,
+      upscalerComponent,
+      sdCppSeedVr2WindowsComponent,
+      seedVr2DitComponent,
+      seedVr2VaeComponent,
+      runtime,
+      ...vosrComponents,
+    ];
+    Finder inEnhance(Finder finder) =>
+        find.descendant(of: find.byKey(const Key('ai_components_enhance')), matching: finder);
+
+    testWidgets('each of its own components listed once under Enhance (AI), with its size or what it would take', (
+      tester,
+    ) async {
+      installed([seedVr2DitComponent, seedVr2VaeComponent]);
+      await pumpTile(tester, enhance: enhance);
+
+      expect(inEnhance(find.text('Enhance (AI)')), findsOneWidget);
+      for (final component in [
+        sdCppSeedVr2WindowsComponent,
+        seedVr2DitComponent,
+        seedVr2VaeComponent,
+        ...vosrComponents,
+      ]) {
+        expect(inEnhance(find.text(component.title)), findsOneWidget, reason: component.id);
+      }
+      expect(
+        inEnhance(find.text('${formatBytes(AiComponentsService.diskBytesOf([seedVr2DitComponent]))} on disk')),
+        findsOneWidget,
+      );
+      expect(inEnhance(find.text('stable-diffusion.cpp (Vulkan)')), findsNothing, reason: 'under the 360° panoramas');
+      expect(inEnhance(find.text(runtime.title)), findsNothing, reason: 'under the 3D photos');
+      expect(find.text(runtime.title), findsOneWidget);
+      expect(inEnhance(find.text('Download')), findsNothing, reason: 'downloaded by Enhance (AI) itself');
+    });
+
+    testWidgets('an installed one is removed on its own; one not installed has no Remove', (tester) async {
+      installed([seedVr2DitComponent]);
+      await pumpTile(tester, enhance: enhance);
+
+      expect(find.byKey(Key('ai_component_remove_${seedVr2VaeComponent.id}')), findsNothing);
+      await tester.ensureVisible(find.byKey(Key('ai_component_remove_${seedVr2DitComponent.id}')));
+      await tester.tap(find.byKey(Key('ai_component_remove_${seedVr2DitComponent.id}')));
+      await tester.pumpAndSettle();
+
+      expect(service.removals, [seedVr2DitComponent.id]);
+    });
+
+    testWidgets('a removal refused while a conversion runs asks to cancel it first', (tester) async {
+      installed([seedVr2DitComponent]);
+      service.converting = true;
+      await pumpTile(tester, enhance: enhance);
+
+      await tester.ensureVisible(find.byKey(Key('ai_component_remove_${seedVr2DitComponent.id}')));
+      await tester.tap(find.byKey(Key('ai_component_remove_${seedVr2DitComponent.id}')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('ai_components_cancel_conversions')));
+      await tester.pumpAndSettle();
+
+      expect(cancelled, 1);
+      expect(service.removals, [seedVr2DitComponent.id, seedVr2DitComponent.id]);
+    });
+  });
 
   testWidgets('Download of the scenes asks for every component they need, ONNX Runtime too when missing', (
     tester,

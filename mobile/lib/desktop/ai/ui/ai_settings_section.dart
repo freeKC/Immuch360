@@ -42,6 +42,7 @@ import 'package:immich_mobile/desktop/ai/creator/conversion_job.dart';
 import 'package:immich_mobile/desktop/ai/creator/conversion_queue.dart';
 import 'package:immich_mobile/desktop/ai/creator/desktop_conversion_tools.dart';
 import 'package:immich_mobile/desktop/ai/creator/network_root_consent.dart';
+import 'package:immich_mobile/desktop/ai/enhance/enhance_files.dart';
 import 'package:immich_mobile/desktop/ai/gpu/gpu_probe.dart';
 import 'package:immich_mobile/desktop/ai/hardware_gate.dart';
 import 'package:immich_mobile/desktop/ai/library/generated_album.dart';
@@ -246,6 +247,7 @@ class DesktopAiSettingsSection extends ConsumerWidget {
             onCancelConversions: () => stopConversionsForRemoval(ref),
             canDownload: enabled,
             onUpdate: (component) => startAiUpdate(context, ref.read(aiComponentsUpdaterProvider), only: component),
+            enhanceComponents: enhanceComponentsOn(platform),
           ),
           if (enabled && settings != null)
             SwitchListTile(
