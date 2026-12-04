@@ -103,8 +103,16 @@ html, body {
   fill: currentColor;
   flex: none;
 }
-.tool-walk, .tool-orbit {
+/* Turn around and Walk: two choices side by side, the one in use in the primary colour (.tool.on) */
+.mode-switch {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 22px;
   background: rgba(127, 127, 127, 0.18);
+}
+.mode-switch .tool {
+  height: 36px;
 }
 @media (max-width: 720px) {
   .tool-label {

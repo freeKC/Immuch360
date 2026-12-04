@@ -136,9 +136,10 @@ async function main() {
       }
     },
     upright: () => turnUpright(),
-    mode: () => {
-      if (nav) {
-        nav.setMode(nav.mode === 'walk' ? 'orbit' : 'walk');
+    // A choice of the switch: that mode; the one in use stays as it is
+    mode: (wanted) => {
+      if (nav && nav.mode !== wanted) {
+        nav.setMode(wanted);
         panel.setMode(nav.mode === 'walk');
         panel.say(hint());
         requestDraw();

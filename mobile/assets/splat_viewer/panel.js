@@ -1,6 +1,6 @@
 // The panel of the page, in the app's language and colours (the texts and the theme come from the session): the
-// bar with Back, the name and the count, Walk or Turn around, Reset, Turn upright, the gyroscope on phones, the
-// details and the help; the lines that fade after a few seconds (FreeKC's rule); loading, the info sheet, the stick
+// bar with Back, the name and the count, the switch between Turn around and Walk, Reset, Turn upright, the gyroscope
+// on phones, the details and the help; the lines that fade after a few seconds (FreeKC's rule); loading, the info sheet, the stick
 // under the left thumb, the refusals, and on a computer the offer of a reduced copy when the frames are slow
 // (framewatch.js), which stays until it is answered. Save to Immich (save.js): its button, or "On your Immich
 // server" for the scene of a splat photo, and its panel.
@@ -79,8 +79,18 @@ export function createPanel(root, session, actions) {
   }
   bar.appendChild(titles);
   const tools = element('div', 'tools');
-  const mode = button('walk', t.modeWalk ?? 'Walk', actions.mode, true);
-  tools.appendChild(mode);
+  // How to move around: a switch of two labelled choices, the one in use marked; a click asks for that mode (build 38
+  // had one button that showed the mode in use and switched to the other one: it read like an action)
+  const modes = element('div', 'mode-switch');
+  modes.setAttribute('role', 'radiogroup');
+  const orbitChoice = button('orbit', t.modeOrbit ?? 'Turn around', () => actions.mode('orbit'), true);
+  const walkChoice = button('walk', t.modeWalk ?? 'Walk', () => actions.mode('walk'), true);
+  for (const choice of [orbitChoice, walkChoice]) {
+    choice.setAttribute('role', 'radio');
+    choice.setAttribute('aria-checked', 'false');
+    modes.appendChild(choice);
+  }
+  tools.appendChild(modes);
   tools.appendChild(button('reset', t.reset ?? 'Reset', actions.reset));
   tools.appendChild(button('upright', t.upright ?? 'Turn upright', actions.upright));
   let gyro = null;
@@ -155,11 +165,12 @@ export function createPanel(root, session, actions) {
       line.classList.add('shown');
       lineTimer = setTimeout(() => line.classList.remove('shown'), seconds * 1000);
     },
+    /** Marks the mode in use: Walk when [walk], Turn around otherwise */
     setMode(walk) {
-      const label = walk ? t.modeWalk ?? 'Walk' : t.modeOrbit ?? 'Turn around';
-      mode.replaceChildren(icon(walk ? 'walk' : 'orbit'), element('span', 'tool-label', label));
-      mode.title = label;
-      mode.setAttribute('aria-label', label);
+      for (const [choice, on] of [[orbitChoice, !walk], [walkChoice, walk]]) {
+        choice.classList.toggle('on', on);
+        choice.setAttribute('aria-checked', on ? 'true' : 'false');
+      }
     },
     setGyroscope(on) {
       gyro?.classList.toggle('on', on);
