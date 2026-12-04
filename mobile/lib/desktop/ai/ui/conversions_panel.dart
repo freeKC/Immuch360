@@ -73,6 +73,7 @@ import 'package:immich_mobile/desktop/ai/library/scene_glb_export.dart';
 import 'package:immich_mobile/desktop/ai/library/versions_section.dart';
 import 'package:immich_mobile/desktop/ai/scene_preview/scene_preview.dart';
 import 'package:immich_mobile/desktop/ai/ui/conversion_dialog.dart';
+import 'package:immich_mobile/desktop/ai/ui/path_text.dart';
 import 'package:immich_mobile/desktop/ai/ui/splat_dialog.dart';
 import 'package:immich_mobile/desktop/ai/video3d/ffmpeg_commands.dart';
 import 'package:immich_mobile/desktop/ai/video3d/video_jobs.dart';
@@ -1004,10 +1005,11 @@ class _JobRowState extends ConsumerState<_JobRow> {
           Text(t.ai_immersive_share_saving, key: const Key('ai_job_share_saving'), style: secondary),
         if (publish?.shown case final shown?)
           SelectableText(shown, key: const Key('ai_job_share_path'), style: secondary)
+        // A long Windows path wraps after one of its folders, never after "D:" (path_text.dart)
         else if (written != null)
-          SelectableText(written, style: secondary)
+          PathText(written, key: const Key('ai_job_written'), style: secondary)
         else if (folder != null)
-          SelectableText(folder, style: secondary),
+          PathText(folder, key: const Key('ai_job_folder'), style: secondary),
       ],
       if (publish?.state == SharePublishState.skipped)
         Text(
