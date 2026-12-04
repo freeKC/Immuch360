@@ -127,11 +127,12 @@ List<double> spatialPhotoUniforms({
     // Disparities in eye widths
     minimum / mapWidth,
     range / mapWidth,
-    // The settled threshold (one pixel of the map), the search step (two), the margin (half a texel of the eye), p
+    // The settled threshold (one pixel of the map), the search step (two), the margin (half a texel of the eye), p:
+    // below 0 or above 1 (a strength above 100 %) the shader goes on beyond the eye on that side
     1 / mapWidth,
     2 / mapWidth,
     0.5 / eyeWidth,
-    viewpoint.clamp(0.0, 1.0),
+    viewpoint,
     if (showDepth) 1 else 0,
   ];
 }

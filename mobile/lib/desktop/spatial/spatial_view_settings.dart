@@ -56,15 +56,22 @@ class DesktopSpatialViewSettings extends HookConsumerWidget {
           key: const Key('desktop_spatial_sensitivity'),
           contentPadding: const EdgeInsets.only(left: 20, right: 12),
           title: Text(t.desktop_spatial_sensitivity(percent: sensitivity.value)),
-          subtitle: Slider(
-            value: sensitivity.value.toDouble(),
-            min: spatialSensitivityMin.toDouble(),
-            max: spatialSensitivityMax.toDouble(),
-            divisions: (spatialSensitivityMax - spatialSensitivityMin) ~/ 25,
-            label: '${sensitivity.value} %',
-            onChanged: (value) => sensitivity.value = value.round(),
-            onChangeEnd: (value) =>
-                unawaited(ref.read(settingsProvider).write(.viewerSpatialSensitivity, value.round())),
+          // The strength is the amplitude of the view's movement; its cost above 100 % said under the title
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(t.desktop_spatial_sensitivity_subtitle),
+              Slider(
+                value: sensitivity.value.toDouble(),
+                min: spatialSensitivityMin.toDouble(),
+                max: spatialSensitivityMax.toDouble(),
+                divisions: (spatialSensitivityMax - spatialSensitivityMin) ~/ 25,
+                label: '${sensitivity.value} %',
+                onChanged: (value) => sensitivity.value = value.round(),
+                onChangeEnd: (value) =>
+                    unawaited(ref.read(settingsProvider).write(.viewerSpatialSensitivity, value.round())),
+              ),
+            ],
           ),
         ),
         SettingsSwitchListTile(
