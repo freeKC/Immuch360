@@ -1,6 +1,6 @@
 pkgbase = immuch360-bin
 	pkgdesc = Photos and videos, 360° included, from Immich, your folders and your network shares
-	pkgver = 3.4.8.38
+	pkgver = 3.4.8.39
 	pkgrel = 1
 	url = https://immuch360.com
 	arch = x86_64
@@ -28,10 +28,10 @@ pkgbase = immuch360-bin
 	optdepends = kwallet: keep the passwords of the servers between two starts, on KDE Plasma
 	provides = immuch360
 	conflicts = immuch360
-	noextract = Immuch360-Desktop-3.4.8-desktop.38-linux-amd64.deb
+	noextract = Immuch360-Desktop-3.4.8-desktop.39-linux-amd64.deb
 	options = !strip
 	options = !debug
-	source = https://github.com/freeKC/Immuch360/releases/download/desktop-v3.4.8-38/Immuch360-Desktop-3.4.8-desktop.38-linux-amd64.deb
-	sha256sums = ec2f67e8d0c2867405d64568576f39475f90e6dfebfe642cf3d68bcb6d56b0ba
+	source = https://github.com/freeKC/Immuch360/releases/download/desktop-v3.4.8-39/Immuch360-Desktop-3.4.8-desktop.39-linux-amd64.deb
+	sha256sums = 254e34f6c3e30fc70166e4279d3f296a9881204ab3556f3e8d038be0f3a805f5
 
 pkgname = immuch360-bin
