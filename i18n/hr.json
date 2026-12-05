@@ -1729,7 +1729,7 @@
   "desktop_spatial_reverse_subtitle": "Prikaz se pomiče u suprotnom smjeru",
   "desktop_spatial_sensitivity": "Jačina pokreta: {percent} %",
   "desktop_spatial_sensitivity_subtitle": "Iznad 100 % prikaz ide dalje od dvaju očiju fotografije: rubovi bliskih predmeta malo se razvuku",
-  "desktop_spatial_setting_subtitle": "3D fotografije, a na Windowsu i macOS-u i 3D videozapisi, dobivaju dubinu na ravnom zaslonu: prikaz se pomiče s vašom glavom, mišem, sam od sebe ili strelicama na tipkovnici",
+  "desktop_spatial_setting_subtitle": "3D fotografije i 3D videozapisi dobivaju dubinu na ravnom zaslonu: prikaz se pomiče s vašom glavom, mišem, sam od sebe ili strelicama na tipkovnici",
   "desktop_spatial_sphere_hint": "Povucite za razgledavanje uokolo, kotačić zumira",
   "desktop_spatial_tracker_failed": "Praćenje glave nije se moglo pokrenuti: miš pomiče prikaz.",
   "desktop_spatial_try_again": "Ponovno pokušaj s web-kamerom",

@@ -863,7 +863,7 @@
   "desktop_spatial_reverse_subtitle": "มุมมองขยับไปอีกทาง",
   "desktop_spatial_sensitivity": "ความแรงของการขยับ: {percent} %",
   "desktop_spatial_sensitivity_subtitle": "เกิน 100 % มุมมองจะไปไกลกว่าตาทั้งสองของรูป: ขอบของของที่อยู่ใกล้จะยืดออกนิดหน่อย",
-  "desktop_spatial_setting_subtitle": "รูป 3D แล้วก็วิดีโอ 3D ใน Windows แล้วก็ macOS ได้ความลึกบนจอแบน: มุมมองขยับตามหัวของเจ้า ตามเมาส์ ขยับเอง หรือด้วยปุ่มลูกศร",
+  "desktop_spatial_setting_subtitle": "รูป 3D แล้วก็วิดีโอ 3D ได้ความลึกบนจอแบน: มุมมองขยับตามหัวของเจ้า ตามเมาส์ ขยับเอง หรือด้วยปุ่มลูกศร",
   "desktop_spatial_sphere_hint": "ลากเพื่อเบิ่งไปรอบ ๆ ล้อเมาส์ใช้ซูม",
   "desktop_spatial_tracker_failed": "เริ่มการติดตามหัวบ่ได้: เมาส์จะเลื่อนมุมมองแทน",
   "desktop_spatial_try_again": "ลองใช้เว็บแคมอีกเทื่อ",

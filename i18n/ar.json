@@ -1726,7 +1726,7 @@
   "desktop_spatial_reverse_subtitle": "يتحرك العرض في الاتجاه المعاكس",
   "desktop_spatial_sensitivity": "شدة الحركة: {percent} %",
   "desktop_spatial_sensitivity_subtitle": "فوق 100 %، يتجاوز العرض عينَي الصورة: تتمدد حواف الأشياء القريبة قليلًا",
-  "desktop_spatial_setting_subtitle": "تكتسب صور 3D، وفيديوهات 3D على Windows وmacOS، عمقًا على شاشة مسطحة: يتحرك العرض مع رأسك، أو بالماوس، أو من تلقاء نفسه، أو بمفاتيح الأسهم",
+  "desktop_spatial_setting_subtitle": "تكتسب صور 3D وفيديوهات 3D عمقًا على شاشة مسطحة: يتحرك العرض مع رأسك، أو بالماوس، أو من تلقاء نفسه، أو بمفاتيح الأسهم",
   "desktop_spatial_sphere_hint": "اسحب لتتجول بنظرك في كل الاتجاهات، وعجلة الماوس للتكبير والتصغير",
   "desktop_spatial_tracker_failed": "تعذّر بدء تتبع الرأس: الماوس يحرّك العرض.",
   "desktop_spatial_try_again": "إعادة تجربة كاميرا الويب",

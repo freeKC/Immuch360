@@ -961,7 +961,7 @@
   "desktop_spatial_reverse_subtitle": "ទិដ្ឋភាពផ្លាស់ទីទៅទិសផ្ទុយ",
   "desktop_spatial_sensitivity": "កម្លាំងនៃចលនា៖ {percent} %",
   "desktop_spatial_sensitivity_subtitle": "លើស 100 % ទិដ្ឋភាពទៅហួសភ្នែកទាំងពីររបស់រូបថត៖ គែមនៃវត្ថុនៅជិតលាតបន្តិច",
-  "desktop_spatial_setting_subtitle": "រូបថត 3D និងវីដេអូ 3D នៅលើ Windows និង macOS ទទួលបានជម្រៅនៅលើអេក្រង់រាបស្មើ៖ ទិដ្ឋភាពផ្លាស់ទីតាមក្បាលរបស់អ្នក តាមកណ្ដុរ ដោយខ្លួនឯង ឬដោយគ្រាប់ចុចព្រួញ",
+  "desktop_spatial_setting_subtitle": "រូបថត 3D និងវីដេអូ 3D ទទួលបានជម្រៅនៅលើអេក្រង់រាបស្មើ៖ ទិដ្ឋភាពផ្លាស់ទីតាមក្បាលរបស់អ្នក តាមកណ្ដុរ ដោយខ្លួនឯង ឬដោយគ្រាប់ចុចព្រួញ",
   "desktop_spatial_sphere_hint": "អូសដើម្បីមើលជុំវិញ។ កង់កណ្ដុរពង្រីកបង្រួម",
   "desktop_spatial_tracker_failed": "ការតាមដានក្បាលមិនអាចចាប់ផ្ដើមបានទេ៖ កណ្ដុរផ្លាស់ទីទិដ្ឋភាព។",
   "desktop_spatial_try_again": "បើកកាមេរ៉ាវេបម្ដងទៀត",

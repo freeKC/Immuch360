@@ -1760,7 +1760,7 @@
   "desktop_spatial_reverse_subtitle": "The view moves the other way",
   "desktop_spatial_sensitivity": "Strength of the movement: {percent} %",
   "desktop_spatial_sensitivity_subtitle": "Above 100 %, the view goes beyond the two eyes of the photo: the edges of near objects stretch a little",
-  "desktop_spatial_setting_subtitle": "3D photos, and 3D videos on Windows and macOS, gain depth on a flat screen: the view moves with your head, the mouse, by itself or with the arrow keys",
+  "desktop_spatial_setting_subtitle": "3D photos and 3D videos gain depth on a flat screen: the view moves with your head, the mouse, by itself or with the arrow keys",
   "desktop_spatial_sphere_hint": "Drag to look around, the wheel zooms",
   "desktop_spatial_tracker_failed": "Head tracking could not start: the mouse moves the view.",
   "desktop_spatial_try_again": "Try the webcam again",

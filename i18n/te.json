@@ -1392,7 +1392,7 @@
   "desktop_spatial_reverse_subtitle": "వీక్షణ వ్యతిరేక దిశలో కదులుతుంది",
   "desktop_spatial_sensitivity": "కదలిక బలం: {percent} %",
   "desktop_spatial_sensitivity_subtitle": "100 % పైన దృశ్యం ఫోటో రెండు కళ్లను దాటి వెళ్తుంది: దగ్గరి వస్తువుల అంచులు కొద్దిగా సాగుతాయి",
-  "desktop_spatial_setting_subtitle": "3D ఫోటోలు, మరియు Windows, macOS లో 3D వీడియోలు, చదునైన స్క్రీన్‌పై లోతును పొందుతాయి: వీక్షణ మీ తలతో, మౌస్‌తో, తనంతట తానే లేదా బాణం కీలతో కదులుతుంది",
+  "desktop_spatial_setting_subtitle": "3D ఫోటోలు మరియు 3D వీడియోలు చదునైన స్క్రీన్‌పై లోతును పొందుతాయి: వీక్షణ మీ తలతో, మౌస్‌తో, తనంతట తానే లేదా బాణం కీలతో కదులుతుంది",
   "desktop_spatial_sphere_hint": "చుట్టూ చూడటానికి లాగండి, మౌస్ వీల్ జూమ్ చేస్తుంది",
   "desktop_spatial_tracker_failed": "తల ట్రాకింగ్ ప్రారంభం కాలేదు: మౌస్ వీక్షణను కదిలిస్తుంది.",
   "desktop_spatial_try_again": "వెబ్‌క్యామ్‌ను మళ్లీ తెరువు",

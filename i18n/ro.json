@@ -1745,7 +1745,7 @@
   "desktop_spatial_reverse_subtitle": "Vizualizarea se mișcă în sens invers",
   "desktop_spatial_sensitivity": "Intensitatea mișcării: {percent} %",
   "desktop_spatial_sensitivity_subtitle": "Peste 100 %, vederea trece dincolo de cei doi ochi ai fotografiei: marginile obiectelor apropiate se întind puțin",
-  "desktop_spatial_setting_subtitle": "Fotografiile 3D și videoclipurile 3D pe Windows și macOS capătă profunzime pe un ecran plat: vizualizarea se mișcă odată cu capul, mouse-ul, singură sau cu săgețile",
+  "desktop_spatial_setting_subtitle": "Fotografiile 3D și videoclipurile 3D capătă profunzime pe un ecran plat: vizualizarea se mișcă odată cu capul, mouse-ul, singură sau cu săgețile",
   "desktop_spatial_sphere_hint": "Trageți pentru a privi în jur, rotița face zoom",
   "desktop_spatial_tracker_failed": "Urmărirea capului nu a putut porni: mouse-ul mută vizualizarea.",
   "desktop_spatial_try_again": "Încercați din nou camera web",

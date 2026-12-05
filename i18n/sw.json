@@ -863,7 +863,7 @@
   "desktop_spatial_reverse_subtitle": "Mwonekano unasogea upande mwingine",
   "desktop_spatial_sensitivity": "Nguvu ya msogeo: {percent} %",
   "desktop_spatial_sensitivity_subtitle": "Zaidi ya 100 %, mwonekano unapita macho mawili ya picha: kingo za vitu vilivyo karibu hunyooka kidogo",
-  "desktop_spatial_setting_subtitle": "Picha za 3D, na video za 3D kwenye Windows na macOS, hupata kina kwenye skrini bapa: mwonekano husogea pamoja na kichwa chako, kipanya, wenyewe au kwa vishale vya kibodi",
+  "desktop_spatial_setting_subtitle": "Picha za 3D na video za 3D hupata kina kwenye skrini bapa: mwonekano husogea pamoja na kichwa chako, kipanya, wenyewe au kwa vishale vya kibodi",
   "desktop_spatial_sphere_hint": "Buruta ili kutazama pande zote, gurudumu hukuza",
   "desktop_spatial_tracker_failed": "Ufuatiliaji wa kichwa haukuweza kuanza: kipanya kinasogeza mwonekano.",
   "desktop_spatial_try_again": "Jaribu kamera ya wavuti tena",

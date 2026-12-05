@@ -1744,7 +1744,7 @@
   "desktop_spatial_reverse_subtitle": "Tampilan bergerak ke arah sebaliknya",
   "desktop_spatial_sensitivity": "Kekuatan gerakan: {percent} %",
   "desktop_spatial_sensitivity_subtitle": "Di atas 100 %, tampilan melampaui kedua mata foto: tepi benda yang dekat sedikit meregang",
-  "desktop_spatial_setting_subtitle": "Foto 3D, dan video 3D di Windows dan macOS, mendapatkan kedalaman di layar datar: tampilan bergerak mengikuti kepala Anda, mouse, dengan sendirinya, atau dengan tombol panah",
+  "desktop_spatial_setting_subtitle": "Foto 3D dan video 3D mendapatkan kedalaman di layar datar: tampilan bergerak mengikuti kepala Anda, mouse, dengan sendirinya, atau dengan tombol panah",
   "desktop_spatial_sphere_hint": "Seret untuk melihat ke sekeliling, roda mouse memperbesar dan memperkecil",
   "desktop_spatial_tracker_failed": "Pelacakan kepala tidak dapat dimulai: tampilan digerakkan dengan mouse.",
   "desktop_spatial_try_again": "Coba webcam lagi",

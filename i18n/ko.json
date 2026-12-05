@@ -1754,7 +1754,7 @@
   "desktop_spatial_reverse_subtitle": "시점이 반대 방향으로 움직입니다",
   "desktop_spatial_sensitivity": "움직임 강도: {percent} %",
   "desktop_spatial_sensitivity_subtitle": "100 %를 넘으면 사진의 두 눈 너머까지 시점이 움직입니다. 가까운 물체의 가장자리가 조금 늘어납니다",
-  "desktop_spatial_setting_subtitle": "3D 사진, 그리고 Windows와 macOS에서는 3D 동영상도 평면 화면에서 입체감을 얻습니다: 시점이 머리, 마우스, 화살표 키를 따라 또는 저절로 움직입니다",
+  "desktop_spatial_setting_subtitle": "3D 사진과 3D 동영상이 평면 화면에서 입체감을 얻습니다: 시점이 머리, 마우스, 화살표 키를 따라 또는 저절로 움직입니다",
   "desktop_spatial_sphere_hint": "드래그하여 주위를 둘러보고, 휠로 확대/축소합니다",
   "desktop_spatial_tracker_failed": "머리 추적을 시작할 수 없었습니다: 마우스로 시점을 움직입니다.",
   "desktop_spatial_try_again": "웹캠 다시 시도",

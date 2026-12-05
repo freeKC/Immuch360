@@ -1754,7 +1754,7 @@
   "desktop_spatial_reverse_subtitle": "Pogled se premika v nasprotno smer",
   "desktop_spatial_sensitivity": "Moč premikanja: {percent} %",
   "desktop_spatial_sensitivity_subtitle": "Nad 100 % gre pogled onkraj obeh oči fotografije: robovi bližnjih predmetov se nekoliko raztegnejo",
-  "desktop_spatial_setting_subtitle": "Fotografije 3D, v sistemih Windows in macOS pa tudi videoposnetki 3D, dobijo globino na ravnem zaslonu: pogled se premika z vašo glavo, z miško, sam od sebe ali s puščičnimi tipkami",
+  "desktop_spatial_setting_subtitle": "Fotografije 3D in videoposnetki 3D dobijo globino na ravnem zaslonu: pogled se premika z vašo glavo, z miško, sam od sebe ali s puščičnimi tipkami",
   "desktop_spatial_sphere_hint": "Povlecite, da se razgledate naokoli, kolesce povečuje in pomanjšuje",
   "desktop_spatial_tracker_failed": "Sledenja glavi ni bilo mogoče zagnati: pogled premika miška.",
   "desktop_spatial_try_again": "Znova poskusi s spletno kamero",

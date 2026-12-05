@@ -1754,7 +1754,7 @@
   "desktop_spatial_reverse_subtitle": "Die Ansicht bewegt sich in die andere Richtung",
   "desktop_spatial_sensitivity": "Stärke der Bewegung: {percent} %",
   "desktop_spatial_sensitivity_subtitle": "Über 100 % geht die Ansicht über die beiden Augen des Fotos hinaus: Die Ränder naher Gegenstände werden etwas gedehnt",
-  "desktop_spatial_setting_subtitle": "3D-Fotos, und unter Windows und macOS auch 3D-Videos, erhalten Tiefe auf einem flachen Bildschirm: Die Ansicht bewegt sich mit deinem Kopf, der Maus, von selbst oder mit den Pfeiltasten",
+  "desktop_spatial_setting_subtitle": "3D-Fotos und 3D-Videos erhalten Tiefe auf einem flachen Bildschirm: Die Ansicht bewegt sich mit deinem Kopf, der Maus, von selbst oder mit den Pfeiltasten",
   "desktop_spatial_sphere_hint": "Ziehe, um dich umzusehen, das Mausrad zoomt",
   "desktop_spatial_tracker_failed": "Das Kopf-Tracking konnte nicht starten: Die Maus bewegt die Ansicht.",
   "desktop_spatial_try_again": "Webcam erneut versuchen",

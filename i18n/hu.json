@@ -1754,7 +1754,7 @@
   "desktop_spatial_reverse_subtitle": "A nézet az ellenkező irányba mozog",
   "desktop_spatial_sensitivity": "A mozgás erőssége: {percent}%",
   "desktop_spatial_sensitivity_subtitle": "100% felett a nézet túlmegy a fotó két szemén: a közeli tárgyak széle kicsit megnyúlik",
-  "desktop_spatial_setting_subtitle": "A 3D fotók, valamint Windowson és macOS-en a 3D videók mélységet kapnak a sík képernyőn: a nézet a fejével, az egérrel, magától vagy a nyílbillentyűkkel mozog",
+  "desktop_spatial_setting_subtitle": "A 3D fotók és a 3D videók mélységet kapnak a sík képernyőn: a nézet a fejével, az egérrel, magától vagy a nyílbillentyűkkel mozog",
   "desktop_spatial_sphere_hint": "Húzással körülnézhet, a görgő nagyít",
   "desktop_spatial_tracker_failed": "A fejkövetést nem sikerült elindítani: a nézetet az egér mozgatja.",
   "desktop_spatial_try_again": "Webkamera újrapróbálása",

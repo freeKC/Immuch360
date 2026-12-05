@@ -1754,7 +1754,7 @@
   "desktop_spatial_reverse_subtitle": "Het beeld beweegt de andere kant op",
   "desktop_spatial_sensitivity": "Sterkte van de beweging: {percent} %",
   "desktop_spatial_sensitivity_subtitle": "Boven 100 % gaat het beeld verder dan de twee ogen van de foto: de randen van dichtbije voorwerpen rekken een beetje uit",
-  "desktop_spatial_setting_subtitle": "3D-foto's, en 3D-video's op Windows en macOS, krijgen diepte op een plat scherm: het beeld beweegt mee met je hoofd, de muis, vanzelf of met de pijltoetsen",
+  "desktop_spatial_setting_subtitle": "3D-foto's en 3D-video's krijgen diepte op een plat scherm: het beeld beweegt mee met je hoofd, de muis, vanzelf of met de pijltoetsen",
   "desktop_spatial_sphere_hint": "Sleep om rond te kijken; het scrollwiel zoomt",
   "desktop_spatial_tracker_failed": "Hoofdtracking kon niet starten: de muis verplaatst het beeld.",
   "desktop_spatial_try_again": "Webcam opnieuw proberen",
