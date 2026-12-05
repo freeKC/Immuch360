@@ -1090,6 +1090,23 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
+      # The Spatial 2.5D passes of the video plugin in a built app on Linux (media_kit_360 patch 21: renderer C's passes
+      # in the plugin's isolated EGL context, drawn on Flutter's raster thread into the texture Flutter shows), on a
+      # virtual screen with Mesa's software renderer and the libmpv of Ubuntu 22.04: the side by side clip of random
+      # dots with a nearer square played then paused, its views at p = 0 (the left eye: the square from x 332), p = 1
+      # (the right eye: from x 308) and 0.5, the settling of the paused frame by the plugin's timer, the disparity map
+      # and a VR180 eye, read through SpatialStats and its probe, as in the Windows and macOS jobs. Run after a failed
+      # test above too
+      - name: The Spatial passes on a stereo clip in a built app (llvmpipe)
+        if: ${{ !cancelled() }}
+        working-directory: mobile
+        timeout-minutes: 25
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          xvfb-run -a -s "-screen 0 1280x800x24" \
+            mise exec -- flutter test integration_test/desktop_spatial_video_test.dart -d linux --reporter expanded
+
       # The release build started with a 6 second clip as a file opened with the program, on a virtual screen with
       # software rendering: the app must still run, the picture must change over 5 seconds of playback and the app's
       # log must hold no error of its players (packaging/linux/video_smoke.sh); the picture must come through the

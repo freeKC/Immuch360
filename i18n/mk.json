@@ -1033,7 +1033,6 @@
   "desktop_spatial_sphere_hint": "Влечете за да погледнете наоколу, тркалцето зумира",
   "desktop_spatial_tracker_failed": "Следењето на главата не можеше да започне: глувчето го поместува приказот.",
   "desktop_spatial_try_again": "Пробај ја веб-камерата повторно",
-  "desktop_spatial_unavailable": "На Linux, Spatial 2.5D прикажува 3D фотографии: 3D видеата доаѓаат во подоцнежна верзија",
   "desktop_spatial_unsupported_format": "Оваа веб-камера испраќа само компресирани слики, кои следењето на главата не може да ги чита: глувчето го поместува приказот.",
   "desktop_spatial_use_camera": "Користи ја веб-камерата",
   "desktop_spatial_use_mouse": "Користи го глувчето",

@@ -1758,7 +1758,6 @@
   "desktop_spatial_sphere_hint": "Povlecite, da se razgledate naokoli, kolesce povečuje in pomanjšuje",
   "desktop_spatial_tracker_failed": "Sledenja glavi ni bilo mogoče zagnati: pogled premika miška.",
   "desktop_spatial_try_again": "Znova poskusi s spletno kamero",
-  "desktop_spatial_unavailable": "V Linuxu Spatial 2.5D prikazuje fotografije 3D: videoposnetki 3D pridejo v poznejši različici",
   "desktop_spatial_unsupported_format": "Ta spletna kamera pošilja le stisnjene slike, ki jih sledenje glavi ne zna prebrati: pogled premika miška.",
   "desktop_spatial_use_camera": "Uporabi spletno kamero",
   "desktop_spatial_use_mouse": "Uporabi miško",

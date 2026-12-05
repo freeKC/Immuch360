@@ -1749,7 +1749,6 @@
   "desktop_spatial_sphere_hint": "Trageți pentru a privi în jur, rotița face zoom",
   "desktop_spatial_tracker_failed": "Urmărirea capului nu a putut porni: mouse-ul mută vizualizarea.",
   "desktop_spatial_try_again": "Încercați din nou camera web",
-  "desktop_spatial_unavailable": "Pe Linux, Spatial 2.5D afișează fotografii 3D: videoclipurile 3D vor veni într-o versiune ulterioară",
   "desktop_spatial_unsupported_format": "Această cameră web trimite doar imagini comprimate, pe care urmărirea capului nu le poate citi: mouse-ul mută vizualizarea.",
   "desktop_spatial_use_camera": "Folosiți camera web",
   "desktop_spatial_use_mouse": "Folosiți mouse-ul",

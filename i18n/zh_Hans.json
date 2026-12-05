@@ -1758,7 +1758,6 @@
   "desktop_spatial_sphere_hint": "拖动可环视四周，滚轮可缩放",
   "desktop_spatial_tracker_failed": "无法启动头部追踪：改由鼠标移动视角。",
   "desktop_spatial_try_again": "再次尝试使用摄像头",
-  "desktop_spatial_unavailable": "在 Linux 上，Spatial 2.5D 可显示 3D 照片：3D 视频将在以后的版本中提供",
   "desktop_spatial_unsupported_format": "此摄像头只发送压缩画面，头部追踪无法读取：改由鼠标移动视角。",
   "desktop_spatial_use_camera": "使用摄像头",
   "desktop_spatial_use_mouse": "使用鼠标",

@@ -1764,7 +1764,6 @@
   "desktop_spatial_sphere_hint": "Drag to look around, the wheel zooms",
   "desktop_spatial_tracker_failed": "Head tracking could not start: the mouse moves the view.",
   "desktop_spatial_try_again": "Try the webcam again",
-  "desktop_spatial_unavailable": "On Linux, Spatial 2.5D shows 3D photos: 3D videos come in a later version",
   "desktop_spatial_unsupported_format": "This webcam only sends compressed pictures, which head tracking cannot read: the mouse moves the view.",
   "desktop_spatial_use_camera": "Use the webcam",
   "desktop_spatial_use_mouse": "Use the mouse",

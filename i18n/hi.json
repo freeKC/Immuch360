@@ -1668,7 +1668,6 @@
   "desktop_spatial_sphere_hint": "चारों ओर देखने के लिए खींचें, व्हील से ज़ूम होता है",
   "desktop_spatial_tracker_failed": "सिर ट्रैकिंग शुरू नहीं हो सकी: माउस से दृश्य हिलता है।",
   "desktop_spatial_try_again": "वेबकैम फिर से आज़माएँ",
-  "desktop_spatial_unavailable": "Linux पर Spatial 2.5D, 3D फ़ोटो दिखाता है: 3D वीडियो किसी बाद के संस्करण में आएँगे",
   "desktop_spatial_unsupported_format": "यह वेबकैम केवल कंप्रेस की गई तस्वीरें भेजता है, जिन्हें सिर ट्रैकिंग पढ़ नहीं सकती: माउस से दृश्य हिलता है।",
   "desktop_spatial_use_camera": "वेबकैम इस्तेमाल करें",
   "desktop_spatial_use_mouse": "माउस इस्तेमाल करें",

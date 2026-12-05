@@ -1728,7 +1728,6 @@
   "desktop_spatial_sphere_hint": "Перацягвайце, каб агледзецца вакол; колца мышы змяняе маштаб",
   "desktop_spatial_tracker_failed": "Не ўдалося запусціць адсочванне галавы: выяву рухае мыш.",
   "desktop_spatial_try_again": "Паспрабаваць вэб-камеру зноў",
-  "desktop_spatial_unavailable": "У Linux Spatial 2.5D паказвае 3D-фота: 3D-відэа з’явяцца ў наступнай версіі",
   "desktop_spatial_unsupported_format": "Гэта вэб-камера адпраўляе толькі сціснутыя кадры, якія адсочванне галавы не можа прачытаць: выяву рухае мыш.",
   "desktop_spatial_use_camera": "Выкарыстоўваць вэб-камеру",
   "desktop_spatial_use_mouse": "Выкарыстоўваць мыш",

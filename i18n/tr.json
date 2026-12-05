@@ -1749,7 +1749,6 @@
   "desktop_spatial_sphere_hint": "Etrafa bakmak için sürükleyin, tekerlek yakınlaştırır",
   "desktop_spatial_tracker_failed": "Baş izleme başlatılamadı: görünümü fare hareket ettirir.",
   "desktop_spatial_try_again": "Web kamerasını yeniden dene",
-  "desktop_spatial_unavailable": "Linux’ta Spatial 2.5D 3D fotoğrafları gösterir: 3D videolar sonraki bir sürümde gelecek",
   "desktop_spatial_unsupported_format": "Bu web kamerası yalnızca sıkıştırılmış görüntüler gönderiyor ve baş izleme bunları okuyamıyor: görünümü fare hareket ettirir.",
   "desktop_spatial_use_camera": "Web kamerasını kullan",
   "desktop_spatial_use_mouse": "Fareyi kullan",

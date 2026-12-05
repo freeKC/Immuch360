@@ -1726,7 +1726,6 @@
   "desktop_spatial_sphere_hint": "Arrastatu inguruan begiratzeko, gurpilak zooma egiten du",
   "desktop_spatial_tracker_failed": "Ezin izan da buruaren jarraipena abiarazi: saguak ikuspegia mugitzen du.",
   "desktop_spatial_try_again": "Saiatu berriro webcamarekin",
-  "desktop_spatial_unavailable": "Linuxen, Spatial 2.5D-k 3D argazkiak erakusten ditu: 3D bideoak geroko bertsio batean iritsiko dira",
   "desktop_spatial_unsupported_format": "Webcam honek irudi konprimituak soilik bidaltzen ditu, eta buruaren jarraipenak ezin ditu irakurri: saguak ikuspegia mugitzen du.",
   "desktop_spatial_use_camera": "Erabili webcama",
   "desktop_spatial_use_mouse": "Erabili sagua",

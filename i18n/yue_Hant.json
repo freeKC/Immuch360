@@ -1758,7 +1758,6 @@
   "desktop_spatial_sphere_hint": "拖曳就可以四圍睇，用滾輪縮放",
   "desktop_spatial_tracker_failed": "頭部追蹤啟動唔到：改由滑鼠移動畫面。",
   "desktop_spatial_try_again": "再試一次網絡攝影機",
-  "desktop_spatial_unavailable": "喺 Linux 上，Spatial 2.5D 會顯示 3D 相：3D 影片會喺之後嘅版本推出",
   "desktop_spatial_unsupported_format": "呢部網絡攝影機只會傳送壓縮影像，頭部追蹤讀唔到：改由滑鼠移動畫面。",
   "desktop_spatial_use_camera": "使用網絡攝影機",
   "desktop_spatial_use_mouse": "使用滑鼠",

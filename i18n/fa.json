@@ -1745,7 +1745,6 @@
   "desktop_spatial_sphere_hint": "برای نگاه کردن به اطراف بکشید؛ چرخ ماوس بزرگنمایی می‌کند",
   "desktop_spatial_tracker_failed": "ردیابی سر شروع نشد: ماوس نما را جابه‌جا می‌کند.",
   "desktop_spatial_try_again": "امتحان دوبارهٔ وب‌کم",
-  "desktop_spatial_unavailable": "در Linux، Spatial 2.5D عکس‌های 3D را نشان می‌دهد: ویدیوهای 3D در نسخه‌ای بعدی می‌آیند",
   "desktop_spatial_unsupported_format": "این وب‌کم فقط تصاویر فشرده می‌فرستد که ردیابی سر نمی‌تواند آن‌ها را بخواند: ماوس نما را جابه‌جا می‌کند.",
   "desktop_spatial_use_camera": "استفاده از وب‌کم",
   "desktop_spatial_use_mouse": "استفاده از ماوس",

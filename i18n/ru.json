@@ -1758,7 +1758,6 @@
   "desktop_spatial_sphere_hint": "Перетаскивайте, чтобы осмотреться вокруг; колесо мыши меняет масштаб",
   "desktop_spatial_tracker_failed": "Не удалось запустить отслеживание головы: мышь перемещает изображение.",
   "desktop_spatial_try_again": "Снова включить веб-камеру",
-  "desktop_spatial_unavailable": "В Linux Spatial 2.5D показывает 3D-фото: 3D-видео появятся в одной из следующих версий",
   "desktop_spatial_unsupported_format": "Эта веб-камера передаёт только сжатые кадры, которые отслеживание головы не может прочитать: мышь перемещает изображение.",
   "desktop_spatial_use_camera": "Использовать веб-камеру",
   "desktop_spatial_use_mouse": "Использовать мышь",

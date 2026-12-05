@@ -1226,7 +1226,6 @@
   "desktop_spatial_sphere_hint": "Dra for å sjå deg rundt, hjulet zoomar",
   "desktop_spatial_tracker_failed": "Hovudsporinga kunne ikkje starte: musa flyttar visinga.",
   "desktop_spatial_try_again": "Prøv webkameraet igjen",
-  "desktop_spatial_unavailable": "På Linux viser Spatial 2.5D 3D-bilete: 3D-videoar kjem i ein seinare versjon",
   "desktop_spatial_unsupported_format": "Dette webkameraet sender berre komprimerte bilete, som hovudsporinga ikkje kan lese: musa flyttar visinga.",
   "desktop_spatial_use_camera": "Bruk webkameraet",
   "desktop_spatial_use_mouse": "Bruk musa",

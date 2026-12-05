@@ -4,10 +4,11 @@
 //
 // The video plays through the pooled player and controller adapter of the other players of the computers. Its frames
 // are drawn by the Spatial passes of the video plugin (package:media_kit_video, SpatialOutput: renderer C in OpenGL
-// ES on Windows, Metal on macOS), turned on before each open of the file, so that the first frame is already the view:
-// the two eyes, the disparity found by block matching both ways, checked and blended over time, then the view at the
-// viewpoint, 0 the left camera to 1 the right one. Linux has no such renderer yet: the page is not offered there
-// (desktop_spatial_video_api.dart).
+// ES on Windows and Linux, Metal on macOS), turned on before each open of the file, so that the first frame is already
+// the view: the two eyes, the disparity found by block matching both ways, checked and blended over time, then the
+// view at the viewpoint, 0 the left camera to 1 the right one. The plugin keeps the viewpoint within the two cameras
+// (SpatialOutput.setViewpoint): above 100 % of the strength setting a video moves as far as its two eyes, where a 3D
+// photo goes beyond them (spatial_viewpoint.dart).
 //
 // The viewpoint comes from the same sources as the 3D photos (viewer_position.dart): the head through the webcam
 // (head_position_source.dart, with its card of the first time, its icon and its messages; the mouse while the head
@@ -25,7 +26,6 @@
 // dropped, the server's videos go through the bridge, as in the 360° player.
 
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -55,6 +55,7 @@ import 'package:immich_mobile/desktop/video/spherical_player_route.dart' show sp
 import 'package:immich_mobile/desktop/window/desktop_trackpad_pinch.dart';
 import 'package:immich_mobile/desktop/window/full_screen.dart' show desktopFullScreenProvider;
 import 'package:immich_mobile/desktop/window/video_double_click.dart';
+import 'package:immich_mobile/extensions/platform_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/platform/spatial_video_api.g.dart';
 import 'package:immich_mobile/providers/infrastructure/settings.provider.dart';
@@ -65,8 +66,9 @@ import 'package:native_video_player/native_video_player.dart';
 
 final _log = Logger('SpatialVideoPage');
 
-/// Where the plugin draws the Spatial passes of a video: renderer C on Windows, Metal on macOS. Linux has neither yet.
-bool get spatialVideoRendererExists => !kIsWeb && (Platform.isWindows || Platform.isMacOS);
+/// Where the plugin draws the Spatial passes of a video: renderer C on Windows and Linux (media_kit_360 patches 17 and
+/// 21), Metal on macOS (patch 18): the three computers
+bool get spatialVideoRendererExists => !kIsWeb && CurrentPlatform.isDesktop;
 
 /// What SpatialVideoApi.open gives the page, the headers and the labels left out (see the top of this file)
 @immutable

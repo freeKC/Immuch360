@@ -889,7 +889,6 @@
   "desktop_spatial_sphere_hint": "Жан-жағына қарау үшін сүйреңіз, дөңгелек масштабтайды",
   "desktop_spatial_tracker_failed": "Бас қозғалысын бақылау іске қосылмады: көріністі тінтуір жылжытады.",
   "desktop_spatial_try_again": "Веб-камераны қайта байқау",
-  "desktop_spatial_unavailable": "Linux жүйесінде Spatial 2.5D 3D фотоларды көрсетеді: 3D бейнелер кейінгі нұсқада келеді",
   "desktop_spatial_unsupported_format": "Бұл веб-камера тек сығылған суреттер жібереді, оларды бас қозғалысын бақылау оқи алмайды: көріністі тінтуір жылжытады.",
   "desktop_spatial_use_camera": "Веб-камераны пайдалану",
   "desktop_spatial_use_mouse": "Тінтуірді пайдалану",

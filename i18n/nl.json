@@ -1758,7 +1758,6 @@
   "desktop_spatial_sphere_hint": "Sleep om rond te kijken; het scrollwiel zoomt",
   "desktop_spatial_tracker_failed": "Hoofdtracking kon niet starten: de muis verplaatst het beeld.",
   "desktop_spatial_try_again": "Webcam opnieuw proberen",
-  "desktop_spatial_unavailable": "Op Linux toont Spatial 2.5D 3D-foto's: 3D-video's komen in een latere versie",
   "desktop_spatial_unsupported_format": "Deze webcam stuurt alleen gecomprimeerde beelden, die hoofdtracking niet kan lezen: de muis verplaatst het beeld.",
   "desktop_spatial_use_camera": "Webcam gebruiken",
   "desktop_spatial_use_mouse": "Muis gebruiken",

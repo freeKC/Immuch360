@@ -1758,7 +1758,6 @@
   "desktop_spatial_sphere_hint": "드래그하여 주위를 둘러보고, 휠로 확대/축소합니다",
   "desktop_spatial_tracker_failed": "머리 추적을 시작할 수 없었습니다: 마우스로 시점을 움직입니다.",
   "desktop_spatial_try_again": "웹캠 다시 시도",
-  "desktop_spatial_unavailable": "Linux에서 Spatial 2.5D는 3D 사진을 표시합니다: 3D 동영상은 이후 버전에서 제공됩니다",
   "desktop_spatial_unsupported_format": "이 웹캠은 압축된 영상만 보내며, 머리 추적은 이를 읽을 수 없습니다: 마우스로 시점을 움직입니다.",
   "desktop_spatial_use_camera": "웹캠 사용",
   "desktop_spatial_use_mouse": "마우스 사용",

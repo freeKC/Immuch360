@@ -1757,7 +1757,6 @@
   "desktop_spatial_sphere_hint": "Arraste para olhar em redor, a roda do rato faz zoom",
   "desktop_spatial_tracker_failed": "Não foi possível iniciar o seguimento da cabeça: o rato move a vista.",
   "desktop_spatial_try_again": "Tentar de novo com a webcam",
-  "desktop_spatial_unavailable": "No Linux, Spatial 2.5D mostra fotos 3D: os vídeos 3D chegam numa versão posterior",
   "desktop_spatial_unsupported_format": "Esta webcam só envia imagens comprimidas, que o seguimento da cabeça não consegue ler: o rato move a vista.",
   "desktop_spatial_use_camera": "Usar a webcam",
   "desktop_spatial_use_mouse": "Usar o rato",

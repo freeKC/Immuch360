@@ -1070,7 +1070,6 @@
   "desktop_spatial_sphere_hint": "მიმოსახედად გადაათრიეთ, ბორბლით კი მასშტაბირება ხდება",
   "desktop_spatial_tracker_failed": "თავის თვალყურის დევნება ვერ დაიწყო: ხედს მაუსი ამოძრავებს.",
   "desktop_spatial_try_again": "ვებკამერის ხელახლა ცდა",
-  "desktop_spatial_unavailable": "Linux-ზე Spatial 2.5D 3D ფოტოებს აჩვენებს: 3D ვიდეოები მომდევნო ვერსიაში გამოჩნდება",
   "desktop_spatial_unsupported_format": "ეს ვებკამერა მხოლოდ შეკუმშულ კადრებს აგზავნის, რომლებსაც თავის თვალყურის დევნება ვერ კითხულობს: ხედს მაუსი ამოძრავებს.",
   "desktop_spatial_use_camera": "ვებკამერის გამოყენება",
   "desktop_spatial_use_mouse": "მაუსის გამოყენება",

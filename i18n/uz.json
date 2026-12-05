@@ -879,7 +879,6 @@
   "desktop_spatial_sphere_hint": "Atrofga qarash uchun sichqoncha bilan torting, g'ildirak kattalashtiradi",
   "desktop_spatial_tracker_failed": "Boshni kuzatishni boshlab bo'lmadi: sichqoncha ko'rinishni siljitadi.",
   "desktop_spatial_try_again": "Veb-kamerani qayta sinash",
-  "desktop_spatial_unavailable": "Linux'da Spatial 2.5D 3D suratlarni ko'rsatadi: 3D videolar keyingi versiyada keladi",
   "desktop_spatial_unsupported_format": "Bu veb-kamera faqat siqilgan tasvirlar yuboradi, boshni kuzatish ularni o'qiy olmaydi: sichqoncha ko'rinishni siljitadi.",
   "desktop_spatial_use_camera": "Veb-kameradan foydalanish",
   "desktop_spatial_use_mouse": "Sichqonchadan foydalanish",

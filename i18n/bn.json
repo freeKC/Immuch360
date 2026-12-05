@@ -1738,7 +1738,6 @@
   "desktop_spatial_sphere_hint": "চারপাশে দেখতে টেনে সরান, মাউসের চাকা দিয়ে জুম হয়",
   "desktop_spatial_tracker_failed": "হেড ট্র্যাকিং চালু করা যায়নি: মাউস দৃশ্য সরায়।",
   "desktop_spatial_try_again": "আবার ওয়েবক্যাম চেষ্টা করুন",
-  "desktop_spatial_unavailable": "Linux-এ Spatial 2.5D 3D ছবি দেখায়: 3D ভিডিও পরের কোনো সংস্করণে আসবে",
   "desktop_spatial_unsupported_format": "এই ওয়েবক্যাম শুধু সংকুচিত ছবি পাঠায়, যা হেড ট্র্যাকিং পড়তে পারে না: মাউস দৃশ্য সরায়।",
   "desktop_spatial_use_camera": "ওয়েবক্যাম ব্যবহার করুন",
   "desktop_spatial_use_mouse": "মাউস ব্যবহার করুন",

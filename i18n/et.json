@@ -1758,7 +1758,6 @@
   "desktop_spatial_sphere_hint": "Lohista ringi vaatamiseks, ratas suumib",
   "desktop_spatial_tracker_failed": "Pea jälgimist ei õnnestunud käivitada: hiir liigutab vaadet.",
   "desktop_spatial_try_again": "Proovi veebikaamerat uuesti",
-  "desktop_spatial_unavailable": "Linuxis näitab Spatial 2.5D 3D-fotosid: 3D-videod tulevad hilisemas versioonis",
   "desktop_spatial_unsupported_format": "See veebikaamera saadab ainult tihendatud pilte, mida pea jälgimine lugeda ei oska: hiir liigutab vaadet.",
   "desktop_spatial_use_camera": "Kasuta veebikaamerat",
   "desktop_spatial_use_mouse": "Kasuta hiirt",

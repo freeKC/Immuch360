@@ -867,7 +867,6 @@
   "desktop_spatial_sphere_hint": "ลากเพื่อเบิ่งไปรอบ ๆ ล้อเมาส์ใช้ซูม",
   "desktop_spatial_tracker_failed": "เริ่มการติดตามหัวบ่ได้: เมาส์จะเลื่อนมุมมองแทน",
   "desktop_spatial_try_again": "ลองใช้เว็บแคมอีกเทื่อ",
-  "desktop_spatial_unavailable": "ใน Linux Spatial 2.5D แสดงรูป 3D ได้: วิดีโอ 3D จะมาในเวอร์ชันหลัง",
   "desktop_spatial_unsupported_format": "เว็บแคมนี้ส่งแต่ภาพที่บีบอัด ซึ่งการติดตามหัวอ่านบ่ได้: เมาส์จะเลื่อนมุมมองแทน",
   "desktop_spatial_use_camera": "ใช้เว็บแคม",
   "desktop_spatial_use_mouse": "ใช้เมาส์",
