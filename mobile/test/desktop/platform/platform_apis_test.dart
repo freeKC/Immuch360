@@ -18,9 +18,12 @@ import 'package:immich_mobile/desktop/platform/desktop_spherical_video_api.dart'
 import 'package:immich_mobile/desktop/platform/desktop_video_decoder_api.dart';
 import 'package:immich_mobile/desktop/platform/desktop_video_thumbnail_api.dart';
 import 'package:immich_mobile/desktop/platform/desktop_view_intent_api.dart';
+import 'package:immich_mobile/desktop/spatial/spatial_video_page.dart' show spatialVideoRendererExists;
 import 'package:immich_mobile/extensions/platform_extensions.dart';
+import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/platform/connectivity_api.g.dart';
 import 'package:immich_mobile/platform/permission_api.g.dart';
+import 'package:immich_mobile/presentation/widgets/asset_viewer/spatial_viewer.dart' show spatialUnavailableMessage;
 
 void main() {
   tearDown(() => debugDefaultTargetPlatformOverride = null);
@@ -131,6 +134,24 @@ void main() {
       expect(hashes.every((result) => result.hash == null && result.error != null), isTrue);
       expect(await api.getTrashedAssets(), isEmpty);
       expect(await api.getCloudIdForAssetIds(['a']), isEmpty);
+    });
+
+    test('the Spatial player of 3D videos offered on the three computers, Linux included', () async {
+      for (final platform in const [TargetPlatform.windows, TargetPlatform.macOS, TargetPlatform.linux]) {
+        debugDefaultTargetPlatformOverride = platform;
+        expect(spatialVideoRendererExists, isTrue, reason: platform.name);
+        expect(
+          (await DesktopSpatialVideoApi(videoAvailable: () => true).capabilities()).supported,
+          isTrue,
+          reason: platform.name,
+        );
+        // Where it cannot open (libmpv missing), the phones' plain words, no promise of a later version
+        expect(
+          spatialUnavailableMessage(StaticTranslations.instance),
+          StaticTranslations.instance.spatial_unavailable,
+          reason: platform.name,
+        );
+      }
     });
 
     test('the Spatial player unsupported where no renderer draws its passes or libmpv is missing', () async {
