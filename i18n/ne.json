@@ -888,7 +888,6 @@
   "desktop_spatial_sphere_hint": "वरिपरि हेर्न ड्र्याग गर्नुहोस्, माउस ह्विलले जुम गर्छ",
   "desktop_spatial_tracker_failed": "टाउको ट्र्याकिङ सुरु हुन सकेन: माउसले दृश्य सार्छ।",
   "desktop_spatial_try_again": "वेबक्याम फेरि प्रयास गर्नुहोस्",
-  "desktop_spatial_unavailable": "Linux मा Spatial 2.5D ले 3D फोटो देखाउँछ: 3D भिडियोहरू पछिको संस्करणमा आउनेछन्",
   "desktop_spatial_unsupported_format": "यो वेबक्यामले कम्प्रेस गरिएका तस्बिर मात्र पठाउँछ, जुन टाउको ट्र्याकिङले पढ्न सक्दैन: माउसले दृश्य सार्छ।",
   "desktop_spatial_use_camera": "वेबक्याम प्रयोग गर्नुहोस्",
   "desktop_spatial_use_mouse": "माउस प्रयोग गर्नुहोस्",

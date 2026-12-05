@@ -17,7 +17,6 @@ import 'package:immich_mobile/domain/models/video_audio_track.dart';
 import 'package:immich_mobile/domain/models/video_buffering.dart';
 import 'package:immich_mobile/domain/services/timeline.service.dart';
 import 'package:immich_mobile/domain/services/video_source_policy.dart';
-import 'package:immich_mobile/extensions/platform_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/platform/spatial_video_api.g.dart';
 import 'package:immich_mobile/providers/asset_viewer/panorama.provider.dart';
@@ -37,12 +36,10 @@ import 'package:logging/logging.dart';
 
 final _log = Logger('SpatialViewer');
 
-/// What to say where the Spatial 2.5D player does not run: on Linux 3D videos come in a later version of Immuch360
-/// Desktop, so the phone text ("not available on this device") would read as final there; on Windows and macOS it
-/// runs unless libmpv did not load, and the phone text is then the true one
+/// What to say where the Spatial 2.5D player does not run: the phones' text. The computers, Linux included since the
+/// Spatial passes of its video plugin (media_kit_360 patch 21), run it unless libmpv did not load
 @visibleForTesting
-String spatialUnavailableMessage(Translations t) =>
-    CurrentPlatform.isLinux ? t.desktop_spatial_unavailable : t.spatial_unavailable;
+String spatialUnavailableMessage(Translations t) => t.spatial_unavailable;
 
 /// Plays [asset], a video, full screen in the Spatial 2.5D player, from where and as the viewer plays it.
 ///

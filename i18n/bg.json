@@ -1758,7 +1758,6 @@
   "desktop_spatial_sphere_hint": "Плъзнете, за да се огледате наоколо, колелцето увеличава",
   "desktop_spatial_tracker_failed": "Проследяването на главата не можа да започне: мишката мести изгледа.",
   "desktop_spatial_try_again": "Опитай уеб камерата отново",
-  "desktop_spatial_unavailable": "Под Linux Spatial 2.5D показва 3D снимки: 3D видеата идват в по-късна версия",
   "desktop_spatial_unsupported_format": "Тази уеб камера изпраща само компресирани кадри, които проследяването на главата не може да чете: мишката мести изгледа.",
   "desktop_spatial_use_camera": "Използвай уеб камерата",
   "desktop_spatial_use_mouse": "Използвай мишката",

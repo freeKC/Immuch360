@@ -1751,7 +1751,6 @@
   "desktop_spatial_sphere_hint": "Σύρετε για να κοιτάξετε γύρω· ο τροχός κάνει ζουμ",
   "desktop_spatial_tracker_failed": "Δεν ήταν δυνατή η έναρξη της παρακολούθησης κεφαλιού: το ποντίκι μετακινεί την προβολή.",
   "desktop_spatial_try_again": "Νέα δοκιμή με την κάμερα web",
-  "desktop_spatial_unavailable": "Στο Linux, το Spatial 2.5D εμφανίζει φωτογραφίες 3D: τα βίντεο 3D έρχονται σε μεταγενέστερη έκδοση",
   "desktop_spatial_unsupported_format": "Αυτή η κάμερα web στέλνει μόνο συμπιεσμένες εικόνες, που η παρακολούθηση κεφαλιού δεν μπορεί να διαβάσει: το ποντίκι μετακινεί την προβολή.",
   "desktop_spatial_use_camera": "Χρήση της κάμερας web",
   "desktop_spatial_use_mouse": "Χρήση του ποντικιού",

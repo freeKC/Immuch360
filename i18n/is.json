@@ -1746,7 +1746,6 @@
   "desktop_spatial_sphere_hint": "Dragðu til að líta í kringum þig, skrunhjólið þysjar",
   "desktop_spatial_tracker_failed": "Ekki tókst að ræsa höfuðrakningu: músin færir sjónarhornið.",
   "desktop_spatial_try_again": "Prófa vefmyndavélina aftur",
-  "desktop_spatial_unavailable": "Á Linux sýnir Spatial 2.5D 3D myndir: 3D myndskeið koma í síðari útgáfu",
   "desktop_spatial_unsupported_format": "Þessi vefmyndavél sendir aðeins þjappaðar myndir, sem höfuðrakningin getur ekki lesið: músin færir sjónarhornið.",
   "desktop_spatial_use_camera": "Nota vefmyndavélina",
   "desktop_spatial_use_mouse": "Nota músina",

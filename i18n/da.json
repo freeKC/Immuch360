@@ -1749,7 +1749,6 @@
   "desktop_spatial_sphere_hint": "Træk for at se dig omkring, hjulet zoomer",
   "desktop_spatial_tracker_failed": "Hovedsporingen kunne ikke starte: musen flytter visningen.",
   "desktop_spatial_try_again": "Prøv webcammet igen",
-  "desktop_spatial_unavailable": "På Linux viser Spatial 2.5D 3D-billeder: 3D-videoer kommer i en senere version",
   "desktop_spatial_unsupported_format": "Dette webcam sender kun komprimerede billeder, som hovedsporingen ikke kan læse: musen flytter visningen.",
   "desktop_spatial_use_camera": "Brug webcammet",
   "desktop_spatial_use_mouse": "Brug musen",

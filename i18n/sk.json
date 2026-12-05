@@ -1758,7 +1758,6 @@
   "desktop_spatial_sphere_hint": "Ťahaním sa rozhliadnete dookola, koliesko mení priblíženie",
   "desktop_spatial_tracker_failed": "Sledovanie hlavy sa nepodarilo spustiť: pohľad posúva myš.",
   "desktop_spatial_try_again": "Skúsiť webkameru znova",
-  "desktop_spatial_unavailable": "V Linuxe Spatial 2.5D zobrazuje 3D fotky: 3D videá prídu v neskoršej verzii",
   "desktop_spatial_unsupported_format": "Táto webkamera posiela iba komprimované obrázky, ktoré sledovanie hlavy nevie prečítať: pohľad posúva myš.",
   "desktop_spatial_use_camera": "Použiť webkameru",
   "desktop_spatial_use_mouse": "Použiť myš",

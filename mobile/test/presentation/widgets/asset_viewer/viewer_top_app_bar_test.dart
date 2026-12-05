@@ -2701,7 +2701,8 @@ void main() {
       }
     });
 
-    testWidgets('says on a computer without the passes (Linux) that 3D videos come in a later version', (tester) async {
+    testWidgets('on Linux, the words of the other computers when libmpv did not load', (tester) async {
+      // Linux draws the Spatial passes of 3D videos since media_kit_360 patch 21: only a missing libmpv stops them
       debugDefaultTargetPlatformOverride = TargetPlatform.linux;
       try {
         when(spatialVideoApi.capabilities).thenAnswer(
@@ -2709,7 +2710,7 @@ void main() {
             supported: false,
             frontCamera: false,
             cameraPermissionGranted: false,
-            reason: 'no Spatial renderer for videos on this system',
+            reason: 'no libmpv',
           ),
         );
         await pumpTopBar(tester, owned(type: .video), appConfig: spatialOn);
@@ -2719,8 +2720,8 @@ void main() {
 
         expect(calls, isEmpty);
         verifyNever(() => spatialVideoApi.open(any()));
-        expect(find.text('On Linux, Spatial 2.5D shows 3D photos: 3D videos come in a later version'), findsOneWidget);
-        expect(find.text('Spatial 2.5D is not available on this device'), findsNothing);
+        expect(find.text('Spatial 2.5D is not available on this device'), findsOneWidget);
+        expect(find.textContaining('later version'), findsNothing);
       } finally {
         debugDefaultTargetPlatformOverride = null;
       }

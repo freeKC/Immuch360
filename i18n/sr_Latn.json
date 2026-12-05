@@ -1739,7 +1739,6 @@
   "desktop_spatial_sphere_hint": "Prevlačite da biste razgledali unaokolo; točkić zumira",
   "desktop_spatial_tracker_failed": "Praćenje glave nije moglo da se pokrene: miš pomera prikaz.",
   "desktop_spatial_try_again": "Pokušaj ponovo sa veb-kamerom",
-  "desktop_spatial_unavailable": "Na Linux sistemu Spatial 2.5D prikazuje 3D fotografije: 3D video zapisi stižu u kasnijoj verziji",
   "desktop_spatial_unsupported_format": "Ova veb-kamera šalje samo kompresovane slike, koje praćenje glave ne može da pročita: miš pomera prikaz.",
   "desktop_spatial_use_camera": "Koristi veb-kameru",
   "desktop_spatial_use_mouse": "Koristi miš",

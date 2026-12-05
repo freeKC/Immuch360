@@ -1758,7 +1758,6 @@
   "desktop_spatial_sphere_hint": "Húzással körülnézhet, a görgő nagyít",
   "desktop_spatial_tracker_failed": "A fejkövetést nem sikerült elindítani: a nézetet az egér mozgatja.",
   "desktop_spatial_try_again": "Webkamera újrapróbálása",
-  "desktop_spatial_unavailable": "Linuxon a Spatial 2.5D a 3D fotókat jeleníti meg: a 3D videók egy későbbi verzióban érkeznek",
   "desktop_spatial_unsupported_format": "Ez a webkamera csak tömörített képeket küld, amelyeket a fejkövetés nem tud olvasni: a nézetet az egér mozgatja.",
   "desktop_spatial_use_camera": "Webkamera használata",
   "desktop_spatial_use_mouse": "Egér használata",

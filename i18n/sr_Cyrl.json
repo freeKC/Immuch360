@@ -1510,7 +1510,6 @@
   "desktop_spatial_sphere_hint": "Превлачите да бисте разгледали унаоколо; точкић зумира",
   "desktop_spatial_tracker_failed": "Праћење главе није могло да се покрене: миш помера приказ.",
   "desktop_spatial_try_again": "Покушај поново са веб-камером",
-  "desktop_spatial_unavailable": "На Linux систему Spatial 2.5D приказује 3D фотографије: 3D видео записи стижу у каснијој верзији",
   "desktop_spatial_unsupported_format": "Ова веб-камера шаље само компресоване слике, које праћење главе не може да прочита: миш помера приказ.",
   "desktop_spatial_use_camera": "Користи веб-камеру",
   "desktop_spatial_use_mouse": "Користи миш",

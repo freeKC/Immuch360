@@ -1758,7 +1758,6 @@
   "desktop_spatial_sphere_hint": "Arrossega per mirar al voltant; la roda fa zoom",
   "desktop_spatial_tracker_failed": "No s’ha pogut iniciar el seguiment del cap: el ratolí mou la vista.",
   "desktop_spatial_try_again": "Torna a provar la webcam",
-  "desktop_spatial_unavailable": "A Linux, Spatial 2.5D mostra fotos 3D: els vídeos 3D arribaran en una versió posterior",
   "desktop_spatial_unsupported_format": "Aquesta webcam només envia imatges comprimides, que el seguiment del cap no pot llegir: el ratolí mou la vista.",
   "desktop_spatial_use_camera": "Fes servir la webcam",
   "desktop_spatial_use_mouse": "Fes servir el ratolí",

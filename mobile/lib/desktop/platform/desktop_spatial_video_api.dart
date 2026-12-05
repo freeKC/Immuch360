@@ -2,8 +2,8 @@
 // (spatial/spatial_video_page.dart) and returns at once, as the native open starts an activity on Android; its closing
 // comes back as the SpatialVideoEvents.closed of the phones, so that SpatialVideoSession (or the page of a network
 // share) takes the video back where the page left it and remembers the layout picked. The passes draw in the video
-// plugin on Windows (renderer C) and macOS (Metal); Linux has no such renderer yet, so it answers unsupported with
-// the reason, and the viewers say that 3D videos in Spatial 2.5D are not on Linux yet.
+// plugin on Windows and Linux (renderer C) and on macOS (Metal); where libmpv did not load it answers unsupported with
+// the reason, and the viewers say so in the phones' words.
 
 import 'dart:async';
 

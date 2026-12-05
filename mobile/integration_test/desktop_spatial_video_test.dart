@@ -1,12 +1,14 @@
-// The Spatial 2.5D passes of the video plugin (package:media_kit_video, IMMUCH360-NOTE.md patches 17 and 18) in a built
-// app, with a real player and the plugin's own thread: renderer C on Windows (the hosted runner has no GPU: ANGLE draws
-// with WARP), Metal on macOS (the runner's paravirtual device). The clip test/fixtures/video/spatial-sbs-dots-4s.mp4 is
+// The Spatial 2.5D passes of the video plugin (package:media_kit_video, IMMUCH360-NOTE.md patches 17, 18 and 21) in a
+// built app, with a real player and the plugin's own thread: renderer C on Windows (the hosted runner has no GPU: ANGLE
+// draws with WARP) and on Linux (in the plugin's isolated EGL context, drawn on Flutter's raster thread; Mesa's
+// software renderer on a virtual screen in CI), Metal on macOS (the runner's paravirtual device). The clip
+// test/fixtures/video/spatial-sbs-dots-4s.mp4 is
 // side by side, each eye 640 x 360: green dots at disparity 0 and a square of red dots 24 pixels nearer, its left edge
 // at x 332 in the left eye and 308 in the right one (spatial-sbs-dots.py next to it). It plays through the passes at
 // MEDIUM without the adaptive rule, then pauses. Checked through SpatialStats and its probe:
 // - the passes draw the frames mpv gives at the output size, estimate the disparity at 480 x 270 every other frame;
-// - once paused they settle (Windows by a timer of their own, macOS on the first redraw of the still frame), and each
-//   new viewpoint is drawn again from the frame kept, without mpv;
+// - once paused they settle (Windows and Linux by a timer of their own, macOS on the first redraw of the still frame),
+//   and each new viewpoint is drawn again from the frame kept, without mpv;
 // - along the middle row of the output the square starts at x 332 at p = 0 and at x 308 at p = 1; half way it moved
 //   by 12 pixels: red inside, and background over the 12 pixels beyond its edges, which a failed matching (the two
 //   eyes blended where they are) would make half red;
@@ -16,8 +18,8 @@
 // that branch's own route: the page of release 53 (spatial_video_page.dart) is tested with a fake plugin channel and
 // recorded tracks in test/desktop/spatial/spatial_video_page_test.dart.
 // The macOS debug app runs in its sandbox, so there the clip is the same pattern written as a y4m in its temporary
-// folder. Run in the Windows and macOS build jobs of the desktop workflow:
-//   flutter test integration_test/desktop_spatial_video_test.dart -d windows   (or -d macos)
+// folder. Run in the Windows, macOS and Linux build jobs of the desktop workflow:
+//   flutter test integration_test/desktop_spatial_video_test.dart -d windows   (or -d macos, or -d linux under Xvfb)
 //   IMMUCH360_SPATIAL_CLIP   another clip of the same pattern (default: the fixture, from the app's folder)
 
 import 'dart:io';
@@ -224,7 +226,7 @@ void main() {
       // ignore: avoid_print
       print('the passes compiled in ${watch.elapsedMilliseconds} ms');
       expect(result.ok, isTrue, reason: 'SetSpatial: ${result.reason}');
-      if (Platform.isWindows) {
+      if (Platform.isWindows || Platform.isLinux) {
         expect(result.clientVersion, 3, reason: 'renderer C wants OpenGL ES 3.0');
       } else {
         expect(result.glRenderer, startsWith('Metal'), reason: 'the passes in Metal on macOS');
@@ -262,7 +264,7 @@ void main() {
       final settled = await stats();
       // ignore: avoid_print
       print('paused: ${_describe(settled)}');
-      if (Platform.isWindows) {
+      if (Platform.isWindows || Platform.isLinux) {
         expect(settled.settleRuns, greaterThanOrEqualTo(4), reason: 'four more estimations once the frames stop');
       }
 

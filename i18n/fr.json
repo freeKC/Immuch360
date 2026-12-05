@@ -1758,7 +1758,6 @@
   "desktop_spatial_sphere_hint": "Faites glisser pour regarder tout autour ; la molette zoome",
   "desktop_spatial_tracker_failed": "Le suivi de la tête n'a pas pu démarrer : la souris déplace la vue.",
   "desktop_spatial_try_again": "Réessayer avec la webcam",
-  "desktop_spatial_unavailable": "Sous Linux, Spatial 2.5D affiche les photos 3D : les vidéos 3D arriveront dans une prochaine version",
   "desktop_spatial_unsupported_format": "Cette webcam n'envoie que des images compressées, que le suivi de la tête ne sait pas lire : la souris déplace la vue.",
   "desktop_spatial_use_camera": "Utiliser la webcam",
   "desktop_spatial_use_mouse": "Utiliser la souris",

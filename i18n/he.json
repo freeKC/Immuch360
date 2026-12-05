@@ -1749,7 +1749,6 @@
   "desktop_spatial_sphere_hint": "גררו כדי להביט מסביב, גלגלת העכבר מבצעת זום",
   "desktop_spatial_tracker_failed": "מעקב הראש לא הצליח להתחיל: העכבר מזיז את התצוגה.",
   "desktop_spatial_try_again": "נסו שוב את מצלמת הרשת",
-  "desktop_spatial_unavailable": "ב-Linux, Spatial 2.5D מציג תמונות 3D: סרטוני 3D יגיעו בגרסה מאוחרת יותר",
   "desktop_spatial_unsupported_format": "מצלמת הרשת הזו שולחת רק תמונות דחוסות, שמעקב הראש לא יכול לקרוא: העכבר מזיז את התצוגה.",
   "desktop_spatial_use_camera": "שימוש במצלמת הרשת",
   "desktop_spatial_use_mouse": "שימוש בעכבר",

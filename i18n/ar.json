@@ -1730,7 +1730,6 @@
   "desktop_spatial_sphere_hint": "اسحب لتتجول بنظرك في كل الاتجاهات، وعجلة الماوس للتكبير والتصغير",
   "desktop_spatial_tracker_failed": "تعذّر بدء تتبع الرأس: الماوس يحرّك العرض.",
   "desktop_spatial_try_again": "إعادة تجربة كاميرا الويب",
-  "desktop_spatial_unavailable": "على Linux، يعرض Spatial 2.5D صور 3D: تأتي فيديوهات 3D في إصدار لاحق",
   "desktop_spatial_unsupported_format": "لا ترسل كاميرا الويب هذه إلا صورًا مضغوطة، لا يستطيع تتبع الرأس قراءتها: الماوس يحرّك العرض.",
   "desktop_spatial_use_camera": "استخدام كاميرا الويب",
   "desktop_spatial_use_mouse": "استخدام الماوس",

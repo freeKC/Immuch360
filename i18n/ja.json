@@ -1758,7 +1758,6 @@
   "desktop_spatial_sphere_hint": "ドラッグで周りを見回し、ホイールで拡大・縮小します",
   "desktop_spatial_tracker_failed": "ヘッドトラッキングを開始できませんでした: マウスで視点を動かします。",
   "desktop_spatial_try_again": "Webカメラを再試行",
-  "desktop_spatial_unavailable": "Linux では、Spatial 2.5D は 3D 写真を表示します: 3D 動画には今後のバージョンで対応します",
   "desktop_spatial_unsupported_format": "この Webカメラは圧縮された映像しか送信せず、ヘッドトラッキングでは読み取れません: マウスで視点を動かします。",
   "desktop_spatial_use_camera": "Webカメラを使う",
   "desktop_spatial_use_mouse": "マウスを使う",

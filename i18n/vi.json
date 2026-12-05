@@ -1758,7 +1758,6 @@
   "desktop_spatial_sphere_hint": "Kéo để nhìn xung quanh, lăn con lăn chuột để thu phóng",
   "desktop_spatial_tracker_failed": "Không khởi động được tính năng theo dõi đầu: chuột sẽ di chuyển góc nhìn.",
   "desktop_spatial_try_again": "Thử lại webcam",
-  "desktop_spatial_unavailable": "Trên Linux, Spatial 2.5D hiển thị ảnh 3D: video 3D sẽ có trong một phiên bản sau",
   "desktop_spatial_unsupported_format": "Webcam này chỉ gửi hình ảnh nén, mà tính năng theo dõi đầu không đọc được: chuột sẽ di chuyển góc nhìn.",
   "desktop_spatial_use_camera": "Dùng webcam",
   "desktop_spatial_use_mouse": "Dùng chuột",

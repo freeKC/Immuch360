@@ -1748,7 +1748,6 @@
   "desktop_spatial_sphere_hint": "Seret untuk melihat ke sekeliling, roda mouse memperbesar dan memperkecil",
   "desktop_spatial_tracker_failed": "Pelacakan kepala tidak dapat dimulai: tampilan digerakkan dengan mouse.",
   "desktop_spatial_try_again": "Coba webcam lagi",
-  "desktop_spatial_unavailable": "Di Linux, Spatial 2.5D menampilkan foto 3D: video 3D akan hadir di versi berikutnya",
   "desktop_spatial_unsupported_format": "Webcam ini hanya mengirim gambar terkompresi, yang tidak dapat dibaca oleh pelacakan kepala: tampilan digerakkan dengan mouse.",
   "desktop_spatial_use_camera": "Gunakan webcam",
   "desktop_spatial_use_mouse": "Gunakan mouse",

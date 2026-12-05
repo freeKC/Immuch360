@@ -904,7 +904,6 @@
   "desktop_spatial_sphere_hint": "I-drag para tumingin sa paligid, nagzu-zoom ang wheel ng mouse",
   "desktop_spatial_tracker_failed": "Hindi makapagsimula ang pagsubaybay sa ulo: ang mouse ang naglilipat ng view.",
   "desktop_spatial_try_again": "Subukan ulit ang webcam",
-  "desktop_spatial_unavailable": "Sa Linux, ipinapakita ng Spatial 2.5D ang mga 3D na larawan: darating ang mga 3D na video sa susunod na bersyon",
   "desktop_spatial_unsupported_format": "Mga naka-compress na imahe lang ang ipinapadala ng webcam na ito, na hindi kayang basahin ng pagsubaybay sa ulo: ang mouse ang naglilipat ng view.",
   "desktop_spatial_use_camera": "Gamitin ang webcam",
   "desktop_spatial_use_mouse": "Gamitin ang mouse",
