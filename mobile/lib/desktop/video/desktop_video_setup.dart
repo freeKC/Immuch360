@@ -35,8 +35,9 @@ set desktopVideoAvailable(bool available) => _available = available;
 /// top of this file)
 bool get desktopVideoLibraryExpected => CurrentPlatform.isWindows || CurrentPlatform.isLinux || CurrentPlatform.isMacOS;
 
-/// Whether the app of this computer bundles libmpv: Windows and macOS. On macOS the 360°, 3D and raw players draw flat
-/// with their reason, as renderer C draws on Windows and Linux only (PluginRenderer.supported).
+/// Whether the app of this computer bundles libmpv: Windows and macOS. On macOS renderer C draws the 360° view in
+/// Metal (media_kit_360 patch 20) and raw camera files play as recorded, with their reason
+/// (PluginRenderer.stitchSupported).
 bool get desktopVideoBundled => CurrentPlatform.isWindows || CurrentPlatform.isMacOS;
 
 /// Loads libmpv: media_kit's NativeLibrary tries LIBMPV_LIBRARY_PATH, then libmpv-2.dll next to the executable on

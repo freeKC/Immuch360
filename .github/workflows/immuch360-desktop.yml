@@ -2748,6 +2748,47 @@ jobs:
         timeout-minutes: 20
         run: mise exec -- flutter test integration_test/desktop_clipboard_test.dart -d macos --reporter expanded
 
+      # The 360° player route on macOS (desktop parity lot S1): renderer C's 360 view of media_kit_360 (patch 20, the
+      # viewport pass in Metal, here on the runner's paravirtual device, mpv's frames through TextureSW) in the same
+      # debug app. Its clips' colour is their own direction: a 360° clip turned by known angles and by a drag on the
+      # page, a VR180 side by side clip (ahead the left eye, black behind) and a top and bottom 3D 360° clip (the top
+      # eye only); the five pixels of the plugin's probe are checked in the test, with no frame of mpv copied on its
+      # way to Metal. The sandboxed app cannot run screencapture: packaging/macos/sphere_shots.py takes the screenshots
+      # it asks for, with its window's bounds (window_bounds.swift), and packaging/linux/sphere_route_check.py checks
+      # their pixels against a sphere. Run after a failed step above too
+      - name: The 360° view of the player in a built app (Metal)
+        if: ${{ !cancelled() }}
+        working-directory: mobile
+        timeout-minutes: 30
+        run: |
+          set -uo pipefail
+          out="$RUNNER_TEMP/sphere-macos"
+          mkdir -p "$out"
+          xcrun swiftc -O -o "$RUNNER_TEMP/window_bounds" ../.github/desktop/packaging/macos/window_bounds.swift
+          python3 ../.github/desktop/packaging/macos/sphere_shots.py --helper "$RUNNER_TEMP/window_bounds" \
+            --copy-to "$out" > "$out/shots.log" 2>&1 &
+          watcher=$!
+          status=0
+          mise exec -- flutter test integration_test/desktop_spherical_macos_test.dart -d macos --reporter expanded \
+            || status=$?
+          sleep 2
+          kill "$watcher" 2>/dev/null || true
+          wait "$watcher" 2>/dev/null || true
+          python3 ../.github/desktop/packaging/macos/sphere_shots.py --helper "$RUNNER_TEMP/window_bounds" \
+            --copy-to "$out" --final || true
+          cat "$out/shots.log" || true
+          python3 ../.github/desktop/packaging/linux/sphere_route_check.py "$out" || status=1
+          exit "$status"
+
+      - name: Upload the screenshots of the 360° view on macOS
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: macos-sphere-route
+          path: ${{ runner.temp }}/sphere-macos/
+          retention-days: 14
+          if-no-files-found: ignore
+
   # The desktop tests on macOS (lots L04 and L05 of the desktop parity plan, 21 November 2026), beside the build: until
   # release 51 they never ran on a Mac, the build job only compiled the app and started it. test/desktop on this arm64
   # runner with the fakes of the AI features compiled here, then ONNX Runtime by FFI on the library the app installs on

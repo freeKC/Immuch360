@@ -56,8 +56,9 @@ enum FlatReason {
   /// The user chose it in the troubleshooting settings
   chosen,
 
-  /// No renderer exists on this computer: macOS (renderer C draws on Windows and, since media_kit_360's patch 19, on
-  /// Linux)
+  /// No renderer for this video exists on this computer: a raw camera file on macOS (renderer C draws the 360° view on
+  /// Windows, on Linux since media_kit_360's patch 19 and on macOS since its patch 20, and stitches raw files on
+  /// Windows and Linux)
   unsupported,
 
   /// The plugin refused (no OpenGL ES 3.0, software rendering, no texture yet)
