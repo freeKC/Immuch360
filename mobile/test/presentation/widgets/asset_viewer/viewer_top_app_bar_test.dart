@@ -2701,7 +2701,7 @@ void main() {
       }
     });
 
-    testWidgets('says on Linux, when libmpv did not load, what it says elsewhere: no later version promised', (tester) async {
+    testWidgets('on Linux, the words of the other computers when libmpv did not load', (tester) async {
       // Linux draws the Spatial passes of 3D videos since media_kit_360 patch 21: only a missing libmpv stops them
       debugDefaultTargetPlatformOverride = TargetPlatform.linux;
       try {
