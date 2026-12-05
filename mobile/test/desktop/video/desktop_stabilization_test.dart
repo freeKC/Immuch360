@@ -142,7 +142,8 @@ void main() {
     expect(
       desktopStabilizationSupported(videoAvailable: true),
       Platform.isWindows || Platform.isLinux,
-      reason: 'renderer C stitches and stabilises on Windows and Linux (media_kit_360 patches 14 and 19); on macOS it '
+      reason:
+          'renderer C stitches and stabilises on Windows and Linux (media_kit_360 patches 14 and 19); on macOS it '
           'draws the 360° view only (patch 20)',
     );
   });

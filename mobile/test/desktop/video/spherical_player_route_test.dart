@@ -597,7 +597,9 @@ void main() {
       );
       expect(page(tester).rendering, const SphereRendering.plugin(PluginTier.w4096));
       final setup = channel.setups.last;
-      expect((setup.kind, setup.eye, setup.crop), (ProjectionKind.equirect, [0.0, 0.0, 1.0, 1.0], [0.0, 0.0, 1.0, 1.0]));
+      expect(setup.kind, ProjectionKind.equirect);
+      expect(setup.eye, [0.0, 0.0, 1.0, 1.0]);
+      expect(setup.crop, [0.0, 0.0, 1.0, 1.0]);
       expect(find.text(rawMessage), findsNothing);
       expect(find.text(computerMessage), findsNothing);
       await close(tester);
@@ -617,7 +619,9 @@ void main() {
       );
       expect(page(tester).rendering!.isFlat, isFalse);
       final setup = channel.setups.last;
-      expect((setup.kind, setup.eye, setup.crop), (ProjectionKind.equirect, [0.0, 0.0, 0.5, 1.0], [0.25, 0.0, 0.5, 1.0]));
+      expect(setup.kind, ProjectionKind.equirect);
+      expect(setup.eye, [0.0, 0.0, 0.5, 1.0]);
+      expect(setup.crop, [0.25, 0.0, 0.5, 1.0]);
       await close(tester);
     });
 
@@ -630,7 +634,8 @@ void main() {
       );
       expect(page(tester).rendering!.isFlat, isFalse);
       final setup = channel.setups.last;
-      expect((setup.eye, setup.crop), ([0.0, 0.0, 1.0, 0.5], [0.0, 0.0, 1.0, 1.0]));
+      expect(setup.eye, [0.0, 0.0, 1.0, 0.5]);
+      expect(setup.crop, [0.0, 0.0, 1.0, 1.0]);
       await close(tester);
     });
 
