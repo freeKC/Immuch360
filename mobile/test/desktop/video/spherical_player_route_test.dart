@@ -229,6 +229,8 @@ void main() {
     bool pairing = false,
     String? refusePartner,
     bool pluginSupported = true,
+    bool stitchSupported = true,
+    bool gpuSettingsWindows = false,
     DesktopStabilizationInbox? stabilization,
   }) {
     // Made in the test's own zone: the pool's futures then complete as the test pumps
@@ -264,6 +266,8 @@ void main() {
       framesPerSecond: (_) async => 30,
       appVersion: () async => 'test',
       pluginSupported: pluginSupported,
+      stitchSupported: stitchSupported,
+      gpuSettingsWindows: gpuSettingsWindows,
       memoryMB: () => 100,
       hwdecCurrent: (_) async => hwdec,
       stabilization: stabilization ?? DesktopStabilizationInbox(),
@@ -283,6 +287,8 @@ void main() {
     bool pairing = false,
     String? refusePartner,
     bool pluginSupported = true,
+    bool stitchSupported = true,
+    bool gpuSettingsWindows = false,
     DesktopStabilizationInbox? stabilization,
     bool inShell = false,
   }) async {
@@ -299,6 +305,8 @@ void main() {
       pairing: pairing,
       refusePartner: refusePartner,
       pluginSupported: pluginSupported,
+      stitchSupported: stitchSupported,
+      gpuSettingsWindows: gpuSettingsWindows,
       stabilization: stabilization,
     );
     await tester.pumpWidget(
@@ -565,30 +573,104 @@ void main() {
       find.text('The 360° stitching failed on this device. The video shows as the camera recorded it.'),
       findsOneWidget,
     );
-    expect(find.text('360° videos play flat on this system for now. 360° photos show in 360°.'), findsNothing);
+    expect(find.textContaining('raw 360° camera videos play as the camera recorded them'), findsNothing);
     await close(tester);
   });
 
-  // macOS: no renderer C (PluginRenderer.supported is Windows and Linux since media_kit_360 v1.4.0), so every 360°, 3D,
-  // VR180 and raw video plays flat in the same player, with the message, and the plugin is never asked for a projection
-  group('without renderer C (macOS)', () {
-    // Nothing failed on this computer: the 360° view of videos is not on macOS yet (issue 26), so the message says
-    // that, for a raw file too, rather than "This computer cannot show" or "the stitching failed"
-    const flatMessage = '360° videos play flat on this system for now. 360° photos show in 360°.';
+  // macOS (media_kit_360 patch 20, desktop parity lot S1): renderer C draws the 360° view in Metal, 3D 360° and VR180
+  // included, but does not stitch raw camera files yet (PluginRenderer.stitchSupported is Windows and Linux): a raw file
+  // shows as the camera recorded it, with words that say it is not on this computer yet, never that something failed
+  group('renderer C without the stitches (macOS)', () {
+    const rawMessage =
+        'On this computer, raw 360° camera videos play as the camera recorded them for now. 360° videos and photos '
+        'show in 360°.';
     const computerMessage = 'This computer cannot show the 360° view of this video: it plays flat.';
     const stitchMessage = 'The 360° stitching failed on this device. The video shows as the camera recorded it.';
+    const paravirtual = 'Metal (Apple Paravirtual device)';
+
+    testWidgets('a 360° video is drawn by the plugin, the Mac runner\'s device above the lowest tier', (tester) async {
+      await pumpLauncher(
+        tester,
+        const SphericalPlayerArgs(url: '/videos/sphere.mp4', title: 'sphere.mp4'),
+        stitchSupported: false,
+        glRenderer: paravirtual,
+      );
+      expect(page(tester).rendering, const SphereRendering.plugin(PluginTier.w4096));
+      final setup = channel.setups.last;
+      expect((setup.kind, setup.eye, setup.crop), (ProjectionKind.equirect, [0.0, 0.0, 1.0, 1.0], [0.0, 0.0, 1.0, 1.0]));
+      expect(find.text(rawMessage), findsNothing);
+      expect(find.text(computerMessage), findsNothing);
+      await close(tester);
+    });
+
+    testWidgets('a VR180 video shows its left eye on the front half of the sphere', (tester) async {
+      await pumpLauncher(
+        tester,
+        const SphericalPlayerArgs(
+          url: '/videos/vr180.mp4',
+          title: 'vr180.mp4',
+          layout: StereoLayout.leftRight,
+          coverage: SphereCoverage.half,
+        ),
+        stitchSupported: false,
+        glRenderer: paravirtual,
+      );
+      expect(page(tester).rendering!.isFlat, isFalse);
+      final setup = channel.setups.last;
+      expect((setup.kind, setup.eye, setup.crop), (ProjectionKind.equirect, [0.0, 0.0, 0.5, 1.0], [0.25, 0.0, 0.5, 1.0]));
+      await close(tester);
+    });
+
+    testWidgets('a top and bottom 3D 360° video shows its top eye on the whole sphere', (tester) async {
+      await pumpLauncher(
+        tester,
+        const SphericalPlayerArgs(url: '/videos/tb.mp4', title: 'tb.mp4', layout: StereoLayout.topBottom),
+        stitchSupported: false,
+        glRenderer: paravirtual,
+      );
+      expect(page(tester).rendering!.isFlat, isFalse);
+      final setup = channel.setups.last;
+      expect((setup.eye, setup.crop), ([0.0, 0.0, 1.0, 0.5], [0.0, 0.0, 1.0, 1.0]));
+      await close(tester);
+    });
+
+    testWidgets('a raw file of two lenses shows them as recorded, and says raw videos stay so here for now', (
+      tester,
+    ) async {
+      final pair = _pair.replaceFirst('"secondUrl":null', '"secondUrl":"/videos/VID_20240908_193126_10_004.insv"');
+      const first = '/videos/VID_20240908_193126_00_004.insv';
+      await pumpLauncher(
+        tester,
+        SphericalPlayerArgs(url: first, title: 'x3.insv', rawProjection: pair),
+        stitchSupported: false,
+        glRenderer: paravirtual,
+      );
+      expect(page(tester).rendering, const SphereRendering.flat(FlatReason.unsupported));
+      expect(find.text(rawMessage), findsOneWidget);
+      expect(find.text(stitchMessage), findsNothing, reason: 'no stitch failed: there is none on this system yet');
+      expect(players.made, hasLength(1), reason: 'no second player without the stitches');
+      expect(players.made.single.calls, contains('open $first at 0'));
+      expect(channel.setups, isEmpty, reason: 'no stitch asked of the plugin');
+      expect(find.byKey(const Key('spherical_retry_360')), findsNothing, reason: 'no sphere to show again');
+      await close(tester);
+    });
+  });
+
+  // A system where renderer C does not exist at all (none of the computers since media_kit_360 patch 20): the video
+  // plays flat at once, and the plugin is never asked for a projection
+  group('without renderer C', () {
+    const computerMessage = 'This computer cannot show the 360° view of this video: it plays flat.';
     // A 3D video shown flat shows one eye (flat_eye_view.dart, parity lot L02), and says so
     const oneEyeMessage = 'This computer cannot show the 360° view of this 3D video: it plays flat, one eye only.';
 
-    testWidgets('a 360° video plays flat at once, with the message', (tester) async {
+    testWidgets('a 360° video plays flat at once, with the computer\'s words', (tester) async {
       await pumpLauncher(
         tester,
         const SphericalPlayerArgs(url: '/videos/sphere.mp4', title: 'sphere.mp4'),
         pluginSupported: false,
       );
       expect(page(tester).rendering, const SphereRendering.flat(FlatReason.unsupported));
-      expect(find.text(flatMessage), findsOneWidget);
-      expect(find.text(computerMessage), findsNothing);
+      expect(find.text(computerMessage), findsOneWidget);
       final engine = players.made.single;
       expect(engine.calls, contains('open /videos/sphere.mp4 at 0'));
       expect(engine.calls.last, 'play');
@@ -611,25 +693,7 @@ void main() {
       );
       expect(page(tester).rendering, const SphereRendering.flat(FlatReason.unsupported));
       expect(find.text(oneEyeMessage), findsOneWidget);
-      expect(find.text(flatMessage), findsNothing);
       expect(players.made.single.calls, contains('open /videos/vr180.mp4 at 0'));
-      expect(channel.setups, isEmpty);
-      await close(tester);
-    });
-
-    testWidgets('a raw file of two lenses shows them as recorded, and says 360° videos play flat here', (tester) async {
-      final pair = _pair.replaceFirst('"secondUrl":null', '"secondUrl":"/videos/VID_20240908_193126_10_004.insv"');
-      const first = '/videos/VID_20240908_193126_00_004.insv';
-      await pumpLauncher(
-        tester,
-        SphericalPlayerArgs(url: first, title: 'x3.insv', rawProjection: pair),
-        pluginSupported: false,
-      );
-      expect(page(tester).rendering, const SphereRendering.flat(FlatReason.unsupported));
-      expect(find.text(flatMessage), findsOneWidget);
-      expect(find.text(stitchMessage), findsNothing, reason: 'no stitch failed: there is none on this system');
-      expect(players.made, hasLength(1), reason: 'no second player without renderer C');
-      expect(players.made.single.calls, contains('open $first at 0'));
       expect(channel.setups, isEmpty);
       await close(tester);
     });
@@ -639,7 +703,9 @@ void main() {
   // never shows; a plugin that refuses (the software path of media_kit_360's Linux output) gives the words of a
   // computer that cannot draw it
   group('with renderer C (Linux)', () {
-    const flatMessage = '360° videos play flat on this system for now. 360° photos show in 360°.';
+    const flatMessage =
+        'On this computer, raw 360° camera videos play as the camera recorded them for now. 360° videos and photos '
+        'show in 360°.';
     const computerMessage = 'This computer cannot show the 360° view of this video: it plays flat.';
     const stitchMessage = 'The 360° stitching failed on this device. The video shows as the camera recorded it.';
 
@@ -1210,6 +1276,53 @@ void main() {
       await close(tester);
     },
   );
+
+  // Queue of 1 Dec 2026 (desktop parity plan, lot S1): the words of a slow graphics card named Windows' settings on
+  // every computer; Linux and macOS get them without, Windows keeps them
+  group('the words of a slow graphics card', () {
+    const flat = 'The graphics card cannot keep up with the 360° view of this video, so it plays flat.';
+    const slow = 'This graphics card cannot show the 360° view of this video smoothly.';
+    const windowsSettings = 'Windows chooses the card for each app in Settings, System, Display, Graphics.';
+
+    for (final windows in [false, true]) {
+      testWidgets('flat ${windows ? 'on Windows, with its settings' : 'on Linux and macOS, without Windows'}', (
+        tester,
+      ) async {
+        await pumpLauncher(
+          tester,
+          const SphericalPlayerArgs(url: '/videos/8k.mp4', title: '8k.mp4'),
+          hwdec: 'd3d11va',
+          gpuSettingsWindows: windows,
+        );
+        channel.counts = () => _second(frames: 10, drawMs: 40);
+        await probe(tester);
+        expect(page(tester).rendering, const SphereRendering.flat(FlatReason.tooSlow));
+        expect(find.text(windows ? '$flat A dedicated graphics card helps: $windowsSettings' : flat), findsOneWidget);
+        expect(find.textContaining('Windows'), windows ? findsOneWidget : findsNothing);
+        channel.counts = null;
+        await close(tester);
+      });
+
+      testWidgets('slow at the lowest tier ${windows ? 'on Windows, with its settings' : 'on Linux and macOS'}', (
+        tester,
+      ) async {
+        await pumpLauncher(
+          tester,
+          const SphericalPlayerArgs(url: '/videos/8k.mp4', title: '8k.mp4'),
+          hwdec: 'd3d11va',
+          gpuSettingsWindows: windows,
+        );
+        // 24 frames a second of 30 at the lowest tier: kept, not smooth
+        channel.counts = () => _second(frames: 24, drawMs: 40);
+        await probe(tester);
+        expect(page(tester).rendering, const SphereRendering.plugin(PluginTier.w2880));
+        expect(find.text(windows ? '$slow A dedicated graphics card helps: $windowsSettings' : slow), findsOneWidget);
+        expect(find.textContaining('Windows'), windows ? findsOneWidget : findsNothing);
+        channel.counts = null;
+        await close(tester);
+      });
+    }
+  });
 
   // Tester of issue 26 (Linux, 1 Dec 2026): once the view went flat, nothing brought the sphere back until the video
   // was opened again, and the 360 / 180 button that stayed only changed the coverage of a sphere no longer drawn

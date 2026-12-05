@@ -131,18 +131,19 @@ void main() {
     expect(pluginStabilizationOf(Int64List(1), Float64List(4))!.length, 1);
   });
 
-  test('the computers stabilise where renderer C draws the view: Windows and Linux with libmpv loaded', () {
+  test('the computers stabilise where renderer C stitches raw videos: Windows and Linux with libmpv loaded', () {
     expect(desktopStabilizationSupported(rendererSupported: true, videoAvailable: true), isTrue);
     expect(desktopStabilizationSupported(rendererSupported: true, videoAvailable: false), isFalse);
     expect(
       desktopStabilizationSupported(rendererSupported: false, videoAvailable: true),
       isFalse,
-      reason: 'macOS plays 360° videos flat',
+      reason: 'macOS plays raw videos as recorded',
     );
     expect(
       desktopStabilizationSupported(videoAvailable: true),
       Platform.isWindows || Platform.isLinux,
-      reason: 'renderer C draws on Windows and Linux (media_kit_360 patch 19)',
+      reason: 'renderer C stitches and stabilises on Windows and Linux (media_kit_360 patches 14 and 19); on macOS it '
+          'draws the 360° view only (patch 20)',
     );
   });
 }

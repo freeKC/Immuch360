@@ -78,10 +78,11 @@ PluginStabilization? pluginStabilizationOf(Int64List? timesUs, Float64List? corr
   return PluginStabilization(timesUs: timesUs, corrections: corrections);
 }
 
-/// Whether the 360° player of this computer stabilises: where renderer C draws the view (Windows and Linux,
-/// PluginRenderer.supported) with libmpv loaded; elsewhere the video plays flat
+/// Whether the 360° player of this computer stabilises: where renderer C stitches raw videos and turns them by their
+/// correction (Windows and Linux, PluginRenderer.stabilizationSupported) with libmpv loaded. On macOS renderer C
+/// draws the 360° view (media_kit_360 patch 20) but neither stitches nor stabilises raw files yet: no table is built
 bool desktopStabilizationSupported({bool? rendererSupported, bool? videoAvailable}) =>
-    (rendererSupported ?? PluginRenderer.supported) && (videoAvailable ?? false);
+    (rendererSupported ?? PluginRenderer.stabilizationSupported) && (videoAvailable ?? false);
 
 /// What the player knows of the motion track of the file
 enum StabilizationTrack { unknown, pending, ready, none }
