@@ -7,11 +7,13 @@ same clips, the same views and the same output (the page laid out in 800 x 450).
 clip and view, the five pixels of the plugin's probe. This script compares them, pixel for pixel. The two systems
 decode the same y4m in software and stitch the same frame with the same steps, so they must agree but for the rounding
 of their converters to RGB and of two GPUs: a mean difference of at most 3 of 255 over every channel of every probe
-pixel, and no channel more than 16 apart. A wrong lens, face, axis or stream moves a probe pixel by tens.
+pixel, and no channel more than 16 apart. A wrong lens, face, axis or stream moves a probe pixel by tens. A clip that one
+system drew from another frame than the other (one lens where a libmpv cannot stack two streams: the macOS libmpv of
+libmpv-macos-20261113-2 has no hstack filter) is not compared, and is listed with both frames.
 
   raw_stitch_compare.py MACOS_RECORD LINUX_RECORD [--summary FILE]
 
-Exit 1 when a check failed (a record missing, a clip not drawn on both, fewer than 10 views compared, a threshold
+Exit 1 when a check failed (a record missing, a clip not drawn on both, fewer than 5 views compared, a threshold
 passed).
 """
 
@@ -22,7 +24,7 @@ import sys
 
 MEAN_AT_MOST = 3.0
 CHANNEL_AT_MOST = 16
-VIEWS_AT_LEAST = 10
+VIEWS_AT_LEAST = 5
 
 
 def main() -> int:
@@ -41,6 +43,7 @@ def main() -> int:
     mac, linux = records['macOS'], records['Linux']
     rows = []
     problems = []
+    skipped = []
     total = 0
     count = 0
     worst = 0
@@ -66,6 +69,10 @@ def main() -> int:
                 continue
             if mac_view['output'] != linux_view['output']:
                 problems.append(f'{clip} {view}: outputs {mac_view["output"]} and {linux_view["output"]} differ')
+                continue
+            if mac_view.get('frame') != linux_view.get('frame'):
+                skipped.append(f'{clip} {view}: macOS drew a frame of {mac_view.get("frame")}, Linux of '
+                               f'{linux_view.get("frame")} (one lens on macOS: {mac[clip].get("oneLens", "-")})')
                 continue
             differences = [abs(a - b) for mac_pixel, linux_pixel in zip(mac_view['probe'], linux_view['probe'])
                            for a, b in zip(mac_pixel, linux_pixel)]
@@ -103,6 +110,11 @@ def main() -> int:
     lines += ['', f'{verdict}: {views} views, mean difference {mean:.2f} of 255 (at most {MEAN_AT_MOST}), largest '
               f'{worst} (at most {CHANNEL_AT_MOST})']
     lines += [f'- {problem}' for problem in problems]
+    if skipped:
+        lines += ['', 'Not compared (drawn from another frame on each system):']
+        lines += [f'- {view}' for view in skipped]
+    stacks = {name: (record.get('libmpvStacks') or {}).get('stacks') for name, record in records.items()}
+    lines += ['', f'The libmpv stacks two streams (lavfi-complex, hstack): {stacks}']
     text = '\n'.join(lines) + '\n'
     print(text)
     if args.summary:

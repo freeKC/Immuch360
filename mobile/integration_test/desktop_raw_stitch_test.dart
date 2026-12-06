@@ -16,7 +16,13 @@
 // reference of the stitch (RawVideoPlan.sampler, the steps the shaders follow, read bilinear from the same
 // pictures): every channel within 12 of 255 (the y4m's limited range BT.601 round trip and the GPU's filter). The
 // route must attach renderer C (not show the file as recorded), stack the two streams (the step "stacked", mpv's
-// lavfi-complex set) and draw the stacked frame (768 and 1664 wide). The page is laid out in a box of 800 x 450 so
+// lavfi-complex set) and draw the stacked frame (768 and 1664 wide). Whether this libmpv stacks at all is asked of it
+// first, with a player of its own (the two files of the pair, lavfi-complex with hstack): Linux's must. Where it does
+// not (the macOS libmpv of immuch360/libmpv-builds has no hstack filter in libmpv-macos-20261113-2, desktop parity lot
+// S2), the route's own fallback is checked instead: one lens, the frame of one stream, its half of the sphere as the
+// CPU reference has it and the other half black. The decoding speed of a runner is not what this test is about: mpv's
+// counters of dropped frames read as none to the route's switch, which keeps the path it tried first
+// (raw_two_stream_switch_test.dart covers the switch). The page is laid out in a box of 800 x 450 so
 // that the output, and so the probe's places, are the same on every system. A screenshot of each clip ahead and
 // behind is kept for a person to look at: macOS by the CI step's watcher (packaging/macos/sphere_shots.py --name
 // immuch360-raw-stitch, screencapture), Linux by ImageMagick's import.
@@ -145,11 +151,37 @@ void _writeY4m(String path, RgbaTexture picture, int seconds) {
 }
 
 /// What the CPU reference of the stitch shows in the direction (longitude, latitude) in degrees, read bilinear from
-/// [textures] as the GPU samples
-List<double> _expected(RawSampler sampler, List<RgbaTexture> textures, double longitude, double latitude) {
+/// [textures] as the GPU samples; with [alone], what it shows with stream [alone] decoded alone, as the one lens step
+/// draws it: a fisheye pair with the other lens left out (the lens decoded taken wherever it sees, its blend weight
+/// aside), an EAC pair black on the faces of the other track
+List<double> _expected(
+  RawVideoPlan plan,
+  List<RgbaTexture> textures,
+  double longitude,
+  double latitude, {
+  int alone = -1,
+}) {
+  var sampler = plan.sampler;
+  final calibration = plan.calibration;
+  if (alone >= 0 && calibration != null) {
+    final textureOfLens = plan.textureOfLens ?? const [0, 1];
+    sampler = FisheyePairSampler(
+      calibration,
+      regions: [
+        for (final texture in textureOfLens)
+          // A texture no stream has: the lens is left out
+          (texture: texture == alone ? texture : 99, x: 0.0, y: 0.0, width: 1.0, height: 1.0),
+      ],
+      textureSizes: sampler.textureSizes,
+    );
+  }
   final colour = Float64List(3);
   final sizes = sampler.textureSizes;
-  for (final sample in sampler.sample(longitude * math.pi / 180, latitude * math.pi / 180)) {
+  final samples = sampler.sample(longitude * math.pi / 180, latitude * math.pi / 180);
+  if (alone >= 0 && samples.any((sample) => sample.texture != alone)) {
+    return [0, 0, 0];
+  }
+  for (final sample in samples) {
     final texture = textures[sample.texture];
     final size = sizes[sample.texture];
     addBilinearRgba(
@@ -264,6 +296,37 @@ void main() {
 
       setUpDesktopVideo();
       expect(desktopVideoAvailable, isTrue, reason: 'libmpv loaded');
+
+      // Does this libmpv stack two streams? The pair's files, lavfi-complex with hstack, in a player of its own
+      Future<String> stackedWidth() async {
+        final player = Player();
+        try {
+          final native = player.platform! as NativePlayer;
+          await native.setProperty('external-files', pairPaths[1]);
+          await native.setProperty('lavfi-complex', '[vid1] [vid2] hstack [vo]');
+          await player.open(Media(pairPaths[0]), play: false);
+          for (var i = 0; i < 100; i++) {
+            final width = await native.getProperty('video-params/w');
+            if (width.isNotEmpty) {
+              return width;
+            }
+            await Future<void>.delayed(const Duration(milliseconds: 100));
+          }
+          return '';
+        } finally {
+          await player.dispose();
+        }
+      }
+
+      final probedWidth = await stackedWidth();
+      final stacks = probedWidth == '768';
+      record['libmpvStacks'] = {'width': probedWidth, 'stacks': stacks};
+      note('this libmpv stacks two streams: $stacks ($probedWidth)');
+      if (!stacks && !Platform.isMacOS) {
+        failures.add(
+          'this libmpv does not stack two streams with hstack (${probedWidth.isEmpty ? 'no frame' : probedWidth} wide)',
+        );
+      }
       final state = Directory('${out.path}/state')..createSync(recursive: true);
       SphereRendererStore.folder = () async => state;
       // Automatic, as a user's: the start tier of the GPU is what the plugin picks (PluginTier.startFor)
@@ -292,6 +355,14 @@ void main() {
           );
         },
         twoStreams: () => twoStreams,
+        // No drop read: a slow runner must not move the stack to another path while the views are checked
+        readMpv: (player, name) async {
+          if (name == 'frame-drop-count' || name == 'decoder-frame-drop-count') {
+            return '0';
+          }
+          final native = player.videoController?.player.platform;
+          return native is NativePlayer ? native.getProperty(name) : '';
+        },
         appVersion: () async => 'raw-stitch-test',
       );
       Future<String> readMpv(String property) async {
@@ -441,20 +512,31 @@ void main() {
         if (page().rendering?.isFlat ?? true) {
           failures.add('${clip.name}: the view went flat: ${page().rendering}');
         }
-        if (clip.twoStreams) {
+        // The stream drawn alone where this libmpv cannot stack, -1 when both are
+        var alone = -1;
+        if (clip.twoStreams && stacks) {
           if (page().rawStep?.mode != RawMode.stacked) {
             failures.add('${clip.name}: the two streams are not stacked: ${page().rawStep}');
           }
           if (!(clipRecord['lavfiComplex'] as String? ?? '').contains('hstack')) {
             failures.add('${clip.name}: no hstack in lavfi-complex: ${clipRecord['lavfiComplex']}');
           }
+        } else if (clip.twoStreams) {
+          // The route's fallback where the libmpv has no hstack: one lens, with the phones' words for it
+          final step = page().rawStep;
+          if (step?.mode != RawMode.oneLens || step!.streams.length != 1) {
+            failures.add('${clip.name}: without hstack, not one lens: $step');
+          } else {
+            alone = step.streams.single;
+          }
+          clipRecord['oneLens'] = alone;
         }
+        final frameWidth = alone < 0 ? clip.frameWidth : clip.textures[alone].width;
         // The clip plays on (one still picture a second): each new frame is a draw, which carries the probe's pixels
         // asked for; a paused frame is drawn again on Linux only when the view changes
 
         final viewRecords = <String, Object?>{};
         clipRecord['views'] = viewRecords;
-        final sampler = clip.plan.sampler;
         for (final (name, yaw, pitch, fov) in views) {
           plugin.setView(PluginView(yaw: yaw, pitch: pitch, fov: fov), moving: false);
           ProjectionStats? stats;
@@ -473,10 +555,9 @@ void main() {
             failures.add('${clip.name} $name: no probe ($stats)');
             continue;
           }
-          if (stats!.frameWidth != clip.frameWidth) {
+          if (stats!.frameWidth != frameWidth) {
             failures.add(
-              '${clip.name} $name: a frame of ${stats.frameWidth} x ${stats.frameHeight} drawn, not '
-              '${clip.frameWidth} wide',
+              '${clip.name} $name: a frame of ${stats.frameWidth} x ${stats.frameHeight} drawn, not $frameWidth wide',
             );
           }
           final seen = <List<int>>[];
@@ -487,7 +568,7 @@ void main() {
             final pixel = probe[i];
             final rgb = [pixel & 0xff, (pixel >> 8) & 0xff, (pixel >> 16) & 0xff];
             final (longitude, latitude) = _direction(yaw, pitch, fov, width, height, points[i].$1, points[i].$2);
-            final want = _expected(sampler, clip.textures, longitude, latitude);
+            final want = _expected(clip.plan, clip.textures, longitude, latitude, alone: alone);
             seen.add(rgb);
             wanted.add([for (final value in want) (value * 10).round() / 10]);
             final off = [for (var c = 0; c < 3; c++) (rgb[c] - want[c]).abs()].reduce(math.max);
