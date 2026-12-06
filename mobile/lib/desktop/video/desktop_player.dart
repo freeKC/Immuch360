@@ -646,6 +646,18 @@ class DesktopPlayer implements PlaybackEngine, PictureEngine {
   @override
   ValueListenable<bool> get softwareRenderer => _softwareRenderer;
   final _softwareRenderer = ValueNotifier(false);
+
+  /// How the video output of the player [handle] gets mpv's frames, as the Linux plugin of media_kit_360 says it
+  /// (`ProjectionStats.frameSource`, its patch 22): "TextureGL" for mpv's OpenGL renderer, "TextureSW" for mpv's
+  /// software render API; null when the plugin says nothing. A fake in the tests.
+  @visibleForTesting
+  static Future<String?> Function(int handle) frameSourceOf = _pluginFrameSource;
+
+  static Future<String?> _pluginFrameSource(int handle) async => (await ProjectionOutput.stats(handle))?.frameSource;
+
+  /// Reads once what the plugin says of this player's frames (frameSourceOf), on Linux once its video output exists
+  @visibleForTesting
+  Future<void> readFrameSource() async {}
   @override
   PicturePlan get appliedPicture => _picture;
 

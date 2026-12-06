@@ -7,6 +7,7 @@
 import 'dart:async';
 import 'dart:ffi';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/desktop/video/desktop_player.dart';
 import 'package:immich_mobile/desktop/video/player_resource_options.dart';
@@ -92,6 +93,9 @@ class _FakeNativePlayer extends Fake implements NativePlayer {
 
   @override
   Future<void> dispose({bool synchronized = true}) => logs.close();
+
+  @override
+  Future<int> get handle async => 42;
 }
 
 const _sharper = PicturePlan(texture: (width: 3200, height: 1798), sharper: true);
@@ -216,5 +220,32 @@ void main() {
     );
     await pumpEventQueue();
     expect(player.softwareRenderer.value, isTrue);
+  });
+
+  // Desktop parity lot F1, item 3 (queue of 1 Dec 2026): where the Linux plugin fell back to mpv's software render API
+  // (TextureSW: at most 1920 x 1080, none of mpv's scalers), mpv's own line of a software OpenGL renderer never comes,
+  // and the sharper picture showed on while nothing changed; the plugin says it since media_kit_360's patch 22
+  group('the frame path the plugin tells (Linux)', () {
+    final reader = DesktopPlayer.frameSourceOf;
+    tearDown(() => DesktopPlayer.frameSourceOf = reader);
+
+    for (final (source, software) in const [('TextureSW', true), ('TextureGL', false), (null, false)]) {
+      test('$source: ${software ? 'a software renderer' : 'not a software renderer'}', () async {
+        final asked = <int>[];
+        DesktopPlayer.frameSourceOf = (handle) async {
+          asked.add(handle);
+          return source;
+        };
+        await player.readFrameSource();
+        expect(asked, [42], reason: 'the plugin is asked about this player');
+        expect(player.softwareRenderer.value, software);
+      });
+    }
+
+    test('a plugin that cannot answer leaves the player as it was', () async {
+      DesktopPlayer.frameSourceOf = (_) async => throw MissingPluginException('no plugin in this test');
+      await player.readFrameSource();
+      expect(player.softwareRenderer.value, isFalse);
+    });
   });
 }
