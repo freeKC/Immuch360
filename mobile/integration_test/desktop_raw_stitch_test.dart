@@ -8,25 +8,27 @@
 // - an Insta360 split pair (two files of 256 x 256, the equidistant calibration of a real X3's V1 string): both
 //   streams stacked in one player by lavfi-complex "[vid1] [vid2] hstack [vo]" with the second file as an external
 //   track, as on every computer whose players do not pair (Linux and macOS);
-// - the two EAC tracks of a GoPro MAX (640 x 192, the MAX's overlap and table), stacked the same way. A y4m holds one
-//   track, so the two tracks are two files here (layout twoFiles); a real .360 holds both in one file, which changes
-//   only how mpv opens them, not the stacked frame renderer C stitches.
+// - the two EAC tracks of a GoPro MAX (624 x 192: faces of 192, split faces overlapping by 24, the MAX's table),
+//   stacked the same way. A y4m holds one track, so the two tracks are two files here (layout twoFiles); a real .360
+//   holds both in one file, which changes only how mpv opens them, not the stacked frame renderer C stitches.
 // Each stream's colour is its own position: red across, green down, blue the stream (70 for the first, 190 for the
 // second). For views turned by known angles, the five pixels of the plugin's probe are checked against the app's CPU
 // reference of the stitch (RawVideoPlan.sampler, the steps the shaders follow, read bilinear from the same pictures):
 // every channel within 12 of 255 (the y4m's limited range BT.601 round trip, its chroma of 2 x 2 pixels and the GPU's
 // filter). The route must attach renderer C (not show the file as recorded), stack the two streams (the step "stacked",
-// mpv's lavfi-complex set) and draw the stacked frame (512 and 1280 wide). Whether this libmpv stacks at all is asked
-// of it first, with a player of its own (the two files of the pair, lavfi-complex with hstack): Linux's must. Where it
-// does not (the macOS libmpv of immuch360/libmpv-builds has no hstack filter in libmpv-macos-20261113-2, desktop parity
-// lot S2), the route's own fallback is checked instead: one lens, the frame of one stream, its half of the sphere as
-// the CPU reference has it and the other half black. The decoding speed of a runner is not what this test is about:
-// mpv's counters of dropped frames read as none to the route's switch, which keeps the path it tried first
-// (raw_two_stream_switch_test.dart covers the switch), and the route's renderer probe is given no frame rate, so it
-// keeps renderer C's tier (renderer_probe_test.dart of the plugin covers its verdicts). The page is laid out in a box
-// of 800 x 450 so that the output, and so the probe's places, are the same on every system. A screenshot of each clip
-// ahead and behind is kept for a person to look at: macOS by the CI step's watcher (packaging/macos/sphere_shots.py
-// --name immuch360-raw-stitch, screencapture), Linux by ImageMagick's import.
+// mpv's lavfi-complex set) and draw the stacked frame (512 and 1248 wide: under 1280, as an mpv without colour tags
+// takes a wider picture for BT.709, which 0.34 of the Ubuntu 22.04 runner does for the stacked frame, and these clips
+// are BT.601). Whether this libmpv stacks at all is asked of it first, with a player of its own (the two files of the
+// pair, lavfi-complex with hstack): Linux's must. Where it does not (the macOS libmpv of immuch360/libmpv-builds has no
+// hstack filter in libmpv-macos-20261113-2, desktop parity lot S2), the route's own fallback is checked instead: one
+// lens, the frame of one stream, its half of the sphere as the CPU reference has it and the other half black. The
+// decoding speed of a runner is not what this test is about: mpv's counters of dropped frames read as none to the
+// route's switch, which keeps the path it tried first (raw_two_stream_switch_test.dart covers the switch), and the
+// route's renderer probe is given no frame rate, so it keeps renderer C's tier (renderer_probe_test.dart of the plugin
+// covers its verdicts). The page is laid out in a box of 800 x 450 so that the output, and so the probe's places, are
+// the same on every system. A screenshot of each clip ahead and behind is kept for a person to look at: macOS by the CI
+// step's watcher (packaging/macos/sphere_shots.py --name immuch360-raw-stitch, screencapture), Linux by ImageMagick's
+// import.
 // Run in the macOS and Linux jobs of the desktop workflow (steps "Raw 360° files stitched in a built app"):
 //   flutter test integration_test/desktop_raw_stitch_test.dart -d macos   (or -d linux under xvfb-run)
 // Skipped on Windows, whose route test of raw files is the owner's (desktop_raw_two_lens_test.dart).
@@ -284,7 +286,7 @@ void main() {
         secondUrl: pairPaths[1],
         trackOrderSource: 'fileName',
       );
-      final goProPictures = [_texture(640, 192, 0), _texture(640, 192, 1)];
+      final goProPictures = [_texture(624, 192, 0), _texture(624, 192, 1)];
       final goProPaths = ['${clips.path}/gopro-track-0.y4m', '${clips.path}/gopro-track-1.y4m'];
       for (var i = 0; i < 2; i++) {
         _writeY4m(goProPaths[i], goProPictures[i], 40);
@@ -294,10 +296,10 @@ void main() {
         layout: RawVideoLayout.twoFiles,
         camera: 'GoPro MAX',
         tracks: const [
-          RawVideoTrack(file: 0, videoTrack: 0, width: 640, height: 192),
-          RawVideoTrack(file: 1, videoTrack: 0, width: 640, height: 192),
+          RawVideoTrack(file: 0, videoTrack: 0, width: 624, height: 192),
+          RawVideoTrack(file: 1, videoTrack: 0, width: 624, height: 192),
         ],
-        eac: const GoProEacGeometry(trackWidth: 640, trackHeight: 192),
+        eac: const GoProEacGeometry(trackWidth: 624, trackHeight: 192),
         viewToCamera: _maxTable,
         url: goProPaths[0],
         secondUrl: goProPaths[1],
@@ -308,7 +310,7 @@ void main() {
         _Clip('x3-split-pair', pair, pair.toNativeJson(), pairPictures, 512),
         // A .360 holds its two tracks in one file (layout twoTracks); as two y4m files here the JSON says twoFiles,
         // which the checks of RawVideoPlan.toNativeJson keep for fisheye pairs: written without them
-        _Clip('gopro-max-eac', goPro, encodeRawProjection(goPro.toNativeMap()), goProPictures, 1280),
+        _Clip('gopro-max-eac', goPro, encodeRawProjection(goPro.toNativeMap()), goProPictures, 1248),
       ];
       note('clips written');
 
