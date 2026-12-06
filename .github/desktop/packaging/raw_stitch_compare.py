@@ -8,8 +8,9 @@ clip and view, the five pixels of the plugin's probe. This script compares them,
 decode the same y4m in software and stitch the same frame with the same steps, so they must agree but for the rounding
 of their converters to RGB and of two GPUs: a mean difference of at most 3 of 255 over every channel of every probe
 pixel, and no channel more than 16 apart. A wrong lens, face, axis or stream moves a probe pixel by tens. A clip that one
-system drew from another frame than the other (one lens where a libmpv cannot stack two streams: the macOS libmpv of
-libmpv-macos-20261113-2 has no hstack filter) is not compared, and is listed with both frames.
+system drew from another frame than the other (one lens where a libmpv cannot stack two streams, as the macOS
+libmpv-macos-20261113-2, which had no hstack filter; the app takes libmpv-macos-20261206-4 since lot M2, which has
+it) is not compared, and is listed with both frames.
 
   raw_stitch_compare.py MACOS_RECORD LINUX_RECORD [--summary FILE]
 

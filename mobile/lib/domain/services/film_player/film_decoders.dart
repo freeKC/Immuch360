@@ -10,9 +10,9 @@
 // VC-1, nor the PGS subtitles of Blu-ray discs.
 //
 // The libmpv of the computers (immuch360/libmpv-builds libmpv-windows-20261113-2 and libmpv-macos-20261113-2, through
-// media_kit_360 v1.1.1 and the macOS Package.swift) decodes Dolby TrueHD and MLP, and PGS subtitles; the 20261110-1
-// builds had neither TrueHD nor MLP (and Windows no PGS). Linux takes the system's libmpv, whose FFmpeg has every
-// decoder. iOS plays with AVFoundation.
+// media_kit_360 v1.1.1 and the macOS Package.swift; libmpv-macos-20261206-4 since desktop build 40) decodes Dolby
+// TrueHD and MLP, and PGS subtitles; the 20261110-1 builds had neither TrueHD nor MLP (and Windows no PGS). Linux takes
+// the system's libmpv, whose FFmpeg has every decoder. iOS plays with AVFoundation.
 
 import 'package:immich_mobile/domain/services/film_player/film_player_choice.dart';
 

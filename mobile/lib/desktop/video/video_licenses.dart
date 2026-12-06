@@ -23,7 +23,7 @@ import 'package:path/path.dart' as p;
 /// mobile/packages/media_kit_libs_macos_video/macos/media_kit_libs_macos_video/Package.swift (libmpvTag); a test keeps
 /// them equal
 const windowsLibmpvRelease = 'libmpv-windows-20261113-2';
-const macosLibmpvRelease = 'libmpv-macos-20261113-2';
+const macosLibmpvRelease = 'libmpv-macos-20261206-4';
 
 const _releases = 'https://github.com/immuch360/libmpv-builds/releases/tag';
 

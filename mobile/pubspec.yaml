@@ -189,29 +189,30 @@ dependency_overrides:
   # (package:media_kit_video/sphere.dart); the Windows libs package with the libmpv of
   # github.com/immuch360/libmpv-builds pinned by SHA-256; the Linux libs package without its mimalloc download (see
   # their IMMUCH360-NOTE.md). Overrides, as the dependencies above name the hosted versions. Pinned by commit until the
-  # next tag: the head of branch stab-macos, next-1.5 (v1.4.0: renderer C on Windows and Linux, the Spatial 2.5D passes,
+  # next tag (v1.5.0): the head of branch next-1.5 (v1.4.0: renderer C on Windows and Linux, the Spatial 2.5D passes,
   # desktop build 38; renderer C's 360 view on macOS in Metal, patch 20, desktop parity lot S1; the Spatial 2.5D passes
-  # on Linux, patch 21, lot T1) with renderer C's stitches of the raw 360 cameras on macOS in Metal (patch 22, lot S2)
-  # and their stabilisation there (patch 23, lot S3)
+  # on Linux, patch 21, lot T1; renderer C's stitches of the raw 360 cameras on macOS in Metal, patch 22, lot S2, and
+  # their stabilisation there, patch 23, lot S3; the Linux fixes of lot F1, patch 24: the ES 2.0 retry, the frame path
+  # in ProjectionStats; merged by lot M2)
   media_kit:
     git:
       url: https://github.com/immuch360/media_kit_360
-      ref: 9bfc885b899c0e8c2bca601efc3af1190f76e658
+      ref: dfdcf93d018e8924971967d3f53108893ca66187
       path: packages/media_kit
   media_kit_libs_linux:
     git:
       url: https://github.com/immuch360/media_kit_360
-      ref: 9bfc885b899c0e8c2bca601efc3af1190f76e658
+      ref: dfdcf93d018e8924971967d3f53108893ca66187
       path: packages/media_kit_libs_linux
   media_kit_libs_windows_video:
     git:
       url: https://github.com/immuch360/media_kit_360
-      ref: 9bfc885b899c0e8c2bca601efc3af1190f76e658
+      ref: dfdcf93d018e8924971967d3f53108893ca66187
       path: packages/media_kit_libs_windows_video
   media_kit_video:
     git:
       url: https://github.com/immuch360/media_kit_360
-      ref: 9bfc885b899c0e8c2bca601efc3af1190f76e658
+      ref: dfdcf93d018e8924971967d3f53108893ca66187
       path: packages/media_kit_video
   # Copy of immich-app/native_video_player at cdf621bdb7edaf996e118a58a48f6441187d79c6, the git ref of the dependency
   # (MIT), with an audio and subtitle track API and the subtitles drawn on Android (see its IMMUCH360-NOTE.md)

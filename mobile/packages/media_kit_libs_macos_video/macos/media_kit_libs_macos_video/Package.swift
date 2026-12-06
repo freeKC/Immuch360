@@ -10,28 +10,28 @@ import PackageDescription
 
 // The pins: paste the lines the run summary of the release prints ("Lines for the Package.swift of the libs package")
 // IMMUCH360_LIBMPV_PINS_BEGIN
-let libmpvTag = "libmpv-macos-20261113-2"
-let libmpvArtifactBase = "https://github.com/immuch360/libmpv-builds/releases/download/\(libmpvTag)/libmpv-xcframeworks_libmpv-macos-20261113-2_macos-universal-video-default"
+let libmpvTag = "libmpv-macos-20261206-4"
+let libmpvArtifactBase = "https://github.com/immuch360/libmpv-builds/releases/download/\(libmpvTag)/libmpv-xcframeworks_libmpv-macos-20261206-4_macos-universal-video-default"
 let libmpvChecksums: [String: String] = [
-    "Ass": "4bf6090f76ed9d53d0f5238b2af400fb96d555a4f807d6464bbfdf29cbe5ece5",
-    "Avcodec": "4e09acc3e7c46e3e84e1e015a3555b9ee31f6545efbce6a74ccf16caf33d8864",
-    "Avfilter": "4e9737b4cafc1ab040905277d088e4aa29a061d66321abfc3f04e28384606199",
-    "Avformat": "54631dca38edea0cc960b6959b808387ee6e9696ed7b8d5f8a45fb7e7bc2c857",
-    "Avutil": "92af6b0464fa2b3f445fd29be58eef49cf87eccfb89a0260fad8587a2cac0c03",
-    "Dav1d": "91c1d808d336d8869ee0ea1174b4c26c220c9f36afd837cb701cbf6607e961fd",
-    "Freetype": "e985c9616666ea6e1150efeb53d5595728daa92a55b6ba7d7c23ffae26de5638",
-    "Fribidi": "6608eaefb6cd1667b3ecd808a19e864553758900f972e393410df825c2b7f331",
-    "Harfbuzz": "f390cda6c2c571badc62f5921445b7064f2e9c85dc35a12dc9cb02605995ddf4",
-    "Mbedcrypto": "4585193ebc47451fad88d12bb171d63636a4b188157dfee4f8253f803ef15507",
-    "Mbedtls": "c909aae2a28b1e8e8014c89e524e36c9ac54a99dbb72105e83988dfcf15a2a6c",
-    "Mbedx509": "e173cad2752d1eabef823698bddd136e90d8a93ffb3d60b559bd89777864d2ce",
-    "Mpv": "43c539914ebe451b6cd5b4eeee5096a4ac62581338f84d9802f77bbe016b6e80",
-    "Placebo": "55844d8ac09d2023fb859a4c54417d973a3a7958452e8cf9aa531e85af87308e",
-    "Png16": "a491d7bb123390971d5c4fd073474aa166dcdc166b50ccd0977e65626f5d2fd1",
-    "Swresample": "ecf70ff3d67bfb6db66c1d8ee66bae93111fae0cea02eecdf475b6358f124811",
-    "Swscale": "95d209930e7e938cf69dff3c7c4d3226edf0d33f19da34a4e605f57646a7efd1",
-    "Uchardet": "ace833f36772dc4968f67200971d46e0ca9d62a85391f61dc9e06ea08e719e71",
-    "Xml2": "e414fbd83feb833d0f67ff27d773d8f5b5786fe770f3144e6dbc4ee171355e1d",
+    "Ass": "cdf9d15eafa0dd3a9234b8f465de22cf62ccb604e1bf81260a876b22f93228e9",
+    "Avcodec": "3a2ec1d2c97544b19e199e1a7d2397d5815cef774f094b48335524b77a9b3d67",
+    "Avfilter": "4cf7f35116edbd4bf3f590163144662453e3c72a7164aa714f71aa0fe3eeeaa9",
+    "Avformat": "9f6fe8928641ea08c0415a350d37f4c528dce628cbb97fb410c65af503ee3947",
+    "Avutil": "4cf237dd6e0ad7d42de4952c08457d6c519128ec48fccb20aca34da819c1ce56",
+    "Dav1d": "3efc82a29d77e54bf5a7ab881ef6f13bfd43cf7233b9ffb0e5ca32a2936a81ba",
+    "Freetype": "31e85a7e25507e4198f0c3180d6f4ca2f2f439ef011f13b8694e35ee1b08531c",
+    "Fribidi": "d994475b8037abe9ecdbb15b3bb622f1c19ae147e683a737338c6376113d9cae",
+    "Harfbuzz": "7ea6b2432e51b30658c9a19eac442be5699dd3e7afff32970b26d7fcbf3ea558",
+    "Mbedcrypto": "cc928d0a1851d402fea1183d326d2a70fa47f9af1e286ecf36cf39af3c1f6f68",
+    "Mbedtls": "ef00c04d48b65f0196a8d988c29ce2a8176061892c1beec7636f1892e32d62f7",
+    "Mbedx509": "8d6bea0e5110406cabc9e3461b9d013c3b6b86f5d13f6a29cdb369b60c8bc83c",
+    "Mpv": "b0d5058dd3116f90e74eced6450ee940e28d361643a1660d0221624654cd482c",
+    "Placebo": "c6c1724d418b5ea431d33f6a89f4b51becffe82b7c49f096e427ef44f8657470",
+    "Png16": "46097904357e634643d922fd967e15ce6abc4db5feb8c620a4547bc352cc7450",
+    "Swresample": "a1fbcb82fe02e6f2bc83413fa074059558156b0b7c295adf178dfc5200c9c5b2",
+    "Swscale": "317e85ca552d7c77a6ace0370228b979335baf446b7029f069131eae6d1b5bf6",
+    "Uchardet": "d25c71c3afbaa176f88438066395a82203c83e8cdb59e2d36a52d48cfccdffa0",
+    "Xml2": "bd2e192e7a2aa8bb9b8c79b81e8ae8c703f909e4d5a86c9d82cfcd6ded9ffef8",
 ]
 // IMMUCH360_LIBMPV_PINS_END
 
