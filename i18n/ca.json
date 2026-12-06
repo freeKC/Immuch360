@@ -5046,7 +5046,7 @@
   "video_picture_sharper_off_setting": "Imatge més nítida: desactivada a la configuració",
   "video_picture_sharper_off_software": "Imatge més nítida: no amb un renderitzador de programari",
   "video_picture_sharper_on": "Imatge més nítida: dibuixada a {width} × {height} (spline36)",
-  "video_picture_sharper_subtitle": "Un vídeo més petit que la finestra es dibuixa a la mida en què es mostra, amb una ampliació més fina que un simple estirament. Activada per defecte amb una targeta gràfica que té 4 GB o més de memòria pròpia, fins a 4K. Desactivada per defecte amb els altres xips gràfics i a Linux i macOS, on arriba fins a 1440 línies.",
+  "video_picture_sharper_subtitle": "Un vídeo més petit que la finestra es dibuixa a la mida en què es mostra, amb una ampliació més fina que un simple estirament. Activada per defecte amb una targeta gràfica que té 4 GB o més de memòria pròpia, o un xip d'Apple amb 16 GB de memòria o més, fins a 4K. Desactivada per defecte amb els altres xips gràfics, on arriba fins a 1440 línies.",
   "video_picture_sharper_title": "Imatge més nítida",
   "video_picture_title": "Imatge",
   "video_play_from_start": "Reprodueix des del principi",

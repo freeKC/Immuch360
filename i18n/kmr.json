@@ -2918,7 +2918,7 @@
   "video_picture_sharper_off_setting": "Wêneyê zelaltir: di mîhengan de hatiye girtin",
   "video_picture_sharper_off_software": "Wêneyê zelaltir: ne bi nîşandereke nermalavê",
   "video_picture_sharper_on": "Wêneyê zelaltir: bi {width} × {height} tê xêzkirin (spline36)",
-  "video_picture_sharper_subtitle": "Vîdyoyeke ji paceyê biçûktir bi wê mezinahiyê tê xêzkirin ku pê tê nîşandan, bi mezinkirineke hûrtir ji kişandineke sade. Bi karteke grafîkê ya ku 4 GB an zêdetir bîra wê ya taybet heye, bi awayê standard vekirî ye, heta 4K. Bi çîpên grafîkê yên din û li ser Linux û macOS bi awayê standard girtî ye, ku li wir heta 1440 xetan dixebite.",
+  "video_picture_sharper_subtitle": "Vîdyoyeke ji paceyê biçûktir bi wê mezinahiyê tê xêzkirin ku pê tê nîşandan, bi mezinkirineke hûrtir ji kişandineke sade. Bi karteke grafîkê ya ku 4 GB an zêdetir bîra wê ya taybet heye, an bi çîpeke Apple ya bi 16 GB an zêdetir bîr, bi awayê standard vekirî ye, heta 4K. Bi çîpên grafîkê yên din bi awayê standard girtî ye, ku li wir heta 1440 xetan dixebite.",
   "video_picture_sharper_title": "Wêneyê zelaltir",
   "video_picture_title": "Wêne",
   "video_play_from_start": "Ji destpêkê bilîze",

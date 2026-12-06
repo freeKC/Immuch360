@@ -4829,7 +4829,7 @@
   "video_picture_sharper_off_setting": "Terävämpi kuva: poistettu käytöstä asetuksissa",
   "video_picture_sharper_off_software": "Terävämpi kuva: ei ohjelmistorenderöijällä",
   "video_picture_sharper_on": "Terävämpi kuva: piirretty kokoon {width} × {height} (spline36)",
-  "video_picture_sharper_subtitle": "Ikkunaa pienempi video piirretään siihen kokoon, jossa se näytetään, hienommalla suurennuksella kuin pelkällä venytyksellä. Oletuksena käytössä näytönohjaimella, jossa on vähintään 4 Gt omaa muistia, 4K:hon asti. Oletuksena pois päältä muilla grafiikkapiireillä sekä Linuxissa ja macOS:ssä, joissa se toimii 1440 riviin asti.",
+  "video_picture_sharper_subtitle": "Ikkunaa pienempi video piirretään siihen kokoon, jossa se näytetään, hienommalla suurennuksella kuin pelkällä venytyksellä. Oletuksena käytössä näytönohjaimella, jossa on vähintään 4 Gt omaa muistia, tai Applen sirulla, jossa on vähintään 16 Gt muistia, 4K:hon asti. Oletuksena pois päältä muilla grafiikkapiireillä, joissa se toimii 1440 riviin asti.",
   "video_picture_sharper_title": "Terävämpi kuva",
   "video_picture_title": "Kuva",
   "video_play_from_start": "Toista alusta",

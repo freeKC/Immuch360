@@ -4669,7 +4669,7 @@
   "video_picture_sharper_off_setting": "Oštrija slika: isključena u podešavanjima",
   "video_picture_sharper_off_software": "Oštrija slika: ne sa softverskim rendererom",
   "video_picture_sharper_on": "Oštrija slika: iscrtava se u {width} × {height} (spline36)",
-  "video_picture_sharper_subtitle": "Video manji od prozora iscrtava se u veličini u kojoj se prikazuje, sa finijim uvećanjem od običnog razvlačenja. Podrazumevano je uključeno sa grafičkom karticom koja ima 4 GB ili više sopstvene memorije, do 4K. Podrazumevano je isključeno sa drugim grafičkim čipovima i na sistemima Linux i macOS, gde radi do 1440 linija.",
+  "video_picture_sharper_subtitle": "Video manji od prozora iscrtava se u veličini u kojoj se prikazuje, sa finijim uvećanjem od običnog razvlačenja. Podrazumevano je uključeno sa grafičkom karticom koja ima 4 GB ili više sopstvene memorije, ili sa Apple čipom sa 16 GB memorije ili više, do 4K. Podrazumevano je isključeno sa drugim grafičkim čipovima, gde radi do 1440 linija.",
   "video_picture_sharper_title": "Oštrija slika",
   "video_picture_title": "Slika",
   "video_play_from_start": "Reprodukuj od početka",

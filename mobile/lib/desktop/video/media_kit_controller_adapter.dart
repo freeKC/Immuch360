@@ -48,6 +48,7 @@ import 'package:immich_mobile/desktop/video/desktop_player.dart';
 import 'package:immich_mobile/desktop/video/driver_upscaling_probe.dart';
 import 'package:immich_mobile/desktop/video/gpu_decoders.dart';
 import 'package:immich_mobile/desktop/video/nvidia_app_setting.dart';
+import 'package:immich_mobile/desktop/video/picture_gpu_of_system.dart';
 import 'package:immich_mobile/desktop/video/player_pool.dart';
 import 'package:immich_mobile/desktop/video/player_resource_options.dart';
 import 'package:immich_mobile/desktop/video/video_picture.dart';
@@ -270,8 +271,9 @@ class MediaKitVideoPlayerController with ChangeNotifier implements NativeVideoPl
   ValueListenable<PictureState?> get picture => _picture;
   final _picture = ValueNotifier<PictureState?>(null);
 
-  /// The card the picture is planned for: by default what the decoder probe says (Windows), unknown elsewhere; the
-  /// tests and the integration test on a runner without a GPU give their own
+  /// The card the picture is planned for: by default what the decoder probe says (Windows), the cards Vulkan lists on
+  /// Linux and Metal's words on a Mac (picture_gpu_of_system.dart, desktop parity lot F1); the tests and the
+  /// integration test on a runner without a GPU give their own
   @visibleForTesting
   static Future<PictureGpu> Function() pictureGpu = _pictureGpuOfSystem;
 
@@ -279,7 +281,7 @@ class MediaKitVideoPlayerController with ChangeNotifier implements NativeVideoPl
   static Future<PictureGpu> pictureGpuInUse() => pictureGpu();
 
   static Future<PictureGpu> _pictureGpuOfSystem() async =>
-      CurrentPlatform.isWindows ? pictureGpuOf(await DesktopGpuDecoders.adapter()) : PictureGpu.unknown;
+      CurrentPlatform.isWindows ? pictureGpuOf(await DesktopGpuDecoders.adapter()) : await pictureGpuOfThisComputer();
 
   /// How long the view's size rests before the picture follows it: a window being resized or going full screen asks
   /// for one new texture, not one per frame

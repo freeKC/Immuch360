@@ -5046,7 +5046,7 @@
   "video_picture_sharper_off_setting": "Imaxe máis nítida: desactivada nos axustes",
   "video_picture_sharper_off_software": "Imaxe máis nítida: non cun renderizador por software",
   "video_picture_sharper_on": "Imaxe máis nítida: debuxada a {width} × {height} (spline36)",
-  "video_picture_sharper_subtitle": "Un vídeo máis pequeno ca a xanela debúxase ao tamaño ao que se mostra, cunha ampliación máis fina ca un simple estiramento. Activada por defecto cunha tarxeta gráfica que teña 4 GB ou máis de memoria propia, ata 4K. Desactivada por defecto cos outros chips gráficos e en Linux e macOS, onde chega ata 1440 liñas.",
+  "video_picture_sharper_subtitle": "Un vídeo máis pequeno ca a xanela debúxase ao tamaño ao que se mostra, cunha ampliación máis fina ca un simple estiramento. Activada por defecto cunha tarxeta gráfica que teña 4 GB ou máis de memoria propia, ou un chip de Apple con 16 GB de memoria ou máis, ata 4K. Desactivada por defecto cos outros chips gráficos, onde chega ata 1440 liñas.",
   "video_picture_sharper_title": "Imaxe máis nítida",
   "video_picture_title": "Imaxe",
   "video_play_from_start": "Reproducir desde o principio",

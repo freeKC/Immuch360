@@ -3891,7 +3891,7 @@
   "video_picture_sharper_off_setting": "Skarpari mynd: slökkt í stillingunum",
   "video_picture_sharper_off_software": "Skarpari mynd: ekki með hugbúnaðarbirtingarvél",
   "video_picture_sharper_on": "Skarpari mynd: teiknuð í {width} × {height} (spline36)",
-  "video_picture_sharper_subtitle": "Myndskeið sem er minna en glugginn er teiknað í þeirri stærð sem það birtist í, með fínni stækkun en einföld teygja. Sjálfgefið kveikt með skjákorti sem hefur 4 GB eða meira af eigin minni, upp í 4K. Sjálfgefið slökkt með öðrum skjákubbum og á Linux og macOS, þar sem það nær upp í 1440 línur.",
+  "video_picture_sharper_subtitle": "Myndskeið sem er minna en glugginn er teiknað í þeirri stærð sem það birtist í, með fínni stækkun en einföld teygja. Sjálfgefið kveikt með skjákorti sem hefur 4 GB eða meira af eigin minni eða Apple-örgjörva með 16 GB minni eða meira, upp í 4K. Sjálfgefið slökkt með öðrum skjákubbum, þar sem það nær upp í 1440 línur.",
   "video_picture_sharper_title": "Skarpari mynd",
   "video_picture_title": "Mynd",
   "video_play_from_start": "Spila frá byrjun",

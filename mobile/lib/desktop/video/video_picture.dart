@@ -10,13 +10,14 @@
 //   allowed (2560 x 1440) on an integrated chip, a smaller card or a card nothing tells about, never on a software
 //   renderer (Windows' WARP, the software OpenGL mpv says it draws with, as on a Linux computer without a GPU
 //   driver, or mpv's software render API the Linux plugin falls back to without a usable EGL context, which draws at
-//   most 1920 x 1080 and runs none of mpv's scalers). On by default only on such a card (Windows, where the app knows
-//   the card): spline36 takes mpv out of its "dumb mode" into passes over 16 bit copies of the frame, which the
-//   owner's RTX 4060 Laptop paid with about 470 MiB
-//   more board memory at 1080p and no dropped frame (test-laptop-2026-11-28.md, pass B), and which nothing measured on
-//   an integrated chip (where the same passes, at 5.7K, doubled the memory and slowed the app's frames, see
-//   DesktopPlayerOptions.common), on Linux with a real GPU driver or on macOS. Elsewhere it is off until the user
-//   turns it on. A video as large as the view or larger (a 4K film, an 8K or 360° video) is drawn as before. Only the flat player of the viewer and of
+//   most 1920 x 1080 and runs none of mpv's scalers). On by default only on such a card: spline36 takes mpv out of
+//   its "dumb mode" into passes over 16 bit copies of the frame, which the owner's RTX 4060 Laptop paid with about
+//   470 MiB more board memory at 1080p and no dropped frame (test-laptop-2026-11-28.md, pass B), and which nothing
+//   measured on an integrated chip (where the same passes, at 5.7K, doubled the memory and slowed the app's frames,
+//   see DesktopPlayerOptions.common). Windows knows the card from the decoder probe; Linux from the cards Vulkan lists
+//   and macOS from Metal's words since desktop build 40 (picture_gpu_of_system.dart: there an Apple chip of a Mac of
+//   16 GB or more counts as such a card). Elsewhere it is off until the user turns it on. A video as large as the view
+//   or larger (a 4K film, an 8K or 360° video) is drawn as before. Only the flat player of the viewer and of
 //   the network page asks for it (DesktopVideoView): the 360° player, the Spatial 2.5D page, the headset view while it
 //   draws the video, the live cameras and the thumbnails keep their own sizes, and an AV2 video (the y4m of its
 //   companion, decoded by the processor) plays as before.
@@ -63,13 +64,15 @@ const defaultScaler = 'bilinear';
 
 /// What the app knows of the graphics card it draws with, for the budget and the default of the sharper picture
 enum PictureGpu {
-  /// A card with [dedicatedPictureMB] or more of memory of its own (the RTX of a laptop that runs the app on it)
+  /// A card with [dedicatedPictureMB] or more of memory of its own (the RTX of a laptop that runs the app on it), or
+  /// an Apple chip of a Mac of 16 GB or more (picture_gpu_of_system.dart)
   dedicated,
 
   /// A chip that shares the computer's memory (an Intel UHD, an AMD APU), or a card with less memory of its own
   integrated,
 
-  /// Nothing tells: Linux and macOS for now, or a probe that failed
+  /// Nothing tells: a probe that failed, a Linux computer whose Vulkan lists no graphics chip, a Mac whose Metal said
+  /// nothing (picture_gpu_of_system.dart)
   unknown,
 
   /// A software renderer: Windows' WARP (a Remote Desktop session, a missing driver), the software OpenGL mpv said it

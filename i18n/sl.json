@@ -5044,7 +5044,7 @@
   "video_picture_sharper_off_setting": "Ostrejša slika: izklopljena v nastavitvah",
   "video_picture_sharper_off_software": "Ostrejša slika: ne s programskim upodabljanjem",
   "video_picture_sharper_on": "Ostrejša slika: izrisana v {width} × {height} (spline36)",
-  "video_picture_sharper_subtitle": "Videoposnetek, manjši od okna, se izriše v velikosti, v kateri je prikazan, s finejšo povečavo kot pri navadnem raztegu. Privzeto vklopljeno z grafično kartico, ki ima 4 GB ali več lastnega pomnilnika, do 4K. Privzeto izklopljeno z drugimi grafičnimi čipi ter v sistemih Linux in macOS, kjer deluje do 1440 vrstic.",
+  "video_picture_sharper_subtitle": "Videoposnetek, manjši od okna, se izriše v velikosti, v kateri je prikazan, s finejšo povečavo kot pri navadnem raztegu. Privzeto vklopljeno z grafično kartico, ki ima 4 GB ali več lastnega pomnilnika, ali s čipom Apple s 16 GB pomnilnika ali več, do 4K. Privzeto izklopljeno z drugimi grafičnimi čipi, kjer deluje do 1440 vrstic.",
   "video_picture_sharper_title": "Ostrejša slika",
   "video_picture_title": "Slika",
   "video_play_from_start": "Predvajaj od začetka",

@@ -4962,7 +4962,7 @@
   "video_picture_sharper_off_setting": "Ryškesnis vaizdas: išjungtas nustatymuose",
   "video_picture_sharper_off_software": "Ryškesnis vaizdas: ne su programiniu atvaizdavimo moduliu",
   "video_picture_sharper_on": "Ryškesnis vaizdas: piešiama {width} × {height} dydžiu (spline36)",
-  "video_picture_sharper_subtitle": "Už langą mažesnis vaizdo įrašas piešiamas tokio dydžio, kokio rodomas, tiksliau didinant nei paprastai ištempiant. Pagal numatytuosius nustatymus įjungtas su vaizdo plokšte, turinčia 4 GB ar daugiau savos atminties, iki 4K. Pagal numatytuosius nustatymus išjungtas su kitomis grafikos mikroschemomis ir Linux bei macOS sistemose, kur veikia iki 1440 eilučių.",
+  "video_picture_sharper_subtitle": "Už langą mažesnis vaizdo įrašas piešiamas tokio dydžio, kokio rodomas, tiksliau didinant nei paprastai ištempiant. Pagal numatytuosius nustatymus įjungtas su vaizdo plokšte, turinčia 4 GB ar daugiau savos atminties, arba su Apple lustu, turinčiu 16 GB ar daugiau atminties, iki 4K. Pagal numatytuosius nustatymus išjungtas su kitomis grafikos mikroschemomis, kur veikia iki 1440 eilučių.",
   "video_picture_sharper_title": "Ryškesnis vaizdas",
   "video_picture_title": "Vaizdas",
   "video_play_from_start": "Leisti nuo pradžios",

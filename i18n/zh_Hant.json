@@ -5044,7 +5044,7 @@
   "video_picture_sharper_off_setting": "更清晰的畫面：已在設定中關閉",
   "video_picture_sharper_off_software": "更清晰的畫面：不適用於軟體渲染器",
   "video_picture_sharper_on": "更清晰的畫面：以 {width} × {height} 繪製（spline36）",
-  "video_picture_sharper_subtitle": "比視窗小的影片會以顯示的尺寸繪製，放大效果比單純拉伸更精細。在配備 4 GB 或以上專屬記憶體的顯示卡上預設開啟，最高可達 4K。在其他顯示晶片上，以及在 Linux 和 macOS 上預設關閉，此時最高可達 1440 行。",
+  "video_picture_sharper_subtitle": "比視窗小的影片會以顯示的尺寸繪製，放大效果比單純拉伸更精細。在配備 4 GB 或以上專屬記憶體的顯示卡或配備 16 GB 或以上記憶體的 Apple 晶片上預設開啟，最高可達 4K。在其他顯示晶片上預設關閉，此時最高可達 1440 行。",
   "video_picture_sharper_title": "更清晰的畫面",
   "video_picture_title": "畫面",
   "video_play_from_start": "從頭播放",

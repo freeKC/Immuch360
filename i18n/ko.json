@@ -5046,7 +5046,7 @@
   "video_picture_sharper_off_setting": "더 선명한 화면: 설정에서 꺼짐",
   "video_picture_sharper_off_software": "더 선명한 화면: 소프트웨어 렌더러에서는 사용 안 함",
   "video_picture_sharper_on": "더 선명한 화면: {width} × {height}로 그림 (spline36)",
-  "video_picture_sharper_subtitle": "창보다 작은 동영상을 표시되는 크기로, 단순히 늘리는 것보다 더 정교하게 확대해 그립니다. 자체 메모리가 4 GB 이상인 그래픽 카드에서는 기본적으로 켜져 있으며 4K까지 적용됩니다. 다른 그래픽 칩과 Linux 및 macOS에서는 기본적으로 꺼져 있으며, 여기서는 1440줄까지 적용됩니다.",
+  "video_picture_sharper_subtitle": "창보다 작은 동영상을 표시되는 크기로, 단순히 늘리는 것보다 더 정교하게 확대해 그립니다. 자체 메모리가 4 GB 이상인 그래픽 카드나 메모리가 16 GB 이상인 Apple 칩에서는 기본적으로 켜져 있으며 4K까지 적용됩니다. 다른 그래픽 칩에서는 기본적으로 꺼져 있으며, 여기서는 1440줄까지 적용됩니다.",
   "video_picture_sharper_title": "더 선명한 화면",
   "video_picture_title": "화면",
   "video_play_from_start": "처음부터 재생",

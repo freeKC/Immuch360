@@ -5044,7 +5044,7 @@
   "video_picture_sharper_off_setting": "Scherper beeld: uitgeschakeld in de instellingen",
   "video_picture_sharper_off_software": "Scherper beeld: niet met een softwarerenderer",
   "video_picture_sharper_on": "Scherper beeld: getekend op {width} × {height} (spline36)",
-  "video_picture_sharper_subtitle": "Een video die kleiner is dan het venster wordt getekend op het formaat waarop hij wordt getoond, met een fijnere vergroting dan gewoon uitrekken. Standaard aan met een videokaart met 4 GB of meer eigen geheugen, tot 4K. Standaard uit met andere grafische chips en op Linux en macOS, waar het tot 1440 lijnen gaat.",
+  "video_picture_sharper_subtitle": "Een video die kleiner is dan het venster wordt getekend op het formaat waarop hij wordt getoond, met een fijnere vergroting dan gewoon uitrekken. Standaard aan met een videokaart met 4 GB of meer eigen geheugen of een Apple-chip met 16 GB geheugen of meer, tot 4K. Standaard uit met andere grafische chips, waar het tot 1440 lijnen gaat.",
   "video_picture_sharper_title": "Scherper beeld",
   "video_picture_title": "Beeld",
   "video_play_from_start": "Afspelen vanaf het begin",

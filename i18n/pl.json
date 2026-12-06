@@ -5046,7 +5046,7 @@
   "video_picture_sharper_off_setting": "Ostrzejszy obraz: wyłączony w ustawieniach",
   "video_picture_sharper_off_software": "Ostrzejszy obraz: nie z rendererem programowym",
   "video_picture_sharper_on": "Ostrzejszy obraz: rysowany w {width} × {height} (spline36)",
-  "video_picture_sharper_subtitle": "Film mniejszy niż okno jest rysowany w rozmiarze, w jakim jest wyświetlany, z dokładniejszym powiększaniem niż zwykłe rozciągnięcie. Domyślnie włączone z kartą graficzną, która ma 4 GB lub więcej własnej pamięci, do 4K. Domyślnie wyłączone z innymi układami graficznymi oraz w systemach Linux i macOS, gdzie działa do 1440 linii.",
+  "video_picture_sharper_subtitle": "Film mniejszy niż okno jest rysowany w rozmiarze, w jakim jest wyświetlany, z dokładniejszym powiększaniem niż zwykłe rozciągnięcie. Domyślnie włączone z kartą graficzną, która ma 4 GB lub więcej własnej pamięci, lub z układem Apple z 16 GB pamięci lub więcej, do 4K. Domyślnie wyłączone z innymi układami graficznymi, gdzie działa do 1440 linii.",
   "video_picture_sharper_title": "Ostrzejszy obraz",
   "video_picture_title": "Obraz",
   "video_play_from_start": "Odtwórz od początku",
