@@ -8,9 +8,11 @@
 //   and mpv draws it with its spline36 scaler instead of media_kit's bilinear one. Bounded by a budget: at most 4K
 //   (3840 x 2160) on a graphics card with 4 GB or more of memory of its own, at most what the 1440 line cap already
 //   allowed (2560 x 1440) on an integrated chip, a smaller card or a card nothing tells about, never on a software
-//   renderer (Windows' WARP, or the software OpenGL mpv says it draws with, as on a Linux computer without a GPU
-//   driver). On by default only on such a card (Windows, where the app knows the card): spline36 takes mpv out of its
-//   "dumb mode" into passes over 16 bit copies of the frame, which the owner's RTX 4060 Laptop paid with about 470 MiB
+//   renderer (Windows' WARP, the software OpenGL mpv says it draws with, as on a Linux computer without a GPU
+//   driver, or mpv's software render API the Linux plugin falls back to without a usable EGL context, which draws at
+//   most 1920 x 1080 and runs none of mpv's scalers). On by default only on such a card (Windows, where the app knows
+//   the card): spline36 takes mpv out of its "dumb mode" into passes over 16 bit copies of the frame, which the
+//   owner's RTX 4060 Laptop paid with about 470 MiB
 //   more board memory at 1080p and no dropped frame (test-laptop-2026-11-28.md, pass B), and which nothing measured on
 //   an integrated chip (where the same passes, at 5.7K, doubled the memory and slowed the app's frames, see
 //   DesktopPlayerOptions.common), on Linux with a real GPU driver or on macOS. Elsewhere it is off until the user
@@ -70,8 +72,9 @@ enum PictureGpu {
   /// Nothing tells: Linux and macOS for now, or a probe that failed
   unknown,
 
-  /// A software renderer: Windows' WARP (a Remote Desktop session, a missing driver), or the software OpenGL mpv
-  /// said it draws with (isSoftwareRendererLine), on any system
+  /// A software renderer: Windows' WARP (a Remote Desktop session, a missing driver), the software OpenGL mpv said it
+  /// draws with (isSoftwareRendererLine), on any system, or mpv's software render API the Linux plugin fell back to
+  /// (at most 1920 x 1080, none of mpv's scalers: DesktopPlayer.readFrameSource)
   software,
 }
 
@@ -834,7 +837,8 @@ abstract interface class PictureEngine {
   /// What mpv says of the driver's filter, as it says it
   Stream<DriverSignal> get driverSignals;
 
-  /// Whether mpv said it draws through a software OpenGL renderer (isSoftwareRendererLine)
+  /// Whether mpv said it draws through a software OpenGL renderer (isSoftwareRendererLine), or the Linux plugin said
+  /// its video output gets mpv's frames through mpv's software render API (DesktopPlayer.readFrameSource)
   ValueListenable<bool> get softwareRenderer;
 
   /// mpv's property [name] as text, empty when mpv has none
