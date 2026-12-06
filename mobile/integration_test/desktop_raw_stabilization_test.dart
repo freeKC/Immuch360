@@ -420,6 +420,8 @@ void main() {
         /// [count] reads of the probe while the clip plays: per read, the angle of each of the five pixels from the
         /// world's direction of its place (steady), and from what the frame of the read's time shows unturned
         Future<Map<String, Object?>> phase(String name, {required bool on, int count = 14}) async {
+          // What was drawn before the phase (before the switch reached the plugin) is not the phase's
+          await plugin.stats();
           final reads = <Map<String, Object?>>[];
           var stabilized = 0;
           var stabilizing = 0;
@@ -510,8 +512,10 @@ void main() {
         }
 
         record['on'] = await phase('on', on: true);
-        // macOS: how the frame clock timed the frames (a raw read: these two are not in ProjectionStats)
+        // macOS: how the frame clock timed the frames of the last two seconds (a raw read: these two are not in
+        // ProjectionStats, and every read takes them)
         if (Platform.isMacOS) {
+          await wait(const Duration(seconds: 2));
           final raw = await channel.invokeMethod<Object?>('VideoOutputManager.ProjectionStats', {
             'handle': handle,
             'probe': false,
