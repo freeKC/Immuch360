@@ -82,7 +82,8 @@ class DesktopSphericalVideoApi implements SphericalVideoApi {
 
   /// The stabilisation of the video at [url] (issue 14, lot d2): kept in [stabilization] until the player of that URL
   /// reads it, then given to it as it comes (desktop_stabilization.dart). Flutter sends it where the player stabilises
-  /// (videoStabilizationSupportedProvider: Windows with renderer C), before the open and once the table is built.
+  /// (videoStabilizationSupportedProvider: renderer C on Windows, Linux and macOS, as
+  /// PluginRenderer.stabilizationSupportedOn says), before the open and once the table is built.
   @override
   Future<void> setStabilization(
     String url,
