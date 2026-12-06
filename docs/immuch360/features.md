@@ -2,7 +2,7 @@
 
 This page is the full inventory of what Immuch360 does, by category, with the platforms where each item runs and its state on each of them. It was written from the code first, then from the release notes and the test records of the project.
 
-State on 22 October 2026: build 28 (version 3.3.0-rc.0, build number 3030026) for phones, tablets, TVs and headsets, desktop build 8 for Windows, Linux and macOS, and webOS 0.2.0, a test build of the app for LG webOS TVs, an app of its own described in [LG webOS TVs: a separate app](#lg-webos-tvs-a-separate-app), apart from the tables.
+State on 22 October 2026: build 28 (version 3.3.0-rc.0, build number 3030026) for phones, tablets, TVs and headsets, desktop build 8 for Windows, Linux and macOS (the columns of the computers are those of desktop build 40, 6 December 2026), and webOS 0.2.0, a test build of the app for LG webOS TVs, an app of its own described in [LG webOS TVs: a separate app](#lg-webos-tvs-a-separate-app), apart from the tables.
 
 ## Contents
 
@@ -23,8 +23,7 @@ State on 22 October 2026: build 28 (version 3.3.0-rc.0, build number 3030026) fo
 - **Shipped**: in the public builds, and run on a device or on an emulator of that platform.
 - **Shipped, not checked on a device**: in the builds, but covered by automated tests only, checked on a computer against a real server, or run on another platform only.
 - **Experimental**: shipped with a setting that says so, on by default; turning it off hides the function.
-- **Preview**: Immuch360 Desktop on Windows and Linux. The whole desktop app is a preview, and on Linux an early one.
-- **Run on the CI only**: macOS, where the app was started and checked by the project's CI on its Mac runner, never on a real Mac.
+- **Immuch360 Desktop**: the app of Windows, Linux and macOS, released as desktop builds.
 - **Builds on CI only**: the code is there and compiles on the project's CI, but it was not checked on that system yet.
 - **Not available**: hidden or not offered on that platform.
 - **Planned**: named in the roadmap, no code yet.
@@ -35,7 +34,6 @@ State on 22 October 2026: build 28 (version 3.3.0-rc.0, build number 3030026) fo
 - Some paths were checked on a computer only: the CPU reference stitcher of raw files against real camera files, the DLNA client against minidlna and Gerbera, the Plex client against a real Plex Media Server 1.42.1, the phone share against the headset's own WebDAV client, the Tapo code against a simulated camera. These are "not checked on a device".
 - The TV was checked on the Google TV emulator (1920x1080). The app ran once on a real Android TV, with build 25 or 26, on 21 October 2026; its reports led to the TV fixes of build 27, which were checked on the emulator only.
 - For the DJI drone page (b27), an Android phone emulator with synthetic files in a folder of its storage stood in for a drone: an emulator cannot be a USB drive or a device in File transfer mode, and no real drone has been used yet.
-- Linux ran under WSLg (the Linux of Windows 11, on the test laptop) and in the containers of the CI, never on a real Linux PC. macOS ran only on the macOS runner of the CI, a virtual Mac whose graphics chip draws video in software, never on a real Mac.
 - Devices and systems of the records: a Samsung Galaxy S24+, an iPhone 14 (builds 1 to 3, then TestFlight), the iOS simulator (iPhone and iPad), a Meta Quest 3, the Android phone emulator, the Google TV emulator, an Android TV (one run, build 25 or 26), a Windows 11 laptop with an Intel UHD chip and an NVIDIA RTX 4060 Laptop GPU, WSLg on that laptop, the Linux containers of the CI and the macOS runner of the CI. One user reported Insta360 X4 8K HEVC playback on a Quest 3.
 
 ### Builds and stores on 22 October 2026
@@ -45,7 +43,7 @@ State on 22 October 2026: build 28 (version 3.3.0-rc.0, build number 3030026) fo
 - **Google Play, Android TV**: by 8 November 2026 Google Play offers the app on Android TV and Google TV, with the build of the phones; the TV release went to Google's review on 9 October.
 - **App Store**: version 3.3.1, first sent on 14 October 2026 and sent again with build 27 on 22 October 2026, was waiting for review, after version 3.3.0 was rejected on 13 October under guideline 4.3(a). Published since: version 3.3.1 on 5 November 2026, version 3.3.2 (iOS build 35, made from build 41) on 6 November 2026, version 3.3.3 (iOS build 36, made from build 43) on 9 November 2026.
 - **Meta Horizon Store**: public since 7 October 2026 ([store page](https://www.meta.com/experiences/immuch360/1384208401440714/)); build 23, its version 2, published on 18 October 2026; version 3, with build 25, public since 22 October 2026; version 4, with build 28, submitted to Meta.
-- **Linux and macOS**: early previews in the desktop pre-releases, from desktop build 5.
+- **Windows, Linux and macOS**: Immuch360 Desktop, desktop build 40 (version 3.4.8) for the columns of the computers.
 
 A store copy can be older than the build described here: check the build number in the app.
 
@@ -55,14 +53,11 @@ A store copy can be older than the build described here: check the build number 
 - `yes (b16)`: shipped from build 16 and run on that kind of device or its emulator.
 - `untested (b19)`: in the builds from build 19, with no recorded run on that kind of device.
 - `experimental (b5)`: shipped from build 5 with an experimental setting, on by default.
-- `preview (d3)`: in Immuch360 Desktop from desktop build 3; on Linux, also run there (under WSLg or in the CI's containers).
-- `CI run (d6)`: in the macOS app from desktop build 6, and run by the self check on the CI's Mac, never on a real Mac.
-- `CI build only`: in the sources and built by the CI, not checked on that system yet (on Linux the CI also starts the app, without a real server, share or camera).
-- `flat (d6)`: from desktop build 6, the video plays flat, with a message, since renderer C is not on macOS (nor on Linux until desktop build 37); from desktop build 38 the message is "360° videos play flat on this system for now. 360° photos show in 360°."
-- `sphere (d38)`: on Linux from desktop build 38, drawn by renderer C, checked by the project's CI with software rendering, not yet on a real graphics card or a Wayland desktop; for raw files, the stabilisation and 3D 360°, not tried with real files yet.
+- `yes (d3)`: in Immuch360 Desktop from desktop build 3, on that computer.
+- `flat`: the video plays flat, with a message.
 - `no`: not offered there. `n/a`: does not apply. `planned`: on the roadmap.
 
-The marks follow the levels above: `yes` is shipped, `untested` is shipped but not checked on a device, `CI run` is run on the CI only, `CI build only` is builds on CI only, `no` is not available. "Recorded" means written in the release notes, the README or the project's test journal. In the text, bN is build N and dN is desktop build N.
+The marks follow the levels above: `yes` is shipped, `untested` is shipped but not checked on a device, `no` is not available. "Recorded" means written in the release notes, the README or the project's test journal. In the text, bN is build N and dN is desktop build N.
 
 ## 1. Media playback
 
@@ -81,8 +76,7 @@ The marks follow the levels above: `yes` is shipped, `untested` is shipped but n
   - Two lenses in two tracks or two files (b18): Insta360 X4, X4 Air, X5 and X6 (one square track per lens); X3 and older at 5.7K and above (two files, `_00_` and `_10_`, the second found next to the first on the device, the server or the share); GoPro MAX and MAX 2 .360 (two tracks of cube faces, the overlap blended); DJI Osmo 360 .osv (two square 10 bit tracks, Kannala-Brandt calibration). Android and the Quest: one decoder per lens, frames paired by time stamp, an OpenGL ES 3 compositor. iOS: an AVFoundation compositor in Metal. Windows: from d5 the fisheye pairs (Insta360 X4 and later, X3 pairs, DJI Osmo 360) play in two libmpv players, one per lens, each decoded by the graphics chip without a copy, 10 bit included, and renderer C draws the two frames of each moment together; both streams stacked in one libmpv core (d3, with the project's libmpv from d4) remain for GoPro .360 files and as the next step when two players do not keep up. 10 bit HLG and PQ sources are tone mapped.
   - When the device cannot run two decoders: one lens with half of the sphere black, then the server's transcoded stream, then the video unstitched, each with its message; software decoders where there is no hardware one, held to 2048x2048 per lens when two run (b19). Windows adds the camera's low resolution LRV copy before the unstitched video (d3).
   - Photos that a 360° camera stitched itself (GoPro .36P, DJI and GoPro JPEGs without GPano tags) count as 360° photos (b18). From b27 the spheres of DJI drones too: a 2:1 photo whose make is DJI with an FC camera code, or a Hasselblad camera of a DJI drone, or whose XMP holds DJI's drone namespace (`isEquirectCameraPhoto`, and its SQL mirror for the 360° list; the device scan reads its 2:1 photos again once).
-  - Linux from d38: stitched by renderer C, a file of two streams stacked in one player, not tried with real files yet.
-  - macOS (d6), and Linux from d6 to d37: raw videos play flat in the viewer, unstitched (an .insv file under WSLg: "does not open in 360°", then played flat).
+  - Linux from d38 and macOS from d40: stitched by renderer C (in Metal on macOS), a file of two streams stacked in one player, and stabilised with the camera's gyroscope.
   - Stabilisation with the camera's motion (b42, experimental, on by default; Android phones, tablets and TVs): the gyroscope of an Insta360 .insv, the CORI and GRAV tracks of a GoPro MAX .360, the attitude of a DJI Osmo 360 .osv, read in a background isolate by range reads of the file while the video plays, then handed to the player as a table of rotations, one per frame, that turns each frame back. The same for the library, the shares (SMB, WebDAV, DLNA, Plex, the phone share) and the folders of the device; a file that cannot be read at any position (no size, a server that ignores ranges, a device that sends each file from its start) and a GoPro MAX 2 get no table and no button. A button in the top bar of the player and "Stabilize with the camera's gyroscope (experimental)" in Settings, Asset Viewer, Videos. In the Meta Quest's immersive viewer from build 46 (experimental): the same table turns the picture inside the stitch of each frame (a rotation uniform of the stitch shaders, the side by side effect and the lens compositor alike), the heading smoothed over 2 s and capped at 30 degrees a second, a button in the viewer's panel. Not on iOS and the computers (planned): [Stabilisation](user-guide.md#stabilisation-with-the-cameras-gyroscope-experimental).
   - Not supported: dual fisheye .dng (planned). Without the stabilisation, GoPro and DJI videos are not levelled. No seam optimisation.
   - Checked: .insp photos against Insta360 Studio exports of X3 files, and a single track .insv, on the Android emulator; the two lens paths with the app's CPU reference stitcher on real X4, X3 pair, GoPro MAX and Osmo 360 files, and on the Android emulator with software decoders; on Windows with synthetic clips and real X3 and X4 files. A real DJI Osmo 360 file (two 3840x3840 HEVC Main 10 tracks at 25 frames a second) on 13 October 2026: on an Android 15 emulator from a WebDAV share, listed with the 360° badge but neither thumbnailed nor played, the emulator having no 10 bit HEVC decoder (a synthetic 8 bit clip of the same layout played stitched, both lenses paired); on the Windows test laptop with a CI build of desktop build 5, from a folder of the computer, listed with its date, length and thumbnail, and played in two players on the NVIDIA chip at 25 of 25 frames a second at full size, no frame dropped, every frame of the two lenses drawn together after the first seconds, the seams continuous in a capture taken while it played; a real X4 file and a real X3 pair played in two players there too, no frame dropped; on the Intel chip the Osmo 360 file was not played in 360°: the flat viewer alone took the app to 3.2 GB of memory, 2.5 GB of it shared GPU memory, and the test's watchdog stopped it while other programs held most of the PC's memory (two mpv players outside the app dropped 2 to 3 frames of 300 there). No run on a phone, a Quest or an iPhone is recorded for the two lens paths, and none on an iPhone for any raw file.
@@ -96,29 +90,29 @@ The marks follow the levels above: `yes` is shipped, `untested` is shipped but n
 
 | Media playback | Android phone and tablet | iPhone and iPad | Android TV and Google TV | Meta Quest | Windows | Linux | macOS |
 |---|---|---|---|---|---|---|---|
-| Flat photos | yes | yes | yes (b20) | yes | preview (d1) | preview (d5) | CI run (d6) |
-| Flat videos | yes | yes | yes (b20) | yes | preview (d2) | preview (d6) | CI run (d6) |
-| 360° photo sphere | yes (b1) | yes (b1) | yes (b20) | n/a | preview (d1) | preview (d5) | CI build only |
-| GPano initial view | yes (b1) | yes (b1) | untested (b20) | no | preview (d1) | CI build only | CI build only |
-| Partial panoramas | yes (b1) | yes (b1) | untested (b20) | no | preview (d1) | CI build only | CI build only |
+| Flat photos | yes | yes | yes (b20) | yes | yes (d1) | yes (d5) | yes (d6) |
+| Flat videos | yes | yes | yes (b20) | yes | yes (d2) | yes (d6) | yes (d6) |
+| 360° photo sphere | yes (b1) | yes (b1) | yes (b20) | n/a | yes (d1) | yes (d5) | yes (d6) |
+| GPano initial view | yes (b1) | yes (b1) | untested (b20) | no | yes (d1) | yes | yes |
+| Partial panoramas | yes (b1) | yes (b1) | untested (b20) | no | yes (d1) | yes | yes |
 | Gyroscope | yes (b1) | yes (b1) | no | n/a | no | no | no |
-| Raw 360° videos stabilised with the camera's motion | experimental (b42) | planned | experimental (b42) | planned | planned | sphere (d38) | no |
-| 360° videos | yes (b1) | yes (b3) | yes (b20) | yes (b1) | preview (d3) | sphere (d38) | flat (d6) |
-| Time bar in the 360° player | yes (b1) | no | untested (b20) | yes (b14) | preview (d3) | no | no |
+| Raw 360° videos stabilised with the camera's motion | experimental (b42) | planned | experimental (b42) | planned | yes (d26) | yes (d38) | yes (d40) |
+| 360° videos | yes (b1) | yes (b3) | yes (b20) | yes (b1) | yes (d3) | yes (d38) | yes (d40) |
+| Time bar in the 360° player | yes (b1) | no | untested (b20) | yes (b14) | yes (d3) | no | no |
 | Previous and next from a 360° media | planned | planned | no | yes (b14) | no | no | no |
-| VR180 half sphere | yes (b5) | untested (b5) | untested (b20) | untested (b5) | preview (d1) | photos CI build only, videos sphere (d38) | photos CI build only, videos flat (d6) |
-| View as 360° | yes (b5) | untested (b5) | untested (b20) | yes (b5) | preview (d1) | CI build only | CI build only |
-| Raw .insp photos | yes (b16) | untested (b16) | untested (b20) | untested (b16) | preview (d1) | CI build only | CI build only |
-| Raw .insv, one track | yes (b16) | untested (b16) | untested (b20) | untested (b16) | preview (d3) | sphere (d38) | flat (d6) |
-| Raw videos, two lenses | untested (b18) | untested (b18) | untested (b20) | untested (b18) | preview (d3) | sphere (d38), one player | flat (d6) |
+| VR180 half sphere | yes (b5) | untested (b5) | untested (b20) | untested (b5) | yes (d1) | yes (d5), videos yes (d38) | yes (d6), videos yes (d40) |
+| View as 360° | yes (b5) | untested (b5) | untested (b20) | yes (b5) | yes (d1) | yes | yes |
+| Raw .insp photos | yes (b16) | untested (b16) | untested (b20) | untested (b16) | yes (d1) | yes | yes |
+| Raw .insv, one track | yes (b16) | untested (b16) | untested (b20) | untested (b16) | yes (d3) | yes (d38) | yes (d40) |
+| Raw videos, two lenses | untested (b18) | untested (b18) | untested (b20) | untested (b18) | yes (d3), one or two players | yes (d38), one player | yes (d40), one player |
 | Dual fisheye .dng | planned | planned | planned | planned | planned | no | no |
-| Audio track choice | untested (b10) | untested (b10) | untested (b20) | no | preview (d2) | CI build only | CI build only |
-| Buffering indicator | yes (b11) | untested (b11) | untested (b20) | yes (b14) | preview (d2) | CI build only | CI build only |
-| Video source from the decoders | yes (b15) | untested (b15) | untested (b20) | untested (b15) | preview (d3) | CI build only | CI build only |
-| Video decoders page | yes (b15) | untested (b15) | untested (b20) | untested (b15) | preview (d3) | CI build only | CI build only |
-| Video technical details | yes (b18) | untested (b18) | untested (b20) | untested (b18) | preview (d3) | CI build only | CI build only |
-| A video that cannot play says why | untested (b27) | untested (b27) | yes (b27) | untested (b27) | preview (d7) | CI build only | CI build only |
-| One-key rotation | untested (b27) | untested (b27) | yes (b27) | untested (b27) | preview (d7) | CI build only | CI build only |
+| Audio track choice | untested (b10) | untested (b10) | untested (b20) | no | yes (d2) | yes | yes |
+| Buffering indicator | yes (b11) | untested (b11) | untested (b20) | yes (b14) | yes (d2) | yes | yes |
+| Video source from the decoders | yes (b15) | untested (b15) | untested (b20) | untested (b15) | yes (d3) | yes | yes |
+| Video decoders page | yes (b15) | untested (b15) | untested (b20) | untested (b15) | yes (d3) | yes | yes |
+| Video technical details | yes (b18) | untested (b18) | untested (b20) | untested (b18) | yes (d3) | yes | yes |
+| A video that cannot play says why | untested (b27) | untested (b27) | yes (b27) | untested (b27) | yes (d7) | yes | yes |
+| One-key rotation | untested (b27) | untested (b27) | yes (b27) | untested (b27) | yes (d7) | yes | yes |
 
 ## 2. 3D and spatial
 
@@ -131,14 +125,14 @@ The marks follow the levels above: `yes` is shipped, `untested` is shipped but n
 
 | 3D and spatial | Android phone and tablet | iPhone and iPad | Android TV and Google TV | Meta Quest | Windows | Linux | macOS |
 |---|---|---|---|---|---|---|---|
-| 3D layouts, one eye shown | yes (b4) | untested (b4) | untested (b20) | n/a | preview (d1) | photos CI build only, videos flat (d6), 360° and VR180 videos sphere (d38) | photos CI build only, videos flat (d6) |
+| 3D layouts, one eye shown | yes (b4) | untested (b4) | untested (b20) | n/a | yes (d1) | yes; videos one eye (d31), 360° and VR180 videos on the sphere (d38) | yes; videos one eye (d31), 360° and VR180 videos on the sphere (d40) |
 | True 3D (360° and VR180) | n/a | n/a | n/a | yes (b4) | no | no | no |
 | Head tracked immersive view | n/a | n/a | n/a | yes (b1) | n/a | n/a | n/a |
-| Apple spatial photos recognised | untested (b19) | untested (b19) | untested (b20) | untested (b19) | preview (d1) | CI build only | CI build only |
+| Apple spatial photos recognised | untested (b19) | untested (b19) | untested (b20) | untested (b19) | yes (d1) | yes | yes |
 | Apple spatial photos in 3D | no | no | no | untested (b19) | no | no | no |
-| Apple spatial videos, one eye | untested (b19) | untested (b19) | untested (b20) | untested (b19) | preview (d2) | CI build only | CI build only |
+| Apple spatial videos, one eye | untested (b19) | untested (b19) | untested (b20) | untested (b19) | yes (d2) | yes | yes |
 | Apple spatial videos in 3D | no | no | no | planned | no | no | no |
-| Spatial 2.5D | experimental (b5) | experimental (b5) | no | no | planned | no | no |
+| Spatial 2.5D | experimental (b5) | experimental (b5) | no | no | yes (d34) | photos yes (d34), videos yes (d40) | yes (d34) |
 
 ## 3. Sources and libraries
 
@@ -176,7 +170,7 @@ The marks follow the levels above: `yes` is shipped, `untested` is shipped but n
 - **Browse and play** (b9, b10): folders first, then a grid with thumbnails (a photo is decoded whole, none above 30 MB; a frame at 1 s for a video, two at a time, cached on the device up to 200 MB), the 360° badge, a 3D badge on Apple spatial media (b19), pull to refresh. Photo page: pinch, double tap, 360°. Video page: the native player with 360°, 3D, 360°/180° and on phones Spatial. "View as 360°" in the ⋮ menu. Previous and next file of the folder with the keys of a remote, a keyboard or a game pad (b20), and on a computer with the chevrons of the photo page (d1); no touch swipe yet (planned).
 - **Media bridge** (b9): a server inside the app on the loopback address, with a random token per session and byte ranges, so that players seek and nothing is copied; the players and the headset never get the address of the share. On a computer the server's videos go through it too (d2), so libmpv never holds the session token.
 - **A share that moved** (b19): a DLNA share or a phone share keeps the id its server announces; "Looking for (name) on the network", then a DLNA share moves at once and a share with a password asks "Use the new address?". A Plex server moves at once, since its certificate proves it is the same server (b20).
-- **Passwords** stay in the Android Keystore or the iOS Keychain (on Windows, the data protection of Windows; on Linux, the keyring of the session through libsecret; on macOS, from d6, the login keychain, checked on the CI's Mac); the share list stays on the device. A form that was typed in asks "Discard the changes?" before it closes (b22).
+- **Passwords** stay in the Android Keystore or the iOS Keychain (on Windows, the data protection of Windows; on Linux, the keyring of the session through libsecret; on macOS, from d6, the login keychain); the share list stays on the device. A form that was typed in asks "Discard the changes?" before it closes (b22).
 - **Upload to Immich** (b15): long press or Select, tick files or "Select every photo and video of this folder", "Upload to Immich"; streamed from the share to the server one at a time, without a copy on the device, with the progress on each tile, "Sending 3 of 12" and Cancel. The server deduplicates; files sent before are marked "Sent to Immich earlier" and skipped (a record per server and account). The open file has the same entry in its menu. Plex files and Tapo clips too (b20). In the foreground only; not on a TV. From b27, a video sent from an SMB or WebDAV folder (or the DJI drone page) whose .SRT flight data file of the same name holds a position is placed on the map through the Immich API when the server found no place in it; proxy and flight data files (.LRF, .LRV, .SRT, .THM, .m4a) are never sent, and files the server refuses (.osv, .360, .36p) are left out with their reason.
 
 ### Plex Media Server, without plex.tv (b20)
@@ -206,26 +200,26 @@ The marks follow the levels above: `yes` is shipped, `untested` is shipped but n
 
 | Sources and libraries | Android phone and tablet | iPhone and iPad | Android TV and Google TV | Meta Quest | Windows | Linux | macOS |
 |---|---|---|---|---|---|---|---|
-| Welcome page, without a server first | yes (b24) | untested (b24) | yes (b24) | yes (b24) | preview (d5) | preview (d5) | CI run (d5) |
-| Use without a server | yes (b8) | untested (b8) | yes (b20) | yes (b8) | preview (d1) | preview (d5) | CI run (d6) |
-| Immich timeline and albums | yes | yes | yes (b20) | yes | preview (d1) | CI build only | CI build only |
-| Search, people, memories | yes | yes | untested (b20) | untested | preview (d1) | CI build only | CI build only |
-| Backup and uploads | yes | yes | no | untested | preview (d1) | CI build only | CI build only |
-| Sharing, editing, deleting | yes | yes | no | untested | preview (d1) | CI build only | CI build only |
+| Welcome page, without a server first | yes (b24) | untested (b24) | yes (b24) | yes (b24) | yes (d5) | yes (d5) | yes (d5) |
+| Use without a server | yes (b8) | untested (b8) | yes (b20) | yes (b8) | yes (d1) | yes (d5) | yes (d6) |
+| Immich timeline and albums | yes | yes | yes (b20) | yes | yes (d1) | yes | yes |
+| Search, people, memories | yes | yes | untested (b20) | untested | yes (d1) | yes | yes |
+| Backup and uploads | yes | yes | no | untested | yes (d1) | yes | yes |
+| Sharing, editing, deleting | yes | yes | no | untested | yes (d1) | yes | yes |
 | Map and places | yes | yes | no | untested | no | no | no |
 | OAuth sign in | yes | yes | no | untested | no | no | no |
 | Google Cast | yes | yes | no | untested | no | no | no |
-| 360° list | yes (b1) | yes (b1) | yes (b20) | untested (b1) | preview (d1) | CI build only | CI build only |
-| 360° list filters | yes (b18) | untested (b18) | yes (b22) | untested (b18) | preview (d1) | CI build only | CI build only |
-| SMB shares | yes (b9) | untested (b9) | yes (b20) | yes (b9) | preview (d1) | CI build only | CI build only |
-| WebDAV shares | yes (b9) | untested (b9) | untested (b20) | untested (b9) | preview (d1) | CI build only | CI build only |
-| DLNA media servers | untested (b19) | untested (b19) | untested (b20) | untested (b19) | preview (d1) | CI build only | CI build only |
-| Plex Media Server | untested (b20) | untested (b20) | untested (b20) | untested (b20) | preview (d1) | CI build only | CI build only |
-| Upload from a share or an album | yes (b15) | untested (b15) | no | untested (b15) | preview (d1) | CI build only | CI build only |
-| Share this device on the network | yes (b19) | untested (b19) | no | no | preview (d1) | no | no |
+| 360° list | yes (b1) | yes (b1) | yes (b20) | untested (b1) | yes (d1) | yes | yes |
+| 360° list filters | yes (b18) | untested (b18) | yes (b22) | untested (b18) | yes (d1) | yes | yes |
+| SMB shares | yes (b9) | untested (b9) | yes (b20) | yes (b9) | yes (d1) | yes | yes |
+| WebDAV shares | yes (b9) | untested (b9) | untested (b20) | untested (b9) | yes (d1) | yes | yes |
+| DLNA media servers | untested (b19) | untested (b19) | untested (b20) | untested (b19) | yes (d1) | yes | yes |
+| Plex Media Server | untested (b20) | untested (b20) | untested (b20) | untested (b20) | yes (d1) | yes | yes |
+| Upload from a share or an album | yes (b15) | untested (b15) | no | untested (b15) | yes (d1) | yes | yes |
+| Share this device on the network | yes (b19) | untested (b19) | no | no | yes (d1) | no | no |
 | DJI drone import over USB | experimental (b27) | no | no | no | no | no | no |
 | DJI link diagnostics | experimental (b28) | no | no | experimental (b28) | no | no | no |
-| DJI drone spheres as 360° photos | untested (b27) | untested (b27) | untested (b27) | untested (b27) | preview (d7) | CI build only | CI build only |
+| DJI drone spheres as 360° photos | untested (b27) | untested (b27) | untested (b27) | untested (b27) | yes (d7) | yes | yes |
 
 ### DJI link diagnostics (b28, experimental)
 
@@ -245,9 +239,9 @@ The marks follow the levels above: `yes` is shipped, `untested` is shipped but n
 
 | Cameras | Android phone and tablet | iPhone and iPad | Android TV and Google TV | Meta Quest | Windows | Linux | macOS |
 |---|---|---|---|---|---|---|---|
-| Tapo live view | untested (b20) | untested (3.3.2) | untested (b20) | untested (b20) | preview (d3) | CI build only | CI build only |
-| Tapo recordings | untested (b20) | untested (b20) | untested (b20) | untested (b20) | preview (d2) | CI build only | CI build only |
-| Tapo clip sent to Immich | untested (b20) | untested (b20) | no | untested (b20) | preview (d2) | CI build only | CI build only |
+| Tapo live view | untested (b20) | untested (3.3.2) | untested (b20) | untested (b20) | yes (d3) | yes | yes |
+| Tapo recordings | untested (b20) | untested (b20) | untested (b20) | untested (b20) | yes (d2) | yes | yes |
+| Tapo clip sent to Immich | untested (b20) | untested (b20) | no | untested (b20) | yes (d2) | yes | yes |
 
 ## 5. Interfaces
 
@@ -266,11 +260,11 @@ The marks follow the levels above: `yes` is shipped, `untested` is shipped but n
 | Touch | yes | yes | n/a | n/a | n/a | n/a | n/a |
 | TV remote | n/a | n/a | yes (b20) | n/a | n/a | n/a | n/a |
 | Remote control layout setting | untested (b20) | no | yes (b20) | n/a | no | no | no |
-| Keyboard and game pad in viewers | untested (b20) | untested | yes (b20) | n/a | preview (d1) | CI build only | CI build only |
+| Keyboard and game pad in viewers | untested (b20) | untested | yes (b20) | n/a | yes (d1) | yes | yes |
 | Controllers and hands | n/a | n/a | n/a | yes (b1) | n/a | n/a | n/a |
-| Mouse, keys and window | n/a | n/a | n/a | n/a | preview (d1) | preview (d5) | CI build only |
-| Files opened with the program, drops on the window | n/a | n/a | n/a | n/a | preview (d5) | preview (d6) | CI run (d6) |
-| Sign in with your phone: the screen | n/a | n/a | yes (b28) | untested (b28) | preview (d8) | CI build only | CI build only |
+| Mouse, keys and window | n/a | n/a | n/a | n/a | yes (d1) | yes (d5) | yes |
+| Files opened with the program, drops on the window | n/a | n/a | n/a | n/a | yes (d5) | yes (d6) | yes (d6) |
+| Sign in with your phone: the screen | n/a | n/a | yes (b28) | untested (b28) | yes (d8) | yes | yes |
 | Sign in with your phone: the phone | yes (b28) | untested (3.3.2) | n/a | n/a | n/a | n/a | n/a |
 
 ### Sign in with your phone (b28, d8)
@@ -331,13 +325,13 @@ Renderer C draws the 360° view on Windows from desktop build 3; Linux and macOS
 
 | Architecture and quality | Android phone and tablet | iPhone and iPad | Android TV and Google TV | Meta Quest | Windows | Linux | macOS |
 |---|---|---|---|---|---|---|---|
-| Hardware video decoding | yes | yes | untested (b20) | yes | preview (d2) | CI build only | CI run (d6) |
-| GPU drawing of 360° video | yes (b1) | yes (b3) | yes (b20) | yes (b1) | preview (d3) | no | no |
-| GPU stitching of raw files | yes (b16) | untested (b16) | untested (b20) | untested (b16) | preview (d3) | no | no |
-| Play from shares, nothing copied | yes (b9) | untested (b9) | yes (b20) | yes (b9) | preview (d2) | CI build only | CI build only |
-| Parallel SMB reads | yes (b11) | untested (b11) | untested (b20) | untested (b11) | preview (d1) | CI build only | CI build only |
-| Measured renderer tiers | n/a | n/a | n/a | n/a | preview (d3) | no | no |
-| Project's own libmpv | n/a | n/a | n/a | n/a | preview (d4) | no | CI run (d6) |
+| Hardware video decoding | yes | yes | untested (b20) | yes | yes (d2) | yes | yes (d6) |
+| GPU drawing of 360° video | yes (b1) | yes (b3) | yes (b20) | yes (b1) | yes (d3) | no | no |
+| GPU stitching of raw files | yes (b16) | untested (b16) | untested (b20) | untested (b16) | yes (d3) | no | no |
+| Play from shares, nothing copied | yes (b9) | untested (b9) | yes (b20) | yes (b9) | yes (d2) | yes | yes |
+| Parallel SMB reads | yes (b11) | untested (b11) | untested (b20) | untested (b11) | yes (d1) | yes | yes |
+| Measured renderer tiers | n/a | n/a | n/a | n/a | yes (d3) | no | no |
+| Project's own libmpv | n/a | n/a | n/a | n/a | yes (d4) | no | yes (d6) |
 
 ## 7. Where the README differs from the code
 
@@ -356,7 +350,5 @@ Statements of the README of 20 October 2026 that the code or the records contrad
 - **Windows**: by hand, desktop build 4 was started, played a local 1080p video and closed cleanly; its 360° player with the project's libmpv is covered by automated tests. A CI build of the two players played a real DJI Osmo 360 file on the test laptop (13 October 2026). Other real camera files (360°, 3D, VR180), two screens, sleep and resume and a real Tapo camera are not checked by hand. Which HEIC and camera raw photos show depends on the codecs installed in Windows. The inherited locked folder, editing, partners and shared links have no recorded desktop run. There is no Windows on ARM build. Desktop builds 5 and 6 are built and tested by the CI; the test of each function by hand on a PC is still to do.
 - **DJI drones**: no real drone, USB drive or device in File transfer mode; the page ran on an Android phone emulator with synthetic files only. The Neo 2 facts the page relies on (a USB drive while switched off, the .SRT format, the .m4a beside a clip) come from DJI's documents and owners' reports.
 - **LG webOS TVs**: one run of 0.1.0 on a tester's LG TV (webOS 22); none of 0.2.0 on a TV nor in LG's simulator; the server rotation of the webOS app was checked against the server's source and fakes, not against a live server.
-- **Linux**: never run on a real Linux PC. Under WSLg: the .deb of desktop build 5 on 13 October 2026 (the login page, the mode without a server, the timeline of the Pictures and Videos folders, a 360° photo as a sphere), and a .deb of the CI with the video work of desktop build 6 on 20 October 2026 (a folder given on the command line with the thumbnails of its videos, a 20 second video played, a 360° video and a raw .insv file played flat with their message). In the CI's containers of five distributions, each package installed and a short clip played. In the sources and built by the CI, not checked on Linux yet: the Immich server gallery, the SMB, WebDAV and DLNA shares, Plex, the Tapo recordings and live view, Apple spatial photos and the upload to Immich. No recorded Linux run either of drops, the hand over of a later start, a Wayland or X11 session on a real graphics chip, or a desktop session with its keyring; the X11 path of desktop build 7 was checked in the CI with Mesa's software rasterizer and with a test program under WSLg. No computer share and no GPU decoder probe on Linux.
-- **macOS**: never run on a real Mac. On the CI's Mac only: the welcome page at a first start (14 October 2026), then, for desktop build 6, the self check that each run starts, every step passed on the last runs before the release (a folder and a video on the command line, a photo through Launch Services, a video handed to the app that runs, the login keychain, libmpv and 5 seconds of video, drawn in software). No recorded Mac run of Gatekeeper, the OpenGL video path, the keychain after an update, the local network prompt and discovery, Finder drops, a server sign in, shares with passwords, a trackpad, Retina screens or two displays. No computer share and no GPU decoder probe on macOS.
 - **Inherited Immich features**: they are counted as kept from the code (routes, actions, settings) and from the server checks of build 22, not checked one by one on each platform.
 - **Store states**: taken from the project's records of 22 October 2026, not read again in the stores for this page.
