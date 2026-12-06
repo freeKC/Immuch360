@@ -42,9 +42,9 @@ import 'package:immich_mobile/desktop/video/desktop_stabilization.dart';
 import 'package:immich_mobile/desktop/video/desktop_video_setup.dart';
 import 'package:immich_mobile/desktop/video/gpu_decoders.dart';
 import 'package:immich_mobile/desktop/video/raw_two_stream_switch.dart';
-import 'package:immich_mobile/desktop/video/raw_two_streams.dart';
 import 'package:immich_mobile/desktop/video/render/sphere_renderer.dart';
 import 'package:immich_mobile/desktop/video/spherical_player_route.dart';
+import 'package:immich_mobile/domain/models/raw/dual_fisheye_calibration.dart';
 import 'package:immich_mobile/domain/models/sphere_coverage.dart';
 import 'package:immich_mobile/domain/models/stereo_layout.dart';
 import 'package:immich_mobile/domain/services/player_events_hub.dart';
@@ -108,7 +108,9 @@ const _seconds = 60;
 
 /// The axis of the camera's turn, in the stitch's view frame (x right, y down, z forward): near the vertical
 final Vec3 _axis = () {
-  const x = 0.25, y = 1.0, z = 0.15;
+  const x = 0.25;
+  const y = 1.0;
+  const z = 0.15;
   final n = math.sqrt(x * x + y * y + z * z);
   return (x: x / n, y: y / n, z: z / n);
 }();
@@ -153,8 +155,7 @@ Vec3 _decoded(int pixel) => _unit((
 ));
 
 /// The direction of longitude [lon] and latitude [lat] (degrees) in the stitch's view frame (y down)
-Vec3 _viewOf(double lon, double lat) =>
-    viewDirection(lon * math.pi / 180, lat * math.pi / 180);
+Vec3 _viewOf(double lon, double lat) => viewDirection(lon * math.pi / 180, lat * math.pi / 180);
 
 /// For each pixel of the side by side frame, the direction its lens looks along in the stitch's view frame: the
 /// equidistant model of the calibration undone (the distance to the lens centre over the radius gives the angle off
@@ -182,7 +183,7 @@ List<Vec3> _lensDirections(DualFisheyeCalibration calibration) {
 /// the chroma of each 2 x 2 pixels averaged (C420jpeg), BT.601 limited range (what mpv takes for a picture of at most
 /// 576 lines without colour tags), written frame by frame
 void _writeClip(String path, List<Vec3> lensDirections) {
-  final chroma = (_width ~/ 2) * (_height ~/ 2);
+  const chroma = (_width ~/ 2) * (_height ~/ 2);
   final planes = Uint8List(_width * _height + 2 * chroma);
   final u = Float64List(_width * _height);
   final v = Float64List(_width * _height);
@@ -220,7 +221,7 @@ void _writeClip(String path, List<Vec3> lensDirections) {
 /// The table the app builds from the camera's motion: one correction a frame, the camera's turn undone (K = R^T), as
 /// a unit quaternion w, x, y, z at the frame's time
 PluginStabilization _table() {
-  final frames = _framesPerSecond * _seconds;
+  const frames = _framesPerSecond * _seconds;
   final times = Int64List(frames);
   final corrections = Float64List(4 * frames);
   for (var k = 0; k < frames; k++) {
@@ -442,14 +443,25 @@ void main() {
             final steady = <double>[];
             final unturned = <double>[];
             for (var i = 0; i < 5; i++) {
-              final (lon, lat) = _direction(_view.yaw, _view.pitch, _view.fov, width, height, points[i].$1, points[i].$2);
+              final (lon, lat) = _direction(
+                _view.yaw,
+                _view.pitch,
+                _view.fov,
+                width,
+                height,
+                points[i].$1,
+                points[i].$2,
+              );
               final place = _viewOf(lon, lat);
               final seen = _decoded(probe[i]);
               steady.add(_angleDegrees(seen, place));
               // What some frame of the clip shows unturned at that place: the nearest of every frame
               var nearest = 180.0;
               for (var k = 0; k < _framesPerSecond * 4; k++) {
-                nearest = math.min(nearest, _angleDegrees(seen, _cameraAt(k / _framesPerSecond).transposed.apply(place)));
+                nearest = math.min(
+                  nearest,
+                  _angleDegrees(seen, _cameraAt(k / _framesPerSecond).transposed.apply(place)),
+                );
               }
               unturned.add(nearest);
             }
@@ -483,7 +495,9 @@ void main() {
             }
           } else {
             if (worstSteady < 10) {
-              failures.add('$name: the view held still with the switch off (${worstSteady.toStringAsFixed(1)} degrees)');
+              failures.add(
+                '$name: the view held still with the switch off (${worstSteady.toStringAsFixed(1)} degrees)',
+              );
             }
             if (worstClip > 4) {
               failures.add('$name: a read not what a frame shows unturned (${worstClip.toStringAsFixed(1)} degrees)');
