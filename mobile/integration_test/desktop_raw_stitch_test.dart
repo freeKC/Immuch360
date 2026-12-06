@@ -528,6 +528,10 @@ void main() {
           await wait(const Duration(milliseconds: 100));
         }
         final plugin = renderer;
+        // The clip starts again at its end: a slow runner reads past its 40 s (the Ubuntu 22.04 runner reached the
+        // GoPro clip's fifth view 53 s after it opened, and the stacked pair drew nothing more there: Desktop CI runs
+        // 47630723210 and 47636065821, desktop parity lot S3)
+        await engine?.videoController?.player.setPlaylistMode(PlaylistMode.single);
         clipRecord['attached'] = plugin?.attached ?? false;
         clipRecord['glRenderer'] = plugin?.glRenderer;
         clipRecord['tier'] = plugin?.tier?.name;

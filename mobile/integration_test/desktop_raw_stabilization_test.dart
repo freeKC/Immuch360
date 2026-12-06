@@ -395,6 +395,8 @@ void main() {
         await wait(const Duration(milliseconds: 100));
       }
       final plugin = renderer;
+      // The clip starts again at its end, so that a slow runner never reads past it (the stitch test's GoPro clip did)
+      await engine?.videoController?.player.setPlaylistMode(PlaylistMode.single);
       record['attached'] = plugin?.attached ?? false;
       record['glRenderer'] = plugin?.glRenderer;
       record['tier'] = plugin?.tier?.name;
