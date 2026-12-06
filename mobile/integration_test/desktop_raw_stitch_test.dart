@@ -583,7 +583,11 @@ void main() {
         for (final (name, yaw, pitch, fov) in views) {
           plugin.setView(PluginView(yaw: yaw, pitch: pitch, fov: fov), moving: false);
           ProjectionStats? stats;
-          for (var attempt = 0; attempt < 5 && stats?.probe == null; attempt++) {
+          // Up to ten tries: the Ubuntu 22.04 runner's mpv once gave no frame and no probe through five of them, at
+          // the fifth view of the third clip (Desktop CI run 47630723210, desktop parity lot S3)
+          var attempts = 0;
+          for (var attempt = 0; attempt < 10 && stats?.probe == null; attempt++) {
+            attempts = attempt + 1;
             await wait(const Duration(milliseconds: 700));
             // A view a twentieth of a degree aside, then the view again after the probe is asked: that change is a
             // draw even when no new frame comes (the Ubuntu 22.04 runner's mpv delivered under two a second and
@@ -636,6 +640,7 @@ void main() {
           }
           viewRecords[name] = {
             'view': [yaw, pitch, fov],
+            'attempts': attempts,
             'output': [width, height],
             'frame': [stats.frameWidth, stats.frameHeight],
             'probe': seen,
