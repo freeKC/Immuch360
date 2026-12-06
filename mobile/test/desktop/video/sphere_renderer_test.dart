@@ -52,11 +52,13 @@ void main() {
     });
 
     test('what the probe kept applies to the same kind of video, GPU and version only', () {
+      // Measured in this run of the app (a step down of an earlier run is measured again, see below)
       const kept = RememberedRendering(
         appVersion: '3.3.0+21',
         glRenderer: _nvidia,
         tier: PluginTier.w4096,
         videoClass: 'hevc 7680x3840 30 fps hardware',
+        run: 'this run',
       );
       const settings = SphereRendererSettings(measured: [kept]);
       PluginTier tier({
@@ -69,6 +71,7 @@ void main() {
         glRenderer: gpu,
         appVersion: version,
         videoClass: videoClass,
+        run: 'this run',
       );
 
       expect(tier(), PluginTier.w4096);

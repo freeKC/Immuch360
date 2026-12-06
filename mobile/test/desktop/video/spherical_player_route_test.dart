@@ -1258,11 +1258,13 @@ void main() {
     // In the test's own zone, as the page reads it
     unawaited(
       SphereRendererStore.remember(
-        const RememberedRendering(
+        RememberedRendering(
           appVersion: 'test',
           glRenderer: _nvidia,
           tier: PluginTier.w4096,
           videoClass: 'hevc 1920x1080 30 fps hardware',
+          // Measured in this run of the app: a step down of an earlier run is measured again
+          run: sphereRendererRun,
         ),
       ),
     );
