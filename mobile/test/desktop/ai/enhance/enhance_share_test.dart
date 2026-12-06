@@ -191,7 +191,17 @@ void main() {
     enhance = _Enhance();
   });
 
-  tearDown(() => root.deleteSync(recursive: true));
+  // A path gone under the recursive deletion (PathNotFoundException, errno 3 on Windows: Desktop CI 47656107997, the
+  // copies of a Compare deleted by the code under test as it closes): tried again, then left to the system
+  tearDown(() async {
+    for (var attempt = 0; attempt < 3 && root.existsSync(); attempt++) {
+      try {
+        root.deleteSync(recursive: true);
+      } on PathNotFoundException {
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      }
+    }
+  });
 
   String copiesFolder() => p.join(root.path, 'immuch360-ai');
 

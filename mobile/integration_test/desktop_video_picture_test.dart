@@ -28,6 +28,7 @@
 //     --dart-define=IMMUCH360_PICTURE_CARD=dedicated
 
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -87,12 +88,47 @@ void _playedOn(Duration from, Duration to, Duration elapsed, Duration length, St
   print('$what: the clip looped (from $from, $elapsed later at $to)');
 }
 
+/// The clip: the repository's test/fixtures/video/flat-6s.mp4 (320 x 180, 6 s), or, where the debug app runs in its
+/// sandbox and reads no file of the repository (macOS), a y4m of the same size and length written in the app's
+/// temporary folder: 10 frames a second of 4:2:0, a gradient that moves a little each frame
+String _clip() {
+  final fixture = p.absolute(p.join('test', 'fixtures', 'video', 'flat-6s.mp4'));
+  if (File(fixture).existsSync()) {
+    return fixture;
+  }
+  const width = 320;
+  const height = 180;
+  const frames = 60;
+  final path = p.join(Directory.systemTemp.path, 'immuch360-picture-flat-6s.y4m');
+  final out = File(path).openSync(mode: FileMode.write);
+  try {
+    out.writeStringSync('YUV4MPEG2 W$width H$height F10:1 Ip A1:1 C420jpeg\n');
+    final luma = Uint8List(width * height);
+    final chroma = Uint8List(width * height ~/ 4)..fillRange(0, width * height ~/ 4, 128);
+    for (var frame = 0; frame < frames; frame++) {
+      for (var y = 0; y < height; y++) {
+        for (var x = 0; x < width; x++) {
+          luma[y * width + x] = 16 + ((x + y + frame * 4) % 220);
+        }
+      }
+      out
+        ..writeStringSync('FRAME\n')
+        ..writeFromSync(luma)
+        ..writeFromSync(chroma)
+        ..writeFromSync(chroma);
+    }
+  } finally {
+    out.closeSync();
+  }
+  return path;
+}
+
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   binding.framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
 
   testWidgets('a small flat clip drawn at the size of its view, then given back', (tester) async {
-    final clip = p.absolute(p.join('test', 'fixtures', 'video', 'flat-6s.mp4'));
+    final clip = _clip();
     expect(File(clip).existsSync(), isTrue, reason: 'the clip $clip');
     setUpDesktopVideo();
     expect(desktopVideoAvailable, isTrue, reason: 'libmpv loaded');
