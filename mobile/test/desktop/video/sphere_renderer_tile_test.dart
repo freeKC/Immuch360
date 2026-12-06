@@ -1,6 +1,7 @@
 // "360° video renderer" in Settings, Advanced (sphere_renderer_tile.dart): Automatic and "not measured yet" at first,
-// what the probe kept with the GPU's name and the decoder, a choice saved for the next 360° videos, and Automatic
-// picked again forgetting what the probe kept. No "mpv shader" among the choices: DP1 dropped renderer A.
+// what the probe kept with the GPU's name and the decoder, a choice saved for the next 360° videos, Automatic picked
+// again forgetting what the probe kept, and the hint of Windows' graphics settings on Windows only. No "mpv shader"
+// among the choices: DP1 dropped renderer A.
 
 import 'dart:io';
 
@@ -72,7 +73,6 @@ void main() {
     expect(find.text('360° video renderer'), findsOneWidget);
     expect(find.textContaining('Automatic'), findsOneWidget);
     expect(find.textContaining('Not measured yet'), findsOneWidget);
-    expect(find.textContaining('Settings, System, Display, Graphics'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('desktop_video_renderer')));
     await tester.pumpAndSettle();
@@ -135,4 +135,25 @@ void main() {
     expect(saved.choice, SphereRendererChoice.automatic);
     expect(saved.measured, isEmpty);
   });
+
+  // Desktop parity lot F1, item 8 (lot S1's note): the tile named Windows' graphics settings on every computer
+  for (final platform in [TargetPlatform.windows, TargetPlatform.linux, TargetPlatform.macOS]) {
+    testWidgets('the words of Windows\' graphics settings on Windows only: ${platform.name}', (tester) async {
+      debugDefaultTargetPlatformOverride = platform;
+      try {
+        await pumpTile(tester, until: 'Not measured yet');
+        final windows = platform == TargetPlatform.windows;
+        expect(
+          find.textContaining('Windows chooses the graphics card for each app in Settings, System, Display, Graphics.'),
+          windows ? findsOneWidget : findsNothing,
+        );
+        expect(find.textContaining('Windows'), windows ? findsOneWidget : findsNothing);
+        // The choice and the measure stay on every computer
+        expect(find.textContaining('Automatic'), findsOneWidget);
+        expect(find.textContaining('Not measured yet'), findsOneWidget);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+  }
 }
