@@ -2544,19 +2544,17 @@ jobs:
       # The two streams of a raw 360 file stacked in one player, as the 360° player route does where two players are
       # not paired (Linux and macOS; desktop parity lot S2): a file and a second one as an external file, stacked by
       # lavfi-complex "[vid1] [vid2] hstack [vo]", read frame for frame by the frameworks of the app after exact seeks
-      # (check_y4m.py hstack). The libmpv of libmpv-macos-20261113-2 (immuch360/libmpv-builds) has no hstack filter:
-      # its FFmpeg enables overlay and equalizer only (macos/mk-pkg-ffmpeg-meson.build), so the route shows one lens of
-      # a raw file of two streams on a Mac until a release of libmpv-builds enables it. Said by a warning, not a
-      # failure, until then; the raw stitch step below checks the route's one lens there
+      # (check_y4m.py hstack). The app takes libmpv-macos-20261206-4 of immuch360/libmpv-builds, the first macOS build
+      # whose FFmpeg enables the hstack filter (libmpv-macos-20261113-2 had overlay and equalizer only, so the route
+      # showed one lens of a raw file of two streams on a Mac: desktop parity lots S2 and M2). A failure here is a
+      # libmpv that lost it
       - name: libmpv of the app stacks two streams (lavfi-complex, hstack)
         run: |
           set -o pipefail
           app="mobile/build/macos/Build/Products/Release/Immuch360 Desktop.app"
-          if ! python3 .github/desktop/libmpv-macos/check_y4m.py hstack --frameworks "$app/Contents/Frameworks" \
+          python3 .github/desktop/libmpv-macos/check_y4m.py hstack --frameworks "$app/Contents/Frameworks" \
             --search-headers mobile/build/macos "$HOME/Library/Developer/Xcode/DerivedData" \
-            | tee -a "$GITHUB_STEP_SUMMARY"; then
-            echo "::warning::The macOS libmpv of the app does not stack two streams (no hstack filter): a raw file of two streams shows one lens on a Mac until immuch360/libmpv-builds enables FFmpeg's hstack"
-          fi
+            | tee -a "$GITHUB_STEP_SUMMARY"
 
       # The AV2 path itself (review of lot AD4, m8): the serve of the macOS archive of the AV2 decoder the app downloads
       # (the release of immuch360/av2-companion its catalogue names, its SHA-256 that of the catalogue, which the gates

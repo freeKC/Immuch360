@@ -19,9 +19,10 @@
 // mpv's lavfi-complex set) and draw the stacked frame (512 and 1248 wide: under 1280, as an mpv without colour tags
 // takes a wider picture for BT.709, which 0.34 of the Ubuntu 22.04 runner does for the stacked frame, and these clips
 // are BT.601). Whether this libmpv stacks at all is asked of it first, with a player of its own (the two files of the
-// pair, lavfi-complex with hstack): Linux's must. Where it does not (the macOS libmpv of immuch360/libmpv-builds has no
-// hstack filter in libmpv-macos-20261113-2, desktop parity lot S2), the route's own fallback is checked instead: one
-// lens, the frame of one stream, its half of the sphere as the CPU reference has it and the other half black. The
+// pair, lavfi-complex with hstack): Linux's must, and the Mac's must too since the app takes libmpv-macos-20261206-4 of
+// immuch360/libmpv-builds, the first macOS build with FFmpeg's hstack filter (libmpv-macos-20261113-2 had none: desktop
+// parity lots S2 and M2). Where a libmpv does not stack, the test fails, and still records the route's own fallback:
+// one lens, the frame of one stream, its half of the sphere as the CPU reference has it, the other half black. The
 // decoding speed of a runner is not what this test is about: mpv's counters of dropped frames read as none to the
 // route's switch, which keeps the path it tried first (raw_two_stream_switch_test.dart covers the switch), and the
 // route's renderer probe is given no frame rate, so it keeps renderer C's tier (renderer_probe_test.dart of the plugin
@@ -342,7 +343,7 @@ void main() {
       final stacks = probedWidth == '512';
       record['libmpvStacks'] = {'width': probedWidth, 'stacks': stacks};
       note('this libmpv stacks two streams: $stacks ($probedWidth)');
-      if (!stacks && !Platform.isMacOS) {
+      if (!stacks) {
         failures.add(
           'this libmpv does not stack two streams with hstack (${probedWidth.isEmpty ? 'no frame' : probedWidth} wide)',
         );
