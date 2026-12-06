@@ -22,10 +22,11 @@
 // lot S2), the route's own fallback is checked instead: one lens, the frame of one stream, its half of the sphere as
 // the CPU reference has it and the other half black. The decoding speed of a runner is not what this test is about:
 // mpv's counters of dropped frames read as none to the route's switch, which keeps the path it tried first
-// (raw_two_stream_switch_test.dart covers the switch). The page is laid out in a box of 800 x 450 so that the output,
-// and so the probe's places, are the same on every system. A screenshot of each clip ahead and behind is kept for a
-// person to look at: macOS by the CI step's watcher (packaging/macos/sphere_shots.py --name immuch360-raw-stitch,
-// screencapture), Linux by ImageMagick's import.
+// (raw_two_stream_switch_test.dart covers the switch), and the route's renderer probe is given no frame rate, so it
+// keeps renderer C's tier (renderer_probe_test.dart of the plugin covers its verdicts). The page is laid out in a box
+// of 800 x 450 so that the output, and so the probe's places, are the same on every system. A screenshot of each clip
+// ahead and behind is kept for a person to look at: macOS by the CI step's watcher (packaging/macos/sphere_shots.py
+// --name immuch360-raw-stitch, screencapture), Linux by ImageMagick's import.
 // Run in the macOS and Linux jobs of the desktop workflow (steps "Raw 360° files stitched in a built app"):
 //   flutter test integration_test/desktop_raw_stitch_test.dart -d macos   (or -d linux under xvfb-run)
 // Skipped on Windows, whose route test of raw files is the owner's (desktop_raw_two_lens_test.dart).
@@ -380,6 +381,9 @@ void main() {
           final native = player.videoController?.player.platform;
           return native is NativePlayer ? native.getProperty(name) : '';
         },
+        // No rate to measure against: the renderer probe keeps the tier whatever frames a runner's mpv delivers (the
+        // Ubuntu 22.04 runner gave 1.6 of these clips' 5 frames a second, drawn in 1.6 ms each), and still logs them
+        framesPerSecond: (_) async => null,
         appVersion: () async => 'raw-stitch-test',
       );
       Future<String> readMpv(String property) async {
