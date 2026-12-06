@@ -3,8 +3,6 @@
 // renderer C as it came, and the setting shows where renderer C stitches and stabilises raw videos: the three computers
 // (Windows, Linux, and macOS since media_kit_360 patch 23), asked of each system wherever the test runs.
 
-import 'dart:typed_data';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/desktop/platform/desktop_spherical_video_api.dart';
@@ -144,21 +142,28 @@ void main() {
 
   // The gate of each system, whatever system runs the test (CurrentPlatform reads defaultTargetPlatform, which the test
   // sets): this test fails on Windows, Linux and macOS alike when the pinned media_kit_360 leaves a computer out
-  test('Windows, Linux and macOS stabilise raw videos (media_kit_360 patches 14, 19 and 23); the phones do not here', () {
-    addTearDown(() => debugDefaultTargetPlatformOverride = null);
-    for (final platform in TargetPlatform.values) {
-      debugDefaultTargetPlatformOverride = platform;
-      final computer =
-          platform == TargetPlatform.windows || platform == TargetPlatform.linux || platform == TargetPlatform.macOS;
-      expect(
-        desktopStabilizationSupported(videoAvailable: true),
-        computer,
-        reason:
-            '${platform.name}: renderer C stitches and stabilises on Windows (patch 14), Linux (patch 19) and macOS '
-            '(patch 23, in Metal); a phone has its own player',
-      );
-      expect(desktopStabilizationSupported(videoAvailable: false), isFalse, reason: '${platform.name} without libmpv');
-    }
-    debugDefaultTargetPlatformOverride = null;
-  });
+  test(
+    'Windows, Linux and macOS stabilise raw videos (media_kit_360 patches 14, 19 and 23); the phones do not here',
+    () {
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      for (final platform in TargetPlatform.values) {
+        debugDefaultTargetPlatformOverride = platform;
+        final computer =
+            platform == TargetPlatform.windows || platform == TargetPlatform.linux || platform == TargetPlatform.macOS;
+        expect(
+          desktopStabilizationSupported(videoAvailable: true),
+          computer,
+          reason:
+              '${platform.name}: renderer C stitches and stabilises on Windows (patch 14), Linux (patch 19) and macOS '
+              '(patch 23, in Metal); a phone has its own player',
+        );
+        expect(
+          desktopStabilizationSupported(videoAvailable: false),
+          isFalse,
+          reason: '${platform.name} without libmpv',
+        );
+      }
+      debugDefaultTargetPlatformOverride = null;
+    },
+  );
 }
