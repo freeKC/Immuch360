@@ -5046,7 +5046,7 @@
   "video_picture_sharper_off_setting": "Élesebb kép: a beállításokban kikapcsolva",
   "video_picture_sharper_off_software": "Élesebb kép: szoftveres megjelenítővel nem",
   "video_picture_sharper_on": "Élesebb kép: {width} × {height} méretben rajzolva (spline36)",
-  "video_picture_sharper_subtitle": "Az ablaknál kisebb videó abban a méretben rajzolódik ki, amekkorában megjelenik, egyszerű nyújtás helyett finomabb nagyítással. Alapértelmezés szerint bekapcsolva olyan videokártyával, amelynek legalább 4 GB saját memóriája van, vagy legalább 16 GB memóriával rendelkező Apple chippel, 4K-ig. Alapértelmezés szerint kikapcsolva más grafikus chipekkel, ahol legfeljebb 1440 sorig működik.",
+  "video_picture_sharper_subtitle": "Az ablaknál kisebb videó abban a méretben rajzolódik ki, amekkorában megjelenik, egyszerű nyújtás helyett finomabb nagyítással. Alapértelmezés szerint bekapcsolva olyan videokártyával, amelynek legalább 4 GB saját memóriája van, vagy legalább 16 GB memóriával rendelkező Apple chippel, 4K-ig. Alapértelmezés szerint kikapcsolva más grafikus chipekkel, ahol legfeljebb 1440 sorig működik. Alapértelmezés szerint akkor is kikapcsolva, ha a kártya helyett a processzor saját grafikája rajzolhatja a képet.",
   "video_picture_sharper_title": "Élesebb kép",
   "video_picture_title": "Kép",
   "video_play_from_start": "Lejátszás az elejéről",

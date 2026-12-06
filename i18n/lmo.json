@@ -2703,7 +2703,7 @@
   "video_picture_sharper_off_setting": "Imagin pussee netta: smorzada in di impostazion",
   "video_picture_sharper_off_software": "Imagin pussee netta: minga cont on motor de rendering software",
   "video_picture_sharper_on": "Imagin pussee netta: disegnada a {width} × {height} (spline36)",
-  "video_picture_sharper_subtitle": "On video pussee piscinin de la finestra el vegn disegnaa a la grandezza che 'l se ved, cont on ingrandiment pussee fin che tirà semplicement l'imagin. Pizzada de default cont ona scheda grafica che la gh'ha 4 GB o pussee de memoria dedicada, o on chip Apple cont 16 GB de memoria o pussee, fina al 4K. Smorzada de default cont i alter chip grafich, indove la va fina a 1440 righe.",
+  "video_picture_sharper_subtitle": "On video pussee piscinin de la finestra el vegn disegnaa a la grandezza che 'l se ved, cont on ingrandiment pussee fin che tirà semplicement l'imagin. Pizzada de default cont ona scheda grafica che la gh'ha 4 GB o pussee de memoria dedicada, o on chip Apple cont 16 GB de memoria o pussee, fina al 4K. Smorzada de default cont i alter chip grafich, indove la va fina a 1440 righe. Smorzada de default anca quand la grafica del processor istess la po disegnà l’imagin al post de la scheda.",
   "video_picture_sharper_title": "Imagin pussee netta",
   "video_picture_title": "Imagin",
   "video_play_from_start": "Fà andà de l’inizzi",

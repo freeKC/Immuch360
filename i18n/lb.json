@@ -2703,7 +2703,7 @@
   "video_picture_sharper_off_setting": "Méi schaarft Bild: an den Astellungen ausgeschalt",
   "video_picture_sharper_off_software": "Méi schaarft Bild: net mat engem Software-Renderer",
   "video_picture_sharper_on": "Méi schaarft Bild: op {width} × {height} gezeechent (spline36)",
-  "video_picture_sharper_subtitle": "E Video, dee méi kleng ass wéi d'Fënster, gëtt an der Gréisst gezeechent, an där e gewise gëtt, mat enger méi feiner Vergréisserung wéi en einfacht Ausstrecken. Standardméisseg un mat enger Grafikkaart, déi 4 GB oder méi eegene Späicher huet, oder engem Apple-Chip mat 16 GB Späicher oder méi, bis 4K. Standardméisseg aus mat anere Grafikchips, wou et bis 1440 Zeilen geet.",
+  "video_picture_sharper_subtitle": "E Video, dee méi kleng ass wéi d'Fënster, gëtt an der Gréisst gezeechent, an där e gewise gëtt, mat enger méi feiner Vergréisserung wéi en einfacht Ausstrecken. Standardméisseg un mat enger Grafikkaart, déi 4 GB oder méi eegene Späicher huet, oder engem Apple-Chip mat 16 GB Späicher oder méi, bis 4K. Standardméisseg aus mat anere Grafikchips, wou et bis 1440 Zeilen geet. Och standardméisseg aus, wann déi eege Grafik vum Prozessor d’Bild amplaz vun der Kaart zeechne kann.",
   "video_picture_sharper_title": "Méi schaarft Bild",
   "video_picture_title": "Bild",
   "video_play_from_start": "Vu vir ofspillen",

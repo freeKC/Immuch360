@@ -2703,7 +2703,7 @@
   "video_picture_sharper_off_setting": "Picha kali zaidi: imezimwa katika mipangilio",
   "video_picture_sharper_off_software": "Picha kali zaidi: si kwa kionyeshi cha programu",
   "video_picture_sharper_on": "Picha kali zaidi: inachorwa kwa {width} × {height} (spline36)",
-  "video_picture_sharper_subtitle": "Video iliyo ndogo kuliko dirisha huchorwa kwa ukubwa wake wa kuonyeshwa, kwa ukuzaji bora zaidi kuliko kunyoosha tu. Imewashwa kwa chaguomsingi kwenye kadi ya michoro yenye kumbukumbu yake yenyewe ya 4 GB au zaidi, au kwenye chipu ya Apple yenye kumbukumbu ya 16 GB au zaidi, hadi 4K. Imezimwa kwa chaguomsingi kwenye chipu nyingine za michoro, ambako inafika hadi mistari 1440.",
+  "video_picture_sharper_subtitle": "Video iliyo ndogo kuliko dirisha huchorwa kwa ukubwa wake wa kuonyeshwa, kwa ukuzaji bora zaidi kuliko kunyoosha tu. Imewashwa kwa chaguomsingi kwenye kadi ya michoro yenye kumbukumbu yake yenyewe ya 4 GB au zaidi, au kwenye chipu ya Apple yenye kumbukumbu ya 16 GB au zaidi, hadi 4K. Imezimwa kwa chaguomsingi kwenye chipu nyingine za michoro, ambako inafika hadi mistari 1440. Pia imezimwa kwa chaguomsingi wakati michoro ya prosesa yenyewe inaweza kuchora picha badala ya kadi.",
   "video_picture_sharper_title": "Picha kali zaidi",
   "video_picture_title": "Picha",
   "video_play_from_start": "Cheza tangu mwanzo",

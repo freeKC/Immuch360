@@ -2874,7 +2874,7 @@
   "video_picture_sharper_off_setting": "Daha aydın görüntü: ayarlarda söndürülüb",
   "video_picture_sharper_off_software": "Daha aydın görüntü: proqram render mühərriki ilə yox",
   "video_picture_sharper_on": "Daha aydın görüntü: {width} × {height} ölçüsündə çəkilir (spline36)",
-  "video_picture_sharper_subtitle": "Pəncərədən kiçik video göstərildiyi ölçüdə, sadə dartmadan daha incə böyütmə ilə çəkilir. Öz yaddaşı 4 GB və ya daha çox olan qrafik kartda və ya yaddaşı 16 GB və daha çox olan Apple çipində standart olaraq aktivdir, 4K-ya qədər. Digər qrafik çiplərdə standart olaraq söndürülüb, orada 1440 sətrə qədər işləyir.",
+  "video_picture_sharper_subtitle": "Pəncərədən kiçik video göstərildiyi ölçüdə, sadə dartmadan daha incə böyütmə ilə çəkilir. Öz yaddaşı 4 GB və ya daha çox olan qrafik kartda və ya yaddaşı 16 GB və daha çox olan Apple çipində standart olaraq aktivdir, 4K-ya qədər. Digər qrafik çiplərdə standart olaraq söndürülüb, orada 1440 sətrə qədər işləyir. Prosessorun öz qrafikası şəkli kartın əvəzinə çəkə bildikdə də standart olaraq söndürülüb.",
   "video_picture_sharper_title": "Daha aydın görüntü",
   "video_picture_title": "Görüntü",
   "video_play_from_start": "Əvvəldən oynat",

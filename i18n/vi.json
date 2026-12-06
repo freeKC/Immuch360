@@ -5044,7 +5044,7 @@
   "video_picture_sharper_off_setting": "Hình ảnh sắc nét hơn: đã tắt trong cài đặt",
   "video_picture_sharper_off_software": "Hình ảnh sắc nét hơn: không dùng với trình kết xuất phần mềm",
   "video_picture_sharper_on": "Hình ảnh sắc nét hơn: vẽ ở {width} × {height} (spline36)",
-  "video_picture_sharper_subtitle": "Video nhỏ hơn cửa sổ được vẽ theo kích thước hiển thị, với cách phóng to tinh tế hơn so với kéo giãn đơn thuần. Mặc định bật với card đồ họa có bộ nhớ riêng từ 4 GB trở lên hoặc chip Apple có bộ nhớ từ 16 GB trở lên, tối đa 4K. Mặc định tắt với các chip đồ họa khác, nơi tính năng áp dụng tối đa 1440 dòng.",
+  "video_picture_sharper_subtitle": "Video nhỏ hơn cửa sổ được vẽ theo kích thước hiển thị, với cách phóng to tinh tế hơn so với kéo giãn đơn thuần. Mặc định bật với card đồ họa có bộ nhớ riêng từ 4 GB trở lên hoặc chip Apple có bộ nhớ từ 16 GB trở lên, tối đa 4K. Mặc định tắt với các chip đồ họa khác, nơi tính năng áp dụng tối đa 1440 dòng. Mặc định cũng tắt khi đồ họa tích hợp của bộ xử lý có thể vẽ hình thay cho card.",
   "video_picture_sharper_title": "Hình ảnh sắc nét hơn",
   "video_picture_title": "Hình ảnh",
   "video_play_from_start": "Phát từ đầu",

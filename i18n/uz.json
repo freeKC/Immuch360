@@ -2715,7 +2715,7 @@
   "video_picture_sharper_off_setting": "Aniqroq tasvir: sozlamalarda oʻchirilgan",
   "video_picture_sharper_off_software": "Aniqroq tasvir: dasturiy renderlovchi bilan emas",
   "video_picture_sharper_on": "Aniqroq tasvir: {width} × {height} oʻlchamda chiziladi (spline36)",
-  "video_picture_sharper_subtitle": "Oynadan kichik video koʻrsatilayotgan oʻlchamida, oddiy choʻzishdan koʻra nozikroq kattalashtirish bilan chiziladi. Oʻz xotirasi 4 GB yoki undan koʻp boʻlgan videokartada yoki xotirasi 16 GB yoki undan koʻp boʻlgan Apple chipida sukut boʻyicha yoqilgan, 4K gacha. Boshqa grafik chiplarda sukut boʻyicha oʻchiq, u yerda 1440 qatorgacha ishlaydi.",
+  "video_picture_sharper_subtitle": "Oynadan kichik video koʻrsatilayotgan oʻlchamida, oddiy choʻzishdan koʻra nozikroq kattalashtirish bilan chiziladi. Oʻz xotirasi 4 GB yoki undan koʻp boʻlgan videokartada yoki xotirasi 16 GB yoki undan koʻp boʻlgan Apple chipida sukut boʻyicha yoqilgan, 4K gacha. Boshqa grafik chiplarda sukut boʻyicha oʻchiq, u yerda 1440 qatorgacha ishlaydi. Protsessorning oʻz grafikasi rasmni karta oʻrniga chizishi mumkin boʻlganda ham sukut boʻyicha oʻchiq.",
   "video_picture_sharper_title": "Aniqroq tasvir",
   "video_picture_title": "Tasvir",
   "video_play_from_start": "Boshidan ijro etish",

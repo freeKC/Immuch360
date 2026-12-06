@@ -5044,7 +5044,7 @@
   "video_picture_sharper_off_setting": "更清晰的画面：已在设置中关闭",
   "video_picture_sharper_off_software": "更清晰的画面：不适用于软件渲染器",
   "video_picture_sharper_on": "更清晰的画面：以 {width} × {height} 绘制（spline36）",
-  "video_picture_sharper_subtitle": "比窗口小的视频会按显示尺寸绘制，放大效果比简单拉伸更精细。在拥有 4 GB 或以上专用显存的显卡或拥有 16 GB 或以上内存的 Apple 芯片上默认开启，最高支持 4K。在其他图形芯片上默认关闭，此时最高支持 1440 行。",
+  "video_picture_sharper_subtitle": "比窗口小的视频会按显示尺寸绘制，放大效果比简单拉伸更精细。在拥有 4 GB 或以上专用显存的显卡或拥有 16 GB 或以上内存的 Apple 芯片上默认开启，最高支持 4K。在其他图形芯片上默认关闭，此时最高支持 1440 行。当处理器自带的图形芯片可能代替显卡绘制画面时，也默认关闭。",
   "video_picture_sharper_title": "更清晰的画面",
   "video_picture_title": "画面",
   "video_play_from_start": "从头播放",

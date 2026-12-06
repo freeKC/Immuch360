@@ -2975,7 +2975,7 @@
   "video_picture_sharper_off_setting": "Skerper beeld: in die instellings afgeskakel",
   "video_picture_sharper_off_software": "Skerper beeld: nie met ’n sagteware-weergawer nie",
   "video_picture_sharper_on": "Skerper beeld: geteken teen {width} × {height} (spline36)",
-  "video_picture_sharper_subtitle": "’n Video wat kleiner as die venster is, word geteken op die grootte waarop dit gewys word, met ’n fyner vergroting as gewone uitrekking. By verstek aan met ’n grafiese kaart wat 4 GB of meer eie geheue het, of ’n Apple-skyfie met 16 GB geheue of meer, tot 4K. By verstek af met ander grafiese skyfies, waar dit tot 1440 lyne gaan.",
+  "video_picture_sharper_subtitle": "’n Video wat kleiner as die venster is, word geteken op die grootte waarop dit gewys word, met ’n fyner vergroting as gewone uitrekking. By verstek aan met ’n grafiese kaart wat 4 GB of meer eie geheue het, of ’n Apple-skyfie met 16 GB geheue of meer, tot 4K. By verstek af met ander grafiese skyfies, waar dit tot 1440 lyne gaan. Ook by verstek af wanneer die verwerker se eie grafika die prent in plaas van die kaart kan teken.",
   "video_picture_sharper_title": "Skerper beeld",
   "video_picture_title": "Beeld",
   "video_play_from_start": "Speel van voor af",

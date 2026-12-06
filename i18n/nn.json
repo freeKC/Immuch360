@@ -3342,7 +3342,7 @@
   "video_picture_sharper_off_setting": "Skarpare bilete: slått av i innstillingane",
   "video_picture_sharper_off_software": "Skarpare bilete: ikkje med programvareattgjeving",
   "video_picture_sharper_on": "Skarpare bilete: teikna i {width} × {height} (spline36)",
-  "video_picture_sharper_subtitle": "Ein video som er mindre enn vindauget, blir teikna i den storleiken han blir vist i, med ei finare forstørring enn ei enkel strekking. På som standard med eit grafikkort som har 4 GB eller meir eige minne, eller ein Apple-brikke med 16 GB minne eller meir, opptil 4K. Av som standard med andre grafikkbrikker, der det går opptil 1440 linjer.",
+  "video_picture_sharper_subtitle": "Ein video som er mindre enn vindauget, blir teikna i den storleiken han blir vist i, med ei finare forstørring enn ei enkel strekking. På som standard med eit grafikkort som har 4 GB eller meir eige minne, eller ein Apple-brikke med 16 GB minne eller meir, opptil 4K. Av som standard med andre grafikkbrikker, der det går opptil 1440 linjer. Også av som standard når den eigne grafikken til prosessoren kan teikne biletet i staden for kortet.",
   "video_picture_sharper_title": "Skarpare bilete",
   "video_picture_title": "Bilete",
   "video_play_from_start": "Spel av frå byrjinga",

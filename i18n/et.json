@@ -5044,7 +5044,7 @@
   "video_picture_sharper_off_setting": "Teravam pilt: seadetes välja lülitatud",
   "video_picture_sharper_off_software": "Teravam pilt: mitte tarkvaralise renderdajaga",
   "video_picture_sharper_on": "Teravam pilt: joonistatud suuruses {width} × {height} (spline36)",
-  "video_picture_sharper_subtitle": "Aknast väiksem video joonistatakse kuvatavas suuruses, lihtsast venitamisest peenema suurendusega. Vaikimisi sees graafikakaardiga, millel on vähemalt 4 GB oma mälu, või Apple'i kiibiga, millel on vähemalt 16 GB mälu, kuni 4K-ni. Vaikimisi väljas teiste graafikakiipidega, kus see toimib kuni 1440 reani.",
+  "video_picture_sharper_subtitle": "Aknast väiksem video joonistatakse kuvatavas suuruses, lihtsast venitamisest peenema suurendusega. Vaikimisi sees graafikakaardiga, millel on vähemalt 4 GB oma mälu, või Apple'i kiibiga, millel on vähemalt 16 GB mälu, kuni 4K-ni. Vaikimisi väljas teiste graafikakiipidega, kus see toimib kuni 1440 reani. Vaikimisi väljas ka siis, kui pilti võib kaardi asemel joonistada protsessori enda graafika.",
   "video_picture_sharper_title": "Teravam pilt",
   "video_picture_title": "Pilt",
   "video_play_from_start": "Esita algusest",

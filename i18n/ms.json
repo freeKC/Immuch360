@@ -3552,7 +3552,7 @@
   "video_picture_sharper_off_setting": "Gambar lebih tajam: dimatikan dalam tetapan",
   "video_picture_sharper_off_software": "Gambar lebih tajam: tidak dengan pemapar perisian",
   "video_picture_sharper_on": "Gambar lebih tajam: dilukis pada {width} × {height} (spline36)",
-  "video_picture_sharper_subtitle": "Video yang lebih kecil daripada tetingkap dilukis pada saiz paparannya, dengan pembesaran yang lebih halus daripada regangan biasa. Dihidupkan secara lalai dengan kad grafik yang mempunyai memori sendiri sebanyak 4 GB atau lebih, atau cip Apple dengan memori 16 GB atau lebih, sehingga 4K. Dimatikan secara lalai dengan cip grafik lain, dengan had sehingga 1440 baris.",
+  "video_picture_sharper_subtitle": "Video yang lebih kecil daripada tetingkap dilukis pada saiz paparannya, dengan pembesaran yang lebih halus daripada regangan biasa. Dihidupkan secara lalai dengan kad grafik yang mempunyai memori sendiri sebanyak 4 GB atau lebih, atau cip Apple dengan memori 16 GB atau lebih, sehingga 4K. Dimatikan secara lalai dengan cip grafik lain, dengan had sehingga 1440 baris. Juga dimatikan secara lalai apabila grafik pemproses sendiri mungkin melukis gambar dan bukannya kad.",
   "video_picture_sharper_title": "Gambar lebih tajam",
   "video_picture_title": "Gambar",
   "video_play_from_start": "Main dari awal",

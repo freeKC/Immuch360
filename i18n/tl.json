@@ -2740,7 +2740,7 @@
   "video_picture_sharper_off_setting": "Mas matalas na larawan: naka-off sa mga setting",
   "video_picture_sharper_off_software": "Mas matalas na larawan: hindi sa software renderer",
   "video_picture_sharper_on": "Mas matalas na larawan: iginuhit sa {width} × {height} (spline36)",
-  "video_picture_sharper_subtitle": "Ang video na mas maliit kaysa sa window ay iginuguhit sa mismong laki kung saan ito ipinapakita, gamit ang mas pinong pagpapalaki kaysa sa simpleng pag-stretch. Naka-on bilang default sa graphics card na may sariling memorya na 4 GB o higit pa o sa Apple chip na may 16 GB o higit pang memorya, hanggang 4K. Naka-off bilang default sa ibang graphics chip, kung saan hanggang 1440 linya ito.",
+  "video_picture_sharper_subtitle": "Ang video na mas maliit kaysa sa window ay iginuguhit sa mismong laki kung saan ito ipinapakita, gamit ang mas pinong pagpapalaki kaysa sa simpleng pag-stretch. Naka-on bilang default sa graphics card na may sariling memorya na 4 GB o higit pa o sa Apple chip na may 16 GB o higit pang memorya, hanggang 4K. Naka-off bilang default sa ibang graphics chip, kung saan hanggang 1440 linya ito. Naka-off din bilang default kapag ang sariling graphics ng processor ang maaaring gumuhit ng larawan sa halip na ang card.",
   "video_picture_sharper_title": "Mas matalas na larawan",
   "video_picture_title": "Larawan",
   "video_play_from_start": "I-play mula sa simula",

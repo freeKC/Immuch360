@@ -5044,7 +5044,7 @@
   "video_picture_sharper_off_setting": "Skarpare bild: avstängd i inställningarna",
   "video_picture_sharper_off_software": "Skarpare bild: inte med en mjukvarurenderare",
   "video_picture_sharper_on": "Skarpare bild: ritas i {width} × {height} (spline36)",
-  "video_picture_sharper_subtitle": "En video som är mindre än fönstret ritas i den storlek den visas, med en finare förstoring än en enkel utsträckning. På som standard med ett grafikkort som har 4 GB eget minne eller mer, eller ett Apple-chip med 16 GB minne eller mer, upp till 4K. Av som standard med andra grafikchip, där den går upp till 1440 linjer.",
+  "video_picture_sharper_subtitle": "En video som är mindre än fönstret ritas i den storlek den visas, med en finare förstoring än en enkel utsträckning. På som standard med ett grafikkort som har 4 GB eget minne eller mer, eller ett Apple-chip med 16 GB minne eller mer, upp till 4K. Av som standard med andra grafikchip, där den går upp till 1440 linjer. Också av som standard när processorns egen grafik kan rita bilden i stället för kortet.",
   "video_picture_sharper_title": "Skarpare bild",
   "video_picture_title": "Bild",
   "video_play_from_start": "Spela från början",

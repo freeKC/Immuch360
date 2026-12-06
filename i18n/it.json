@@ -5044,7 +5044,7 @@
   "video_picture_sharper_off_setting": "Immagine più nitida: disattivata nelle impostazioni",
   "video_picture_sharper_off_software": "Immagine più nitida: non con un motore di rendering software",
   "video_picture_sharper_on": "Immagine più nitida: disegnata a {width} × {height} (spline36)",
-  "video_picture_sharper_subtitle": "Un video più piccolo della finestra viene disegnato alla dimensione in cui è mostrato, con un ingrandimento più fine di un semplice allungamento. Attiva per impostazione predefinita con una scheda grafica con 4 GB o più di memoria dedicata, o un chip Apple con 16 GB di memoria o più, fino al 4K. Disattivata per impostazione predefinita con gli altri chip grafici, dove arriva fino a 1440 righe.",
+  "video_picture_sharper_subtitle": "Un video più piccolo della finestra viene disegnato alla dimensione in cui è mostrato, con un ingrandimento più fine di un semplice allungamento. Attiva per impostazione predefinita con una scheda grafica con 4 GB o più di memoria dedicata, o un chip Apple con 16 GB di memoria o più, fino al 4K. Disattivata per impostazione predefinita con gli altri chip grafici, dove arriva fino a 1440 righe. Disattivata per impostazione predefinita anche quando la grafica del processore stesso può disegnare l’immagine al posto della scheda.",
   "video_picture_sharper_title": "Immagine più nitida",
   "video_picture_title": "Immagine",
   "video_play_from_start": "Riproduci dall’inizio",

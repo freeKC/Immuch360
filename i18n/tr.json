@@ -5027,7 +5027,7 @@
   "video_picture_sharper_off_setting": "Daha keskin görüntü: ayarlarda kapatıldı",
   "video_picture_sharper_off_software": "Daha keskin görüntü: yazılım oluşturucuyla değil",
   "video_picture_sharper_on": "Daha keskin görüntü: {width} × {height} boyutunda çiziliyor (spline36)",
-  "video_picture_sharper_subtitle": "Pencereden küçük bir video, gösterildiği boyutta, basit bir germeden daha ince bir büyütmeyle çizilir. Kendine ait 4 GB veya daha fazla belleği olan bir ekran kartında ya da 16 GB veya daha fazla belleği olan bir Apple çipinde varsayılan olarak açıktır, 4K’ya kadar. Diğer grafik yongalarında varsayılan olarak kapalıdır, orada 1440 satıra kadar çalışır.",
+  "video_picture_sharper_subtitle": "Pencereden küçük bir video, gösterildiği boyutta, basit bir germeden daha ince bir büyütmeyle çizilir. Kendine ait 4 GB veya daha fazla belleği olan bir ekran kartında ya da 16 GB veya daha fazla belleği olan bir Apple çipinde varsayılan olarak açıktır, 4K’ya kadar. Diğer grafik yongalarında varsayılan olarak kapalıdır, orada 1440 satıra kadar çalışır. İşlemcinin kendi grafiği resmi kart yerine çizebildiğinde de varsayılan olarak kapalıdır.",
   "video_picture_sharper_title": "Daha keskin görüntü",
   "video_picture_title": "Görüntü",
   "video_play_from_start": "Baştan oynat",

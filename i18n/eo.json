@@ -4809,7 +4809,7 @@
   "video_picture_sharper_off_setting": "Pli akra bildo: malŝaltita en la agordoj",
   "video_picture_sharper_off_software": "Pli akra bildo: ne kun programara bildigilo",
   "video_picture_sharper_on": "Pli akra bildo: desegnita je {width} × {height} (spline36)",
-  "video_picture_sharper_subtitle": "Video pli malgranda ol la fenestro estas desegnata je la grandeco, en kiu ĝi montriĝas, per pli fajna pligrandigo ol simpla streĉado. Defaŭlte ŝaltita kun grafika karto, kiu havas 4 GB aŭ pli da propra memoro, aŭ kun Apple-ĉipo kun 16 GB da memoro aŭ pli, ĝis 4K. Defaŭlte malŝaltita kun aliaj grafikaj ĉipoj, kie ĝi iras ĝis 1440 linioj.",
+  "video_picture_sharper_subtitle": "Video pli malgranda ol la fenestro estas desegnata je la grandeco, en kiu ĝi montriĝas, per pli fajna pligrandigo ol simpla streĉado. Defaŭlte ŝaltita kun grafika karto, kiu havas 4 GB aŭ pli da propra memoro, aŭ kun Apple-ĉipo kun 16 GB da memoro aŭ pli, ĝis 4K. Defaŭlte malŝaltita kun aliaj grafikaj ĉipoj, kie ĝi iras ĝis 1440 linioj. Ankaŭ defaŭlte malŝaltita, kiam la propra grafiko de la procesoro povas desegni la bildon anstataŭ la karto.",
   "video_picture_sharper_title": "Pli akra bildo",
   "video_picture_title": "Bildo",
   "video_play_from_start": "Ludi de la komenco",

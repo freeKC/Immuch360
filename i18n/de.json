@@ -5046,7 +5046,7 @@
   "video_picture_sharper_off_setting": "Schärferes Bild: in den Einstellungen ausgeschaltet",
   "video_picture_sharper_off_software": "Schärferes Bild: nicht mit einem Software-Renderer",
   "video_picture_sharper_on": "Schärferes Bild: in {width} × {height} gezeichnet (spline36)",
-  "video_picture_sharper_subtitle": "Ein Video, das kleiner als das Fenster ist, wird in der Größe gezeichnet, in der es angezeigt wird, mit einer feineren Vergrößerung als bloßes Strecken. Standardmäßig eingeschaltet mit einer Grafikkarte, die 4 GB oder mehr eigenen Grafikspeicher hat, oder einem Apple-Chip mit 16 GB Arbeitsspeicher oder mehr, bis 4K. Standardmäßig ausgeschaltet mit anderen Grafikchips, wo es bis 1440 Zeilen geht.",
+  "video_picture_sharper_subtitle": "Ein Video, das kleiner als das Fenster ist, wird in der Größe gezeichnet, in der es angezeigt wird, mit einer feineren Vergrößerung als bloßes Strecken. Standardmäßig eingeschaltet mit einer Grafikkarte, die 4 GB oder mehr eigenen Grafikspeicher hat, oder einem Apple-Chip mit 16 GB Arbeitsspeicher oder mehr, bis 4K. Standardmäßig ausgeschaltet mit anderen Grafikchips, wo es bis 1440 Zeilen geht. Auch standardmäßig ausgeschaltet, wenn die eigene Grafik des Prozessors das Bild statt der Karte zeichnen kann.",
   "video_picture_sharper_title": "Schärferes Bild",
   "video_picture_title": "Bild",
   "video_play_from_start": "Von vorn abspielen",

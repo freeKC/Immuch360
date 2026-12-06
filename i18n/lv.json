@@ -4803,7 +4803,7 @@
   "video_picture_sharper_off_setting": "Asāks attēls: izslēgts iestatījumos",
   "video_picture_sharper_off_software": "Asāks attēls: ne ar programmatūras renderētāju",
   "video_picture_sharper_on": "Asāks attēls: zīmēts izmērā {width} × {height} (spline36)",
-  "video_picture_sharper_subtitle": "Video, kas ir mazāks par logu, tiek zīmēts tādā izmērā, kādā tas tiek rādīts, ar smalkāku palielināšanu nekā vienkārša izstiepšana. Pēc noklusējuma ieslēgts ar grafikas karti, kurai ir 4 GB vai vairāk savas atmiņas, vai ar Apple mikroshēmu, kurai ir 16 GB vai vairāk atmiņas, līdz 4K. Pēc noklusējuma izslēgts ar citām grafikas mikroshēmām, kur tas darbojas līdz 1440 rindām.",
+  "video_picture_sharper_subtitle": "Video, kas ir mazāks par logu, tiek zīmēts tādā izmērā, kādā tas tiek rādīts, ar smalkāku palielināšanu nekā vienkārša izstiepšana. Pēc noklusējuma ieslēgts ar grafikas karti, kurai ir 4 GB vai vairāk savas atmiņas, vai ar Apple mikroshēmu, kurai ir 16 GB vai vairāk atmiņas, līdz 4K. Pēc noklusējuma izslēgts ar citām grafikas mikroshēmām, kur tas darbojas līdz 1440 rindām. Pēc noklusējuma izslēgts arī tad, ja attēlu kartes vietā var zīmēt paša procesora grafika.",
   "video_picture_sharper_title": "Asāks attēls",
   "video_picture_title": "Attēls",
   "video_play_from_start": "Atskaņot no sākuma",

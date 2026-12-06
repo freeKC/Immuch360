@@ -5022,7 +5022,7 @@
   "video_picture_sharper_off_setting": "Gambar lebih tajam: dinonaktifkan di pengaturan",
   "video_picture_sharper_off_software": "Gambar lebih tajam: tidak dengan perender perangkat lunak",
   "video_picture_sharper_on": "Gambar lebih tajam: digambar pada {width} × {height} (spline36)",
-  "video_picture_sharper_subtitle": "Video yang lebih kecil dari jendela digambar pada ukuran tampilannya, dengan pembesaran yang lebih halus daripada sekadar peregangan. Aktif secara default dengan kartu grafis yang memiliki memori sendiri 4 GB atau lebih, atau chip Apple dengan memori 16 GB atau lebih, hingga 4K. Nonaktif secara default dengan chip grafis lain, dengan batas hingga 1440 baris.",
+  "video_picture_sharper_subtitle": "Video yang lebih kecil dari jendela digambar pada ukuran tampilannya, dengan pembesaran yang lebih halus daripada sekadar peregangan. Aktif secara default dengan kartu grafis yang memiliki memori sendiri 4 GB atau lebih, atau chip Apple dengan memori 16 GB atau lebih, hingga 4K. Nonaktif secara default dengan chip grafis lain, dengan batas hingga 1440 baris. Juga nonaktif secara default saat grafis bawaan prosesor dapat menggambar gambar alih-alih kartu.",
   "video_picture_sharper_title": "Gambar lebih tajam",
   "video_picture_title": "Gambar",
   "video_play_from_start": "Putar dari awal",

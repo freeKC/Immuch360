@@ -5044,7 +5044,7 @@
   "video_picture_sharper_off_setting": "より鮮明な画質: 設定でオフ",
   "video_picture_sharper_off_software": "より鮮明な画質: ソフトウェア レンダラーでは使用しません",
   "video_picture_sharper_on": "より鮮明な画質: {width} × {height} で描画 (spline36)",
-  "video_picture_sharper_subtitle": "ウィンドウより小さい動画を、表示されるサイズで、単純な引き伸ばしよりも精細な拡大で描画します。専用メモリが 4 GB 以上のグラフィックス カード、またはメモリが 16 GB 以上の Apple チップでは既定でオンで、4K まで対応します。その他のグラフィックス チップでは既定でオフで、1440 ラインまで対応します。",
+  "video_picture_sharper_subtitle": "ウィンドウより小さい動画を、表示されるサイズで、単純な引き伸ばしよりも精細な拡大で描画します。専用メモリが 4 GB 以上のグラフィックス カード、またはメモリが 16 GB 以上の Apple チップでは既定でオンで、4K まで対応します。その他のグラフィックス チップでは既定でオフで、1440 ラインまで対応します。プロセッサー内蔵のグラフィックスがカードの代わりに描画する可能性がある場合も、既定でオフです。",
   "video_picture_sharper_title": "より鮮明な画質",
   "video_picture_title": "映像",
   "video_play_from_start": "最初から再生",

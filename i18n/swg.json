@@ -2703,7 +2703,7 @@
   "video_picture_sharper_off_setting": "Schärfers Bild: en de Eistellunga ausgschaltet",
   "video_picture_sharper_off_software": "Schärfers Bild: ned mit ma Software-Renderer",
   "video_picture_sharper_on": "Schärfers Bild: en {width} × {height} zeichnet (spline36)",
-  "video_picture_sharper_subtitle": "A Video, des kleiner isch als s Fenster, wird en dr Größe zeichnet, en dr’s azeigt wird, mit ra feinera Vergrößerong als bloß Strecka. Standardmäßig eigschaltet mit ra Grafikkart mit 4 GB oder meh eigenem Grafikspeicher oder ma Apple-Chip mit 16 GB Speicher oder meh, bis 4K. Standardmäßig ausgschaltet mit andre Grafikchips, wo’s bis 1440 Zeila goht.",
+  "video_picture_sharper_subtitle": "A Video, des kleiner isch als s Fenster, wird en dr Größe zeichnet, en dr’s azeigt wird, mit ra feinera Vergrößerong als bloß Strecka. Standardmäßig eigschaltet mit ra Grafikkart mit 4 GB oder meh eigenem Grafikspeicher oder ma Apple-Chip mit 16 GB Speicher oder meh, bis 4K. Standardmäßig ausgschaltet mit andre Grafikchips, wo’s bis 1440 Zeila goht. Au standardmäßig ausgschaltet, wenn d’ Grafik vom Prozessor selber ’s Bild statt dr Kart zeichna ko.",
   "video_picture_sharper_title": "Schärfers Bild",
   "video_picture_title": "Bild",
   "video_play_from_start": "Vo vorne abspiela",
