@@ -26,4 +26,18 @@ void main() {
       expect(value, contains('1440'), reason: '${file.path}: $value');
     }
   });
+
+  // Desktop parity lot M2 (the F1 audit's note 3): on Linux the default keeps the sharper picture off when Vulkan lists
+  // the processor's graphics beside the card (a hybrid laptop draws on them unless told otherwise, and the app cannot
+  // tell which one draws), so the subtitle says so instead of promising it with any card of 4 GB
+  test('the English subtitle says when the processor\'s graphics keep it off by default', () {
+    final values = jsonDecode(File('../i18n/en.json').readAsStringSync()) as Map<String, dynamic>;
+    expect(
+      values['video_picture_sharper_subtitle'],
+      'A video smaller than the window is drawn at the size it is shown, with a finer enlargement than a plain stretch. '
+      'On by default with a graphics card that has 4 GB or more of memory of its own, or an Apple chip with 16 GB of '
+      'memory or more, up to 4K. Off by default with other graphics chips, where it goes up to 1440 lines. Also off by '
+      'default when the processor\'s own graphics may draw the picture instead of the card.',
+    );
+  });
 }
