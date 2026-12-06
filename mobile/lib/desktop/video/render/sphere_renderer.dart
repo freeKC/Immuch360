@@ -127,6 +127,7 @@ class RememberedRendering {
     this.framesPerSecond,
     this.targetFramesPerSecond,
     this.hwdec,
+    this.run,
   });
 
   static RememberedRendering? fromJson(Object? json) {
@@ -148,6 +149,7 @@ class RememberedRendering {
       framesPerSecond: (json['framesPerSecond'] as num?)?.toDouble(),
       targetFramesPerSecond: (json['targetFramesPerSecond'] as num?)?.toDouble(),
       hwdec: json['hwdec'] as String?,
+      run: json['run'] as String?,
     );
   }
 
@@ -169,6 +171,10 @@ class RememberedRendering {
   /// mpv's hwdec-current while measured: "d3d11va" (no copy), "d3d11va-copy", "nvdec", or "no" for software
   final String? hwdec;
 
+  /// The run of the app it was measured in ([sphereRendererRun]); null for a measure of a build before desktop build 40,
+  /// which counts as one of an earlier run
+  final String? run;
+
   Map<String, Object?> toJson() => {
     'appVersion': appVersion,
     'glRenderer': glRenderer,
@@ -178,6 +184,7 @@ class RememberedRendering {
     'framesPerSecond': framesPerSecond,
     'targetFramesPerSecond': targetFramesPerSecond,
     'hwdec': hwdec,
+    'run': run,
   };
 
   /// Whether this applies to a video of [videoClass] drawn by [glRenderer] in [appVersion]: another kind of video,
@@ -192,6 +199,11 @@ class RememberedRendering {
   bool sameKindAs(RememberedRendering other) =>
       other.videoClass == videoClass && other.appVersion == appVersion && other.glRenderer == glRenderer;
 }
+
+/// This run of the app, told apart from the earlier ones in what the probe kept (see [tierForVideo]): the process and
+/// the time it first asked, which no later run of the app shares
+@visibleForTesting
+String sphereRendererRun = '$pid-${DateTime.now().microsecondsSinceEpoch}';
 
 /// The renderer settings of this computer, see the top of this file
 @immutable
@@ -335,6 +347,7 @@ PluginTier tierForVideo(
   required String? glRenderer,
   required String appVersion,
   required String? videoClass,
+  String? run,
 }) {
   final forced = settings.choice.forcedTier;
   if (forced != null) {

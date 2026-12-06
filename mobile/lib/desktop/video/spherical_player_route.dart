@@ -1245,6 +1245,7 @@ class DesktopSphericalPlayerPageState extends ConsumerState<DesktopSphericalPlay
         framesPerSecond: double.parse(sample.framesPerSecond.toStringAsFixed(1)),
         targetFramesPerSecond: sample.targetFramesPerSecond,
         hwdec: hwdec,
+        run: sphereRendererRun,
       );
       _settings = _settings.remembering(remembered);
       unawaited(SphereRendererStore.remember(remembered));
@@ -1392,6 +1393,7 @@ class DesktopSphericalPlayerPageState extends ConsumerState<DesktopSphericalPlay
       glRenderer: glRenderer,
       appVersion: appVersion,
       videoClass: videoClass,
+      run: sphereRendererRun,
     );
     if (wanted == current.tier || !await renderer.setTier(wanted)) {
       return;

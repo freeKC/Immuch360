@@ -1208,6 +1208,48 @@ void main() {
     await close(tester);
   });
 
+  // Desktop parity lot F1, item 1 (queue of 1 Dec 2026): a busy moment of the processor measured by the probe held for
+  // that kind of video on that computer for good; it holds for the run of the app that measured it only
+  testWidgets('a step down kept by the probe holds for this run of the app; the next run measures from the start tier', (
+    tester,
+  ) async {
+    final run = sphereRendererRun;
+    addTearDown(() => sphereRendererRun = run);
+    sphereRendererRun = 'the run that measured';
+    mpvValues['current-tracks/video/codec'] = 'hevc';
+    await pumpLauncher(
+      tester,
+      const SphericalPlayerArgs(url: '/videos/8k.mp4', title: '8k.mp4'),
+      glRenderer: _nvidia,
+      hwdec: 'd3d11va',
+    );
+    expect(page(tester).rendering, const SphereRendering.plugin(PluginTier.full));
+    // The faked slow probe: 22 of 30 with draws of 40 ms while something else held the processor
+    channel.counts = () => _second(frames: 22, drawMs: 40);
+    await probe(tester);
+    expect(page(tester).rendering, const SphereRendering.plugin(PluginTier.w4096));
+    expect((await settings(tester)).measured.single.run, 'the run that measured');
+    channel.counts = null;
+    await close(tester);
+
+    // The same run: the same kind of video starts at the tier kept
+    await tester.tap(find.text('open'));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(page(tester).rendering, const SphereRendering.plugin(PluginTier.w4096));
+    await close(tester);
+
+    // A later run of the app: measured again from the GPU's start tier
+    sphereRendererRun = 'a later run';
+    await tester.tap(find.text('open'));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(page(tester).rendering, const SphereRendering.plugin(PluginTier.full));
+    await close(tester);
+  });
+
   testWidgets('what the probe kept for a kind of video applies once its first frame shows; another kind starts at the '
       'GPU\'s tier', (tester) async {
     // Kept in memory only: the file would be written in the background by real I/O that the widget test's pumps
