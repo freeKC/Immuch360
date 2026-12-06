@@ -1149,6 +1149,21 @@ jobs:
           xvfb-run -a -s "-screen 0 1280x800x24" \
             mise exec -- flutter test integration_test/desktop_anaglyph_test.dart -d linux --reporter expanded
 
+      # The sharper picture of a flat video in a built app on Linux (desktop parity lot M2, the F1 audit's note 2: on by
+      # default since lot F1 with a lone card of 4 GB or more): the flat part of the Windows step's test, the card given
+      # as a dedicated one and the setting left unset, so the default itself turns it on; a 320 x 180 clip in a view of
+      # 960 x 540 physical pixels gets a texture of the view's size that mpv draws into with its spline36 scaler, the
+      # switch turned off and on again from the Enhance group while it plays, the player given back at the end. Mesa's
+      # llvmpipe stands in for the card. Run after a failed test above too
+      - name: The sharper picture of a flat video by default in a built app (llvmpipe)
+        if: ${{ !cancelled() }}
+        working-directory: mobile
+        timeout-minutes: 20
+        run: |
+          xvfb-run -a -s "-screen 0 1280x800x24" \
+            mise exec -- flutter test integration_test/desktop_video_picture_test.dart -d linux --reporter expanded \
+            --dart-define=IMMUCH360_PICTURE_CARD=dedicated
+
       # The release build started with a 6 second clip as a file opened with the program, on a virtual screen with
       # software rendering: the app must still run, the picture must change over 5 seconds of playback and the app's
       # log must hold no error of its players (packaging/linux/video_smoke.sh); the picture must come through the
@@ -2840,6 +2855,19 @@ jobs:
         working-directory: mobile
         timeout-minutes: 20
         run: mise exec -- flutter test integration_test/desktop_anaglyph_test.dart -d macos --reporter expanded
+
+      # The sharper picture of a flat video in the same debug app on macOS (desktop parity lot M2, the F1 audit's note
+      # 2: on by default since lot F1 on an Apple chip of a Mac of 16 GB): the flat part of the Windows step's test, the
+      # card given as a dedicated one and the setting left unset; the texture of the view's size, mpv's spline36
+      # scaler, the switch off and on again from the Enhance group while it plays (Metal on the runner's paravirtual
+      # device, mpv's frames through TextureSW). Run after a failed step above too
+      - name: The sharper picture of a flat video by default in a built app (Metal)
+        if: ${{ !cancelled() }}
+        working-directory: mobile
+        timeout-minutes: 20
+        run: |
+          mise exec -- flutter test integration_test/desktop_video_picture_test.dart -d macos --reporter expanded \
+            --dart-define=IMMUCH360_PICTURE_CARD=dedicated
 
       # The 360° player route on macOS (desktop parity lot S1): renderer C's 360 view of media_kit_360 (patch 20, the
       # viewport pass in Metal, here on the runner's paravirtual device, mpv's frames through TextureSW) in the same

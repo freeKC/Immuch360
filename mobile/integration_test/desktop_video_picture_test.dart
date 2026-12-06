@@ -16,8 +16,16 @@
 // - the driver's upscaling turned on as if the probe had found it: asked only of a video the card decodes (d3d11va),
 //   which WARP never does, so the reason is told, the sharper picture stays and the video plays on;
 // - the view gone, the player is given back as the pool gives it: the video's own size, the bilinear scaler, no vf.
+// With --dart-define=IMMUCH360_PICTURE_CARD=dedicated (the Linux and macOS build jobs, desktop parity lot M2, the F1 audit's note 2:
+// the sharper picture is on by default there since lot F1 where the card can afford it), the flat part only: the card
+// is given as a dedicated one (PictureGpu.dedicated, as picture_gpu_of_system.dart reads a lone card of 4 GB on Linux
+// and an Apple chip of a Mac of 16 GB), the setting is never set by the test, so the sharper picture is on by default;
+// on Linux mpv's line about Mesa's software renderer (llvmpipe) is not taken as one, the runner standing in for a card.
+// The driver's upscaling (Windows only) is left out there.
 // Run by:
 //   flutter test integration_test/desktop_video_picture_test.dart -d windows
+//   flutter test integration_test/desktop_video_picture_test.dart -d linux (or macos) \
+//     --dart-define=IMMUCH360_PICTURE_CARD=dedicated
 
 import 'dart:io';
 
@@ -93,11 +101,20 @@ void main() {
     final settings = Directory.systemTemp.createTempSync('immuch360-picture-test');
     VideoPictureStore.folder = () async => settings;
     VideoPictureStore.forget();
-    // WARP is Windows' software renderer, for which the app asks no sharper picture: the budget of a card nothing
-    // tells about (at most 1440 lines) stands in for a real card here, where the sharper picture is off by default
-    // (sharperByDefault): turned on as the user would
-    MediaKitVideoPlayerController.pictureGpu = () async => PictureGpu.unknown;
-    await VideoPictureStore.setSharper(true);
+    const dedicated = String.fromEnvironment('IMMUCH360_PICTURE_CARD') == 'dedicated';
+    if (dedicated) {
+      // A card that can afford it: on by default (sharperByDefault), the setting left unset as a new user has it
+      MediaKitVideoPlayerController.pictureGpu = () async => PictureGpu.dedicated;
+      DesktopPlayer.softwareRendererLine = (_, __) => false;
+      // ignore: avoid_print
+      print('the card given as dedicated, the setting of the sharper picture not set');
+    } else {
+      // WARP is Windows' software renderer, for which the app asks no sharper picture: the budget of a card nothing
+      // tells about (at most 1440 lines) stands in for a real card here, where the sharper picture is off by default
+      // (sharperByDefault): turned on as the user would
+      MediaKitVideoPlayerController.pictureGpu = () async => PictureGpu.unknown;
+      await VideoPictureStore.setSharper(true);
+    }
     final pool = PlayerPool(create: (kind) => DesktopPlayer.create(kind, measureDecoding: false));
     MediaKitVideoPlayerController? controller;
     final ratio = tester.view.devicePixelRatio;
@@ -162,11 +179,16 @@ void main() {
     final plan = video.picture.value!.plan;
     expect(plan.texture, view);
     expect(plan.sharper, isTrue);
-    // On by default, but WARP decodes nothing on a card: the reason told, the driver not asked
-    expect(plan.driverOff, DriverOff.decoding, reason: 'on by default, the video not decoded by the card');
-    expect(VideoPictureStore.settings.value.driverUpscaling, isNull);
-    expect(DriverUpscalingProbe.running.value, isFalse);
-    expect(VideoPictureStore.probe.value, isNull, reason: 'nothing asked of the driver for a video it would not suit');
+    expect(VideoPictureStore.settings.value.sharper, dedicated ? isNull : isTrue, reason: 'on by default, or set');
+    if (Platform.isWindows) {
+      // On by default, but WARP decodes nothing on a card: the reason told, the driver not asked
+      expect(plan.driverOff, DriverOff.decoding, reason: 'on by default, the video not decoded by the card');
+      expect(VideoPictureStore.settings.value.driverUpscaling, isNull);
+      expect(DriverUpscalingProbe.running.value, isFalse);
+      expect(VideoPictureStore.probe.value, isNull, reason: 'nothing asked of the driver for a video it would not suit');
+    } else {
+      expect(plan.driverOff, DriverOff.notWindows);
+    }
     expect(await engine.mpvProperty('scale'), sharperScaler);
     await tester.pump(const Duration(seconds: 1));
     expect(await engine.mpvProperty('osd-width'), '${view.width}', reason: 'mpv draws at the size of the texture');
@@ -243,6 +265,28 @@ void main() {
       'path kept, not paused, playing on',
     );
 
+    if (Platform.isWindows) {
+      await _driverPart(tester, video, engine, view);
+    }
+
+    // The view gone: the player as the pool gives it
+    await tester.pumpWidget(const SizedBox());
+    await _until(tester, () => engine.appliedPicture.isOriginal, 'the picture given back');
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(await engine.mpvProperty('scale'), defaultScaler);
+    expect(await engine.mpvProperty('vf'), isEmpty);
+    await tester.runAsync(() => pool.close(timeout: const Duration(seconds: 10)));
+    settings.deleteSync(recursive: true);
+  });
+}
+
+/// The driver's upscaling, Windows only: its probe, then turned on as if the probe had found it
+Future<void> _driverPart(
+  WidgetTester tester,
+  MediaKitVideoPlayerController video,
+  DesktopPlayer engine,
+  ({int width, int height}) view,
+) async {
     // The probe of the driver's upscaling: an answer, and nothing left behind
     final temporary = Directory.systemTemp.listSync().map((entry) => entry.path).toSet();
     final probe = await tester.runAsync(() => probeDriverUpscaling('ci-runner'));
@@ -293,14 +337,4 @@ void main() {
     expect(engine.position.value, isNot(playing), reason: 'and plays on');
     await subscription.cancel();
     await VideoPictureStore.setDriverUpscaling(false);
-
-    // The view gone: the player as the pool gives it
-    await tester.pumpWidget(const SizedBox());
-    await _until(tester, () => engine.appliedPicture.isOriginal, 'the picture given back');
-    await tester.pump(const Duration(milliseconds: 500));
-    expect(await engine.mpvProperty('scale'), defaultScaler);
-    expect(await engine.mpvProperty('vf'), isEmpty);
-    await tester.runAsync(() => pool.close(timeout: const Duration(seconds: 10)));
-    settings.deleteSync(recursive: true);
-  });
 }

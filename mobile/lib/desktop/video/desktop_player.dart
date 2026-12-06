@@ -661,6 +661,11 @@ class DesktopPlayer implements PlaybackEngine, PictureEngine {
   @visibleForTesting
   static Future<String?> Function(int handle) frameSourceOf = _pluginFrameSource;
 
+  /// Whether a line of mpv says it draws through a software OpenGL renderer (isSoftwareRendererLine); the integration
+  /// test of the sharper picture on a runner without a GPU (Mesa's llvmpipe) stands in for a card with its own
+  @visibleForTesting
+  static bool Function(String prefix, String text) softwareRendererLine = isSoftwareRendererLine;
+
   static Future<String?> _pluginFrameSource(int handle) async => (await ProjectionOutput.stats(handle))?.frameSource;
 
   /// Reads once what the plugin says of this player's frames (frameSourceOf), on Linux once its video output exists:
@@ -731,7 +736,7 @@ class DesktopPlayer implements PlaybackEngine, PictureEngine {
           _audioDecoderFailures.add(failedCodec);
         }
         // A software OpenGL renderer under mpv: no sharper picture on this player (video_picture.dart)
-        if (!_softwareRenderer.value && isSoftwareRendererLine(log.prefix, log.text)) {
+        if (!_softwareRenderer.value && softwareRendererLine(log.prefix, log.text)) {
           _softwareRenderer.value = true;
         }
         // What mpv says of the graphics driver's filter, when the picture asked for it (video_picture.dart)
