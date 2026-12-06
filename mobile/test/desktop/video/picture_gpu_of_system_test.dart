@@ -3,9 +3,11 @@
 // afford it gets the sharper picture by default as on Windows; any other chip keeps it off by default, the switch the
 // user's on every computer.
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/desktop/ai/engine/backends.dart';
 import 'package:immich_mobile/desktop/ai/gpu/metal_probe.dart';
+import 'package:immich_mobile/desktop/video/media_kit_controller_adapter.dart';
 import 'package:immich_mobile/desktop/video/picture_gpu_of_system.dart';
 import 'package:immich_mobile/desktop/video/video_picture.dart';
 
@@ -97,6 +99,56 @@ void main() {
       expect(pictureGpuOfMetal(radeon), PictureGpu.dedicated);
       expect(pictureGpuOfMetal(radeon2), PictureGpu.integrated);
       expect(pictureGpuOfMetal(null), PictureGpu.unknown);
+    });
+  });
+
+  // The F1 audit's note 2: the chip the player plans the picture for (MediaKitVideoPlayerController.pictureGpuInUse,
+  // read by the player, the settings page and the viewer's Enhance group) is what this file reads on Linux and macOS,
+  // so that a lone card of 4 GB on Linux and an Apple chip of a Mac of 16 GB really get the sharper picture by default
+  group('the wiring: the chip the player plans for', () {
+    final cards = vulkanCardsForPicture;
+    final metal = metalFactsForPicture;
+    tearDown(() {
+      vulkanCardsForPicture = cards;
+      metalFactsForPicture = metal;
+      forgetPictureGpuOfThisComputer();
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    test('Linux: the cards Vulkan lists', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      forgetPictureGpuOfThisComputer();
+      var asked = 0;
+      vulkanCardsForPicture = () async {
+        asked++;
+        return GpuReport(adapters: [_card('NVIDIA GeForce RTX 4060 Laptop GPU', GpuKind.discrete, 8 * _gib)]);
+      };
+      metalFactsForPicture = () => fail('Metal is not asked on Linux');
+      expect(await MediaKitVideoPlayerController.pictureGpuInUse(), PictureGpu.dedicated);
+      expect(await MediaKitVideoPlayerController.pictureGpuInUse(), PictureGpu.dedicated);
+      expect(asked, 1, reason: 'read once per run');
+    });
+
+    test('macOS: what Metal says', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      forgetPictureGpuOfThisComputer();
+      vulkanCardsForPicture = () => fail('Vulkan is not asked on a Mac');
+      metalFactsForPicture = () =>
+          const MetalFacts(name: 'Apple M3', workingSet: 11 * _gib, unifiedMemory: true, apple7: true);
+      expect(await MediaKitVideoPlayerController.pictureGpuInUse(), PictureGpu.dedicated);
+    });
+
+    test('Linux and macOS: an integrated chip stays off by default', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      forgetPictureGpuOfThisComputer();
+      vulkanCardsForPicture = () async =>
+          GpuReport(adapters: [_card('Intel(R) Iris(R) Xe Graphics (TGL GT2)', GpuKind.integrated, 15 * _gib)]);
+      expect(await MediaKitVideoPlayerController.pictureGpuInUse(), PictureGpu.integrated);
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      forgetPictureGpuOfThisComputer();
+      metalFactsForPicture = () =>
+          const MetalFacts(name: 'Apple M1', workingSet: 5 * _gib, unifiedMemory: true, apple7: true);
+      expect(await MediaKitVideoPlayerController.pictureGpuInUse(), PictureGpu.integrated);
     });
   });
 }

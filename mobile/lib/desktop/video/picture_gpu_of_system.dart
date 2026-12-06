@@ -71,10 +71,22 @@ Future<PictureGpu> pictureGpuOfThisComputer() => _thisComputer ??= _read();
 
 Future<PictureGpu>? _thisComputer;
 
+/// The cards Vulkan lists on Linux (the app's probe, in a child process); a fake in the tests of the wiring
+@visibleForTesting
+Future<GpuReport> Function() vulkanCardsForPicture = () => ProcessGpuProbe.ofThisApp().probe();
+
+/// What Metal says of the chip of a Mac; a fake in the tests of the wiring
+@visibleForTesting
+MetalFacts? Function() metalFactsForPicture = () => const SystemMetalProbe().read();
+
+/// Forgets the chip read in this run, so that a test reads it again
+@visibleForTesting
+void forgetPictureGpuOfThisComputer() => _thisComputer = null;
+
 Future<PictureGpu> _read() async {
   try {
     if (CurrentPlatform.isLinux) {
-      final report = await ProcessGpuProbe.ofThisApp().probe();
+      final report = await vulkanCardsForPicture();
       final gpu = pictureGpuOfVulkan(report);
       _log.info(
         'Sharper picture planned for $gpu: ${[for (final card in report.adapters) '${card.name} (${card.kind.json})']}'
@@ -83,7 +95,7 @@ Future<PictureGpu> _read() async {
       return gpu;
     }
     if (CurrentPlatform.isMacOS) {
-      final facts = const SystemMetalProbe().read();
+      final facts = metalFactsForPicture();
       final gpu = pictureGpuOfMetal(facts);
       _log.info('Sharper picture planned for $gpu: ${facts ?? 'Metal said nothing'}');
       return gpu;
