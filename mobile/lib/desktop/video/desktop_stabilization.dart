@@ -1,9 +1,9 @@
 // The stabilisation of a raw 360° video in the player of the computers (issue 14, lot d2): the table Flutter builds
 // from the camera's motion track (raw_video_stabilization.dart) reaches renderer C of media_kit_360, which turns each
 // frame it draws by the correction of that frame's time (package:media_kit_video/sphere.dart, setStabilization; its
-// IMMUCH360-NOTE.md patch 14 tells how the time of the frame drawn is known). Windows and Linux: renderer C draws the
-// 360° view there (on Linux since patch 19 of media_kit_360), and macOS plays the video flat, where a table would turn
-// nothing.
+// IMMUCH360-NOTE.md patch 14 tells how the time of the frame drawn is known). Windows, Linux (patch 19 of media_kit_360)
+// and macOS (patch 23: the time of the frame and the table ported to Swift, the correction drawn by the Metal port of
+// the stitches of patch 22): renderer C stitches raw videos and turns them there.
 //
 // The open of SphericalVideoApi pushes the player's route and returns at once, and the table comes later
 // (openStabilizedSphericalVideo): the messages wait in [DesktopStabilizationInbox], keyed by the URL the player opens,
@@ -79,10 +79,11 @@ PluginStabilization? pluginStabilizationOf(Int64List? timesUs, Float64List? corr
 }
 
 /// Whether the 360° player of this computer stabilises: where renderer C stitches raw videos and turns them by their
-/// correction (Windows and Linux, PluginRenderer.stabilizationSupported) with libmpv loaded. On macOS renderer C
-/// draws the 360° view (media_kit_360 patch 20) but neither stitches nor stabilises raw files yet: no table is built
+/// correction (Windows, Linux and macOS: PluginRenderer.stabilizationSupportedOn of media_kit_360) with libmpv loaded.
+/// The system is defaultTargetPlatform, as the desktop gates of the app read it (CurrentPlatform), so that a test sets
+/// it and asks about every system wherever it runs
 bool desktopStabilizationSupported({bool? rendererSupported, bool? videoAvailable}) =>
-    (rendererSupported ?? PluginRenderer.stabilizationSupported) && (videoAvailable ?? false);
+    (rendererSupported ?? PluginRenderer.stabilizationSupportedOn(defaultTargetPlatform)) && (videoAvailable ?? false);
 
 /// What the player knows of the motion track of the file
 enum StabilizationTrack { unknown, pending, ready, none }

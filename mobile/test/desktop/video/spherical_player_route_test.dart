@@ -676,7 +676,8 @@ void main() {
       // Without the test's own answer: what media_kit_360 says of this system (Windows, Linux and macOS since patch 22;
       // the Linux and Windows runs pass with any pin, the macOS run only with patch 22)
       expect(PluginRenderer.stitchSupported, Platform.isWindows || Platform.isLinux || Platform.isMacOS);
-      expect(PluginRenderer.stabilizationSupported, Platform.isWindows || Platform.isLinux);
+      // and the stabilisation of raw files too (Windows, Linux, and macOS since patch 23)
+      expect(PluginRenderer.stabilizationSupported, Platform.isWindows || Platform.isLinux || Platform.isMacOS);
       final pair = _pair.replaceFirst('"secondUrl":null', '"secondUrl":"/videos/VID_20240908_193126_10_004.insv"');
       await pumpLauncher(
         tester,

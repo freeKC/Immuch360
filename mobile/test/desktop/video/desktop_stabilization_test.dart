@@ -1,10 +1,11 @@
 // The stabilisation of raw 360° videos in the player of the computers (issue 14, lot d2): the switch follows the rules
 // of the Android player (StabilizationSwitchTest.kt), the messages wait for the player of their URL, the table goes to
-// renderer C as it came, and the setting shows where renderer C draws the view (Windows) only.
+// renderer C as it came, and the setting shows where renderer C stitches and stabilises raw videos: the three computers
+// (Windows, Linux, and macOS since media_kit_360 patch 23), asked of each system wherever the test runs.
 
-import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/desktop/platform/desktop_spherical_video_api.dart';
 import 'package:immich_mobile/desktop/video/desktop_stabilization.dart';
@@ -131,20 +132,33 @@ void main() {
     expect(pluginStabilizationOf(Int64List(1), Float64List(4))!.length, 1);
   });
 
-  test('the computers stabilise where renderer C stitches raw videos: Windows and Linux with libmpv loaded', () {
+  test('the computers stabilise where renderer C stitches raw videos, with libmpv loaded', () {
     expect(desktopStabilizationSupported(rendererSupported: true, videoAvailable: true), isTrue);
     expect(desktopStabilizationSupported(rendererSupported: true, videoAvailable: false), isFalse);
     expect(
       desktopStabilizationSupported(rendererSupported: false, videoAvailable: true),
       isFalse,
-      reason: 'macOS plays raw videos as recorded',
+      reason: 'a renderer that does not stabilise builds no table',
     );
-    expect(
-      desktopStabilizationSupported(videoAvailable: true),
-      Platform.isWindows || Platform.isLinux,
-      reason:
-          'renderer C stitches and stabilises on Windows and Linux (media_kit_360 patches 14 and 19); on macOS it '
-          'draws the 360° view only (patch 20)',
-    );
+  });
+
+  // The gate of each system, whatever system runs the test (CurrentPlatform reads defaultTargetPlatform, which the test
+  // sets): this test fails on Windows, Linux and macOS alike when the pinned media_kit_360 leaves a computer out
+  test('Windows, Linux and macOS stabilise raw videos (media_kit_360 patches 14, 19 and 23); the phones do not here', () {
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    for (final platform in TargetPlatform.values) {
+      debugDefaultTargetPlatformOverride = platform;
+      final computer =
+          platform == TargetPlatform.windows || platform == TargetPlatform.linux || platform == TargetPlatform.macOS;
+      expect(
+        desktopStabilizationSupported(videoAvailable: true),
+        computer,
+        reason:
+            '${platform.name}: renderer C stitches and stabilises on Windows (patch 14), Linux (patch 19) and macOS '
+            '(patch 23, in Metal); a phone has its own player',
+      );
+      expect(desktopStabilizationSupported(videoAvailable: false), isFalse, reason: '${platform.name} without libmpv');
+    }
+    debugDefaultTargetPlatformOverride = null;
   });
 }

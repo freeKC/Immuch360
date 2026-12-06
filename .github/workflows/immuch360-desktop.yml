@@ -34,8 +34,8 @@ name: Immuch360 Desktop
 #                  downloads (immuch360/av2-companion) on fixtures and a 1080p clip, with the options of the app
 #                  (check_y4m.py companion), and a self check of the app on the runner (a folder and a video on the
 #                  command line, the keychain, five seconds of libmpv, the y4m over HTTP), a failed check failing the job;
-#                  the libmpv of the app stacking two streams (check_y4m.py hstack), and the 360° player stitching the
-#                  raw files of three 360 cameras in Metal
+#                  the libmpv of the app stacking two streams (check_y4m.py hstack), the 360° player stitching the
+#                  raw files of three 360 cameras in Metal, and stabilising a raw file with its camera's motion
 #   raw-stitch-compare
 #                  the raw files stitched by the macOS job against the same on Linux, pixel for pixel
 #   macos-tests    test/desktop on an arm64 Mac, then ONNX Runtime by FFI on the library the app installs there (the
@@ -2891,6 +2891,42 @@ jobs:
         with:
           name: macos-raw-stitch
           path: ${{ runner.temp }}/raw-stitch-macos/
+          retention-days: 14
+          if-no-files-found: ignore
+
+      # A raw 360 file stabilised with its camera's motion through the 360° player route in the debug app (desktop
+      # parity lot S3: renderer C's stabilisation ported to Swift and drawn by the Metal stitch, media_kit_360 patch
+      # 23): an Insta360 X3 side by side clip whose camera turns, each lens pixel coloured by the world's direction it
+      # sees, and the table that undoes the turn posted as the platform API posts it; switch on, the plugin's probe holds
+      # the world's directions while the clip plays and ProjectionStats counts stabilised views; off, the probe turns
+      # with the camera; on again (integration_test/desktop_raw_stabilization_test.dart). Run after a failed step above
+      # too
+      - name: A raw 360° file stabilised in a built app (Metal)
+        if: ${{ !cancelled() }}
+        working-directory: mobile
+        timeout-minutes: 20
+        run: |
+          set -uo pipefail
+          out="$RUNNER_TEMP/raw-stabilization-macos"
+          mkdir -p "$out"
+          [ -x "$RUNNER_TEMP/window_bounds" ] || \
+            xcrun swiftc -O -o "$RUNNER_TEMP/window_bounds" ../.github/desktop/packaging/macos/window_bounds.swift
+          status=0
+          mise exec -- flutter test integration_test/desktop_raw_stabilization_test.dart -d macos --reporter expanded \
+            || status=$?
+          # The record and the progress the test left in the app's container
+          python3 ../.github/desktop/packaging/macos/sphere_shots.py --name immuch360-raw-stabilization \
+            --helper "$RUNNER_TEMP/window_bounds" --copy-to "$out" --final || true
+          tail -40 "$out/progress.txt" 2>/dev/null || true
+          [ -f "$out/record.json" ] || { echo "::error::no record of the raw stabilisation test"; status=1; }
+          exit "$status"
+
+      - name: Upload the raw stabilisation of macOS
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: macos-raw-stabilization
+          path: ${{ runner.temp }}/raw-stabilization-macos/
           retention-days: 14
           if-no-files-found: ignore
 

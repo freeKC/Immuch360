@@ -39,7 +39,7 @@ final headsetViewLog = Logger('HeadsetView');
 
 /// The commit of media_kit_360 that mobile/pubspec.yaml pins, for the first lines of the headset log: the plugin
 /// knows its own only when it was built from a git checkout (a test checks both stay the same)
-const headsetPluginCommit = '53ac16c1937304c1d879a22fbeff8c430ed71c60';
+const headsetPluginCommit = 'd482ed1e65d321e94041acede27c385a263fde18';
 
 /// What the crash guard found at the app's start
 enum HeadsetCrashCheck {
