@@ -7,6 +7,7 @@
 import 'dart:async';
 import 'dart:ffi';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/desktop/video/desktop_player.dart';
@@ -224,7 +225,7 @@ void main() {
 
   // Desktop parity lot F1, item 3 (queue of 1 Dec 2026): where the Linux plugin fell back to mpv's software render API
   // (TextureSW: at most 1920 x 1080, none of mpv's scalers), mpv's own line of a software OpenGL renderer never comes,
-  // and the sharper picture showed on while nothing changed; the plugin says it since media_kit_360's patch 22
+  // and the sharper picture showed on while nothing changed; the plugin says it since media_kit_360's patch 24
   group('the frame path the plugin tells (Linux)', () {
     final reader = DesktopPlayer.frameSourceOf;
     tearDown(() => DesktopPlayer.frameSourceOf = reader);
@@ -247,5 +248,33 @@ void main() {
       await player.readFrameSource();
       expect(player.softwareRenderer.value, isFalse);
     });
+
+    // The F1 audit's note 1: the call itself, made by the player once its video output exists, on Linux only (the
+    // plugins of Windows and macOS are not asked here)
+    for (final platform in const [TargetPlatform.linux, TargetPlatform.windows, TargetPlatform.macOS]) {
+      final linux = platform == TargetPlatform.linux;
+      test('${platform.name}: ${linux ? 'read' : 'not read'} once the video output is made', () async {
+        debugDefaultTargetPlatformOverride = platform;
+        addTearDown(() => debugDefaultTargetPlatformOverride = null);
+        final asked = <int>[];
+        DesktopPlayer.frameSourceOf = (handle) async {
+          asked.add(handle);
+          return 'TextureSW';
+        };
+        final made = Completer<void>();
+        final engine = await DesktopPlayer.withPlatform(
+          PlayerKind.playback,
+          _FakeNativePlayer(),
+          outputMade: made.future,
+        );
+        addTearDown(engine.dispose);
+        await pumpEventQueue();
+        expect(asked, isEmpty, reason: 'not before the video output exists');
+        made.complete();
+        await pumpEventQueue();
+        expect(asked, linux ? [42] : isEmpty);
+        expect(engine.softwareRenderer.value, linux, reason: 'TextureSW marks the player on Linux');
+      });
+    }
   });
 }

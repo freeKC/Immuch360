@@ -502,7 +502,7 @@ final _audioDecoderFailure = RegExp(r"Failed to initialize a decoder for codec '
 
 /// A media_kit player with the options of the app, see [PlaybackEngine]; its picture, see video_picture.dart
 class DesktopPlayer implements PlaybackEngine, PictureEngine {
-  DesktopPlayer._(this.kind, this._player, this.videoController);
+  DesktopPlayer._(this.kind, this._player, this.videoController, [this._outputMade]);
 
   /// Makes a player of [kind]: the libmpv instance, and for [PlayerKind.playback] and [PlayerKind.live] its texture.
   /// The Meta Quest build's players (android_mpv.dart) give their own [hwdec] and measure nothing ([measureDecoding]):
@@ -542,10 +542,15 @@ class DesktopPlayer implements PlaybackEngine, PictureEngine {
   }
 
   /// A player of [kind] over [platform] instead of libmpv, without texture: for the tests, which check what
-  /// DesktopPlayer asks of media_kit and of mpv
+  /// DesktopPlayer asks of media_kit and of mpv; [outputMade] stands for the making of the video output, which
+  /// VideoController.platform tells in the app
   @visibleForTesting
-  static Future<DesktopPlayer> withPlatform(PlayerKind kind, PlatformPlayer platform) async {
-    final desktopPlayer = DesktopPlayer._(kind, Player(platformPlayer: platform), null);
+  static Future<DesktopPlayer> withPlatform(
+    PlayerKind kind,
+    PlatformPlayer platform, {
+    Future<void>? outputMade,
+  }) async {
+    final desktopPlayer = DesktopPlayer._(kind, Player(platformPlayer: platform), null, outputMade);
     await desktopPlayer._setUp();
     return desktopPlayer;
   }
@@ -557,6 +562,9 @@ class DesktopPlayer implements PlaybackEngine, PictureEngine {
 
   @override
   final VideoController? videoController;
+
+  /// The making of the video output in the tests over a fake media_kit (withPlatform); the controller's otherwise
+  final Future<void>? _outputMade;
 
   NativePlayer get _native => _player.platform! as NativePlayer;
 
@@ -648,7 +656,7 @@ class DesktopPlayer implements PlaybackEngine, PictureEngine {
   final _softwareRenderer = ValueNotifier(false);
 
   /// How the video output of the player [handle] gets mpv's frames, as the Linux plugin of media_kit_360 says it
-  /// (`ProjectionStats.frameSource`, its patch 22): "TextureGL" for mpv's OpenGL renderer, "TextureSW" for mpv's
+  /// (`ProjectionStats.frameSource`, its patch 24): "TextureGL" for mpv's OpenGL renderer, "TextureSW" for mpv's
   /// software render API; null when the plugin says nothing. A fake in the tests.
   @visibleForTesting
   static Future<String?> Function(int handle) frameSourceOf = _pluginFrameSource;
@@ -744,9 +752,10 @@ class DesktopPlayer implements PlaybackEngine, PictureEngine {
     // IMMUCH360-NOTE.md, patch 4); a texture id is never 0 otherwise on Windows
     final controller = videoController;
     // The Linux plugin of media_kit_360 says how its video output gets mpv's frames once the output exists (its
-    // patch 22): mpv's software render API draws at most 1920 x 1080 and runs none of mpv's scalers
-    if (controller != null && CurrentPlatform.isLinux) {
-      unawaited(controller.platform.future.then((_) => readFrameSource(), onError: (_) {}));
+    // patch 24): mpv's software render API draws at most 1920 x 1080 and runs none of mpv's scalers
+    final Future<void>? outputMade = controller?.platform.future ?? _outputMade;
+    if (outputMade != null && CurrentPlatform.isLinux) {
+      unawaited(outputMade.then((_) => readFrameSource(), onError: (_) {}));
     }
     if (controller != null && CurrentPlatform.isWindows) {
       void onTexture() => _textureLost.value = controller.id.value == 0;
