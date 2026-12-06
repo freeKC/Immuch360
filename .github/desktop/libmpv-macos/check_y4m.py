@@ -46,6 +46,15 @@ the AV2 decoder's stream. Every check must pass:
       without a dropped frame, and the frames a second of the untimed playback, written in the table and the summary
   check_y4m.py evaluate-companion REPORT --width W --height H --depth 8|10 --frames N --fps F --forward K --back K
       judges a probe's report of the AV2 path (the tests)
+  check_y4m.py hstack (--zips ZIP... | --frameworks DIR | --system) [--headers DIR] [--search-headers DIR...]
+                      [--summary FILE] [--work DIR]
+      the two streams of a raw 360 file stacked in one player (desktop parity lot S2): the 8 bit fixture opened with a
+      second one, a step brighter, as an external file, and lavfi-complex "[vid1] [vid2] hstack [vo]", as the 360
+      player of the app stacks two tracks or two files on Linux and macOS (raw_two_streams.dart): the frame must be
+      both side by side (twice as wide, the left half the first file's grey and the right half the second's, frame
+      for frame after exact seeks), so the libmpv has lavfi-complex and FFmpeg's hstack filter
+  check_y4m.py evaluate-hstack REPORT
+      judges a probe's report of the stack (the tests)
 """
 from __future__ import annotations
 
@@ -113,6 +122,21 @@ def fixture(depth: int, frames: int = FRAMES) -> bytes:
     return b''.join(parts)
 
 
+# The stack check: the second file is this many luma levels brighter than the first (frame 31 at 232, within the
+# limited range)
+HSTACK_OFFSET = 30
+HSTACK_GRAPH = '[vid1] [vid2] hstack [vo]'
+
+
+def hstack_fixture() -> bytes:
+    """The second file of the stack check: the 8 bit fixture, each frame HSTACK_OFFSET luma steps brighter"""
+    parts = [header(8)]
+    for frame in range(FRAMES):
+        parts += [b'FRAME\n', bytes([luma(frame) + HSTACK_OFFSET]) * (WIDTH * HEIGHT),
+                  bytes([128]) * (WIDTH * HEIGHT // 2)]
+    return b''.join(parts)
+
+
 def near(value, expected: float, tolerance: float) -> bool:
     return isinstance(value, (int, float)) and abs(value - expected) <= tolerance
 
@@ -165,6 +189,73 @@ def evaluate(report: dict, depth: int, http: bool, ranges: list[int]) -> list[tu
         check('over HTTP, the seek back asked for a range from a frame', bool(frames),
               f"ranges from {sorted(set(ranges))}, frames {frames}")
     return results
+
+
+def evaluate_hstack(report: dict) -> list[tuple[str, bool, str]]:
+    """Each check of a probe's report of the stack as (what, passed, detail). The probe reads the 8 x 8 pixels at the
+    centre of the frame: of a stacked frame, 4 columns of each file, so their mean is the mean of the two greys."""
+    results = []
+
+    def check(what: str, passed: bool, detail) -> None:
+        results.append((what, bool(passed), str(detail)))
+
+    error = report.get('error')
+    log = report.get('log') or ''
+    check('opened and played with lavfi-complex', error is None and 'file-format' in report,
+          (error or 'no error') + (f'; mpv said: {log.strip()}' if log.strip() else ''))
+    size = f"{report.get('video-params/w')}x{report.get('video-params/h')}"
+    check(f'the frame of both side by side, {2 * WIDTH}x{HEIGHT}', size == f'{2 * WIDTH}x{HEIGHT}', size)
+    offset = HSTACK_OFFSET * 255 / 219
+    for name, frame in (('first', 0), ('forward', FORWARD_FRAME), ('back', BACK_FRAME)):
+        picture = report.get(f'{name}Frame')
+        grey = grey_of(picture)
+        width = picture.get('w') if isinstance(picture, dict) else None
+        want = expected_grey(frame) + offset / 2
+        check(f'{name} frame: both files at frame {frame}', width == 2 * WIDTH and grey is not None and
+              near(grey, want, GREY_TOLERANCE),
+              f'{width} wide, grey {grey} at the seam for {want:.1f} (the first file {expected_grey(frame):.1f}, '
+              f'the second {expected_grey(frame) + offset:.1f})')
+    return results
+
+
+def hstack(args) -> int:
+    with tempfile.TemporaryDirectory() as temp:
+        work = pathlib.Path(args.work) if args.work else pathlib.Path(temp)
+        work.mkdir(parents=True, exist_ok=True)
+        probes, origin = build_probes(args, work)
+        if not probes:
+            print('no architecture of the library runs here')
+            return 1
+        first, second = work / 'stack-first.y4m', work / 'stack-second.y4m'
+        first.write_bytes(fixture(8))
+        second.write_bytes(hstack_fixture())
+        rows, failed = [], False
+        for arch, command in probes:
+            seeks = [f'{FORWARD_FRAME / FPS:.6f}', f'{BACK_FRAME / FPS:.6f}']
+            probe = command + [str(first), *seeks, '', f'external-files={second}', f'lavfi-complex={HSTACK_GRAPH}']
+            try:
+                done = _run(probe, timeout=PROBE_TIMEOUT)
+                report = json.loads(done.stdout)
+            except subprocess.TimeoutExpired:
+                report = {'error': f'no answer from the probe within {PROBE_TIMEOUT} s'}
+            except ValueError:
+                report = {'error': f'no report (exit {done.returncode}): {done.stderr.strip()[-400:]}'}
+            for what, passed, detail in evaluate_hstack(report):
+                rows.append((arch, what, passed, detail))
+                failed |= not passed
+        print(f'### libmpv stacks two streams (lavfi-complex, hstack)\n\nLibrary: {origin}\n')
+        print('| Run | Check | Result | Detail |\n|---|---|---|---|')
+        for where, what, passed, detail in rows:
+            cell = detail.replace('|', '\\|').replace('\n', ' ')
+            print(f"| {where} | {what} | {'passed' if passed else 'FAILED'} | {cell} |")
+        archs = ', '.join(arch for arch, _ in probes)
+        verdict = 'FAILED' if failed else 'passed'
+        line = (f'stack check (check_y4m.py hstack): {verdict}, {len(rows)} checks; lavfi-complex "{HSTACK_GRAPH}" of '
+                f'a file and an external file, frame for frame; {archs}')
+        print(f'\n{line}')
+        if args.summary:
+            pathlib.Path(args.summary).write_text(line + '\n', encoding='utf-8')
+        return 1 if failed else 0
 
 
 # The options the app opens the y4m of an AV2 companion with, beyond the probe's (desktop_player.dart, forOpen of a
@@ -529,6 +620,17 @@ def main(argv: list[str] | None = None) -> int:
         judge_parser.add_argument(f'--{name}', type=int, required=True)
     judge_parser.add_argument('--depth', type=int, choices=(8, 10), required=True)
     judge_parser.add_argument('--fps', type=float, required=True)
+    hstack_parser = commands.add_parser('hstack', help='two streams stacked by lavfi-complex and hstack')
+    hstack_source = hstack_parser.add_mutually_exclusive_group(required=True)
+    hstack_source.add_argument('--zips', nargs='+')
+    hstack_source.add_argument('--frameworks')
+    hstack_source.add_argument('--system', action='store_true')
+    hstack_parser.add_argument('--headers')
+    hstack_parser.add_argument('--search-headers', nargs='+')
+    hstack_parser.add_argument('--summary')
+    hstack_parser.add_argument('--work')
+    stack_judge_parser = commands.add_parser('evaluate-hstack', help="judges a probe's report of the stack")
+    stack_judge_parser.add_argument('report')
     evaluate_parser = commands.add_parser('evaluate', help="judges a probe's report")
     evaluate_parser.add_argument('report')
     evaluate_parser.add_argument('--depth', type=int, choices=(8, 10), required=True)
@@ -540,6 +642,14 @@ def main(argv: list[str] | None = None) -> int:
         return run(args)
     if args.command == 'companion':
         return companion(args)
+    if args.command == 'hstack':
+        return hstack(args)
+    if args.command == 'evaluate-hstack':
+        report = json.loads(pathlib.Path(args.report).read_text(encoding='utf-8'))
+        results = evaluate_hstack(report)
+        for what, passed, detail in results:
+            print(f"{'passed' if passed else 'FAILED'}: {what} ({detail})")
+        return 0 if all(passed for _, passed, _ in results) else 1
     if args.command == 'evaluate-companion':
         report = json.loads(pathlib.Path(args.report).read_text(encoding='utf-8'))
         results = evaluate_companion(report, args.width, args.height, args.depth, args.frames, args.fps, args.forward,

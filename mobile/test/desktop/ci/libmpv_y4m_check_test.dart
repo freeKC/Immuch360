@@ -105,6 +105,65 @@ Map<String, Object?> _companionReport() => {
 void main() {
   group('y4m check of the macOS libmpv', _tests, skip: skipCiScripts);
   group('the AV2 path through the libmpv of the app (review of lot AD4, m8)', _companionTests, skip: skipCiScripts);
+  group('two streams stacked by lavfi-complex and hstack (desktop parity lot S2)', _hstackTests, skip: skipCiScripts);
+}
+
+/// The report of y4m_probe.c for a libmpv that stacks the fixture (frame k one grey) and a second file 30 luma levels
+/// brighter with lavfi-complex "[vid1] [vid2] hstack [vo]": the frame twice as wide, the centre's 8 x 8 pixels half of
+/// each file
+Map<String, Object?> _hstackReport() {
+  const offset = 30 * 255 / 219;
+  Map<String, Object?> frame(int k) => {'w': 2 * _width, 'h': _height, 'bgr': List.filled(3, _grey(k) + offset / 2)};
+  return {
+    ..._goodReport(8),
+    'video-params/w': '${2 * _width}',
+    'firstFrame': frame(0),
+    'forwardFrame': frame(24),
+    'backFrame': frame(8),
+  };
+}
+
+void _hstackTests() {
+  late Directory folder;
+
+  setUp(() => folder = Directory.systemTemp.createTempSync('libmpv_hstack_check'));
+  tearDown(() => folder.deleteSync(recursive: true));
+
+  ScriptRun evaluate(Map<String, Object?> report) {
+    final file = File(p.join(folder.path, 'report.json'))..writeAsStringSync(jsonEncode(report));
+    return runCiScript(_script, ['evaluate-hstack', file.path]);
+  }
+
+  test('a libmpv that stacks the two files frame for frame passes', () {
+    final run = evaluate(_hstackReport());
+    expect(run.exitCode, 0, reason: '$run');
+    expect(run.output, contains('the frame of both side by side, 640x180'));
+  });
+
+  test('a libmpv without hstack fails: the graph is refused, or one file alone is shown', () {
+    final refused = evaluate({
+      ..._hstackReport(),
+      'error': 'the file ended',
+      'log': "[error] lavfi: No such filter: 'hstack'",
+    });
+    expect(refused.exitCode, 1, reason: '$refused');
+    expect(refused.output, contains("No such filter: 'hstack'"));
+    final alone = evaluate({..._goodReport(8), 'firstFrame': _frame(_grey(0))});
+    expect(alone.exitCode, 1, reason: '$alone');
+    expect(alone.output, contains('FAILED: the frame of both side by side'));
+  });
+
+  test('a stack whose second file lags behind the first fails', () {
+    final report = _hstackReport();
+    report['forwardFrame'] = {
+      'w': 2 * _width,
+      'h': _height,
+      'bgr': List.filled(3, _grey(24) + 30 * 255 / 219 / 2 - 6 * 255 / 219 / 2),
+    };
+    final run = evaluate(report);
+    expect(run.exitCode, 1, reason: '$run');
+    expect(run.output, contains('FAILED: forward frame'));
+  });
 }
 
 void _companionTests() {

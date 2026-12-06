@@ -1,0 +1,528 @@
+// The raw files of the 360 cameras stitched on the sphere by the 360° player route (desktop parity lot S2), on macOS
+// (renderer C's stitches ported to Metal, media_kit_360 patch 22) and on Linux (renderer C on Mesa's llvmpipe): the
+// same test on both, whose records a job of the desktop workflow compares (.github/desktop/packaging/
+// raw_stitch_compare.py). Three raw files, each as the app sends it to the route (its RawVideoPlan, the rawProjection
+// JSON the viewer makes), written as y4m clips in the test's temporary folder (the macOS debug app runs in its
+// sandbox, which reads no file of the repository):
+// - an Insta360 X3 side by side file (the nominal Mei calibration at squares of 384, one stream of 768 x 384);
+// - an Insta360 split pair (two files of 384 x 384, the equidistant calibration of a real X3's V1 string): both
+//   streams stacked in one player by lavfi-complex "[vid1] [vid2] hstack [vo]" with the second file as an external
+//   track, as on every computer whose players do not pair (Linux and macOS);
+// - the two EAC tracks of a GoPro MAX (832 x 256, the MAX's overlap and table), stacked the same way. A y4m holds one
+//   track, so the two tracks are two files here (layout twoFiles); a real .360 holds both in one file, which changes
+//   only how mpv opens them, not the stacked frame renderer C stitches.
+// Each stream's colour is its own position: red across, green down, blue the stream (70 for the first, 190 for the
+// second). For views turned by known angles, the five pixels of the plugin's probe are checked against the app's CPU
+// reference of the stitch (RawVideoPlan.sampler, the steps the shaders follow, read bilinear from the same
+// pictures): every channel within 12 of 255 (the y4m's limited range BT.601 round trip and the GPU's filter). The
+// route must attach renderer C (not show the file as recorded), stack the two streams (the step "stacked", mpv's
+// lavfi-complex set) and draw the stacked frame (768 and 1664 wide). The page is laid out in a box of 800 x 450 so
+// that the output, and so the probe's places, are the same on every system. A screenshot of each clip ahead and
+// behind is kept for a person to look at: macOS by the CI step's watcher (packaging/macos/sphere_shots.py --name
+// immuch360-raw-stitch, screencapture), Linux by ImageMagick's import.
+// Run in the macOS and Linux jobs of the desktop workflow (steps "Raw 360° files stitched in a built app"):
+//   flutter test integration_test/desktop_raw_stitch_test.dart -d macos   (or -d linux under xvfb-run)
+// Skipped on Windows, whose route test of raw files is the owner's (desktop_raw_two_lens_test.dart).
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:easy_localization/easy_localization.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:immich_mobile/constants/locales.dart';
+import 'package:immich_mobile/desktop/video/decoder_measure.dart';
+import 'package:immich_mobile/desktop/video/desktop_player.dart';
+import 'package:immich_mobile/desktop/video/desktop_video_setup.dart';
+import 'package:immich_mobile/desktop/video/gpu_decoders.dart';
+import 'package:immich_mobile/desktop/video/raw_two_stream_switch.dart';
+import 'package:immich_mobile/desktop/video/raw_two_streams.dart';
+import 'package:immich_mobile/desktop/video/render/sphere_renderer.dart';
+import 'package:immich_mobile/desktop/video/spherical_player_route.dart';
+import 'package:immich_mobile/domain/models/sphere_coverage.dart';
+import 'package:immich_mobile/domain/models/stereo_layout.dart';
+import 'package:immich_mobile/domain/services/player_events_hub.dart';
+import 'package:immich_mobile/domain/services/raw/dual_fisheye_math.dart';
+import 'package:immich_mobile/domain/services/raw/gopro_eac.dart';
+import 'package:immich_mobile/domain/services/raw/insta360_trailer.dart';
+import 'package:immich_mobile/domain/services/raw/raw_360_detection.dart';
+import 'package:immich_mobile/domain/services/raw/raw_sampler.dart';
+import 'package:immich_mobile/domain/services/raw/raw_video_plan.dart';
+import 'package:immich_mobile/generated/codegen_loader.g.dart';
+import 'package:immich_mobile/platform/spherical_video_api.g.dart' show SphericalVideoEvents;
+import 'package:integration_test/integration_test.dart';
+import 'package:media_kit/media_kit.dart';
+import 'package:media_kit_video/sphere.dart';
+
+class _Session implements SphericalVideoEvents {
+  @override
+  void closed(StereoLayout stereoLayout, SphereCoverage coverage) {}
+
+  @override
+  void stabilizationChanged(bool enabled) {}
+
+  @override
+  void motionChanged(bool enabled) {}
+}
+
+/// The direction a pixel of the output shows, longitude and latitude in degrees: renderer C's view
+/// (common/renderer/projection_view.h of media_kit_360), the first row the top of the view
+(double, double) _direction(double yaw, double pitch, double fov, int width, int height, int x, int y) {
+  final half = math.tan(fov * math.pi / 360);
+  final aspect = width / height;
+  final tx = (x + 0.5) / width;
+  final ty = (y + 0.5) / height;
+  final rx = -half * aspect + 2 * half * aspect * tx;
+  final ry = half - 2 * half * ty;
+  const rz = 1.0;
+  final cy = math.cos(yaw * math.pi / 180);
+  final sy = math.sin(yaw * math.pi / 180);
+  final cp = math.cos(pitch * math.pi / 180);
+  final sp = math.sin(pitch * math.pi / 180);
+  final dx = cy * rx - sy * sp * ry + sy * cp * rz;
+  final dy = cp * ry + sp * rz;
+  final dz = -sy * rx - cy * sp * ry + cy * cp * rz;
+  final n = math.sqrt(dx * dx + dy * dy + dz * dz);
+  return (math.atan2(dx, dz) * 180 / math.pi, math.asin(dy / n) * 180 / math.pi);
+}
+
+/// The places of the probe's five pixels (ProjectionRenderer::ReadProbe, rows from the top of the view)
+List<(int, int)> _probePoints(int width, int height) => [
+  (width ~/ 2, height ~/ 2),
+  (width ~/ 2, height ~/ 8),
+  (width ~/ 2, height - height ~/ 8 - 1),
+  (width ~/ 8, height ~/ 2),
+  (width - width ~/ 8 - 1, height ~/ 2),
+];
+
+/// The colour of pixel (x, y) of stream [stream] of [width] x [height]: red across, green down, blue the stream
+(int, int, int) _coded(int x, int y, int width, int height, int stream) =>
+    (((x + 0.5) / width * 255).round(), ((y + 0.5) / height * 255).round(), stream == 0 ? 70 : 190);
+
+/// A stream as the CPU reference reads it
+RgbaTexture _texture(int width, int height, int stream) {
+  final rgba = Uint8List(4 * width * height);
+  for (var y = 0; y < height; y++) {
+    for (var x = 0; x < width; x++) {
+      final (r, g, b) = _coded(x, y, width, height, stream);
+      final at = 4 * (y * width + x);
+      rgba[at] = r;
+      rgba[at + 1] = g;
+      rgba[at + 2] = b;
+      rgba[at + 3] = 255;
+    }
+  }
+  return (rgba: rgba, width: width, height: height);
+}
+
+/// A y4m clip of [seconds] at 2 frames a second of one still picture (the clips stay small: 25 MB at most), 4:4:4,
+/// BT.601 limited range (what mpv takes for a picture of at most 576 lines without colour tags), written frame by frame
+void _writeY4m(String path, RgbaTexture picture, int seconds) {
+  final (:rgba, :width, :height) = picture;
+  final planes = Uint8List(3 * width * height);
+  for (var i = 0; i < width * height; i++) {
+    final r = rgba[4 * i] / 255;
+    final g = rgba[4 * i + 1] / 255;
+    final b = rgba[4 * i + 2] / 255;
+    planes[i] = (16 + 65.481 * r + 128.553 * g + 24.966 * b).round().clamp(0, 255);
+    planes[width * height + i] = (128 - 37.797 * r - 74.203 * g + 112.0 * b).round().clamp(0, 255);
+    planes[2 * width * height + i] = (128 + 112.0 * r - 93.786 * g - 18.214 * b).round().clamp(0, 255);
+  }
+  final file = File(path).openSync(mode: FileMode.write);
+  try {
+    file.writeStringSync('YUV4MPEG2 W$width H$height F2:1 Ip A1:1 C444\n');
+    for (var frame = 0; frame < 2 * seconds; frame++) {
+      file.writeStringSync('FRAME\n');
+      file.writeFromSync(planes);
+    }
+  } finally {
+    file.closeSync();
+  }
+}
+
+/// What the CPU reference of the stitch shows in the direction (longitude, latitude) in degrees, read bilinear from
+/// [textures] as the GPU samples
+List<double> _expected(RawSampler sampler, List<RgbaTexture> textures, double longitude, double latitude) {
+  final colour = Float64List(3);
+  final sizes = sampler.textureSizes;
+  for (final sample in sampler.sample(longitude * math.pi / 180, latitude * math.pi / 180)) {
+    final texture = textures[sample.texture];
+    final size = sizes[sample.texture];
+    addBilinearRgba(
+      texture,
+      sample.x * texture.width / size.width,
+      sample.y * texture.height / size.height,
+      sample.weight,
+      colour,
+    );
+  }
+  return [colour[0], colour[1], colour[2]];
+}
+
+/// A raw file of the test: its plan, the JSON the route gets, its streams and the stacked frame's width
+class _Clip {
+  _Clip(this.name, this.plan, this.json, this.textures, this.frameWidth);
+
+  final String name;
+  final RawVideoPlan plan;
+  final String json;
+  final List<RgbaTexture> textures;
+  final int frameWidth;
+
+  bool get twoStreams => textures.length == 2;
+}
+
+/// The MAX's view to camera table (goProViewToCamera of a 4096 x 1344 MAX), for faces of another size
+final _maxTable = goProViewToCamera(const GoProEacGeometry(trackWidth: 4096, trackHeight: 1344));
+
+/// The V1 calibration string of a real X3 (the equidistant model), as the app's test fixture x3OffsetV1 has it
+const _x3OffsetV1 =
+    '2_2905.880_2960.630_3009.220_0.171_0.125_89.532_2897.780_8937.430_3000.010_-0.013_-0.020_89.463_11904_5952_2887';
+
+const _box = Size(800, 450);
+
+void main() {
+  final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  binding.framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
+
+  testWidgets(
+    'raw 360 files of three cameras play stitched on the sphere',
+    (tester) async {
+      final out = Directory(
+        Platform.environment['IMMUCH360_RAW_STITCH_OUT'] ?? '${Directory.systemTemp.path}/immuch360-raw-stitch',
+      )..createSync(recursive: true);
+      final clips = Directory('${out.path}/clips')..createSync(recursive: true);
+      final record = <String, Object?>{'pid': pid, 'system': Platform.operatingSystem};
+      final progress = File('${out.path}/progress.txt');
+      void note(String what) =>
+          progress.writeAsStringSync('${DateTime.now().toIso8601String()} $what\n', mode: FileMode.append, flush: true);
+      final failures = <String>[];
+
+      // The three raw files, as the viewer plans them
+      final x3Picture = _texture(768, 384, 0);
+      final x3Path = '${clips.path}/x3-side-by-side.y4m';
+      _writeY4m(x3Path, x3Picture, 16);
+      final x3 = RawVideoPlan(
+        kind: RawMediaKind.insta360Video,
+        layout: RawVideoLayout.sideBySide,
+        camera: 'Insta360 X3',
+        tracks: const [RawVideoTrack(file: 0, videoTrack: 0, width: 768, height: 384)],
+        calibration: nominalX3(384),
+        url: x3Path,
+        trackOrderSource: 'single',
+      );
+      final pairPictures = [_texture(384, 384, 0), _texture(384, 384, 1)];
+      final pairPaths = ['${clips.path}/VID_pair_00_.y4m', '${clips.path}/VID_pair_10_.y4m'];
+      for (var i = 0; i < 2; i++) {
+        _writeY4m(pairPaths[i], pairPictures[i], 16);
+      }
+      final pair = RawVideoPlan(
+        kind: RawMediaKind.insta360Video,
+        layout: RawVideoLayout.twoFiles,
+        camera: 'Insta360 X3',
+        tracks: const [
+          RawVideoTrack(file: 0, videoTrack: 0, width: 384, height: 384),
+          RawVideoTrack(file: 1, videoTrack: 0, width: 384, height: 384),
+        ],
+        calibration: calibrationForFrame(parseInsta360OffsetV1(_x3OffsetV1)!, 384),
+        textureOfLens: const [0, 1],
+        url: pairPaths[0],
+        secondUrl: pairPaths[1],
+        trackOrderSource: 'fileName',
+      );
+      final goProPictures = [_texture(832, 256, 0), _texture(832, 256, 1)];
+      final goProPaths = ['${clips.path}/gopro-track-0.y4m', '${clips.path}/gopro-track-1.y4m'];
+      for (var i = 0; i < 2; i++) {
+        _writeY4m(goProPaths[i], goProPictures[i], 16);
+      }
+      final goPro = RawVideoPlan(
+        kind: RawMediaKind.goProVideo,
+        layout: RawVideoLayout.twoFiles,
+        camera: 'GoPro MAX',
+        tracks: const [
+          RawVideoTrack(file: 0, videoTrack: 0, width: 832, height: 256),
+          RawVideoTrack(file: 1, videoTrack: 0, width: 832, height: 256),
+        ],
+        eac: const GoProEacGeometry(trackWidth: 832, trackHeight: 256),
+        viewToCamera: _maxTable,
+        url: goProPaths[0],
+        secondUrl: goProPaths[1],
+        trackOrderSource: 'goPro',
+      );
+      final cases = [
+        _Clip('x3-side-by-side', x3, x3.toNativeJson(), [x3Picture], 768),
+        _Clip('x3-split-pair', pair, pair.toNativeJson(), pairPictures, 768),
+        // A .360 holds its two tracks in one file (layout twoTracks); as two y4m files here the JSON says twoFiles,
+        // which the checks of RawVideoPlan.toNativeJson keep for fisheye pairs: written without them
+        _Clip('gopro-max-eac', goPro, encodeRawProjection(goPro.toNativeMap()), goProPictures, 1664),
+      ];
+      note('clips written');
+
+      setUpDesktopVideo();
+      expect(desktopVideoAvailable, isTrue, reason: 'libmpv loaded');
+      final state = Directory('${out.path}/state')..createSync(recursive: true);
+      SphereRendererStore.folder = () async => state;
+      // Automatic, as a user's: the start tier of the GPU is what the plugin picks (PluginTier.startFor)
+      await SphereRendererStore.saveChoice(SphereRendererChoice.automatic);
+      PlayerEventsHub.setUpSpherical(_Session());
+      final container = ProviderContainer();
+      PluginRenderer? renderer;
+      PlaybackEngine? engine;
+      // The switch keeps its measures in the test's own folder: the measures of the build decide the first time
+      final twoStreams = TwoStreamSwitch(
+        store: TwoStreamMeasureStore(folder: () async => state),
+        decoderMeasures: DecoderMeasureStore(folder: () async => state),
+      );
+      final dependencies = SphericalPlayerDependencies(
+        resolve: (source) async => source.path,
+        pluginFor: (player) {
+          engine = player;
+          final videoController = player.videoController;
+          if (videoController == null) {
+            return null;
+          }
+          return renderer = PluginRenderer.forController(
+            videoController,
+            maxOutputHeight: DesktopPlayerOptions.maxRenderHeight,
+            adapter: DesktopGpuDecoders.pluginAdapter,
+          );
+        },
+        twoStreams: () => twoStreams,
+        appVersion: () async => 'raw-stitch-test',
+      );
+      Future<String> readMpv(String property) async {
+        try {
+          final native = engine?.videoController?.player.platform;
+          return native is NativePlayer ? await native.getProperty(property) : '';
+        } catch (_) {
+          return '';
+        }
+      }
+
+      var openArgs = SphericalPlayerArgs(url: x3Path, title: 'raw clip');
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: EasyLocalization(
+            supportedLocales: locales.values.toList(),
+            path: translationsPath,
+            startLocale: locales.values.first,
+            fallbackLocale: locales.values.first,
+            saveLocale: false,
+            useFallbackTranslations: true,
+            assetLoader: const CodegenLoader(),
+            child: Builder(
+              builder: (context) => MaterialApp(
+                debugShowCheckedModeBanner: false,
+                localizationsDelegates: context.localizationDelegates,
+                supportedLocales: context.supportedLocales,
+                locale: context.locale,
+                // The same box on every system: the same output, the same places of the probe
+                builder: (context, child) => Align(
+                  alignment: Alignment.topLeft,
+                  child: SizedBox(width: _box.width, height: _box.height, child: child),
+                ),
+                home: Builder(
+                  builder: (context) => Scaffold(
+                    body: Center(
+                      child: TextButton(
+                        onPressed: () => unawaited(
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => DesktopSphericalPlayerPage(args: openArgs, dependencies: dependencies),
+                            ),
+                          ),
+                        ),
+                        child: const Text('open'),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await Future<void>.delayed(const Duration(seconds: 1));
+      await tester.pump();
+
+      DesktopSphericalPlayerPageState page() =>
+          tester.state<DesktopSphericalPlayerPageState>(find.byType(DesktopSphericalPlayerPage));
+      Future<void> wait(Duration duration) async {
+        final end = DateTime.now().add(duration);
+        while (DateTime.now().isBefore(end)) {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+          await tester.pump();
+        }
+      }
+
+      /// A screenshot for a person to look at: macOS by the CI step's watcher (the sandboxed app cannot run
+      /// screencapture), Linux by ImageMagick's import
+      Future<String?> screenshot(String name) async {
+        if (Platform.isLinux) {
+          final shot = await Process.run('import', ['-window', 'root', '${out.path}/$name.png']);
+          return shot.exitCode == 0 ? '$name.png' : null;
+        }
+        File('${out.path}/$name.request.json').writeAsStringSync(jsonEncode({'name': name, 'pid': pid}));
+        final done = File('${out.path}/$name.done');
+        for (var i = 0; i < 300 && !done.existsSync(); i++) {
+          await wait(const Duration(milliseconds: 100));
+        }
+        return done.existsSync() ? '$name.png' : null;
+      }
+
+      var copied = 0;
+      final sources = <String>{};
+      void count(ProjectionStats? stats) {
+        if (stats != null) {
+          copied += stats.copiedFrames;
+          if (stats.frameSource != null) {
+            sources.add(stats.frameSource!);
+          }
+        }
+      }
+
+      const views = <(String, double, double, double)>[
+        ('ahead', 0, 0, 90),
+        ('right', 90, 0, 90),
+        ('behind', 180, 0, 90),
+        ('left-up', -60, 30, 90),
+        ('down', 30, -50, 100),
+      ];
+
+      for (final clip in cases) {
+        final clipRecord = <String, Object?>{};
+        record[clip.name] = clipRecord;
+        openArgs = SphericalPlayerArgs(url: clip.plan.url, title: clip.name, rawProjection: clip.json);
+        renderer = null;
+        engine = null;
+        await tester.tap(find.text('open'));
+        await tester.pump();
+        note('${clip.name}: opened');
+        // Until renderer C draws: at most 60 s
+        for (var i = 0; i < 600 && (renderer == null || !renderer!.attached); i++) {
+          await wait(const Duration(milliseconds: 100));
+        }
+        final plugin = renderer;
+        clipRecord['attached'] = plugin?.attached ?? false;
+        clipRecord['glRenderer'] = plugin?.glRenderer;
+        clipRecord['tier'] = plugin?.tier?.name;
+        clipRecord['step'] = '${page().rawStep}';
+        if (plugin == null || !plugin.attached) {
+          failures.add('${clip.name}: renderer C did not attach (${page().rendering}, ${page().rawStep})');
+          await tester.tap(find.byKey(const Key('spherical_close')), warnIfMissed: false);
+          await wait(const Duration(seconds: 2));
+          continue;
+        }
+        // The page's renderer probe reads the stats over the first seconds of playback, the switch measures a stack
+        // over 5 s after 1 s; then the picture stands still
+        await wait(const Duration(seconds: 9));
+        clipRecord['afterProbe'] = page().rendering?.toString();
+        clipRecord['stepAfterMeasure'] = '${page().rawStep}';
+        clipRecord['lavfiComplex'] = await readMpv('lavfi-complex');
+        clipRecord['mpvFrame'] = '${await readMpv('video-params/w')}x${await readMpv('video-params/h')}';
+        if (page().rendering?.isFlat ?? true) {
+          failures.add('${clip.name}: the view went flat: ${page().rendering}');
+        }
+        if (clip.twoStreams) {
+          if (page().rawStep?.mode != RawMode.stacked) {
+            failures.add('${clip.name}: the two streams are not stacked: ${page().rawStep}');
+          }
+          if (!(clipRecord['lavfiComplex'] as String? ?? '').contains('hstack')) {
+            failures.add('${clip.name}: no hstack in lavfi-complex: ${clipRecord['lavfiComplex']}');
+          }
+        }
+        await page().controller.pause();
+        await wait(const Duration(seconds: 1));
+
+        final viewRecords = <String, Object?>{};
+        clipRecord['views'] = viewRecords;
+        final sampler = clip.plan.sampler;
+        for (final (name, yaw, pitch, fov) in views) {
+          plugin.setView(PluginView(yaw: yaw, pitch: pitch, fov: fov), moving: false);
+          ProjectionStats? stats;
+          for (var attempt = 0; attempt < 5 && stats?.probe == null; attempt++) {
+            await wait(const Duration(milliseconds: 700));
+            final asked = await plugin.stats(probe: true);
+            count(asked);
+            await wait(const Duration(milliseconds: 700));
+            stats = await plugin.stats();
+            count(stats);
+          }
+          final probe = stats?.probe;
+          final width = stats?.outputWidth ?? 0;
+          final height = stats?.outputHeight ?? 0;
+          if (probe == null || probe.length != 5 || width < 2 || height < 2) {
+            failures.add('${clip.name} $name: no probe ($stats)');
+            continue;
+          }
+          if (stats!.frameWidth != clip.frameWidth) {
+            failures.add(
+              '${clip.name} $name: a frame of ${stats.frameWidth} x ${stats.frameHeight} drawn, not '
+              '${clip.frameWidth} wide',
+            );
+          }
+          final seen = <List<int>>[];
+          final wanted = <List<double>>[];
+          var worst = 0.0;
+          final points = _probePoints(width, height);
+          for (var i = 0; i < 5; i++) {
+            final pixel = probe[i];
+            final rgb = [pixel & 0xff, (pixel >> 8) & 0xff, (pixel >> 16) & 0xff];
+            final (longitude, latitude) = _direction(yaw, pitch, fov, width, height, points[i].$1, points[i].$2);
+            final want = _expected(sampler, clip.textures, longitude, latitude);
+            seen.add(rgb);
+            wanted.add([for (final value in want) (value * 10).round() / 10]);
+            final off = [for (var c = 0; c < 3; c++) (rgb[c] - want[c]).abs()].reduce(math.max);
+            worst = math.max(worst, off);
+            if (off > 12) {
+              failures.add(
+                '${clip.name} $name: probe $i shows $rgb, the CPU reference of the stitch '
+                '${want.map((v) => v.round()).toList()} (direction ${longitude.toStringAsFixed(1)}, '
+                '${latitude.toStringAsFixed(1)})',
+              );
+            }
+          }
+          viewRecords[name] = {
+            'view': [yaw, pitch, fov],
+            'output': [width, height],
+            'frame': [stats.frameWidth, stats.frameHeight],
+            'probe': seen,
+            'reference': wanted,
+            'worst': worst.round(),
+          };
+          note('${clip.name} $name: ${viewRecords[name]}');
+          if (name == 'ahead' || name == 'behind') {
+            viewRecords['$name-shot'] = await screenshot('${clip.name}-$name');
+          }
+        }
+        await tester.tap(find.byKey(const Key('spherical_close')), warnIfMissed: false);
+        await wait(const Duration(seconds: 2));
+      }
+
+      record['copiedFrames'] = copied;
+      record['frameSource'] = sources.toList();
+      if (Platform.isMacOS && copied != 0) {
+        failures.add('$copied frames of mpv copied on their way to the Metal pass (${sources.join(', ')})');
+      }
+      record['failures'] = failures;
+      File(
+        '${out.path}/record.json',
+      ).writeAsStringSync(const JsonEncoder.withIndent('  ').convert(record).replaceAll(clips.path, '<clips>'));
+      // ignore: avoid_print
+      print('RAW_STITCH ${jsonEncode(record).replaceAll(clips.path, '<clips>')}');
+      File('${out.path}/record.done').writeAsStringSync('done');
+      // The clips are written again by each run: not kept
+      clips.deleteSync(recursive: true);
+
+      PlayerEventsHub.setUpSpherical(null);
+      expect(failures, isEmpty);
+    },
+    skip: !(Platform.isMacOS || Platform.isLinux),
+    timeout: const Timeout(Duration(minutes: 8)),
+  );
+}
