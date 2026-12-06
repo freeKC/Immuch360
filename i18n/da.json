@@ -5024,7 +5024,7 @@
   "video_picture_sharper_off_setting": "Skarpere billede: slået fra i indstillingerne",
   "video_picture_sharper_off_software": "Skarpere billede: ikke med en softwarerenderer",
   "video_picture_sharper_on": "Skarpere billede: tegnet i {width} × {height} (spline36)",
-  "video_picture_sharper_subtitle": "En video, der er mindre end vinduet, tegnes i den størrelse, den vises i, med en finere forstørrelse end en simpel strækning. Slået til som standard med et grafikkort, der har 4 GB eller mere egen hukommelse, op til 4K. Slået fra som standard med andre grafikchips og på Linux og macOS, hvor det går op til 1440 linjer.",
+  "video_picture_sharper_subtitle": "En video, der er mindre end vinduet, tegnes i den størrelse, den vises i, med en finere forstørrelse end en simpel strækning. Slået til som standard med et grafikkort, der har 4 GB eller mere egen hukommelse, eller en Apple-chip med 16 GB hukommelse eller mere, op til 4K. Slået fra som standard med andre grafikchips, hvor det går op til 1440 linjer.",
   "video_picture_sharper_title": "Skarpere billede",
   "video_picture_title": "Billede",
   "video_play_from_start": "Afspil fra begyndelsen",

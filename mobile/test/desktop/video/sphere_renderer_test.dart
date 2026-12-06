@@ -1,7 +1,8 @@
 // Which renderer draws the 360° player of the computers, and when it goes a tier down (sphere_renderer.dart,
 // RendererProbe of media_kit_video/sphere.dart; DP1 of 2026-10-09): the first rendering per settings, what the probe
-// kept applying only to the same kind of video, GPU and version of the app and never as flat, the chain of tiers down
-// to the flat player, a forced tier that never moves, the settings file and Automatic picked again. The verdicts of the probe and the probe
+// kept applying only to the same kind of video, GPU and version of the app and never as flat, a step down or a flat
+// holding for the run of the app that measured it only, the chain of tiers down to the flat player, a forced tier that
+// never moves, the settings file and Automatic picked again. The verdicts of the probe and the probe
 // on a player are tested in media_kit_360 (packages/media_kit_video/test/sphere/renderer_probe_test.dart).
 
 import 'dart:io';
@@ -51,11 +52,13 @@ void main() {
     });
 
     test('what the probe kept applies to the same kind of video, GPU and version only', () {
+      // Measured in this run of the app (a step down of an earlier run is measured again, see below)
       const kept = RememberedRendering(
         appVersion: '3.3.0+21',
         glRenderer: _nvidia,
         tier: PluginTier.w4096,
         videoClass: 'hevc 7680x3840 30 fps hardware',
+        run: 'this run',
       );
       const settings = SphereRendererSettings(measured: [kept]);
       PluginTier tier({
@@ -68,6 +71,7 @@ void main() {
         glRenderer: gpu,
         appVersion: version,
         videoClass: videoClass,
+        run: 'this run',
       );
 
       expect(tier(), PluginTier.w4096);
@@ -122,6 +126,63 @@ void main() {
         ),
         PluginTier.w2880,
         reason: 'and the 4K video the probe kept plays in 360° as before',
+      );
+    });
+
+    // Queue of 1 Dec 2026 (desktop parity lot F1, item 1): a probe taken while the processor was busy for a moment (a
+    // screen recorder on the Linux test computer) took a 360° video flat, and what it kept held for that kind of video
+    // on that computer until the next version: the lowest tier after a flat, the lower tier after a step down
+    test('a step down or a flat of an earlier run of the app is measured again from the GPU\'s start tier', () {
+      const kind = 'hevc 7680x3840 30 fps hardware';
+      PluginTier tier(PluginTier? kept, {required String run, String? keptRun = 'earlier run'}) => tierForVideo(
+        SphereRendererSettings(
+          measured: [
+            RememberedRendering(
+              appVersion: '3.4.8+40',
+              glRenderer: _nvidia,
+              tier: kept,
+              videoClass: kind,
+              run: keptRun,
+            ),
+          ],
+        ),
+        startTier: PluginTier.full,
+        glRenderer: _nvidia,
+        appVersion: '3.4.8+40',
+        videoClass: kind,
+        run: run,
+      );
+
+      expect(tier(PluginTier.w4096, run: 'earlier run'), PluginTier.w4096, reason: 'the same run keeps its step down');
+      expect(tier(null, run: 'earlier run'), PluginTier.w2880, reason: 'the same run: the lowest tier after a flat');
+      expect(tier(PluginTier.w4096, run: 'this run'), PluginTier.full, reason: 'a later run measures again');
+      expect(tier(null, run: 'this run'), PluginTier.full, reason: 'a flat of an earlier run is measured again too');
+      expect(
+        tier(PluginTier.w2880, run: 'this run', keptRun: null),
+        PluginTier.full,
+        reason: 'a measure kept by a build before 40 counts as one of an earlier run',
+      );
+      expect(
+        tierForVideo(
+          const SphereRendererSettings(
+            measured: [
+              RememberedRendering(
+                appVersion: '3.4.8+40',
+                glRenderer: _intel,
+                tier: PluginTier.w2880,
+                videoClass: kind,
+                run: 'earlier run',
+              ),
+            ],
+          ),
+          startTier: PluginTier.w2880,
+          glRenderer: _intel,
+          appVersion: '3.4.8+40',
+          videoClass: kind,
+          run: 'this run',
+        ),
+        PluginTier.w2880,
+        reason: 'a tier that kept up at the start tier is that tier anyway',
       );
     });
 
@@ -206,6 +267,20 @@ void main() {
         (kept.appVersion, kept.glRenderer, kept.tier, kept.videoClass, kept.framesPerSecond),
         ('3.3.0+21', _intel, PluginTier.w2880, _h264k57, 27.3),
       );
+    });
+
+    test('the run a measure was taken in survives a restart', () async {
+      await SphereRendererStore.remember(
+        const RememberedRendering(
+          appVersion: '3.4.8+40',
+          glRenderer: _intel,
+          tier: null,
+          videoClass: _h264k57,
+          run: 'the run of 6 December',
+        ),
+      );
+      SphereRendererStore.forget();
+      expect((await SphereRendererStore.load()).remembered?.run, 'the run of 6 December');
     });
 
     test('Automatic picked again forgets what the probe kept, also after a restart', () async {

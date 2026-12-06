@@ -1,13 +1,15 @@
 // "360° video renderer" in Settings, Advanced, on the computers with the troubleshooting on (design 2.3, DP1 section
 // 4.3 "Sonde et dépannage"): which renderer draws the 360° videos, Automatic by default, and what the probe measured
-// last on this computer, so that a report says which GPU and which tier played. Picking Automatic, even when it is
-// the choice already, forgets what the probe kept, so that the next 360° videos are measured again. The choice "mpv
-// shader" of the design is not offered: DP1 dropped renderer A.
+// last on this computer, so that a report says which GPU and which tier played, with on Windows where Windows chooses
+// the graphics card of each app. Picking Automatic, even when it is the choice already, forgets what the probe kept, so
+// that the next 360° videos are measured again. The choice "mpv shader" of the design is not offered: DP1 dropped
+// renderer A.
 
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:immich_mobile/desktop/video/render/sphere_renderer.dart';
+import 'package:immich_mobile/extensions/platform_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:media_kit_video/sphere.dart';
 
@@ -112,6 +114,9 @@ class _SphereRendererTileState extends State<SphereRendererTile> {
     final settings = _settings;
     final remembered = settings?.remembered;
     final choice = settings?.choice ?? SphereRendererChoice.automatic;
+    // Where Windows chooses the graphics card of each app: Windows' words on Windows only, as the words of a slow
+    // graphics card (desktop parity lots S1 and F1); elsewhere the choice and the measure alone
+    final windows = CurrentPlatform.isWindows;
     return ListTile(
       key: const Key('desktop_video_renderer'),
       contentPadding: const EdgeInsets.symmetric(horizontal: 20),
@@ -121,10 +126,10 @@ class _SphereRendererTileState extends State<SphereRendererTile> {
         [
           sphereRendererChoiceLabel(t, choice),
           remembered == null ? t.desktop_video_renderer_not_measured : rememberedRenderingLabel(t, remembered),
-          t.desktop_video_renderer_gpu_hint,
+          if (windows) t.desktop_video_renderer_gpu_hint,
         ].join('\n'),
       ),
-      isThreeLine: true,
+      isThreeLine: windows,
       trailing: const Icon(Icons.chevron_right_rounded),
       onTap: () => unawaited(_change()),
     );

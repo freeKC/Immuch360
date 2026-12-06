@@ -4999,7 +4999,7 @@
   "video_picture_sharper_off_setting": "Imagem mais nítida: desativada nas configurações",
   "video_picture_sharper_off_software": "Imagem mais nítida: não com um renderizador de software",
   "video_picture_sharper_on": "Imagem mais nítida: renderizada em {width} × {height} (spline36)",
-  "video_picture_sharper_subtitle": "Um vídeo menor que a janela é desenhado no tamanho em que aparece, com uma ampliação mais refinada do que simplesmente esticar a imagem. Ativada por padrão com uma placa de vídeo que tem 4 GB ou mais de memória dedicada, até 4K. Desativada por padrão com outros chips gráficos e no Linux e no macOS, onde vai até 1440 linhas.",
+  "video_picture_sharper_subtitle": "Um vídeo menor que a janela é desenhado no tamanho em que aparece, com uma ampliação mais refinada do que simplesmente esticar a imagem. Ativada por padrão com uma placa de vídeo que tem 4 GB ou mais de memória dedicada, ou um chip Apple com 16 GB de memória ou mais, até 4K. Desativada por padrão com outros chips gráficos, onde vai até 1440 linhas.",
   "video_picture_sharper_title": "Imagem mais nítida",
   "video_picture_title": "Imagem",
   "video_play_from_start": "Reproduzir do início",

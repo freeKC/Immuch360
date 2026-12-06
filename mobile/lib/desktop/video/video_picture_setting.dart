@@ -1,6 +1,8 @@
 // "Sharper picture" and "Upscaling by the graphics driver" in the settings of the videos on the computers
 // (video_picture.dart). The first on every computer: on by default only with a graphics card of 4 GB or more of its
-// own (sharperByDefault, Windows), off by default elsewhere, the switch showing what applies on this computer. The
+// own, or an Apple chip of a Mac of 16 GB or more (sharperByDefault; the card read on Windows, Linux and macOS since
+// desktop build 40, picture_gpu_of_system.dart), off by default elsewhere, the switch showing what applies on this
+// computer. The
 // second on Windows only, on by default since 29 November 2026 (driverByDefault): while the user has not set it, the
 // driver is asked at the first video it suits, never when this page opens (driver_upscaling_probe.dart, in the app's
 // process). Turned on here, the driver is asked if its answer is not known; if it accepts, the switch stays on with

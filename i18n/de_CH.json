@@ -2955,7 +2955,7 @@
   "video_picture_sharper_off_setting": "Schärfers Bild: i de Iistellige usgschaltet",
   "video_picture_sharper_off_software": "Schärfers Bild: nöd mit emene Software-Renderer",
   "video_picture_sharper_on": "Schärfers Bild: in {width} × {height} zeichnet (spline36)",
-  "video_picture_sharper_subtitle": "Es Video, wo chliner isch als s Fenster, wird i de Grössi zeichnet, wo s aazeigt wird, mit ere feinere Vergrösserig als eifach Strecke. Standardmässig iigschaltet mit ere Grafikcharte mit 4 GB oder meh eigetem Grafikspeicher, bis 4K. Standardmässig usgschaltet mit andere Grafikchips und uf Linux und macOS, wo s bis 1440 Zeile gaht.",
+  "video_picture_sharper_subtitle": "Es Video, wo chliner isch als s Fenster, wird i de Grössi zeichnet, wo s aazeigt wird, mit ere feinere Vergrösserig als eifach Strecke. Standardmässig iigschaltet mit ere Grafikcharte mit 4 GB oder meh eigetem Grafikspeicher oder emne Apple-Chip mit 16 GB Speicher oder meh, bis 4K. Standardmässig usgschaltet mit andere Grafikchips, wo s bis 1440 Zeile gaht.",
   "video_picture_sharper_title": "Schärfers Bild",
   "video_picture_title": "Bild",
   "video_play_from_start": "Vo vorne abspile",

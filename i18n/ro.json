@@ -5024,7 +5024,7 @@
   "video_picture_sharper_off_setting": "Imagine mai clară: dezactivată din setări",
   "video_picture_sharper_off_software": "Imagine mai clară: nu cu un motor de redare software",
   "video_picture_sharper_on": "Imagine mai clară: desenată la {width} × {height} (spline36)",
-  "video_picture_sharper_subtitle": "Un videoclip mai mic decât fereastra este desenat la dimensiunea la care este afișat, cu o mărire mai fină decât o simplă întindere. Activată implicit cu o placă grafică ce are 4 GB sau mai mult de memorie dedicată, până la 4K. Dezactivată implicit cu alte cipuri grafice și pe Linux și macOS, unde merge până la 1440 de linii.",
+  "video_picture_sharper_subtitle": "Un videoclip mai mic decât fereastra este desenat la dimensiunea la care este afișat, cu o mărire mai fină decât o simplă întindere. Activată implicit cu o placă grafică ce are 4 GB sau mai mult de memorie dedicată, sau cu un cip Apple cu 16 GB de memorie ori mai mult, până la 4K. Dezactivată implicit cu alte cipuri grafice, unde merge până la 1440 de linii.",
   "video_picture_sharper_title": "Imagine mai clară",
   "video_picture_title": "Imagine",
   "video_play_from_start": "Redă de la început",

@@ -5046,7 +5046,7 @@
   "video_picture_sharper_off_setting": "Ostrejší obraz: vypnutý v nastaveniach",
   "video_picture_sharper_off_software": "Ostrejší obraz: nie so softvérovým vykresľovaním",
   "video_picture_sharper_on": "Ostrejší obraz: vykreslený v {width} × {height} (spline36)",
-  "video_picture_sharper_subtitle": "Video menšie ako okno sa vykreslí vo veľkosti, v akej sa zobrazuje, s jemnejším zväčšením než obyčajné roztiahnutie. Predvolene zapnuté s grafickou kartou, ktorá má 4 GB alebo viac vlastnej pamäte, až do 4K. Predvolene vypnuté pri iných grafických čipoch a v systémoch Linux a macOS, kde funguje až do 1440 riadkov.",
+  "video_picture_sharper_subtitle": "Video menšie ako okno sa vykreslí vo veľkosti, v akej sa zobrazuje, s jemnejším zväčšením než obyčajné roztiahnutie. Predvolene zapnuté s grafickou kartou, ktorá má 4 GB alebo viac vlastnej pamäte, alebo s čipom Apple so 16 GB pamäte či viac, až do 4K. Predvolene vypnuté pri iných grafických čipoch, kde funguje až do 1440 riadkov.",
   "video_picture_sharper_title": "Ostrejší obraz",
   "video_picture_title": "Obraz",
   "video_play_from_start": "Prehrať od začiatku",

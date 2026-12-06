@@ -771,6 +771,10 @@ String sharpPanoramaUrl(String remoteId, {required bool isRawDualFisheye}) => is
 
 // 360° badge on grid thumbnails, same as web:
 // https://github.com/immich-app/immich/blob/main/web/src/lib/components/assets/thumbnail/Thumbnail.svelte
+/// The 360° badge of a thumbnail: a 360° photo (isPanoramaProvider) everywhere; on the computers a 360° video too, by
+/// the rule the viewer opens it in 360° with (isEquirectangularProvider: the server's exif, the file read by the 360°
+/// scan of a library without a server, or the user's choice), since Windows, Linux and macOS play it on the sphere
+/// (desktop parity lot F1). The phones keep the web's rule, a badge for photos only.
 class PanoramaBadge extends ConsumerWidget {
   final BaseAsset asset;
 
@@ -778,7 +782,10 @@ class PanoramaBadge extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (!ref.watch(isPanoramaProvider(asset))) {
+    final shown =
+        ref.watch(isPanoramaProvider(asset)) ||
+        (CurrentPlatform.isDesktop && asset.isVideo && ref.watch(isEquirectangularProvider(asset)));
+    if (!shown) {
       return const SizedBox.shrink();
     }
     return const Padding(

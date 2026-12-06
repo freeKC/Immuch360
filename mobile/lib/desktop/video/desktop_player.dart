@@ -646,6 +646,32 @@ class DesktopPlayer implements PlaybackEngine, PictureEngine {
   @override
   ValueListenable<bool> get softwareRenderer => _softwareRenderer;
   final _softwareRenderer = ValueNotifier(false);
+
+  /// How the video output of the player [handle] gets mpv's frames, as the Linux plugin of media_kit_360 says it
+  /// (`ProjectionStats.frameSource`, its patch 22): "TextureGL" for mpv's OpenGL renderer, "TextureSW" for mpv's
+  /// software render API; null when the plugin says nothing. A fake in the tests.
+  @visibleForTesting
+  static Future<String?> Function(int handle) frameSourceOf = _pluginFrameSource;
+
+  static Future<String?> _pluginFrameSource(int handle) async => (await ProjectionOutput.stats(handle))?.frameSource;
+
+  /// Reads once what the plugin says of this player's frames (frameSourceOf), on Linux once its video output exists:
+  /// mpv's software render API marks the player as a software renderer, as mpv's own line does for a software OpenGL
+  /// one (isSoftwareRendererLine), so that the sharper picture says it cannot work there (video_picture.dart)
+  @visibleForTesting
+  Future<void> readFrameSource() async {
+    try {
+      final source = await frameSourceOf(await _player.handle);
+      if (source == 'TextureSW' && !_disposed) {
+        _log.info('The video output draws through mpv\'s software render API: no sharper picture on this player');
+        _softwareRenderer.value = true;
+      }
+    } catch (error) {
+      // Only for the picture: the player plays as it is
+      _log.fine('The frame path of the video output was not read: $error');
+    }
+  }
+
   @override
   PicturePlan get appliedPicture => _picture;
 
@@ -717,6 +743,11 @@ class DesktopPlayer implements PlaybackEngine, PictureEngine {
     // media_kit_video of media_kit_360 gives the texture id 0 when its graphics device was lost (its
     // IMMUCH360-NOTE.md, patch 4); a texture id is never 0 otherwise on Windows
     final controller = videoController;
+    // The Linux plugin of media_kit_360 says how its video output gets mpv's frames once the output exists (its
+    // patch 22): mpv's software render API draws at most 1920 x 1080 and runs none of mpv's scalers
+    if (controller != null && CurrentPlatform.isLinux) {
+      unawaited(controller.platform.future.then((_) => readFrameSource(), onError: (_) {}));
+    }
     if (controller != null && CurrentPlatform.isWindows) {
       void onTexture() => _textureLost.value = controller.id.value == 0;
       controller.id.addListener(onTexture);

@@ -129,19 +129,15 @@ class SbsPhotoPainter extends CustomPainter {
           ..drawImageRect(image, left, Rect.fromLTWH(area.left, area.top, half, area.height), paint())
           ..drawImageRect(image, right, Rect.fromLTWH(area.left + half, area.top, half, area.height), paint());
       case SbsViewMode.anaglyph:
-        // In a layer of its own, so that the right eye adds to the left one only
+        // The left eye's red on black, then the right eye's green and blue added in a layer whose blend is plus. The
+        // blend was the right eye's own draw until desktop build 39, and Impeller on OpenGL ES (the Linux app) did not
+        // apply it to a draw with a colour filter: the right eye covered the left one, and only the cyan eye showed
+        // (desktop parity lot F1, integration_test/desktop_anaglyph_test.dart); the blend of a layer it applies
         canvas
-          ..saveLayer(area, Paint())
           ..drawRect(area, Paint()..color = const Color(0xFF000000))
           ..drawImageRect(image, left, area, paint()..colorFilter = const ColorFilter.matrix(anaglyphLeftMatrix))
-          ..drawImageRect(
-            image,
-            right,
-            area,
-            paint()
-              ..colorFilter = const ColorFilter.matrix(anaglyphRightMatrix)
-              ..blendMode = BlendMode.plus,
-          )
+          ..saveLayer(area, Paint()..blendMode = BlendMode.plus)
+          ..drawImageRect(image, right, area, paint()..colorFilter = const ColorFilter.matrix(anaglyphRightMatrix))
           ..restore();
     }
   }

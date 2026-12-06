@@ -5044,7 +5044,7 @@
   "video_picture_sharper_off_setting": "Image plus nette : désactivée dans les paramètres",
   "video_picture_sharper_off_software": "Image plus nette : pas avec un moteur de rendu logiciel",
   "video_picture_sharper_on": "Image plus nette : rendue en {width} × {height} (spline36)",
-  "video_picture_sharper_subtitle": "Une vidéo plus petite que la fenêtre est rendue à la taille où elle s’affiche, avec un agrandissement plus fin qu’un simple étirement. Activé par défaut avec une carte graphique qui a 4 Go ou plus de mémoire dédiée, jusqu’à la 4K. Désactivé par défaut avec les autres puces graphiques et sous Linux et macOS, où il s’applique jusqu’à 1440 lignes.",
+  "video_picture_sharper_subtitle": "Une vidéo plus petite que la fenêtre est rendue à la taille où elle s’affiche, avec un agrandissement plus fin qu’un simple étirement. Activé par défaut avec une carte graphique qui a 4 Go ou plus de mémoire dédiée, ou une puce Apple avec 16 Go de mémoire ou plus, jusqu’à la 4K. Désactivé par défaut avec les autres puces graphiques, où il s’applique jusqu’à 1440 lignes.",
   "video_picture_sharper_title": "Image plus nette",
   "video_picture_title": "Image",
   "video_play_from_start": "Lire depuis le début",

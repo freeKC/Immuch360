@@ -1,10 +1,13 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/exif.model.dart';
 import 'package:immich_mobile/presentation/widgets/asset_viewer/panorama_viewer.widget.dart';
+import 'package:immich_mobile/providers/asset_viewer/local_panorama.provider.dart';
 import 'package:immich_mobile/providers/asset_viewer/panorama.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/asset.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/asset_viewer/asset.provider.dart';
@@ -15,6 +18,7 @@ import '../../../unit/factories/remote_asset_factory.dart';
 import '../../../widget_tester_extensions.dart';
 
 void main() {
+  _desktopVideoBadgeTests();
   _rangeTests();
   group('parseGPanoCrop', () {
     test('parses the XMP exiftool writes into previews, in both tag styles', () {
@@ -196,6 +200,60 @@ void main() {
         expect(find.byIcon(Icons.threesixty_rounded), expected, reason: '${asset.type}');
       }
     });
+  });
+}
+
+// Desktop parity lot F1, item 6 (queue of 1 Dec 2026): on Linux the tile of a 360° video showed its duration and the
+// play icon, and no 360° badge, while the 360° photo beside it had one. The computers play a 360° video on the sphere
+// on Windows, Linux and macOS since desktop build 40, so its tile says it, from the same rule as the viewer
+// (isEquirectangularProvider: the server's exif, the file read by the 360° scan of a library without a server, or the
+// user's choice); the phones, which open such a video in their own player, keep the web's rule
+void _desktopVideoBadgeTests() {
+  group('PanoramaBadge of a 360° video on the computers', () {
+    for (final platform in [TargetPlatform.windows, TargetPlatform.linux, TargetPlatform.macOS]) {
+      testWidgets('${platform.name}: the 360° badge on a 360° video, none on a flat one', (tester) async {
+        debugDefaultTargetPlatformOverride = platform;
+        try {
+          final flagged = RemoteAssetFactory.create(type: .video);
+          final flat = RemoteAssetFactory.create(type: .video);
+          final scanned = LocalAsset(
+            id: 'local-360-video',
+            name: 'VID_20261201_360.mp4',
+            type: AssetType.video,
+            createdAt: DateTime(2026, 12, 1),
+            updatedAt: DateTime(2026, 12, 1),
+            width: 3840,
+            height: 1920,
+            playbackStyle: AssetPlaybackStyle.video,
+            isEdited: false,
+          );
+          final assetService = MockAssetService();
+          when(
+            () => assetService.watchExif(flagged),
+          ).thenAnswer((_) => Stream.value(const ExifInfo(projectionType: ProjectionType.equirectangular)));
+          when(() => assetService.watchExif(flat)).thenAnswer((_) => Stream.value(const ExifInfo()));
+          when(() => assetService.watchExif(scanned)).thenAnswer((_) => Stream.value(const ExifInfo()));
+
+          for (final (asset, expected, what) in [
+            (flagged, findsOneWidget, 'flagged 360° by the server'),
+            (scanned, findsOneWidget, 'found 360° by the scan of a library without a server'),
+            (flat, findsNothing, 'a flat video'),
+          ]) {
+            await tester.pumpConsumerWidget(
+              PanoramaBadge(asset: asset),
+              overrides: [
+                assetServiceProvider.overrideWithValue(assetService),
+                forcedPanoramaAssetsProvider.overrideWith(_ForcedPanoramas.new),
+                localPanoramaIdsProvider.overrideWithValue(const {'local-360-video'}),
+              ],
+            );
+            expect(find.byIcon(Icons.threesixty_rounded), expected, reason: what);
+          }
+        } finally {
+          debugDefaultTargetPlatformOverride = null;
+        }
+      });
+    }
   });
 }
 

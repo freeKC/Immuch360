@@ -57,11 +57,20 @@ Future<void> _until(
 
 /// Checks that the clip went on from [from] to [to] in [elapsed] without a seek back. The clip of 6 s loops: when
 /// [from] plus [elapsed] reaches its end, the position starts again from 0, which is no seek of the app's; a jump back
-/// is then told from the loop by where the position is (about [from] plus [elapsed] past the end, within [slack])
+/// is then told from the loop by where the position is (about [from] plus [elapsed] past the end, within [slack]),
+/// and a position still after [from] is a clip that played slower than the clock and has not looped yet
 void _playedOn(Duration from, Duration to, Duration elapsed, Duration length, String what) {
   const slack = Duration(milliseconds: 1500);
   if (from + elapsed + const Duration(milliseconds: 300) < length) {
     expect(to, greaterThanOrEqualTo(from), reason: 'no seek back: $what');
+    return;
+  }
+  // Not looped yet: WARP played slower than the wall clock (lot F1's run 47595579383: from where it was, 5.8 s on,
+  // where the wall clock would have looped it), still no seek back
+  if (to >= from) {
+    expect(to, lessThanOrEqualTo(from + elapsed + slack), reason: 'played on, no jump ahead: $what');
+    // ignore: avoid_print
+    print('$what: the clip played on slower than the clock, not looped yet (from $from, $elapsed later at $to)');
     return;
   }
   // Looped: at most where the loop puts it

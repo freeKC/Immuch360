@@ -2736,7 +2736,7 @@
   "video_picture_sharper_off_setting": "Pikja we i klia moa: i of long ol seting",
   "video_picture_sharper_off_software": "Pikja we i klia moa: i no wetem wan software renderer",
   "video_picture_sharper_on": "Pikja we i klia moa: i droem long {width} × {height} (spline36)",
-  "video_picture_sharper_subtitle": "Wan video we i smol moa long windo i droem long saes we i soem, wetem wan fasin blong mekem i bigwan we i gud moa i bitim we yu pulum nomo. I on long defolt wetem wan grafik kad we i gat 4 GB memori blong hem wan o moa, kasem 4K. I of long defolt wetem ol narafala grafik jip mo long Linux mo macOS, we i go kasem 1440 laen.",
+  "video_picture_sharper_subtitle": "Wan video we i smol moa long windo i droem long saes we i soem, wetem wan fasin blong mekem i bigwan we i gud moa i bitim we yu pulum nomo. I on long defolt wetem wan grafik kad we i gat 4 GB memori blong hem wan o moa, o wan Apple jip wetem 16 GB memori o moa, kasem 4K. I of long defolt wetem ol narafala grafik jip, we i go kasem 1440 laen.",
   "video_picture_sharper_title": "Pikja we i klia moa",
   "video_picture_title": "Pikja",
   "video_play_from_start": "Plei long stat",

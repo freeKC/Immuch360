@@ -1137,6 +1137,18 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
+      # The red and cyan view of a photo of two eyes (lib/desktop/ai/sbs_view_modes.dart) in a built app, through the
+      # engine's own drawing (Impeller on OpenGL ES, here on Mesa's software renderer): the middle pixel holds the red of
+      # the left eye with the green and blue of the right one (desktop parity lot F1, item 4: the red was lost on Linux).
+      # Run after a failed test above too
+      - name: The red and cyan view of a 3D photo in a built app (llvmpipe)
+        if: ${{ !cancelled() }}
+        working-directory: mobile
+        timeout-minutes: 20
+        run: |
+          xvfb-run -a -s "-screen 0 1280x800x24" \
+            mise exec -- flutter test integration_test/desktop_anaglyph_test.dart -d linux --reporter expanded
+
       # The release build started with a 6 second clip as a file opened with the program, on a virtual screen with
       # software rendering: the app must still run, the picture must change over 5 seconds of playback and the app's
       # log must hold no error of its players (packaging/linux/video_smoke.sh); the picture must come through the
@@ -2099,6 +2111,15 @@ jobs:
         timeout-minutes: 20
         run: flutter test integration_test/desktop_video_picture_test.dart -d windows --reporter expanded
 
+      # The red and cyan view of a photo of two eyes (lib/desktop/ai/sbs_view_modes.dart) in a built app on WARP: the
+      # middle pixel holds the red of the left eye with the green and blue of the right one (desktop parity lot F1,
+      # item 4, checked on the three systems). Run after a failed test above too
+      - name: The red and cyan view of a 3D photo in a built app (WARP)
+        if: ${{ !cancelled() }}
+        working-directory: mobile
+        timeout-minutes: 20
+        run: flutter test integration_test/desktop_anaglyph_test.dart -d windows --reporter expanded
+
       # The words of mpv the app reads to know whether the graphics driver took its upscaling (video_picture.dart,
       # driverSignalOf) and the options of the filter it asks for: in the libmpv of the build, so that a new libmpv
       # that words them otherwise, or that lacks d3d11vpp, fails here rather than leaving the setting silent
@@ -2811,6 +2832,16 @@ jobs:
         working-directory: mobile
         timeout-minutes: 20
         run: mise exec -- flutter test integration_test/desktop_clipboard_test.dart -d macos --reporter expanded
+
+      # The red and cyan view of a photo of two eyes (lib/desktop/ai/sbs_view_modes.dart) in the same debug app, through
+      # Impeller on Metal (the runner's paravirtual device): the middle pixel holds the red of the left eye with the
+      # green and blue of the right one (desktop parity lot F1, item 4, checked on the three systems). After the start
+      # of the build above, for the same reason as the step before
+      - name: The red and cyan view of a 3D photo in a built app (Metal)
+        if: ${{ !cancelled() }}
+        working-directory: mobile
+        timeout-minutes: 20
+        run: mise exec -- flutter test integration_test/desktop_anaglyph_test.dart -d macos --reporter expanded
 
       # The 360° player route on macOS (desktop parity lot S1): renderer C's 360 view of media_kit_360 (patch 20, the
       # viewport pass in Metal, here on the runner's paravirtual device, mpv's frames through TextureSW) in the same

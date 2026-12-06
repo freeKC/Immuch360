@@ -4922,7 +4922,7 @@
   "video_picture_sharper_off_setting": "Irudi zorrotzagoa: ezarpenetan desaktibatuta",
   "video_picture_sharper_off_software": "Irudi zorrotzagoa: ez software bidezko errendatzaile batekin",
   "video_picture_sharper_on": "Irudi zorrotzagoa: {width} × {height} tamainan marraztua (spline36)",
-  "video_picture_sharper_subtitle": "Leihoa baino txikiagoa den bideo bat erakusten den tamainan marrazten da, luzatze soil bat baino handitze finagoarekin. Lehenespenez aktibatuta 4 GB edo gehiagoko memoria propioa duen txartel grafikoarekin, 4K arte. Lehenespenez desaktibatuta beste txip grafikoekin eta Linux eta macOSen, non 1440 lerro arte iristen den.",
+  "video_picture_sharper_subtitle": "Leihoa baino txikiagoa den bideo bat erakusten den tamainan marrazten da, luzatze soil bat baino handitze finagoarekin. Lehenespenez aktibatuta 4 GB edo gehiagoko memoria propioa duen txartel grafikoarekin edo 16 GB edo gehiagoko memoria duen Apple txip batekin, 4K arte. Lehenespenez desaktibatuta beste txip grafikoekin, non 1440 lerro arte iristen den.",
   "video_picture_sharper_title": "Irudi zorrotzagoa",
   "video_picture_title": "Irudia",
   "video_play_from_start": "Erreproduzitu hasieratik",

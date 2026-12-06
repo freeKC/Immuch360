@@ -12,7 +12,9 @@
 // the cost of a frame depends on the video as much as on the GPU: a 5.7K H.264 video the processor decodes says
 // nothing of a 4K HEVC one the GPU decodes without copy. A video that played flat is never shown flat from memory:
 // the next one of its kind starts at the lowest tier and is measured again, so that a busy moment does not turn the
-// 360° view off for good. Picking Automatic in the settings forgets every measure.
+// 360° view off for good. A step down or a flat holds for the run of the app that measured it only (desktop build 40):
+// a later run measures again from the GPU's start tier, so that a busy moment does not keep a lower tier for good
+// either. Picking Automatic in the settings forgets every measure.
 // Renderer B (a Flutter shader around the texture) is not in the chain yet: its fragment shader would be an asset of
 // the phone builds too (flutter: shaders: has no per platform list), and the phones must not change. Renderer A (an
 // mpv hook) is not built at all: DP1 measured it rebuilding mpv's passes at each view change.
@@ -127,6 +129,7 @@ class RememberedRendering {
     this.framesPerSecond,
     this.targetFramesPerSecond,
     this.hwdec,
+    this.run,
   });
 
   static RememberedRendering? fromJson(Object? json) {
@@ -148,6 +151,7 @@ class RememberedRendering {
       framesPerSecond: (json['framesPerSecond'] as num?)?.toDouble(),
       targetFramesPerSecond: (json['targetFramesPerSecond'] as num?)?.toDouble(),
       hwdec: json['hwdec'] as String?,
+      run: json['run'] as String?,
     );
   }
 
@@ -169,6 +173,10 @@ class RememberedRendering {
   /// mpv's hwdec-current while measured: "d3d11va" (no copy), "d3d11va-copy", "nvdec", or "no" for software
   final String? hwdec;
 
+  /// The run of the app it was measured in ([sphereRendererRun]); null for a measure of a build before desktop build 40,
+  /// which counts as one of an earlier run
+  final String? run;
+
   Map<String, Object?> toJson() => {
     'appVersion': appVersion,
     'glRenderer': glRenderer,
@@ -178,6 +186,7 @@ class RememberedRendering {
     'framesPerSecond': framesPerSecond,
     'targetFramesPerSecond': targetFramesPerSecond,
     'hwdec': hwdec,
+    'run': run,
   };
 
   /// Whether this applies to a video of [videoClass] drawn by [glRenderer] in [appVersion]: another kind of video,
@@ -192,6 +201,10 @@ class RememberedRendering {
   bool sameKindAs(RememberedRendering other) =>
       other.videoClass == videoClass && other.appVersion == appVersion && other.glRenderer == glRenderer;
 }
+
+/// This run of the app, told apart from the earlier ones in what the probe kept (see [tierForVideo]): the process and
+/// the time it first asked, which no later run of the app shares; the tests set another to stand for a later run
+String sphereRendererRun = '$pid-${DateTime.now().microsecondsSinceEpoch}';
 
 /// The renderer settings of this computer, see the top of this file
 @immutable
@@ -328,13 +341,18 @@ SphereRendering? firstRendering(SphereRendererSettings settings, {required bool 
 /// The tier for a video of [videoClass] once its first frame tells what it is, the plugin attached on [glRenderer] at
 /// [startTier] (its GPU's start tier): a forced tier as it is; else what the probe kept for that kind of video on this
 /// GPU and this version of the app, the lowest tier for one that played flat (measured again, see the top of this
-/// file); else [startTier].
+/// file); else [startTier]. A measure below [startTier] (a step down, or a flat) holds for the run of the app that took
+/// it ([run], by default this one) only: a probe taken while the processor was busy for a moment (a screen recorder, an
+/// update) would otherwise keep that kind of video at a lower tier on this computer until the next version (desktop
+/// parity lot F1, queue of 1 Dec 2026). A later run measures again from [startTier], which costs the first seconds of
+/// the first video of that kind, the probe's window, when the GPU really is too slow for it.
 PluginTier tierForVideo(
   SphereRendererSettings settings, {
   required PluginTier startTier,
   required String? glRenderer,
   required String appVersion,
   required String? videoClass,
+  String? run,
 }) {
   final forced = settings.choice.forcedTier;
   if (forced != null) {
@@ -344,7 +362,12 @@ PluginTier tierForVideo(
   if (remembered == null) {
     return startTier;
   }
-  return remembered.tier ?? PluginTier.values.lastWhere((tier) => tier.lower == null);
+  final kept = remembered.tier;
+  final below = kept == null || kept.index > startTier.index;
+  if (below && remembered.run != (run ?? sphereRendererRun)) {
+    return startTier;
+  }
+  return kept ?? PluginTier.values.lastWhere((tier) => tier.lower == null);
 }
 
 /// Where the probe goes when [current] does not keep up: the next tier down, flat below the lowest. A forced tier
