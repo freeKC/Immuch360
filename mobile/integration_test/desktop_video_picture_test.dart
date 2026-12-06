@@ -154,7 +154,10 @@ void main() {
     final pool = PlayerPool(create: (kind) => DesktopPlayer.create(kind, measureDecoding: false));
     MediaKitVideoPlayerController? controller;
     final ratio = tester.view.devicePixelRatio;
-    const view = (width: 960, height: 540);
+    // 960 x 540 physical pixels, or 640 x 360 in a smaller window (the macOS debug app opens at 800 x 600, where the
+    // view was laid out at 800 x 450: Desktop CI 47660585997)
+    final window = tester.view.physicalSize;
+    final view = window.width >= 960 && window.height >= 540 ? (width: 960, height: 540) : (width: 640, height: 360);
 
     await tester.pumpWidget(
       ProviderScope(
