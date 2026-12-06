@@ -61,6 +61,7 @@ import 'package:immich_mobile/domain/services/raw/raw_video_plan.dart';
 import 'package:immich_mobile/generated/codegen_loader.g.dart';
 import 'package:immich_mobile/platform/spherical_video_api.g.dart' show SphericalVideoEvents;
 import 'package:integration_test/integration_test.dart';
+import 'package:logging/logging.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/sphere.dart';
 
@@ -460,6 +461,17 @@ void main() {
         }
       }
 
+      // The route's log in the progress file; its probe's verdicts to keep the tier counted
+      var keeps = 0;
+      final logs = Logger.root.onRecord.listen((record) {
+        if (record.loggerName == 'SphericalPlayer' && record.message.startsWith('Renderer probe at ')) {
+          if (record.message.endsWith(', keep')) {
+            keeps++;
+          }
+        }
+        note('log ${record.loggerName}: ${record.message}');
+      });
+
       var copied = 0;
       final sources = <String>{};
       void count(ProjectionStats? stats) {
@@ -483,6 +495,7 @@ void main() {
         final clipRecord = <String, Object?>{};
         record[clip.name] = clipRecord;
         openArgs = SphericalPlayerArgs(url: clip.plan.url, title: clip.name, rawProjection: clip.json);
+        final keepsBefore = keeps;
         renderer = null;
         engine = null;
         await tester.tap(find.text('open'));
@@ -502,9 +515,17 @@ void main() {
           await closePage();
           continue;
         }
-        // The page's renderer probe reads the stats over the first seconds of playback, the switch measures a stack
-        // over 5 s after 1 s; then the picture stands still
-        await wait(const Duration(seconds: 9));
+        // The page's renderer probe reads the plugin's counts over the first seconds of playback (a stack's once the
+        // switch measured it keeps up), and a read of the test would take its frames: the views wait for its verdict
+        // to keep the tier, which the route logs (a verdict that steps down measures again), 90 s at most
+        final kept = DateTime.now().add(const Duration(seconds: 90));
+        while (keeps <= keepsBefore && DateTime.now().isBefore(kept) && !(page().rendering?.isFlat ?? true)) {
+          await wait(const Duration(milliseconds: 250));
+        }
+        clipRecord['probeKept'] = keeps > keepsBefore;
+        if (keeps <= keepsBefore) {
+          failures.add('${clip.name}: no verdict of the renderer probe to keep the tier (${page().rendering})');
+        }
         clipRecord['afterProbe'] = page().rendering?.toString();
         clipRecord['stepAfterMeasure'] = '${page().rawStep}';
         clipRecord['lavfiComplex'] = await readMpv('lavfi-complex');
@@ -612,6 +633,7 @@ void main() {
       // The clips are written again by each run: not kept
       clips.deleteSync(recursive: true);
 
+      await logs.cancel();
       PlayerEventsHub.setUpSpherical(null);
       expect(failures, isEmpty);
     },
