@@ -4,28 +4,28 @@
 // raw_stitch_compare.py). Three raw files, each as the app sends it to the route (its RawVideoPlan, the rawProjection
 // JSON the viewer makes), written as y4m clips in the test's temporary folder (the macOS debug app runs in its
 // sandbox, which reads no file of the repository):
-// - an Insta360 X3 side by side file (the nominal Mei calibration at squares of 384, one stream of 768 x 384);
-// - an Insta360 split pair (two files of 384 x 384, the equidistant calibration of a real X3's V1 string): both
+// - an Insta360 X3 side by side file (the nominal Mei calibration at squares of 256, one stream of 512 x 256);
+// - an Insta360 split pair (two files of 256 x 256, the equidistant calibration of a real X3's V1 string): both
 //   streams stacked in one player by lavfi-complex "[vid1] [vid2] hstack [vo]" with the second file as an external
 //   track, as on every computer whose players do not pair (Linux and macOS);
-// - the two EAC tracks of a GoPro MAX (832 x 256, the MAX's overlap and table), stacked the same way. A y4m holds one
+// - the two EAC tracks of a GoPro MAX (640 x 192, the MAX's overlap and table), stacked the same way. A y4m holds one
 //   track, so the two tracks are two files here (layout twoFiles); a real .360 holds both in one file, which changes
 //   only how mpv opens them, not the stacked frame renderer C stitches.
 // Each stream's colour is its own position: red across, green down, blue the stream (70 for the first, 190 for the
 // second). For views turned by known angles, the five pixels of the plugin's probe are checked against the app's CPU
-// reference of the stitch (RawVideoPlan.sampler, the steps the shaders follow, read bilinear from the same
-// pictures): every channel within 12 of 255 (the y4m's limited range BT.601 round trip and the GPU's filter). The
-// route must attach renderer C (not show the file as recorded), stack the two streams (the step "stacked", mpv's
-// lavfi-complex set) and draw the stacked frame (768 and 1664 wide). Whether this libmpv stacks at all is asked of it
-// first, with a player of its own (the two files of the pair, lavfi-complex with hstack): Linux's must. Where it does
-// not (the macOS libmpv of immuch360/libmpv-builds has no hstack filter in libmpv-macos-20261113-2, desktop parity lot
-// S2), the route's own fallback is checked instead: one lens, the frame of one stream, its half of the sphere as the
-// CPU reference has it and the other half black. The decoding speed of a runner is not what this test is about: mpv's
-// counters of dropped frames read as none to the route's switch, which keeps the path it tried first
-// (raw_two_stream_switch_test.dart covers the switch). The page is laid out in a box of 800 x 450 so
-// that the output, and so the probe's places, are the same on every system. A screenshot of each clip ahead and
-// behind is kept for a person to look at: macOS by the CI step's watcher (packaging/macos/sphere_shots.py --name
-// immuch360-raw-stitch, screencapture), Linux by ImageMagick's import.
+// reference of the stitch (RawVideoPlan.sampler, the steps the shaders follow, read bilinear from the same pictures):
+// every channel within 12 of 255 (the y4m's limited range BT.601 round trip, its chroma of 2 x 2 pixels and the GPU's
+// filter). The route must attach renderer C (not show the file as recorded), stack the two streams (the step "stacked",
+// mpv's lavfi-complex set) and draw the stacked frame (512 and 1280 wide). Whether this libmpv stacks at all is asked
+// of it first, with a player of its own (the two files of the pair, lavfi-complex with hstack): Linux's must. Where it
+// does not (the macOS libmpv of immuch360/libmpv-builds has no hstack filter in libmpv-macos-20261113-2, desktop parity
+// lot S2), the route's own fallback is checked instead: one lens, the frame of one stream, its half of the sphere as
+// the CPU reference has it and the other half black. The decoding speed of a runner is not what this test is about:
+// mpv's counters of dropped frames read as none to the route's switch, which keeps the path it tried first
+// (raw_two_stream_switch_test.dart covers the switch). The page is laid out in a box of 800 x 450 so that the output,
+// and so the probe's places, are the same on every system. A screenshot of each clip ahead and behind is kept for a
+// person to look at: macOS by the CI step's watcher (packaging/macos/sphere_shots.py --name immuch360-raw-stitch,
+// screencapture), Linux by ImageMagick's import.
 // Run in the macOS and Linux jobs of the desktop workflow (steps "Raw 360° files stitched in a built app"):
 //   flutter test integration_test/desktop_raw_stitch_test.dart -d macos   (or -d linux under xvfb-run)
 // Skipped on Windows, whose route test of raw files is the owner's (desktop_raw_two_lens_test.dart).
@@ -126,23 +126,39 @@ RgbaTexture _texture(int width, int height, int stream) {
   return (rgba: rgba, width: width, height: height);
 }
 
-/// A y4m clip of [seconds] at 1 frame a second of one still picture (the clips stay small: 35 MB at most), 4:4:4,
-/// BT.601 limited range (what mpv takes for a picture of at most 576 lines without colour tags), written frame by frame
+/// A y4m clip of [seconds] at 5 frames a second of one still picture, 4:2:0 with the chroma of each 2 x 2 pixels
+/// averaged (C420jpeg; the pictures are smooth, so the colours keep within a level or two, and the clips stay under
+/// 40 MB), BT.601 limited range (what mpv takes for a picture of at most 576 lines without colour tags), written frame
+/// by frame. At one frame a second the plugin of the Linux runner drew a fifth of the frames and its probe judged the
+/// view too slow (Desktop CI run 47604374845)
 void _writeY4m(String path, RgbaTexture picture, int seconds) {
   final (:rgba, :width, :height) = picture;
-  final planes = Uint8List(3 * width * height);
+  final chroma = (width ~/ 2) * (height ~/ 2);
+  final planes = Uint8List(width * height + 2 * chroma);
+  final u = Float64List(width * height);
+  final v = Float64List(width * height);
   for (var i = 0; i < width * height; i++) {
     final r = rgba[4 * i] / 255;
     final g = rgba[4 * i + 1] / 255;
     final b = rgba[4 * i + 2] / 255;
     planes[i] = (16 + 65.481 * r + 128.553 * g + 24.966 * b).round().clamp(0, 255);
-    planes[width * height + i] = (128 - 37.797 * r - 74.203 * g + 112.0 * b).round().clamp(0, 255);
-    planes[2 * width * height + i] = (128 + 112.0 * r - 93.786 * g - 18.214 * b).round().clamp(0, 255);
+    u[i] = 128 - 37.797 * r - 74.203 * g + 112.0 * b;
+    v[i] = 128 + 112.0 * r - 93.786 * g - 18.214 * b;
+  }
+  for (var y = 0; y < height ~/ 2; y++) {
+    for (var x = 0; x < width ~/ 2; x++) {
+      final at = [
+        for (final (dx, dy) in const [(0, 0), (1, 0), (0, 1), (1, 1)]) (2 * y + dy) * width + 2 * x + dx,
+      ];
+      final i = y * (width ~/ 2) + x;
+      planes[width * height + i] = (at.fold(0.0, (sum, j) => sum + u[j]) / 4).round().clamp(0, 255);
+      planes[width * height + chroma + i] = (at.fold(0.0, (sum, j) => sum + v[j]) / 4).round().clamp(0, 255);
+    }
   }
   final file = File(path).openSync(mode: FileMode.write);
   try {
-    file.writeStringSync('YUV4MPEG2 W$width H$height F1:1 Ip A1:1 C444\n');
-    for (var frame = 0; frame < seconds; frame++) {
+    file.writeStringSync('YUV4MPEG2 W$width H$height F5:1 Ip A1:1 C420jpeg\n');
+    for (var frame = 0; frame < 5 * seconds; frame++) {
       file.writeStringSync('FRAME\n');
       file.writeFromSync(planes);
     }
@@ -236,19 +252,19 @@ void main() {
       final failures = <String>[];
 
       // The three raw files, as the viewer plans them
-      final x3Picture = _texture(768, 384, 0);
+      final x3Picture = _texture(512, 256, 0);
       final x3Path = '${clips.path}/x3-side-by-side.y4m';
       _writeY4m(x3Path, x3Picture, 40);
       final x3 = RawVideoPlan(
         kind: RawMediaKind.insta360Video,
         layout: RawVideoLayout.sideBySide,
         camera: 'Insta360 X3',
-        tracks: const [RawVideoTrack(file: 0, videoTrack: 0, width: 768, height: 384)],
-        calibration: nominalX3(384),
+        tracks: const [RawVideoTrack(file: 0, videoTrack: 0, width: 512, height: 256)],
+        calibration: nominalX3(256),
         url: x3Path,
         trackOrderSource: 'single',
       );
-      final pairPictures = [_texture(384, 384, 0), _texture(384, 384, 1)];
+      final pairPictures = [_texture(256, 256, 0), _texture(256, 256, 1)];
       final pairPaths = ['${clips.path}/VID_pair_00_.y4m', '${clips.path}/VID_pair_10_.y4m'];
       for (var i = 0; i < 2; i++) {
         _writeY4m(pairPaths[i], pairPictures[i], 40);
@@ -258,16 +274,16 @@ void main() {
         layout: RawVideoLayout.twoFiles,
         camera: 'Insta360 X3',
         tracks: const [
-          RawVideoTrack(file: 0, videoTrack: 0, width: 384, height: 384),
-          RawVideoTrack(file: 1, videoTrack: 0, width: 384, height: 384),
+          RawVideoTrack(file: 0, videoTrack: 0, width: 256, height: 256),
+          RawVideoTrack(file: 1, videoTrack: 0, width: 256, height: 256),
         ],
-        calibration: calibrationForFrame(parseInsta360OffsetV1(_x3OffsetV1)!, 384),
+        calibration: calibrationForFrame(parseInsta360OffsetV1(_x3OffsetV1)!, 256),
         textureOfLens: const [0, 1],
         url: pairPaths[0],
         secondUrl: pairPaths[1],
         trackOrderSource: 'fileName',
       );
-      final goProPictures = [_texture(832, 256, 0), _texture(832, 256, 1)];
+      final goProPictures = [_texture(640, 192, 0), _texture(640, 192, 1)];
       final goProPaths = ['${clips.path}/gopro-track-0.y4m', '${clips.path}/gopro-track-1.y4m'];
       for (var i = 0; i < 2; i++) {
         _writeY4m(goProPaths[i], goProPictures[i], 40);
@@ -277,21 +293,21 @@ void main() {
         layout: RawVideoLayout.twoFiles,
         camera: 'GoPro MAX',
         tracks: const [
-          RawVideoTrack(file: 0, videoTrack: 0, width: 832, height: 256),
-          RawVideoTrack(file: 1, videoTrack: 0, width: 832, height: 256),
+          RawVideoTrack(file: 0, videoTrack: 0, width: 640, height: 192),
+          RawVideoTrack(file: 1, videoTrack: 0, width: 640, height: 192),
         ],
-        eac: const GoProEacGeometry(trackWidth: 832, trackHeight: 256),
+        eac: const GoProEacGeometry(trackWidth: 640, trackHeight: 192),
         viewToCamera: _maxTable,
         url: goProPaths[0],
         secondUrl: goProPaths[1],
         trackOrderSource: 'goPro',
       );
       final cases = [
-        _Clip('x3-side-by-side', x3, x3.toNativeJson(), [x3Picture], 768),
-        _Clip('x3-split-pair', pair, pair.toNativeJson(), pairPictures, 768),
+        _Clip('x3-side-by-side', x3, x3.toNativeJson(), [x3Picture], 512),
+        _Clip('x3-split-pair', pair, pair.toNativeJson(), pairPictures, 512),
         // A .360 holds its two tracks in one file (layout twoTracks); as two y4m files here the JSON says twoFiles,
         // which the checks of RawVideoPlan.toNativeJson keep for fisheye pairs: written without them
-        _Clip('gopro-max-eac', goPro, encodeRawProjection(goPro.toNativeMap()), goProPictures, 1664),
+        _Clip('gopro-max-eac', goPro, encodeRawProjection(goPro.toNativeMap()), goProPictures, 1280),
       ];
       note('clips written');
 
@@ -320,7 +336,7 @@ void main() {
       }
 
       final probedWidth = await stackedWidth();
-      final stacks = probedWidth == '768';
+      final stacks = probedWidth == '512';
       record['libmpvStacks'] = {'width': probedWidth, 'stacks': stacks};
       note('this libmpv stacks two streams: $stacks ($probedWidth)');
       if (!stacks && !Platform.isMacOS) {
@@ -553,8 +569,8 @@ void main() {
           clipRecord['oneLens'] = alone;
         }
         final frameWidth = alone < 0 ? clip.frameWidth : clip.textures[alone].width;
-        // The clip plays on (one still picture a second): each new frame is a draw, which carries the probe's pixels
-        // asked for; a paused frame is drawn again on Linux only when the view changes
+        // The clip plays on (the same still picture five times a second): each new frame is a draw, which carries the
+        // probe's pixels asked for; a paused frame is drawn again on Linux only when the view changes
 
         final viewRecords = <String, Object?>{};
         clipRecord['views'] = viewRecords;
