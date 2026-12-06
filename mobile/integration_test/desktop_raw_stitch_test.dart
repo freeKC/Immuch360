@@ -119,7 +119,7 @@ RgbaTexture _texture(int width, int height, int stream) {
   return (rgba: rgba, width: width, height: height);
 }
 
-/// A y4m clip of [seconds] at 2 frames a second of one still picture (the clips stay small: 25 MB at most), 4:4:4,
+/// A y4m clip of [seconds] at 1 frame a second of one still picture (the clips stay small: 35 MB at most), 4:4:4,
 /// BT.601 limited range (what mpv takes for a picture of at most 576 lines without colour tags), written frame by frame
 void _writeY4m(String path, RgbaTexture picture, int seconds) {
   final (:rgba, :width, :height) = picture;
@@ -134,8 +134,8 @@ void _writeY4m(String path, RgbaTexture picture, int seconds) {
   }
   final file = File(path).openSync(mode: FileMode.write);
   try {
-    file.writeStringSync('YUV4MPEG2 W$width H$height F2:1 Ip A1:1 C444\n');
-    for (var frame = 0; frame < 2 * seconds; frame++) {
+    file.writeStringSync('YUV4MPEG2 W$width H$height F1:1 Ip A1:1 C444\n');
+    for (var frame = 0; frame < seconds; frame++) {
       file.writeStringSync('FRAME\n');
       file.writeFromSync(planes);
     }
@@ -205,7 +205,7 @@ void main() {
       // The three raw files, as the viewer plans them
       final x3Picture = _texture(768, 384, 0);
       final x3Path = '${clips.path}/x3-side-by-side.y4m';
-      _writeY4m(x3Path, x3Picture, 16);
+      _writeY4m(x3Path, x3Picture, 40);
       final x3 = RawVideoPlan(
         kind: RawMediaKind.insta360Video,
         layout: RawVideoLayout.sideBySide,
@@ -218,7 +218,7 @@ void main() {
       final pairPictures = [_texture(384, 384, 0), _texture(384, 384, 1)];
       final pairPaths = ['${clips.path}/VID_pair_00_.y4m', '${clips.path}/VID_pair_10_.y4m'];
       for (var i = 0; i < 2; i++) {
-        _writeY4m(pairPaths[i], pairPictures[i], 16);
+        _writeY4m(pairPaths[i], pairPictures[i], 40);
       }
       final pair = RawVideoPlan(
         kind: RawMediaKind.insta360Video,
@@ -237,7 +237,7 @@ void main() {
       final goProPictures = [_texture(832, 256, 0), _texture(832, 256, 1)];
       final goProPaths = ['${clips.path}/gopro-track-0.y4m', '${clips.path}/gopro-track-1.y4m'];
       for (var i = 0; i < 2; i++) {
-        _writeY4m(goProPaths[i], goProPictures[i], 16);
+        _writeY4m(goProPaths[i], goProPictures[i], 40);
       }
       final goPro = RawVideoPlan(
         kind: RawMediaKind.goProVideo,
@@ -375,6 +375,20 @@ void main() {
         return done.existsSync() ? '$name.png' : null;
       }
 
+      /// Closes the page with its close button, as the user does: paused first, so that the controls show (they hide
+      /// while a video plays); by the navigator when the button could not be reached
+      Future<void> closePage() async {
+        await page().controller.pause();
+        await wait(const Duration(seconds: 1));
+        await tester.tap(find.byKey(const Key('spherical_close')), warnIfMissed: false);
+        await wait(const Duration(seconds: 2));
+        if (find.byType(DesktopSphericalPlayerPage).evaluate().isNotEmpty) {
+          note('closed by the navigator: the close button was not reached');
+          Navigator.of(tester.element(find.byType(DesktopSphericalPlayerPage))).pop();
+          await wait(const Duration(seconds: 2));
+        }
+      }
+
       var copied = 0;
       final sources = <String>{};
       void count(ProjectionStats? stats) {
@@ -414,8 +428,7 @@ void main() {
         clipRecord['step'] = '${page().rawStep}';
         if (plugin == null || !plugin.attached) {
           failures.add('${clip.name}: renderer C did not attach (${page().rendering}, ${page().rawStep})');
-          await tester.tap(find.byKey(const Key('spherical_close')), warnIfMissed: false);
-          await wait(const Duration(seconds: 2));
+          await closePage();
           continue;
         }
         // The page's renderer probe reads the stats over the first seconds of playback, the switch measures a stack
@@ -436,8 +449,8 @@ void main() {
             failures.add('${clip.name}: no hstack in lavfi-complex: ${clipRecord['lavfiComplex']}');
           }
         }
-        await page().controller.pause();
-        await wait(const Duration(seconds: 1));
+        // The clip plays on (one still picture a second): each new frame is a draw, which carries the probe's pixels
+        // asked for; a paused frame is drawn again on Linux only when the view changes
 
         final viewRecords = <String, Object?>{};
         clipRecord['views'] = viewRecords;
@@ -500,8 +513,7 @@ void main() {
             viewRecords['$name-shot'] = await screenshot('${clip.name}-$name');
           }
         }
-        await tester.tap(find.byKey(const Key('spherical_close')), warnIfMissed: false);
-        await wait(const Duration(seconds: 2));
+        await closePage();
       }
 
       record['copiedFrames'] = copied;
