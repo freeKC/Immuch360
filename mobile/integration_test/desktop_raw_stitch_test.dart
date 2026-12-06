@@ -585,8 +585,18 @@ void main() {
           ProjectionStats? stats;
           for (var attempt = 0; attempt < 5 && stats?.probe == null; attempt++) {
             await wait(const Duration(milliseconds: 700));
+            // A view a twentieth of a degree aside, then the view again after the probe is asked: that change is a
+            // draw even when no new frame comes (the Ubuntu 22.04 runner's mpv delivered under two a second and
+            // once none for 7 s, Desktop CI run 47613177993), and a draw of the aside view would differ by a third
+            // of a pixel
+            plugin.setView(
+              PluginView(yaw: yaw + (attempt.isEven ? 0.05 : -0.05), pitch: pitch, fov: fov),
+              moving: false,
+            );
+            await wait(const Duration(milliseconds: 300));
             final asked = await plugin.stats(probe: true);
             count(asked);
+            plugin.setView(PluginView(yaw: yaw, pitch: pitch, fov: fov), moving: false);
             await wait(const Duration(milliseconds: 700));
             stats = await plugin.stats();
             count(stats);
