@@ -217,7 +217,19 @@ void main() {
     probes = {};
   });
 
-  tearDown(() => root.deleteSync(recursive: true));
+  // On Windows another program (the antivirus scanning a new file) may hold a file of the folder a moment: the deletion
+  // is tried again, and a folder still held after two seconds is left to the system's cleaning of its temporary files
+  // (PathAccessException, errno 5, Desktop CI run 47640156521)
+  tearDown(() {
+    for (var attempt = 0; attempt < 20; attempt++) {
+      try {
+        root.deleteSync(recursive: true);
+        return;
+      } on PathAccessException {
+        sleep(const Duration(milliseconds: 100));
+      }
+    }
+  });
 
   void original(String name, {String? folder, bool network = false}) {
     final where = folder ?? photos;

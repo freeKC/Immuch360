@@ -155,7 +155,8 @@ class SphericalPlayerDependencies {
   final Future<String> Function()? appVersion;
   final bool? pluginSupported;
 
-  /// Whether renderer C stitches raw files here (PluginRenderer.stitchSupported: Windows and Linux)
+  /// Whether renderer C stitches raw files here (PluginRenderer.stitchSupported: Windows, Linux, and macOS since
+  /// media_kit_360's patch 22)
   final bool? stitchSupported;
 
   /// Whether the words of a slow graphics card name the setting of Windows that picks the card for an app
@@ -336,7 +337,8 @@ class DesktopSphericalPlayerPageState extends ConsumerState<DesktopSphericalPlay
   bool get _pluginHere => _deps.pluginSupported ?? PluginRenderer.supported;
 
   /// Whether renderer C draws this video here: every 360°, 3D 360° and VR180 video where it exists, a raw file where it
-  /// stitches too (Windows and Linux; on macOS a raw file plays as the camera recorded it for now)
+  /// stitches too (Windows, Linux, and macOS since media_kit_360's patch 22; a computer whose plugin does not stitch
+  /// plays a raw file as the camera recorded it)
   bool get _pluginForThis =>
       _pluginHere && (!_params.isRaw || (_deps.stitchSupported ?? PluginRenderer.stitchSupported));
 
@@ -878,7 +880,8 @@ class DesktopSphericalPlayerPageState extends ConsumerState<DesktopSphericalPlay
       ),
       RawNotice.oneLensFile => t.raw_video_one_lens_file,
       RawNotice.lowResolutionCopy => t.raw_video_low_resolution_copy,
-      // No stitch failed where renderer C does not stitch (macOS): raw files are not stitched there yet
+      // No stitch failed where renderer C does not stitch (a plugin without the stitches): raw files are not stitched
+      // there
       RawNotice.unstitched => _pluginForThis ? t.raw_video_unstitched : t.desktop_video_360_flat_system,
       // The server's transcoded pair, stacked like the originals: the word every 360° video gets for it
       null when step.fromFallback => t.desktop_video_360_transcoded,
@@ -1150,10 +1153,11 @@ class DesktopSphericalPlayerPageState extends ConsumerState<DesktopSphericalPlay
       case FlatReason.tooSlow:
         _setNotice(_gpuSettingsWindows ? t.desktop_video_360_needs_gpu : t.desktop_video_360_needs_gpu_plain);
       case FlatReason.unsupported when _params.isRaw && !_pluginForThis:
-        // macOS (desktop parity lot S1): renderer C draws the 360° view there but does not stitch raw camera files
-        // yet, so they show as the camera recorded them; nothing failed on this computer, and its other 360° videos
-        // and photos still show in 360°. A plugin that refuses (software rendering, no OpenGL ES 3.0 on Linux) gives
-        // the words of the cases below
+        // A computer whose renderer C draws the 360° view but does not stitch raw camera files (desktop parity lot
+        // S1; none since media_kit_360's patch 22, which stitches on macOS too): they show as the camera recorded them;
+        // nothing failed on this computer, and its other 360° videos and photos still show in 360°. A plugin that
+        // refuses (software rendering, no OpenGL ES 3.0 on Linux, a stitch Metal cannot make) gives the words of the
+        // cases below
         _setNotice(t.desktop_video_360_flat_system);
       case FlatReason.unsupported || FlatReason.refused:
         // A raw file shows its lenses as the camera recorded them: the phones' words for it; a 3D video one eye

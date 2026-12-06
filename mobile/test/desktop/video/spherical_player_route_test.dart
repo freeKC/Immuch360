@@ -229,7 +229,7 @@ void main() {
     bool pairing = false,
     String? refusePartner,
     bool pluginSupported = true,
-    bool stitchSupported = true,
+    bool? stitchSupported = true,
     bool gpuSettingsWindows = false,
     DesktopStabilizationInbox? stabilization,
   }) {
@@ -287,7 +287,7 @@ void main() {
     bool pairing = false,
     String? refusePartner,
     bool pluginSupported = true,
-    bool stitchSupported = true,
+    bool? stitchSupported = true,
     bool gpuSettingsWindows = false,
     DesktopStabilizationInbox? stabilization,
     bool inShell = false,
@@ -577,10 +577,10 @@ void main() {
     await close(tester);
   });
 
-  // macOS (media_kit_360 patch 20, desktop parity lot S1): renderer C draws the 360° view in Metal, 3D 360° and VR180
-  // included, but does not stitch raw camera files yet (PluginRenderer.stitchSupported is Windows and Linux): a raw file
-  // shows as the camera recorded it, with words that say it is not on this computer yet, never that something failed
-  group('renderer C without the stitches (macOS)', () {
+  // A renderer C that draws the 360° view but does not stitch raw camera files (macOS with media_kit_360 patch 20, desktop
+  // parity lot S1; patch 22 stitches there too): a raw file shows as the camera recorded it, with words that say it is
+  // not on this computer yet, never that something failed. The Mac runner's device draws the rest
+  group('renderer C without the stitches (macOS before patch 22)', () {
     const rawMessage =
         'On this computer, raw 360° camera videos play as the camera recorded them for now. 360° videos and photos '
         'show in 360°.';
@@ -657,6 +657,62 @@ void main() {
       expect(players.made.single.calls, contains('open $first at 0'));
       expect(channel.setups, isEmpty, reason: 'no stitch asked of the plugin');
       expect(find.byKey(const Key('spherical_retry_360')), findsNothing, reason: 'no sphere to show again');
+      await close(tester);
+    });
+  });
+
+  // macOS since media_kit_360 patch 22 (desktop parity lot S2): renderer C stitches raw camera files there too, in Metal,
+  // and its players are not paired (PluginRenderer.pairingSupported is Windows only): a raw file of two streams is
+  // stacked in one player and stitched, as on Linux, and the words of a system without the stitches never show
+  group('renderer C with the stitches, without pairing (macOS)', () {
+    const rawMessage =
+        'On this computer, raw 360° camera videos play as the camera recorded them for now. 360° videos and photos '
+        'show in 360°.';
+    const paravirtual = 'Metal (Apple Paravirtual device)';
+
+    testWidgets("the stitch gate is the plugin's: wherever renderer C exists it stitches, macOS included", (
+      tester,
+    ) async {
+      // Without the test's own answer: what media_kit_360 says of this system (Windows, Linux and macOS since patch 22;
+      // the Linux and Windows runs pass with any pin, the macOS run only with patch 22)
+      expect(PluginRenderer.stitchSupported, Platform.isWindows || Platform.isLinux || Platform.isMacOS);
+      // and the stabilisation of raw files too (Windows, Linux, and macOS since patch 23)
+      expect(PluginRenderer.stabilizationSupported, Platform.isWindows || Platform.isLinux || Platform.isMacOS);
+      final pair = _pair.replaceFirst('"secondUrl":null', '"secondUrl":"/videos/VID_20240908_193126_10_004.insv"');
+      await pumpLauncher(
+        tester,
+        SphericalPlayerArgs(url: '/videos/VID_20240908_193126_00_004.insv', title: 'x3.insv', rawProjection: pair),
+        stitchSupported: null,
+        glRenderer: paravirtual,
+      );
+      expect(page(tester).rendering!.isFlat, isFalse);
+      expect(channel.setups.last.kind, ProjectionKind.fisheyePair);
+      expect(find.text(rawMessage), findsNothing);
+      await close(tester);
+    });
+
+    testWidgets('a split pair: both streams stacked in one player by hstack, stitched by the Metal renderer', (
+      tester,
+    ) async {
+      final pair = _pair.replaceFirst('"secondUrl":null', '"secondUrl":"/videos/VID_20240908_193126_10_004.insv"');
+      const first = '/videos/VID_20240908_193126_00_004.insv';
+      await pumpLauncher(
+        tester,
+        SphericalPlayerArgs(url: first, title: 'x3.insv', rawProjection: pair),
+        glRenderer: paravirtual,
+      );
+      expect(page(tester).rawStep?.mode, RawMode.stacked);
+      expect(players.made, hasLength(1), reason: 'one player: no pairing on macOS');
+      expect(mpv, contains('lavfi-complex=[vid1] [vid2] hstack [vo]'));
+      expect(mpv, contains('change-list external-files append /videos/VID_20240908_193126_10_004.insv'));
+      final setup = channel.setups.last;
+      expect(setup.kind, ProjectionKind.fisheyePair);
+      expect(setup.partnerStream, isFalse);
+      // Each lens in its half of the stacked frame (which half follows the file's lens order)
+      expect([setup.uniforms['uRegion0']![0], setup.uniforms['uRegion1']![0]]..sort(), [0.0, 0.5]);
+      expect(setup.uniforms['uRegion0']!.sublist(2), [0.5, 1.0]);
+      expect(page(tester).rendering, const SphereRendering.plugin(PluginTier.w4096));
+      expect(find.text(rawMessage), findsNothing);
       await close(tester);
     });
   });

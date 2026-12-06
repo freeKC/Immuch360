@@ -6,9 +6,11 @@ The test writes <name>.request.json ({"name", "pid"}) into immuch360-sphere-maco
 container, ~/Library/Containers/<bundle id>/Data/tmp/); for each request this script writes <name>.window.json (the
 window's and the main display's bounds, from window_bounds) and <name>.png (screencapture -x, the main display), then
 <name>.done, which the test waits for. Run in the background while the test runs; with --final it copies what the test
-left (pictures, window bounds, record.json, progress.txt; not the clips) to --copy-to once and ends.
+left (pictures, window bounds, record.json, progress.txt; not the clips) to --copy-to once and ends. --name names the
+test's folder: immuch360-sphere-macos by default, immuch360-raw-stitch for integration_test/desktop_raw_stitch_test.dart
+(desktop parity lot S2), which asks for its screenshots the same way.
 
-Usage: sphere_shots.py --helper <window_bounds> --copy-to <folder> [--final] [--seconds N]
+Usage: sphere_shots.py --helper <window_bounds> --copy-to <folder> [--name NAME] [--final] [--seconds N]
 """
 
 import argparse
@@ -24,11 +26,11 @@ from pathlib import Path
 NAME = "immuch360-sphere-macos"
 
 
-def find_folder():
+def find_folder(name=NAME):
     patterns = [
-        os.path.expanduser(f"~/Library/Containers/*/Data/tmp/{NAME}"),
-        f"/private/var/folders/*/*/T/{NAME}",
-        f"/tmp/{NAME}",
+        os.path.expanduser(f"~/Library/Containers/*/Data/tmp/{name}"),
+        f"/private/var/folders/*/*/T/{name}",
+        f"/tmp/{name}",
     ]
     for pattern in patterns:
         found = sorted(glob.glob(pattern), key=os.path.getmtime)
@@ -62,12 +64,13 @@ def main():
     parser.add_argument("--copy-to", required=True)
     parser.add_argument("--final", action="store_true")
     parser.add_argument("--seconds", type=int, default=1500)
+    parser.add_argument("--name", default=NAME)
     args = parser.parse_args()
     destination = Path(args.copy_to)
     if args.final:
-        folder = find_folder()
+        folder = find_folder(args.name)
         if folder is None:
-            print(f"no {NAME} folder found")
+            print(f"no {args.name} folder found")
             return 1
         copy(folder, destination)
         print(f"copied {folder} to {destination}")
@@ -75,7 +78,7 @@ def main():
     end = time.time() + args.seconds
     folder = None
     while time.time() < end:
-        folder = folder or find_folder()
+        folder = folder or find_folder(args.name)
         if folder is not None:
             if folder.exists():
                 for request in sorted(folder.glob("*.request.json")):

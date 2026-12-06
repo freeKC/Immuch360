@@ -15,7 +15,8 @@ name: Immuch360 Desktop
 #                  the archive of its sources, the video tests on the system's libmpv, the probe of the graphics cards
 #                  of the build, its .deb and .rpm (nFPM), its AppImage (appimagetool) with WebKitGTK and libsoup 3 for
 #                  the systems that lack them, its .zsync and the source of the libraries it brings, the build playing
-#                  a video on a virtual screen (Xvfb), and the 360° player drawing its sphere there
+#                  a video on a virtual screen (Xvfb), and the 360° player drawing its sphere there and stitching the
+#                  raw files of three 360 cameras
 #   linux-packages each package installed in a clean container of a distribution, its libraries checked, and the
 #                  installed app playing a video there
 #   linux-appimage the AppImage run without any package of the app in a clean container of Arch Linux, Fedora, Debian,
@@ -32,7 +33,11 @@ name: Immuch360 Desktop
 #                  the AV2 decoder serves it (check_y4m.py), the serve of the macOS archive of the AV2 decoder the app
 #                  downloads (immuch360/av2-companion) on fixtures and a 1080p clip, with the options of the app
 #                  (check_y4m.py companion), and a self check of the app on the runner (a folder and a video on the
-#                  command line, the keychain, five seconds of libmpv, the y4m over HTTP), a failed check failing the job
+#                  command line, the keychain, five seconds of libmpv, the y4m over HTTP), a failed check failing the job;
+#                  the libmpv of the app stacking two streams (check_y4m.py hstack), the 360° player stitching the
+#                  raw files of three 360 cameras in Metal, and stabilising a raw file with its camera's motion
+#   raw-stitch-compare
+#                  the raw files stitched by the macOS job against the same on Linux, pixel for pixel
 #   macos-tests    test/desktop on an arm64 Mac, then ONNX Runtime by FFI on the library the app installs there (the
 #                  tiny models, the engines of the scenes, the panoramas and the 3D videos), and a whole 3D video through
 #                  the macOS FFmpeg program the app downloads
@@ -1106,6 +1111,31 @@ jobs:
         run: |
           xvfb-run -a -s "-screen 0 1280x800x24" \
             mise exec -- flutter test integration_test/desktop_spatial_video_test.dart -d linux --reporter expanded
+
+      # The raw files of three 360 cameras through the 360° player route in a debug app on a virtual screen with Mesa's
+      # software renderer (desktop parity lot S2): an Insta360 X3 side by side file, an Insta360 split pair and the two
+      # EAC tracks of a GoPro MAX, both pairs stacked in one player by lavfi-complex and hstack; at five views each, the
+      # five pixels of the plugin's probe against the app's CPU reference of the stitch
+      # (integration_test/desktop_raw_stitch_test.dart). The macOS job runs the same test on its Metal stitches; the job
+      # raw-stitch-compare compares both records. Run after a failed test above too
+      - name: Raw 360° files stitched in a built app (llvmpipe)
+        if: ${{ !cancelled() }}
+        working-directory: mobile
+        timeout-minutes: 25
+        env:
+          IMMUCH360_RAW_STITCH_OUT: ${{ runner.temp }}/raw-stitch-linux
+        run: |
+          xvfb-run -a -s "-screen 0 1280x800x24" \
+            mise exec -- flutter test integration_test/desktop_raw_stitch_test.dart -d linux --reporter expanded
+
+      - name: Upload the raw stitch of Linux
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: linux-raw-stitch
+          path: ${{ runner.temp }}/raw-stitch-linux/
+          retention-days: 14
+          if-no-files-found: ignore
 
       # The release build started with a 6 second clip as a file opened with the program, on a virtual screen with
       # software rendering: the app must still run, the picture must change over 5 seconds of playback and the app's
@@ -2490,6 +2520,23 @@ jobs:
             --search-headers mobile/build/macos "$HOME/Library/Developer/Xcode/DerivedData" \
             | tee -a "$GITHUB_STEP_SUMMARY"
 
+      # The two streams of a raw 360 file stacked in one player, as the 360° player route does where two players are
+      # not paired (Linux and macOS; desktop parity lot S2): a file and a second one as an external file, stacked by
+      # lavfi-complex "[vid1] [vid2] hstack [vo]", read frame for frame by the frameworks of the app after exact seeks
+      # (check_y4m.py hstack). The libmpv of libmpv-macos-20261113-2 (immuch360/libmpv-builds) has no hstack filter:
+      # its FFmpeg enables overlay and equalizer only (macos/mk-pkg-ffmpeg-meson.build), so the route shows one lens of
+      # a raw file of two streams on a Mac until a release of libmpv-builds enables it. Said by a warning, not a
+      # failure, until then; the raw stitch step below checks the route's one lens there
+      - name: libmpv of the app stacks two streams (lavfi-complex, hstack)
+        run: |
+          set -o pipefail
+          app="mobile/build/macos/Build/Products/Release/Immuch360 Desktop.app"
+          if ! python3 .github/desktop/libmpv-macos/check_y4m.py hstack --frameworks "$app/Contents/Frameworks" \
+            --search-headers mobile/build/macos "$HOME/Library/Developer/Xcode/DerivedData" \
+            | tee -a "$GITHUB_STEP_SUMMARY"; then
+            echo "::warning::The macOS libmpv of the app does not stack two streams (no hstack filter): a raw file of two streams shows one lens on a Mac until immuch360/libmpv-builds enables FFmpeg's hstack"
+          fi
+
       # The AV2 path itself (review of lot AD4, m8): the serve of the macOS archive of the AV2 decoder the app downloads
       # (the release of immuch360/av2-companion its catalogue names, its SHA-256 that of the catalogue, which the gates
       # hold to the copy of the release's manifest in .github/desktop/ai), fed by the app's side in Python (tools/ of
@@ -2805,6 +2852,114 @@ jobs:
           path: ${{ runner.temp }}/sphere-macos/
           retention-days: 14
           if-no-files-found: ignore
+
+      # The raw files of three 360 cameras through the 360° player route in the debug app (desktop parity lot S2:
+      # renderer C's stitches ported to Metal, media_kit_360 patch 22): an Insta360 X3 side by side file, an Insta360
+      # split pair and the two EAC tracks of a GoPro MAX, both pairs stacked in one player by lavfi-complex and hstack;
+      # at five views each, the five pixels of the plugin's probe against the app's CPU reference of the stitch, and no
+      # frame of mpv copied on its way to Metal (integration_test/desktop_raw_stitch_test.dart). The Linux job runs the
+      # same test; the job raw-stitch-compare compares both records. The screenshots the test asks for are taken by
+      # packaging/macos/sphere_shots.py (--name immuch360-raw-stitch). Run after a failed step above too
+      - name: Raw 360° files stitched in a built app (Metal)
+        if: ${{ !cancelled() }}
+        working-directory: mobile
+        timeout-minutes: 30
+        run: |
+          set -uo pipefail
+          out="$RUNNER_TEMP/raw-stitch-macos"
+          mkdir -p "$out"
+          [ -x "$RUNNER_TEMP/window_bounds" ] || \
+            xcrun swiftc -O -o "$RUNNER_TEMP/window_bounds" ../.github/desktop/packaging/macos/window_bounds.swift
+          python3 ../.github/desktop/packaging/macos/sphere_shots.py --name immuch360-raw-stitch \
+            --helper "$RUNNER_TEMP/window_bounds" --copy-to "$out" > "$out/shots.log" 2>&1 &
+          watcher=$!
+          status=0
+          mise exec -- flutter test integration_test/desktop_raw_stitch_test.dart -d macos --reporter expanded \
+            || status=$?
+          sleep 2
+          kill "$watcher" 2>/dev/null || true
+          wait "$watcher" 2>/dev/null || true
+          python3 ../.github/desktop/packaging/macos/sphere_shots.py --name immuch360-raw-stitch \
+            --helper "$RUNNER_TEMP/window_bounds" --copy-to "$out" --final || true
+          cat "$out/shots.log" || true
+          [ -f "$out/record.json" ] || { echo "::error::no record of the raw stitch test"; status=1; }
+          exit "$status"
+
+      - name: Upload the raw stitch of macOS
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: macos-raw-stitch
+          path: ${{ runner.temp }}/raw-stitch-macos/
+          retention-days: 14
+          if-no-files-found: ignore
+
+      # A raw 360 file stabilised with its camera's motion through the 360° player route in the debug app (desktop
+      # parity lot S3: renderer C's stabilisation ported to Swift and drawn by the Metal stitch, media_kit_360 patch
+      # 23): an Insta360 X3 side by side clip whose camera turns, each lens pixel coloured by the world's direction it
+      # sees, and the table that undoes the turn posted as the platform API posts it; switch on, the plugin's probe holds
+      # the world's directions while the clip plays and ProjectionStats counts stabilised views; off, the probe turns
+      # with the camera; on again (integration_test/desktop_raw_stabilization_test.dart). Run after a failed step above
+      # too
+      - name: A raw 360° file stabilised in a built app (Metal)
+        if: ${{ !cancelled() }}
+        working-directory: mobile
+        timeout-minutes: 20
+        run: |
+          set -uo pipefail
+          out="$RUNNER_TEMP/raw-stabilization-macos"
+          mkdir -p "$out"
+          [ -x "$RUNNER_TEMP/window_bounds" ] || \
+            xcrun swiftc -O -o "$RUNNER_TEMP/window_bounds" ../.github/desktop/packaging/macos/window_bounds.swift
+          status=0
+          mise exec -- flutter test integration_test/desktop_raw_stabilization_test.dart -d macos --reporter expanded \
+            || status=$?
+          # The record and the progress the test left in the app's container
+          python3 ../.github/desktop/packaging/macos/sphere_shots.py --name immuch360-raw-stabilization \
+            --helper "$RUNNER_TEMP/window_bounds" --copy-to "$out" --final || true
+          tail -40 "$out/progress.txt" 2>/dev/null || true
+          [ -f "$out/record.json" ] || { echo "::error::no record of the raw stabilisation test"; status=1; }
+          exit "$status"
+
+      - name: Upload the raw stabilisation of macOS
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: macos-raw-stabilization
+          path: ${{ runner.temp }}/raw-stabilization-macos/
+          retention-days: 14
+          if-no-files-found: ignore
+
+  # The raw 360 files stitched on macOS against the same on Linux (desktop parity lot S2): the records of
+  # integration_test/desktop_raw_stitch_test.dart of the macOS job (Metal) and of the Linux job (Mesa's llvmpipe), the
+  # same clips, views and output, compared pixel for pixel by packaging/raw_stitch_compare.py (a mean difference of at
+  # most 3 of 255, no channel more than 16 apart); a clip drawn from another frame on each system (one lens on a Mac
+  # whose libmpv cannot stack) is listed, not compared
+  raw-stitch-compare:
+    name: Raw 360° files stitched, macOS against Linux
+    runs-on: ubuntu-24.04
+    needs: [linux, macos]
+    if: ${{ !cancelled() && needs.linux.result != 'skipped' && needs.macos.result != 'skipped' }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: macos-raw-stitch
+          path: raw-stitch/macos
+
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: linux-raw-stitch
+          path: raw-stitch/linux
+
+      - name: The two records compared
+        run: |
+          python3 .github/desktop/packaging/raw_stitch_compare.py raw-stitch/macos/record.json \
+            raw-stitch/linux/record.json --summary "$GITHUB_STEP_SUMMARY"
 
   # The desktop tests on macOS (lots L04 and L05 of the desktop parity plan, 21 November 2026), beside the build: until
   # release 51 they never ran on a Mac, the build job only compiled the app and started it. test/desktop on this arm64

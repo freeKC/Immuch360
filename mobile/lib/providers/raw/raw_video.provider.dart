@@ -64,9 +64,9 @@ bool videoStabilizationSupportedOn({required bool isIOS, required bool isAndroid
     isIOS || (isAndroid && isHorizonOs != null);
 
 /// [videoStabilizationSupportedOn] for this device, and the player of the computers where renderer C draws the 360°
-/// view, Windows with libmpv loaded (lot d2, desktop_stabilization.dart; Linux and macOS play these videos flat, so
-/// their setting and switch stay hidden, and nothing says it stabilises where nothing does). It follows a scope that
-/// overrides the kind of device, as the settings pages of the tests do.
+/// view and stitches raw videos, with libmpv loaded (lot d2, desktop_stabilization.dart: Windows, Linux, and macOS since
+/// media_kit_360 patch 23; where none does, the setting and the switch stay hidden, and nothing says it stabilises
+/// where nothing does). It follows a scope that overrides the kind of device, as the settings pages of the tests do.
 final videoStabilizationSupportedProvider = Provider<bool>((ref) {
   final isHorizonOs = ref.watch(isHorizonOsProvider).valueOrNull;
   return videoStabilizationSupportedOn(
