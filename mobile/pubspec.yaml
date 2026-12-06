@@ -193,26 +193,27 @@ dependency_overrides:
   # desktop build 38; renderer C's 360 view on macOS in Metal, patch 20, desktop parity lot S1; the Spatial 2.5D passes
   # on Linux, patch 21, lot T1; renderer C's stitches of the raw 360 cameras on macOS in Metal, patch 22, lot S2, and
   # their stabilisation there, patch 23, lot S3; the Linux fixes of lot F1, patch 24: the ES 2.0 retry, the frame path
-  # in ProjectionStats; merged by lot M2)
+  # in ProjectionStats; merged by lot M2; with the texts of 1.5.0, its CHANGELOG, README and notes). The tag v1.5.0 is
+  # put on this commit when desktop build 40 is published; the app keeps the commit pin
   media_kit:
     git:
       url: https://github.com/immuch360/media_kit_360
-      ref: dfdcf93d018e8924971967d3f53108893ca66187
+      ref: 4ac1f1fde90e99690492358f0b5efca99eb69d2a
       path: packages/media_kit
   media_kit_libs_linux:
     git:
       url: https://github.com/immuch360/media_kit_360
-      ref: dfdcf93d018e8924971967d3f53108893ca66187
+      ref: 4ac1f1fde90e99690492358f0b5efca99eb69d2a
       path: packages/media_kit_libs_linux
   media_kit_libs_windows_video:
     git:
       url: https://github.com/immuch360/media_kit_360
-      ref: dfdcf93d018e8924971967d3f53108893ca66187
+      ref: 4ac1f1fde90e99690492358f0b5efca99eb69d2a
       path: packages/media_kit_libs_windows_video
   media_kit_video:
     git:
       url: https://github.com/immuch360/media_kit_360
-      ref: dfdcf93d018e8924971967d3f53108893ca66187
+      ref: 4ac1f1fde90e99690492358f0b5efca99eb69d2a
       path: packages/media_kit_video
   # Copy of immich-app/native_video_player at cdf621bdb7edaf996e118a58a48f6441187d79c6, the git ref of the dependency
   # (MIT), with an audio and subtitle track API and the subtitles drawn on Android (see its IMMUCH360-NOTE.md)
