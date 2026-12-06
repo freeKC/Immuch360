@@ -16,12 +16,12 @@
 // - the driver's upscaling turned on as if the probe had found it: asked only of a video the card decodes (d3d11va),
 //   which WARP never does, so the reason is told, the sharper picture stays and the video plays on;
 // - the view gone, the player is given back as the pool gives it: the video's own size, the bilinear scaler, no vf.
-// With --dart-define=IMMUCH360_PICTURE_CARD=dedicated (the Linux and macOS build jobs, desktop parity lot M2, the F1 audit's note 2:
-// the sharper picture is on by default there since lot F1 where the card can afford it), the flat part only: the card
-// is given as a dedicated one (PictureGpu.dedicated, as picture_gpu_of_system.dart reads a lone card of 4 GB on Linux
-// and an Apple chip of a Mac of 16 GB), the setting is never set by the test, so the sharper picture is on by default;
-// on Linux mpv's line about Mesa's software renderer (llvmpipe) is not taken as one, the runner standing in for a card.
-// The driver's upscaling (Windows only) is left out there.
+// With --dart-define=IMMUCH360_PICTURE_CARD=dedicated (the Linux and macOS build jobs, desktop parity lot M2, the F1
+// audit's note 2: the sharper picture is on by default there since lot F1 where the card can afford it), the flat part
+// only: the card is given as a dedicated one (PictureGpu.dedicated, as picture_gpu_of_system.dart reads a lone card of
+// 4 GB on Linux and an Apple chip of a Mac of 16 GB), the setting is never set by the test, so the sharper picture is
+// on by default; on Linux mpv's line about Mesa's software renderer (llvmpipe) is not taken as one, the runner standing
+// in for a card. The driver's upscaling (Windows only) is left out there.
 // Run by:
 //   flutter test integration_test/desktop_video_picture_test.dart -d windows
 //   flutter test integration_test/desktop_video_picture_test.dart -d linux (or macos) \
@@ -105,7 +105,7 @@ void main() {
     if (dedicated) {
       // A card that can afford it: on by default (sharperByDefault), the setting left unset as a new user has it
       MediaKitVideoPlayerController.pictureGpu = () async => PictureGpu.dedicated;
-      DesktopPlayer.softwareRendererLine = (_, __) => false;
+      DesktopPlayer.softwareRendererLine = (_, _) => false;
       // ignore: avoid_print
       print('the card given as dedicated, the setting of the sharper picture not set');
     } else {
@@ -185,7 +185,11 @@ void main() {
       expect(plan.driverOff, DriverOff.decoding, reason: 'on by default, the video not decoded by the card');
       expect(VideoPictureStore.settings.value.driverUpscaling, isNull);
       expect(DriverUpscalingProbe.running.value, isFalse);
-      expect(VideoPictureStore.probe.value, isNull, reason: 'nothing asked of the driver for a video it would not suit');
+      expect(
+        VideoPictureStore.probe.value,
+        isNull,
+        reason: 'nothing asked of the driver for a video it would not suit',
+      );
     } else {
       expect(plan.driverOff, DriverOff.notWindows);
     }
@@ -287,54 +291,54 @@ Future<void> _driverPart(
   DesktopPlayer engine,
   ({int width, int height}) view,
 ) async {
-    // The probe of the driver's upscaling: an answer, and nothing left behind
-    final temporary = Directory.systemTemp.listSync().map((entry) => entry.path).toSet();
-    final probe = await tester.runAsync(() => probeDriverUpscaling('ci-runner'));
-    // ignore: avoid_print
-    print('driver upscaling probe: ${probe?.upscaler?.name ?? 'not offered (${probe?.reason})'}');
-    expect(probe, isNotNull);
-    expect(probe!.key, 'ci-runner');
-    expect(probe.offered || probe.reason != null, isTrue);
-    final left = Directory.systemTemp.listSync().map((entry) => entry.path).where((path) {
-      return !temporary.contains(path) && p.basename(path).startsWith('immuch360-picture-');
-    });
-    expect(left, isEmpty, reason: "the probe's folder is deleted");
+  // The probe of the driver's upscaling: an answer, and nothing left behind
+  final temporary = Directory.systemTemp.listSync().map((entry) => entry.path).toSet();
+  final probe = await tester.runAsync(() => probeDriverUpscaling('ci-runner'));
+  // ignore: avoid_print
+  print('driver upscaling probe: ${probe?.upscaler?.name ?? 'not offered (${probe?.reason})'}');
+  expect(probe, isNotNull);
+  expect(probe!.key, 'ci-runner');
+  expect(probe.offered || probe.reason != null, isTrue);
+  final left = Directory.systemTemp.listSync().map((entry) => entry.path).where((path) {
+    return !temporary.contains(path) && p.basename(path).startsWith('immuch360-picture-');
+  });
+  expect(left, isEmpty, reason: "the probe's folder is deleted");
 
-    // The driver's upscaling turned on, as if the probe had found it on this card: the view's controller asks it only
-    // of a video the card decodes (d3d11va), which WARP never does; the reason is told, the sharper picture stays and
-    // the video plays on
-    VideoPictureStore.probe.value = DriverProbeResult(
-      key: await DriverUpscalingProbe.cardKey(),
-      upscaler: DriverUpscaler.nvidia,
-    );
-    final signals = <DriverSignal>[];
-    final subscription = engine.driverSignals.listen(signals.add);
-    await VideoPictureStore.setDriverUpscaling(true);
-    await _until(
-      tester,
-      () => video.picture.value?.plan.driverOff != DriverOff.setting,
-      'the plan with the driver upscaling on',
-    );
-    await tester.pump(const Duration(seconds: 2));
-    final hwdec = await engine.mpvProperty('hwdec-current');
-    final driverPlan = video.picture.value!.plan;
-    // ignore: avoid_print
-    print(
-      'with the driver upscaling on: $driverPlan, hwdec $hwdec, vf "${await engine.mpvProperty('vf')}", '
-      'mpv said: $signals',
-    );
-    if (hwdec == 'd3d11va') {
-      expect(driverPlan.filter, isNotNull);
-    } else {
-      expect(driverPlan.driverOff, DriverOff.decoding);
-      expect(driverPlan.filter, isNull);
-      expect(await engine.mpvProperty('vf'), isEmpty);
-    }
-    expect(driverPlan.texture, view);
-    expect(engine.hasVideo.value, isTrue, reason: 'the video keeps its picture');
-    final playing = engine.position.value;
-    await tester.pump(const Duration(seconds: 1));
-    expect(engine.position.value, isNot(playing), reason: 'and plays on');
-    await subscription.cancel();
-    await VideoPictureStore.setDriverUpscaling(false);
+  // The driver's upscaling turned on, as if the probe had found it on this card: the view's controller asks it only
+  // of a video the card decodes (d3d11va), which WARP never does; the reason is told, the sharper picture stays and
+  // the video plays on
+  VideoPictureStore.probe.value = DriverProbeResult(
+    key: await DriverUpscalingProbe.cardKey(),
+    upscaler: DriverUpscaler.nvidia,
+  );
+  final signals = <DriverSignal>[];
+  final subscription = engine.driverSignals.listen(signals.add);
+  await VideoPictureStore.setDriverUpscaling(true);
+  await _until(
+    tester,
+    () => video.picture.value?.plan.driverOff != DriverOff.setting,
+    'the plan with the driver upscaling on',
+  );
+  await tester.pump(const Duration(seconds: 2));
+  final hwdec = await engine.mpvProperty('hwdec-current');
+  final driverPlan = video.picture.value!.plan;
+  // ignore: avoid_print
+  print(
+    'with the driver upscaling on: $driverPlan, hwdec $hwdec, vf "${await engine.mpvProperty('vf')}", '
+    'mpv said: $signals',
+  );
+  if (hwdec == 'd3d11va') {
+    expect(driverPlan.filter, isNotNull);
+  } else {
+    expect(driverPlan.driverOff, DriverOff.decoding);
+    expect(driverPlan.filter, isNull);
+    expect(await engine.mpvProperty('vf'), isEmpty);
+  }
+  expect(driverPlan.texture, view);
+  expect(engine.hasVideo.value, isTrue, reason: 'the video keeps its picture');
+  final playing = engine.position.value;
+  await tester.pump(const Duration(seconds: 1));
+  expect(engine.position.value, isNot(playing), reason: 'and plays on');
+  await subscription.cancel();
+  await VideoPictureStore.setDriverUpscaling(false);
 }
