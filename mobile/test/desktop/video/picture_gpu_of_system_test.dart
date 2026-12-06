@@ -82,8 +82,18 @@ void main() {
     });
 
     test('an Intel Mac\'s dedicated card: by its memory, as on Windows; nothing said: unknown', () {
-      const radeon = MetalFacts(name: 'AMD Radeon Pro 5500M', workingSet: 8 * _gib, unifiedMemory: false, apple7: false);
-      const radeon2 = MetalFacts(name: 'AMD Radeon Pro 555X', workingSet: 2 * _gib, unifiedMemory: false, apple7: false);
+      const radeon = MetalFacts(
+        name: 'AMD Radeon Pro 5500M',
+        workingSet: 8 * _gib,
+        unifiedMemory: false,
+        apple7: false,
+      );
+      const radeon2 = MetalFacts(
+        name: 'AMD Radeon Pro 555X',
+        workingSet: 2 * _gib,
+        unifiedMemory: false,
+        apple7: false,
+      );
       expect(pictureGpuOfMetal(radeon), PictureGpu.dedicated);
       expect(pictureGpuOfMetal(radeon2), PictureGpu.integrated);
       expect(pictureGpuOfMetal(null), PictureGpu.unknown);

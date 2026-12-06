@@ -203,8 +203,7 @@ class RememberedRendering {
 }
 
 /// This run of the app, told apart from the earlier ones in what the probe kept (see [tierForVideo]): the process and
-/// the time it first asked, which no later run of the app shares
-@visibleForTesting
+/// the time it first asked, which no later run of the app shares; the tests set another to stand for a later run
 String sphereRendererRun = '$pid-${DateTime.now().microsecondsSinceEpoch}';
 
 /// The renderer settings of this computer, see the top of this file

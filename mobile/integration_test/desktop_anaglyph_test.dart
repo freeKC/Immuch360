@@ -134,7 +134,8 @@ void main() {
                 const Key('anaglyph_painter'),
                 SbsPhotoPainter(image: image, mode: SbsViewMode.anaglyph, eyes: StereoEyes.full),
               ),
-              for (final (index, way) in _ways.values.indexed) boundary(Key('anaglyph_way_$index'), _WayPainter(image, way)),
+              for (final (index, way) in _ways.values.indexed)
+                boundary(Key('anaglyph_way_$index'), _WayPainter(image, way)),
             ],
           ),
         ),

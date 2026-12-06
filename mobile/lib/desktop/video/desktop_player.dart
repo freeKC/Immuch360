@@ -671,6 +671,7 @@ class DesktopPlayer implements PlaybackEngine, PictureEngine {
       _log.fine('The frame path of the video output was not read: $error');
     }
   }
+
   @override
   PicturePlan get appliedPicture => _picture;
 
