@@ -64,7 +64,8 @@ void main() {
   const subtitle =
       'A video smaller than the window is drawn at the size it is shown, with a finer enlargement than a plain stretch. '
       'On by default with a graphics card that has 4 GB or more of memory of its own, or an Apple chip with 16 GB of '
-      'memory or more, up to 4K. Off by default with other graphics chips, where it goes up to 1440 lines.';
+      'memory or more, up to 4K. Off by default with other graphics chips, where it goes up to 1440 lines. Also off by '
+      'default when the processor\'s own graphics may draw the picture instead of the card.';
 
   testWidgets('the sharper picture on by default with a card of its own, with what it does, and turned off', (
     tester,
