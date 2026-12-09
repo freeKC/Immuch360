@@ -876,6 +876,7 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
     stitchGeneration += 1
     let generation = stitchGeneration
     playbackStateChanged()
+    limitStitchBuild(generation)
     Task { @MainActor [weak self] in
       guard let self else { return }
       do {
@@ -910,6 +911,32 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
         self.preparingStitch = false
         self.stitchFailed("\(error)")
       }
+    }
+  }
+
+  /// Seconds the item of a stitched video may take to build. The build only reads the index of the file (a few
+  /// requests over HTTP, whatever the size of the recording): under 3 s in the simulator for a 608 MB X5 file served
+  /// over HTTP. A server whose disk wakes up, or a home server reached from outside, stays well within a minute
+  private static let stitchBuildTimeout: TimeInterval = 60
+
+  /// A build of [generation] still running after stitchBuildTimeout seconds (an asset load that never ends) is
+  /// dropped, and the failure path of a build runs: the next source, or the error message. Only while the app is in
+  /// the foreground: a build that waited in the background gets its time again.
+  private func limitStitchBuild(_ generation: Int) {
+    let limit = Self.stitchBuildTimeout
+    Task { @MainActor [weak self] in
+      try? await Task.sleep(nanoseconds: UInt64(limit * 1_000_000_000))
+      guard let self, generation == self.stitchGeneration, self.preparingStitch, !self.closing, !self.failed else {
+        return
+      }
+      guard UIApplication.shared.applicationState == .active else {
+        self.limitStitchBuild(generation)
+        return
+      }
+      // The build still running is dropped whenever it ends: its generation is no longer the current one
+      self.stitchGeneration += 1
+      self.preparingStitch = false
+      self.stitchFailed("the stitched video did not load within \(Int(limit)) s")
     }
   }
 
