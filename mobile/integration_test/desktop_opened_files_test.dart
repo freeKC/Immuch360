@@ -66,7 +66,13 @@ void main() {
     }
     await EasyLocalization.ensureInitialized();
     final (dataController, apiService) = await Bootstrap.initDomain();
+    // The app catches every error for its logs; the test framework needs its own handler back, or a failed expectation
+    // leaves the test hanging
+    final onFlutterError = FlutterError.onError;
+    final onPlatformError = ui.PlatformDispatcher.instance.onError;
     await app.initApp();
+    FlutterError.onError = onFlutterError;
+    ui.PlatformDispatcher.instance.onError = onPlatformError;
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -91,11 +97,13 @@ void main() {
     }
     expect(page, findsOneWidget, reason: 'the files given open on their page');
 
+    // The tiles in the window (the rows below it are built as they scroll in); Control A below counts every file
     final tiles = find.byType(ThumbnailTile);
-    for (var i = 0; i < 300 && tiles.evaluate().length < colors.length; i++) {
+    for (var i = 0; i < 300 && tiles.evaluate().isEmpty; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(tiles, findsNWidgets(colors.length), reason: 'every photo given, the text file left out');
+    expect(tiles, findsWidgets, reason: 'the photos given show');
+    debugPrint('Tiles built: ${tiles.evaluate().length}');
     final t = tester.element(page).t;
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
@@ -105,7 +113,7 @@ void main() {
     for (var i = 0; i < 100 && selected.evaluate().isEmpty; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(selected, findsOneWidget, reason: 'Control A selects every file of the batch');
+    expect(selected, findsOneWidget, reason: 'Control A selects every photo given, the text file left out');
     final upload = find.text(t.upload_to_immich(count: colors.length));
     for (var i = 0; i < 50 && upload.evaluate().isEmpty; i++) {
       await tester.pump(const Duration(milliseconds: 100));

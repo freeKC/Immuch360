@@ -1078,7 +1078,7 @@ jobs:
       - name: The selection of the files opened with the program in a built app (xvfb)
         if: ${{ !cancelled() }}
         working-directory: mobile
-        timeout-minutes: 25
+        timeout-minutes: 15
         run: |
           xvfb-run -a -s "-screen 0 1280x800x24" \
             mise exec -- flutter test integration_test/desktop_opened_files_test.dart -d linux --reporter expanded
@@ -1826,7 +1826,8 @@ jobs:
           curl -sSfL --retry 3 -o "$work/ffmpeg.zip" \
             https://github.com/immuch360/libmpv-builds/releases/download/ffmpeg-lgpl-20261118-9/Immuch360-ffmpeg-9.0.2-2-windows-x64.zip
           echo "7b76b85a6dde6e2e9d7ad84ec695c033e9151578297167b21482591770d14a5e  $work/ffmpeg.zip" | sha256sum -c -
-          (cd "$work/ffmpeg" && unzip -q ../ffmpeg.zip)
+          # Python's zipfile: the Git Bash of the windows-2022 image of 7 Dec 2026 (20261207) has no unzip
+          python -m zipfile -e "$(cygpath -w "$work/ffmpeg.zip")" "$(cygpath -w "$work/ffmpeg")"
           python ../.github/desktop/ai/video3d_ci_clip.py make "$(cygpath -w "$work/ffmpeg/bin/ffmpeg.exe")" "$(cygpath -w "$work/clip.mkv")"
           IMMUCH360_VIDEO3D_ARGS="$(python - "$(cygpath -w "$work")" "$ORT_LIB" "$(cygpath -w "$PWD/test/fixtures/ai_immersive/tiny_vda.onnx")" <<'PY'
           import json, os, sys
