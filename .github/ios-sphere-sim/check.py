@@ -4,9 +4,10 @@ OUT_DIR (the app's standard output, its system log and the screenshots). Exit 1 
   b-vc-x5small-http, d2-vc-x5small-file  the stitched X5 copy (1024 x 1024) in the app's player: within 6 s of the
                                           presentation the compositor has given frames, no "no stitched frame" failure
                                           at any time, and the screenshot 6 s after the launch is not over 95 % white
-  a-vc-x5-http                           the full X5 file: the compositor has given frames during the case, and the
-                                          screenshot at 10 s is not over 95 % white (the simulator's software decoder
-                                          may then fall behind: a message after the first frames is not a failure)
+  a-vc-x5-http                           the full X5 file: the compositor has given frames during the case (the
+                                          audit's remark: a sphere that is not white no longer proves a drawing); the
+                                          white share at 10 s and the message are reported only (below the table): the
+                                          simulator's software decoder falls behind on two 3840 x 3840 streams
   c-vc-equirect-http                     regression, an equirectangular video: not over 95 % white at 6 s
   r-vc-equirect-fallback                 an original that cannot open and its fallback stream: the player switched to
                                           the fallback, and the screenshot at 10 s is not over 95 % white
@@ -35,6 +36,8 @@ WHITE_LIMIT = 0.95
 # SphericalVideoViewController.stitchBuildTimeout
 STITCH_BUILD_LIMIT = 60
 results = []
+# Facts written under the table, not asserted
+INFO = []
 
 
 def white_share(path):
@@ -131,7 +134,16 @@ def full_x5_case(case):
     counts = [count for _, text in ticks(lines) if (count := frames_of(text)) is not None]
     check(case, 'compositor frames > 0 during the case', max(counts, default=0) > 0,
           f'{max(counts, default=0)} at most over the case')
-    screenshot_check(case, 10)
+    # Reported, not asserted: after its first frames the simulator's software decoder falls behind on two 3840 x 3840
+    # streams, the player moves to the composition, which may give no frame (the sphere of a player whose item gives
+    # no frame is drawn white) until the watchdog shows the message, so the share at 10 s depends on that timing
+    # (93.6 % on iOS 18.6 in run 48320337164, with the message in its box over a white sphere)
+    path = os.path.join(OUT, f'{case}-10s.png')
+    shown = [text for _, text in ticks(lines) if 'errorLabel shown' in text]
+    INFO.append(f'{case}: screenshot at 10 s {white_share(path):.1%} white' if os.path.exists(path) else
+                f'{case}: no screenshot at 10 s')
+    INFO.append(f'{case}: ' + ('the error message shown during the case (the simulator\'s decoder)' if shown else
+                               'no error message during the case'))
 
 
 def switch_case(case):
@@ -231,6 +243,8 @@ def main():
     report = ['| Case | Check | Result | Detail |', '| --- | --- | --- | --- |']
     for case, name, ok, detail in results:
         report.append(f'| {case} | {name} | {"pass" if ok else "FAIL"} | {detail} |')
+    report.append('')
+    report += [f'- {line}' for line in INFO]
     report.append('')
     report.append('SceneKit "Could not get pixel buffer" lines per case: '
                   + ', '.join(f'{case} {pixel_buffer_errors(case)}' for case in cases))
