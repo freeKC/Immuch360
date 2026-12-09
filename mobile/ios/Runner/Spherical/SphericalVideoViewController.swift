@@ -95,6 +95,8 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
   private let playPauseButton = UIButton(type: .system)
   private let spinner = UIActivityIndicatorView(style: .large)
   private let errorLabel = UILabel()
+  // The dark box behind the error label: the sphere may be white or light where the message shows
+  private let errorView = UIView()
   private let messageView = UIView()
   private let messageLabel = UILabel()
   private let bufferingIndicator: BufferingIndicator
@@ -663,6 +665,7 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
     spinner.stopAnimating()
     bufferingIndicator.stop()
     errorLabel.isHidden = false
+    errorView.isHidden = false
     playPauseButton.isHidden = true
     setControlsVisible(true)
   }
@@ -739,7 +742,9 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
     // SceneKit draws the current frame of the player straight onto the sphere: no SpriteKit scene in between, so no
     // vertical flip to undo
     let material = videoMaterial
-    material.diffuse.contents = player
+    // Black until the player has an item (the stitched item of a raw video is built after this): a player without an
+    // item is drawn white. install gives the material the player once the item is in, see bindPlayerToSphere
+    material.diffuse.contents = player.currentItem == nil ? UIColor.black : player
     material.lightingModel = .constant
     material.isDoubleSided = true
     // Clamped, an edge of the frame does not blend with the opposite one, the other eye of a stereoscopic video
@@ -1640,6 +1645,9 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
 
   private func setUpControls() {
     spinner.color = .white
+    // On a dark disc, so that it shows on a white or light sphere too
+    spinner.backgroundColor = UIColor(white: 0, alpha: 0.45)
+    spinner.layer.cornerRadius = 32
     spinner.hidesWhenStopped = true
     spinner.translatesAutoresizingMaskIntoConstraints = false
     spinner.startAnimating()
@@ -1652,7 +1660,12 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
     errorLabel.numberOfLines = 0
     errorLabel.isHidden = true
     errorLabel.translatesAutoresizingMaskIntoConstraints = false
-    view.addSubview(errorLabel)
+    errorView.backgroundColor = UIColor(white: 0, alpha: 0.6)
+    errorView.layer.cornerRadius = 8
+    errorView.isHidden = true
+    errorView.translatesAutoresizingMaskIntoConstraints = false
+    errorView.addSubview(errorLabel)
+    view.addSubview(errorView)
 
     configure(playPauseButton, symbol: "play.fill", pointSize: 28, action: #selector(playPauseTapped))
     playPauseButton.accessibilityLabel = "Play"
@@ -1751,10 +1764,18 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
     NSLayoutConstraint.activate([
       spinner.centerXAnchor.constraint(equalTo: view.centerXAnchor),
       spinner.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+      spinner.widthAnchor.constraint(equalToConstant: 64),
+      spinner.heightAnchor.constraint(equalToConstant: 64),
 
-      errorLabel.centerYAnchor.constraint(equalTo: view.centerYAnchor),
-      errorLabel.leadingAnchor.constraint(equalTo: safeArea.leadingAnchor, constant: 32),
-      errorLabel.trailingAnchor.constraint(equalTo: safeArea.trailingAnchor, constant: -32),
+      errorView.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+      errorView.centerXAnchor.constraint(equalTo: safeArea.centerXAnchor),
+      errorView.leadingAnchor.constraint(greaterThanOrEqualTo: safeArea.leadingAnchor, constant: 32),
+      errorView.trailingAnchor.constraint(lessThanOrEqualTo: safeArea.trailingAnchor, constant: -32),
+
+      errorLabel.topAnchor.constraint(equalTo: errorView.topAnchor, constant: 12),
+      errorLabel.bottomAnchor.constraint(equalTo: errorView.bottomAnchor, constant: -12),
+      errorLabel.leadingAnchor.constraint(equalTo: errorView.leadingAnchor, constant: 16),
+      errorLabel.trailingAnchor.constraint(equalTo: errorView.trailingAnchor, constant: -16),
 
       playPauseButton.centerXAnchor.constraint(equalTo: safeArea.centerXAnchor),
       playPauseButton.bottomAnchor.constraint(equalTo: safeArea.bottomAnchor, constant: -24),
