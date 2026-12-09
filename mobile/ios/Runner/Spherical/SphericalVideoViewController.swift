@@ -410,6 +410,7 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
     // The item replaced, if any, tells nothing more
     detachItem()
     player.replaceCurrentItem(with: item)
+    bindPlayerToSphere()
 
     statusObservation = item.observe(\.status, options: [.new]) { [weak self] observed, _ in
       let status = observed.status
@@ -458,6 +459,18 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
         }
       }
     }
+  }
+
+  /// Gives the sphere the player again once it has a new item. SceneKit takes the frames of the item the player has
+  /// when the material gets it, and never those of an item the player gets later: the sphere would stay white (the
+  /// look of a material without a picture) and AVFoundation would never ask the stitch compositor for a frame (issue
+  /// 28). Giving the same player again is not enough, the material must let go of it first. The stitched item is
+  /// built after the scene is set up, and the fallback stream replaces the original there, so every late item comes
+  /// through here. Before setUpScene the material has no contents yet: it gets the player there.
+  private func bindPlayerToSphere() {
+    guard videoMaterial.diffuse.contents != nil else { return }
+    videoMaterial.diffuse.contents = nil
+    videoMaterial.diffuse.contents = player
   }
 
   /// Local files play as they are, those with the extension of a raw camera file as MP4 (see [rawFileAsset]). Server
@@ -1076,7 +1089,8 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
 
   /// Whether the player has tried to play [item] for stitchFrameTimeout seconds while the compositor's frame count
   /// ([frames]) stayed the same: a lens track AVFoundation never decodes, or SceneKit never pulling the composed
-  /// frames, leaves the spinner or a black sphere with the player waiting or even playing. The clock only runs while
+  /// frames, leaves the spinner or a white sphere (SceneKit's look for a player it gets no frame from, see
+  /// [bindPlayerToSphere]) with the player waiting or even playing. The clock only runs while
   /// the item is ready, the user wants it to play and the player does (not paused by the user, the end or the
   /// background), the app is in the foreground and enough media is loaded, so that a slow network is not taken for a
   /// failure.
