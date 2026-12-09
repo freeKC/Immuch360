@@ -59,7 +59,10 @@ class OpenedFilesPage extends StatelessWidget {
         ],
         child: DesktopTimelineMenu(
           entries: openedFilesMenu,
-          child: Timeline(appBar: MesmerizingSliverAppBar(title: title), bottomSheet: const OpenedFilesBottomSheet()),
+          child: Timeline(
+            appBar: MesmerizingSliverAppBar(title: title),
+            bottomSheet: const OpenedFilesBottomSheet(),
+          ),
         ),
       );
     },

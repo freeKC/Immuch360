@@ -90,7 +90,9 @@ void main() {
             : mp4Bytes(width: 2880, height: 2880, durationMs: 1000),
       );
     }
-    final batch = await readOpenedPaths([folder.path], ids: (paths) async => {for (final path in paths) path: 'o-$path'});
+    final batch = await readOpenedPaths([
+      folder.path,
+    ], ids: (paths) async => {for (final path in paths) path: 'o-$path'});
     OpenedFiles.remember(batch.files);
     expect([for (final file in batch.files) file.asset.name], names);
 
@@ -127,6 +129,9 @@ void main() {
     expect(sent..sort(), [...names]..sort(), reason: 'each file once');
     String idOf(String name) => batch.files.firstWhere((file) => file.asset.name == name).asset.id;
     expect(failed, {idOf('IMG_2.jpg'): 'refused'});
-    expect(succeeded.toSet(), {for (final name in names) if (name != 'IMG_2.jpg') idOf(name)});
+    expect(succeeded.toSet(), {
+      for (final name in names)
+        if (name != 'IMG_2.jpg') idOf(name),
+    });
   });
 }

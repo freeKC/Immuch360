@@ -111,8 +111,11 @@ void main() {
     await context.dispose();
   });
 
+  /// A second of frames: the header of the page animates its pictures without end, which pumpAndSettle would wait for
   Future<void> settle(WidgetTester tester) async {
-    await tester.pumpAndSettle();
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     tester.takeException();
   }
 
@@ -222,7 +225,11 @@ void main() {
     expect(selected(tester), {'p1', 'p3', 'p4', 'p7'}, reason: 'and adds');
     expect(router.current.name, 'Opened');
     expect(find.text(t.selected_count(count: 4)), findsOneWidget, reason: '"4 selected" in the bar');
-    expect(find.byIcon(Icons.check_circle_rounded), findsNWidgets(4), reason: 'the check of each selected tile');
+    final checks = find
+        .byIcon(Icons.check_circle_rounded)
+        .evaluate()
+        .where((element) => element.findAncestorWidgetOfExactType<Opacity>()?.opacity == 1);
+    expect(checks, hasLength(4), reason: 'the check shows on each selected tile');
     debugDefaultTargetPlatformOverride = null;
   });
 
@@ -261,7 +268,13 @@ void main() {
       'the server is not known to hold; then Share and Copy; nothing that deletes, moves or renames, no AI entry', (
     tester,
   ) async {
-    await pumpPage(tester, files: [..._photos(3), _file('sent.jpg', remoteId: 'r-sent')]);
+    await pumpPage(
+      tester,
+      files: [
+        ..._photos(3),
+        _file('sent.jpg', remoteId: 'r-sent'),
+      ],
+    );
 
     await withShortcut(tester, LogicalKeyboardKey.keyA);
     await settle(tester);
@@ -271,13 +284,7 @@ void main() {
     await rightClick(tester, tile(1));
     await settle(tester);
     expect(selected(tester), {'p0', 'p1', 'p2', 'sent'}, reason: 'a right click on the selection keeps it');
-    expect(menuLabels(tester), [
-      t.upload_to_immich(count: 3),
-      t.share,
-      t.desktop_copy,
-      t.select_all,
-      t.unselect_all,
-    ]);
+    expect(menuLabels(tester), [t.upload_to_immich(count: 3), t.share, t.desktop_copy, t.select_all, t.unselect_all]);
     expect(find.byKey(const Key('desktop_selection_upload')), findsOneWidget);
     expect(find.byType(DesktopMakeImmersiveButton), findsNothing, reason: 'the AI entries write new files');
     expect(find.byType(DesktopEnhanceButton), findsNothing);
