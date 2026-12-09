@@ -1022,6 +1022,11 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
     // A late failure of the item left behind must not move to yet another source
     detachItem()
     player.replaceCurrentItem(with: nil)
+    // The material still has the player, which is drawn white without an item: black until install gives it the next
+    // item, as before the first one (setUpScene)
+    if videoMaterial.diffuse.contents != nil {
+      videoMaterial.diffuse.contents = UIColor.black
+    }
     stitchItem = nil
     if next == .transcoded {
       showMessage(
