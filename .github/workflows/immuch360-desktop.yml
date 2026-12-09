@@ -458,6 +458,7 @@ jobs:
           mise exec -- dart format --output=none --set-exit-if-changed lib/desktop lib/main_desktop.dart \
             test/desktop integration_test/desktop_smoke_test.dart integration_test/desktop_clipboard_test.dart \
             integration_test/desktop_share_test.dart integration_test/desktop_spherical_linux_test.dart \
+            integration_test/desktop_opened_files_test.dart \
             packages/flutter_secure_storage_windows \
             packages/immuch_sbs_codec packages/immuch_head_tracker/lib packages/immuch_head_tracker/hook
 
@@ -1068,6 +1069,19 @@ jobs:
         run: |
           xvfb-run -a -s "-screen 0 1280x800x24" \
             mise exec -- flutter test integration_test/desktop_clipboard_test.dart -d linux --reporter expanded
+
+      # The page of the files opened with the program in a debug app on a virtual screen (lib/desktop/files): the app
+      # started with six photos and a text file on its command line, as it receives files dropped on it, then "Use
+      # without a server"; the photos open on their page, Control A selects the six, "Upload to Immich (6)" is offered
+      # (the page told a server takes its files; none is asked), Escape ends the selection. Run after a failed test
+      # above too
+      - name: The selection of the files opened with the program in a built app (xvfb)
+        if: ${{ !cancelled() }}
+        working-directory: mobile
+        timeout-minutes: 25
+        run: |
+          xvfb-run -a -s "-screen 0 1280x800x24" \
+            mise exec -- flutter test integration_test/desktop_opened_files_test.dart -d linux --reporter expanded
 
       # The 360° player route on Linux (issue 26): renderer C of media_kit_360 (its patch 19) in a debug app on a
       # virtual screen with Mesa's software renderer, on the libmpv of Ubuntu 22.04 (mpv 0.34). The clip's colour is its

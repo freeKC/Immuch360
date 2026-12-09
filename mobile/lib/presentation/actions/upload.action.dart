@@ -44,32 +44,43 @@ class UploadAction extends AssetActionBuilder {
     );
   }
 
-  Future<void> _upload(BuildContext context, WidgetRef ref, List<LocalAsset> assets) async {
-    try {
-      if (!showProgress) {
-        await uploadAssets(context, ref, assets);
-        return;
-      }
+  Future<void> _upload(BuildContext context, WidgetRef ref, List<LocalAsset> assets) =>
+      uploadAssetsToImmich(context, ref, assets, showProgress: showProgress);
+}
 
-      // The dialog is not awaited: it stays up while the upload runs and is
-      // dismissed below, unless the user cancelled it themselves first
-      var isDialogOpen = true;
-      unawaited(
-        showDialog<void>(
-          context: context,
-          barrierDismissible: false,
-          builder: (_) => const _UploadProgressDialog(),
-        ).whenComplete(() => isDialogOpen = false),
-      );
-
+/// Sends [assets] as "Upload to Immich" does: behind its progress dialog when [showProgress] (the viewer), its error
+/// message at the end when one failed. Immuch360 Desktop: also the action of a selection on the page of the files opened
+/// with the program (lib/desktop/files/opened_files_actions.dart).
+Future<void> uploadAssetsToImmich(
+  BuildContext context,
+  WidgetRef ref,
+  List<LocalAsset> assets, {
+  required bool showProgress,
+}) async {
+  try {
+    if (!showProgress) {
       await uploadAssets(context, ref, assets);
-
-      if (isDialogOpen && context.mounted) {
-        Navigator.of(context, rootNavigator: true).pop();
-      }
-    } catch (error, stack) {
-      handleError(error, stack: stack, description: "Failed to upload the assets");
+      return;
     }
+
+    // The dialog is not awaited: it stays up while the upload runs and is
+    // dismissed below, unless the user cancelled it themselves first
+    var isDialogOpen = true;
+    unawaited(
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => const _UploadProgressDialog(),
+      ).whenComplete(() => isDialogOpen = false),
+    );
+
+    await uploadAssets(context, ref, assets);
+
+    if (isDialogOpen && context.mounted) {
+      Navigator.of(context, rootNavigator: true).pop();
+    }
+  } catch (error, stack) {
+    handleError(error, stack: stack, description: "Failed to upload the assets");
   }
 }
 
