@@ -1,0 +1,126 @@
+#!/bin/bash
+# The 360° player tests in the iOS simulator (issue 28): runs each case in the simulator and keeps the app's output,
+# the requests the server saw, the system log lines of the app and its screenshots (3, 6, 10, 16 and 25 s after the
+# launch, 40 s too with LONG, or the times of SHOTS). The workflow immuch360-ios-sphere-sim.yml runs the cases of
+# CASES; the scene and probe cases stay for the investigation of a new fault.
+# Usage: run.sh APP MEDIA_DIR OUT_DIR
+set -uo pipefail
+app="$1"
+media="$2"
+out="$3"
+here=$(cd "$(dirname "$0")" && pwd)
+mkdir -p "$out"
+bundle=app.immuch360.issue28harness
+token=issue28
+
+python3 "$here/serve.py" "$media" 8099 "$token" "$out/server.log" &
+server=$!
+sleep 1
+
+runtime=$(xcrun simctl list runtimes -j | python3 -c '
+import json, sys
+runtimes = [r for r in json.load(sys.stdin)["runtimes"] if r.get("isAvailable") and r["platform"] == "iOS"]
+wanted = sys.argv[1] if len(sys.argv) > 1 else ""
+runtimes = [r for r in runtimes if r["version"].startswith(wanted)] or runtimes
+print(sorted(runtimes, key=lambda r: [int(x) for x in r["version"].split(".")])[-1]["identifier"])' "${RUNTIME:-}")
+devtype=$(xcrun simctl list devicetypes -j | python3 -c '
+import json, sys
+types = json.load(sys.stdin)["devicetypes"]
+names = [d["identifier"] for d in types if d["name"] in ("iPhone 14", "iPhone 15", "iPhone 16")]
+names += [d["identifier"] for d in types if d["name"].startswith("iPhone")]
+print(names[0])')
+echo "runtime $runtime, device $devtype" | tee "$out/device.txt"
+wanted="${RUNTIME:-}"
+case "$runtime" in
+  *"iOS-${wanted//./-}") ;;
+  *) [ -n "$wanted" ] && echo "::warning::no iOS $wanted simulator runtime on this image: the cases run on $runtime" ;;
+esac
+dev=$(xcrun simctl create i28 "$devtype" "$runtime")
+xcrun simctl boot "$dev"
+xcrun simctl bootstatus "$dev" -b > /dev/null
+xcrun simctl install "$dev" "$app"
+data=$(xcrun simctl get_app_container "$dev" "$bundle" data)
+mkdir -p "$data/Documents"
+cp "$media/x5.insv" "$data/Documents/VID_20250416_143628_00_005.insv"
+cp "$media/x5-1024.insv" "$data/Documents/x5-1024.insv"
+fileX5="file://$data/Documents/VID_20250416_143628_00_005.insv"
+fileSmall="file://$data/Documents/x5-1024.insv"
+server_url=http://127.0.0.1:8099/api/assets
+# A first launch of the app is slow in a new simulator (about 45 s in run 48276372181): one launch before the cases
+xcrun simctl launch "$dev" "$bundle" -mode none > /dev/null
+sleep 20
+xcrun simctl terminate "$dev" "$bundle" > /dev/null 2>&1
+
+run_case() {
+  local name="$1"
+  shift
+  echo "== $name: $*" | tee -a "$out/cases.txt"
+  echo "== $name" >> "$out/server.log"
+  xcrun simctl spawn "$dev" log stream --style compact --level debug --predicate 'process == "I28Harness"' \
+    > "$out/$name.syslog" 2>&1 &
+  local logger=$!
+  xcrun simctl launch --terminate-running-process --stdout="$out/$name.out" --stderr="$out/$name.err" \
+    "$dev" "$bundle" -cookie "$token" "$@" > /dev/null
+  local t=0
+  for at in ${SHOTS:-3 6 10 16 25 ${LONG:+40}}; do
+    sleep $((at - t))
+    t=$at
+    xcrun simctl io "$dev" screenshot "$out/$name-$(printf %02d $at)s.png" > /dev/null 2>&1
+    echo "$name screenshot at $at s after the launch returned, $(date +%T)" >> "$out/cases.txt"
+  done
+  xcrun simctl terminate "$dev" "$bundle" > /dev/null 2>&1
+  sleep 1
+  kill "$logger" 2> /dev/null
+  wait "$logger" 2> /dev/null
+}
+
+cases="${CASES:-all}"
+want() { [ "$cases" = all ] || [[ " $cases " == *" $1 "* ]]; }
+
+# A case thrown away first: in run 48279409926 the launch of the first case returned about 24 s after the app started
+want z-warm && run_case z-warm -mode scene -order early -item plain -url "$server_url/equirect.mp4/original"
+# The report: a real X5 file of the server, its original opened by the player with the JSON of the Dart side
+want a-vc-x5-http && LONG=1 run_case a-vc-x5-http -mode vc -projection x5 -url "$server_url/x5.insv/original"
+# Neighbours: the same tracks scaled to 1024, the same file from the disk, an equirectangular video of the server
+want b-vc-x5small-http && run_case b-vc-x5small-http -mode vc -projection x5 -url "$server_url/x5-1024.insv/original"
+want c-vc-equirect-http && run_case c-vc-equirect-http -mode vc -projection none -url "$server_url/equirect.mp4/original"
+want d-vc-x5-file && LONG=1 run_case d-vc-x5-file -mode vc -projection x5 -url "$fileX5"
+want d2-vc-x5small-file && run_case d2-vc-x5small-file -mode vc -projection x5 -url "$fileSmall"
+# The compositor alone, its frames read without SceneKit
+want e-probe-x5-http && run_case e-probe-x5-http -mode probe -projection x5 -url "$server_url/x5.insv/original"
+want f-probe-x5small-http && run_case f-probe-x5small-http -mode probe -projection x5 -url "$server_url/x5-1024.insv/original"
+# SceneKit alone: a player without an item, items given before or after the material
+want g-scene-noitem && run_case g-scene-noitem -mode scene -order none -item plain -url "$server_url/equirect.mp4/original"
+want h-scene-early-plain && run_case h-scene-early-plain -mode scene -order early -item plain -url "$server_url/equirect.mp4/original"
+want i-scene-late-plain && run_case i-scene-late-plain -mode scene -order late -item plain -url "$server_url/equirect.mp4/original"
+want j-scene-early-stitched && run_case j-scene-early-stitched -mode scene -order early -item stitched -projection x5 -url "$server_url/x5-1024.insv/original"
+want k-scene-late-stitched && run_case k-scene-late-stitched -mode scene -order late -item stitched -projection x5 -url "$server_url/x5-1024.insv/original"
+# The experiment: the same late items, the material given the player again once it has its item
+want l-scene-rebind-plain && run_case l-scene-rebind-plain -mode scene -order late-rebind -item plain -url "$server_url/equirect.mp4/original"
+want m-scene-rebind-stitched && run_case m-scene-rebind-stitched -mode scene -order late-rebind -item stitched -projection x5 -url "$server_url/x5-1024.insv/original"
+
+# Run 3: the late item of the full X5 file over HTTP, and later items of the scaled one
+want n-scene-late-stitched-x5 && run_case n-scene-late-stitched-x5 -mode scene -order late -item stitched -projection x5 -url "$server_url/x5.insv/original"
+want o-scene-late05-stitched && run_case o-scene-late05-stitched -mode scene -order late -delay 0.5 -item stitched -projection x5 -url "$server_url/x5-1024.insv/original"
+want p-scene-late6-stitched && run_case p-scene-late6-stitched -mode scene -order late -delay 6 -item stitched -projection x5 -url "$server_url/x5-1024.insv/original"
+want q-scene-early-stitched-x5 && run_case q-scene-early-stitched-x5 -mode scene -order early -item stitched -projection x5 -url "$server_url/x5.insv/original"
+
+# Issue 28 fix: an equirectangular original AVFoundation cannot open (application/octet-stream, no extension), with a
+# working fallback stream: the player switches to it after the scene exists (switchToFallback, a late item)
+want r-vc-equirect-fallback && run_case r-vc-equirect-fallback -mode vc -projection none \
+  -url "$server_url/octet-equirect.mp4/original" -fallback "$server_url/equirect.mp4/original"
+
+# Issue 28, between two sources: once the stitched side by side copy draws, the server holds every new request for 15 s
+# and the item fails as on a dropped network; the player moves to the transcoded stream, whose build waits for the
+# server (switchStitch). Side by side: one lens track, so no "lens track is not decoded" switch of its own first
+want s-vc-sbs-switch && LONG=1 run_case s-vc-sbs-switch -mode vc -projection x5sbs \
+  -url "$server_url/x5-sbs.insv/original" -fallback "$server_url/x5-sbs-transcoded.mp4/original" -switchAfter 2 -hold 15
+# Issue 28, a load that never ends: the server answers the headers, then one byte every two seconds. The build of the
+# stitched item is given its time limit, then the next source, then the message
+want h-vc-x5small-stall && SHOTS="10 30 70 100 140" run_case h-vc-x5small-stall -mode vc -projection x5 \
+  -url "$server_url/stall-x5-1024.insv/original"
+
+xcrun simctl shutdown "$dev" > /dev/null 2>&1
+xcrun simctl delete "$dev" > /dev/null 2>&1
+kill "$server" 2> /dev/null
+ls -la "$out"

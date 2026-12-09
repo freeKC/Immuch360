@@ -1,0 +1,104 @@
+name: Immuch360 iOS 360° player in the simulator
+
+# The 360° player of the iOS app (mobile/ios/Runner/Spherical, SphericalVideoViewController) in the iOS simulator of a
+# free macOS runner, without a phone: its own Swift and Metal files, copied from the commit under test into a small
+# harness app (.github/ios-sphere-sim), open a real Insta360 X5 raw recording served the way an Immich server serves an
+# original, beside neighbouring cases, then check.py asserts what the sphere shows (issue 28: a raw video stitched by
+# the app stayed white because SceneKit never took the item given to the player after the scene). The cases: the
+# stitched X5 copy over HTTP and from a file (compositor frames within 6 s, never white), the full X5 file (frames, not
+# white), an equirectangular video, an original that cannot open and its fallback stream, the sphere between two
+# sources of a stitched video (not white while the next one is built), and a load that never ends (its time limit,
+# then the message). The X5 sample is downloaded at run time from its public source (media.sh): if it goes away the
+# run fails and says so. Runs on a push that changes the player or this test, and by hand. It builds code that may come
+# from branches, so it reads the repository only, keeps no token in the checkout and uses no secret, under the rules of
+# .github/desktop/check_workflow.py (check_workflow.py --workflow .github/workflows/immuch360-ios-sphere-sim.yml).
+
+on:
+  push:
+    # Branches only: a tag push would run it too (paths are not read for tags)
+    branches: ['**']
+    paths:
+      - 'mobile/ios/Runner/Spherical/**'
+      - 'mobile/ios/Runner/Core/RawStitchSpec.swift'
+      - 'mobile/ios/Runner/Core/RawProjection.swift'
+      - 'mobile/ios/Runner/Core/DualFisheyeCalibration.swift'
+      - 'mobile/ios/Runner/Core/AudioTrackChooser.swift'
+      - 'mobile/ios/Runner/Core/BufferingIndicator.swift'
+      - 'mobile/ios/Runner/Core/VideoDecoderApiImpl.swift'
+      - '.github/ios-sphere-sim/**'
+      - '.github/workflows/immuch360-ios-sphere-sim.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sphere:
+    name: 360° player in the iOS ${{ matrix.runtime }} simulator
+    # The standard free image (Apple silicon); both runtimes are on it (runner image macos-15-arm64 20261130). Without
+    # one of them, run.sh warns and runs the cases on the newest iOS runtime of the image
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime: ['26.2', '18.6']
+    timeout-minutes: 60
+    env:
+      XCODE_VERSION: '26.3'
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      HOMEBREW_NO_INSTALL_CLEANUP: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Xcode
+        run: |
+          xcode="/Applications/Xcode_$XCODE_VERSION.app"
+          if [ ! -d "$xcode" ]; then
+            echo "::error::No Xcode $XCODE_VERSION on this runner image: set XCODE_VERSION to one its readme lists"
+            ls /Applications | grep "^Xcode" || true
+            exit 1
+          fi
+          sudo xcode-select -s "$xcode/Contents/Developer"
+          xcodebuild -version
+          xcrun simctl list runtimes
+
+      - name: Metal toolchain
+        run: xcodebuild -downloadComponent MetalToolchain || echo "no separate Metal toolchain for this Xcode"
+
+      - name: Harness app
+        run: bash .github/ios-sphere-sim/build.sh "$RUNNER_TEMP/build" .github/ios-sphere-sim/x5.json .github/ios-sphere-sim/x5sbs.json
+
+      - name: ffmpeg
+        run: brew install ffmpeg > /dev/null && ffmpeg -version | head -1
+
+      - name: Media (the X5 sample from its public source)
+        run: |
+          bash .github/ios-sphere-sim/media.sh "$RUNNER_TEMP/media"
+          python3 .github/ios-sphere-sim/tkhd_walker.py "$RUNNER_TEMP"/media/*
+
+      - name: Cases in the simulator
+        env:
+          CASES: z-warm b-vc-x5small-http d2-vc-x5small-file c-vc-equirect-http r-vc-equirect-fallback a-vc-x5-http s-vc-sbs-switch h-vc-x5small-stall
+          RUNTIME: ${{ matrix.runtime }}
+        run: bash .github/ios-sphere-sim/run.sh "$RUNNER_TEMP/build/I28Harness.app" "$RUNNER_TEMP/media" "$RUNNER_TEMP/out"
+
+      - name: Checks
+        env:
+          RUNTIME: ${{ matrix.runtime }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet pillow
+          "$RUNNER_TEMP/venv/bin/python" .github/ios-sphere-sim/check.py "$RUNNER_TEMP/out"
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: ios-sphere-sim-${{ matrix.runtime }}
+          path: ${{ runner.temp }}/out
+          retention-days: 7
