@@ -22,12 +22,20 @@ import 'package:immich_mobile/domain/services/local_panorama.service.dart';
 import 'package:immich_mobile/domain/services/timeline.service.dart';
 import 'package:immich_mobile/generated/codegen_loader.g.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/timeline.widget.dart';
+import 'package:immich_mobile/providers/infrastructure/readonly_mode.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/settings.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/timeline.provider.dart';
 import 'package:immich_mobile/routing/app_navigation_observer.dart';
 import 'package:mocktail/mocktail.dart';
 
 class _MockTimelineFactory extends Mock implements TimelineFactory {}
+
+/// The read only mode of the app off: the page follows it as the library does (its tests are
+/// opened_files_selection_test.dart)
+class _NotReadOnly extends ReadOnlyModeNotifier {
+  @override
+  bool build() => false;
+}
 
 OpenedFile _photo(String name) => OpenedFile(
   file: LibraryFile(
@@ -110,6 +118,7 @@ void main() {
             overrides: [
               timelineFactoryProvider.overrideWithValue(timelines),
               appConfigProvider.overrideWithValue(const AppConfig()),
+              readonlyModeProvider.overrideWith(_NotReadOnly.new),
             ],
             child: MaterialApp.router(
               localizationsDelegates: context.localizationDelegates,

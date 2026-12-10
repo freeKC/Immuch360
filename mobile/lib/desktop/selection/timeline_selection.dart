@@ -4,6 +4,7 @@
 // container. The bottom sheet of the page keeps all of its actions; the menu of a right click offers the main ones for
 // the whole selection, "Upload to Immich" first, and Copy, which Control C does too: the files of the selection on the
 // clipboard of the system (lib/desktop/clipboard), but in the trash and on the page that picks the photos of an album.
+// A page that offers fewer actions gives its own entries for that menu (DesktopTimelineMenu).
 //
 // Control A loads the assets of the timeline by chunks and changes the selection once, so that thousands of photos
 // do not copy the selection thousands of times; in the search results it takes the results loaded so far. A Shift
@@ -190,6 +191,36 @@ Widget withDesktopTimelineTile(BuildContext context, BaseAsset asset, int index,
   );
 }
 
+/// The entry of the menu of a right click for [action], keyed [key]; null when the action does not apply to the
+/// selection. Built with the context of the scope, which outlives the menu.
+Widget? desktopSelectionMenuEntryOf(BuildContext context, WidgetRef ref, ActionBuilder action, String key) {
+  final item = action.create(context, ref);
+  if (item == null) {
+    return null;
+  }
+  return DesktopSelectionMenuEntry(
+    key: Key(key),
+    icon: item.icon,
+    label: item.label,
+    onPressed: () => unawaited(Future.sync(item.onAction)),
+  );
+}
+
+/// The entries of the menu of a right click for the timeline below, in place of those of the library: a page that
+/// offers fewer actions for its selection (the page of the files opened with the program). Copy, Select all and
+/// Unselect all follow them as on every page.
+class DesktopTimelineMenu extends InheritedWidget {
+  const DesktopTimelineMenu({super.key, required this.entries, required super.child});
+
+  final List<Widget> Function(BuildContext context, WidgetRef ref) entries;
+
+  static DesktopTimelineMenu? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<DesktopTimelineMenu>();
+
+  @override
+  bool updateShouldNotify(DesktopTimelineMenu oldWidget) => entries != oldWidget.entries;
+}
+
 class _TimelineSelection extends ConsumerStatefulWidget {
   const _TimelineSelection({required this.child});
 
@@ -211,7 +242,8 @@ class _TimelineSelectionState extends ConsumerState<_TimelineSelection> {
       selection: multiSelectProvider,
       // The read only mode and the remote control layout select nothing, as the long press there
       enabled: !ref.watch(viewOnlyProvider),
-      menu: _menu,
+      // A page that offers fewer actions gives its own entries (the page of the files opened with the program)
+      menu: DesktopTimelineMenu.maybeOf(context)?.entries ?? _menu,
       copy: picking || origin == TimelineOrigin.trash ? null : _copy,
       child: widget.child,
     );
@@ -231,18 +263,7 @@ class _TimelineSelectionState extends ConsumerState<_TimelineSelection> {
     }
     // No AI entry for the photos of the locked folder, as in the viewer
     final ai = origin != TimelineOrigin.lockedFolder && !ref.watch(inLockedViewProvider);
-    Widget? entry(ActionBuilder action, String key) {
-      final item = action.create(context, ref);
-      if (item == null) {
-        return null;
-      }
-      return DesktopSelectionMenuEntry(
-        key: Key(key),
-        icon: item.icon,
-        label: item.label,
-        onPressed: () => unawaited(Future.sync(item.onAction)),
-      );
-    }
+    Widget? entry(ActionBuilder action, String key) => desktopSelectionMenuEntryOf(context, ref, action, key);
 
     return [
       ?entry(const UploadAction(source: ActionSource.timeline), 'desktop_selection_upload'),
