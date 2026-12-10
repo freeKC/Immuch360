@@ -13,8 +13,8 @@ One code base, six environments, and an app of its own for LG webOS TVs. Each se
 | [Android TV and Google TV](#android-tv-and-google-tv) | Google Play and public download | [Google Play](https://play.google.com/store/apps/details?id=com.aprogsys.immuch360), or the universal APK of build 43 on [GitHub](https://github.com/freeKC/Immuch360/releases) |
 | [LG webOS TVs](#lg-webos-tvs) | Pre-release, test builds: 0.1.0 ran on a tester's LG TV, 0.2.0 not on a real TV yet | The .ipk of webOS 0.2.0 on [GitHub](https://github.com/freeKC/Immuch360/releases/tag/webos-v0.2.0), installed on a TV in Developer Mode |
 | [Meta Quest](#meta-quest) | Store and public download | The [Horizon Store](https://www.meta.com/experiences/immuch360/1384208401440714/) (build 25; build 28 submitted to Meta), the Quest APK of build 28 on [GitHub](https://github.com/freeKC/Immuch360/releases) |
-| [Windows](#windows) | Public download, signed | The installer or the ZIP of desktop build 40 on [GitHub](https://github.com/freeKC/Immuch360/releases/tag/desktop-v3.4.8-40) |
-| [macOS and Linux](#macos-and-linux) | Public download | The .deb, the .rpm, the AppImage, the DMG and the ZIP of desktop build 40 on [GitHub](https://github.com/freeKC/Immuch360/releases/tag/desktop-v3.4.8-40), the AppImage also in the [AppImage catalogue](https://appimage.github.io/Immuch360/) |
+| [Windows](#windows) | Public download, signed | The installer or the ZIP of desktop build 41 on [GitHub](https://github.com/freeKC/Immuch360/releases/tag/desktop-v3.4.8-41) |
+| [macOS and Linux](#macos-and-linux) | Public download | The .deb, the .rpm, the AppImage, the DMG and the ZIP of desktop build 41 on [GitHub](https://github.com/freeKC/Immuch360/releases/tag/desktop-v3.4.8-41), the AppImage also in the [AppImage catalogue](https://appimage.github.io/Immuch360/) |
 
 The functions are compared platform by platform in [Compatibility](compatibility.md), and the build of each store in [Release status](release-status.md).
 
@@ -140,7 +140,7 @@ Captures taken in the headset with the capture button (Meta button and trigger),
 
 ## Windows
 
-**Availability**: a public download on GitHub: desktop build 40, an installer and a ZIP for Windows x64, signed by APROGSYS; the update notice of the profile menu opens the [download page](https://immuch360.com/download/) of the website.
+**Availability**: a public download on GitHub: desktop build 41, an installer and a ZIP for Windows x64, signed by APROGSYS; the update notice of the profile menu opens the [download page](https://immuch360.com/download/) of the website.
 
 **What it has**: Immuch360 Desktop is the same app on a Windows computer, built from the same sources as the phone apps: your Immich server, the folders of the computer in place of a gallery, SMB, WebDAV and DLNA shares, Plex, the Tapo cameras live and recorded, the computer shared with a headset, uploads and backup while the app is open; photos, flat videos and, from desktop build 3, 360°, 3D, VR180 and raw 360° videos in a player of its own (libmpv), with raw files stitched on the graphics chip and stabilised with the camera's gyroscope, Spatial 2.5D, the AI creator, Enhance (AI), Gaussian splats, AV2 videos and the view in a PC VR headset.
 
@@ -148,7 +148,7 @@ Captures taken in the headset with the capture button (Meta button and trigger),
 
 **AI creator** (from desktop build 13): 3D photos, 3D scenes and the 3D versions of 360° photos run on the processor and need no graphics memory. 360° panoramas need a Vulkan 1.2 graphics card with 8 GB of its own memory and, from desktop build 22, 3.5 GiB of it free when a panorama starts (6.0 GiB before, or 5.1 GiB in desktop build 21 with a smaller reference image); below about 5.6 GiB free the generation runs in pieces, slower, with the same image. A card of 6 GB is not offered them. On a laptop the dedicated card has about 7.0 GiB free with the desktop on the integrated chip (the RTX 4060 Laptop of the tests), less the app's own share when it runs there, which it lets go of before a panorama. What each card can do: [360° panoramas and the graphics card memory](user-guide.md#360-panoramas-and-the-graphics-card-memory).
 
-**Files from Windows** (from desktop build 5): "Open with" in File Explorer, files or a folder dropped on the window or on `immuch360.exe`, and paths on the command line open in the app, a 360° file in its 360° view; with the app open, they go to its window, and from desktop build 6 a file handed over while the viewer shows another one opens in its place. See step 3 of [Use it on a computer](user-guide.md#use-it-on-a-computer).
+**Files from Windows** (from desktop build 5): "Open with" in File Explorer, files or a folder dropped on the window or on `immuch360.exe`, and paths on the command line open in the app, a 360° file in its 360° view; with the app open, they go to its window, and from desktop build 6 a file handed over while the viewer shows another one opens in its place. From desktop build 41, the page of several files selects as a folder of the library and offers "Upload to Immich (N)" with a server, Share and Copy. See step 3 of [Use it on a computer](user-guide.md#use-it-on-a-computer).
 
 ### Download and install on Windows
 
@@ -199,4 +199,4 @@ The LG webOS app is part of Immuch360, under the same GNU AGPL v3, and includes 
 
 Android, Android TV and Google TV are trademarks of Google LLC; Apple, iPhone, iPad and macOS are trademarks of Apple Inc.; Meta and Meta Quest are trademarks of Meta Platforms, Inc.; Windows is a trademark of the Microsoft group of companies; LG and webOS are trademarks of LG Electronics Inc.; DJI is a trademark of SZ DJI Technology Co., Ltd.; Linux is the registered trademark of Linus Torvalds in the U.S. and other countries. Their logos appear in the platform table only to show where Immuch360 runs and do not imply any endorsement or affiliation. The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the Creative Commons 3.0 Attribution License. Tux, the Linux penguin, is by Larry Ewing (lewing@isc.tamu.edu), drawn with The GIMP, in the vector version by Simon Budig and Garrett LeSage. Sources and licences of the logos: [.github/readme/logos/SOURCES.md](../../.github/readme/logos/SOURCES.md).
 
-Last updated: 6 December 2026 for the computers (desktop build 40); 22 October 2026 for the rest (build 28, webOS 0.2.0)
+Last updated: 10 December 2026 for the computers (desktop build 41); 22 October 2026 for the rest (build 28, webOS 0.2.0)
