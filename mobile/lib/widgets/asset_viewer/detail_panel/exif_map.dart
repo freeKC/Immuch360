@@ -61,8 +61,7 @@ class ExifMap extends ConsumerWidget {
           return uri;
         }
       } else if (Platform.isIOS) {
-        final params = {'ll': '$latitude,$longitude', 'q': '$latitude,$longitude', 'z': '$zoomLevel'};
-        final Uri uri = Uri.https('maps.apple.com', '/', params);
+        final Uri uri = Uri.parse('maps:$latitude,$longitude?q=$latitude,$longitude');
         if (await canLaunchUrl(uri)) {
           return uri;
         }
