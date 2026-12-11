@@ -169,6 +169,29 @@ Future<({int offset, int size})?> readFirstTrackSample(
   return sample == null || sample.size <= 0 ? null : (offset: sample.offset, size: sample.size);
 }
 
+/// Every sample of the track of [entryType], in order: where it starts and its size. The first entry of a
+/// camd track of an Osmo 360 II carries the boxes of its media data, the later ones the records that
+/// carry on from it.
+Future<List<({int offset, int size})>> readTrackSamples(
+  ByteRangeReader read,
+  String entryType, {
+  int? fileSize,
+  int maxMoovLength = goProMaxMoovLength,
+}) async {
+  final moov = await _readMoov(read, fileSize, maxMoovLength);
+  if (moov == null) {
+    return const [];
+  }
+  final track = _tracks(moov.bytes).where((track) => track.entryType == entryType).firstOrNull;
+  if (track == null) {
+    return const [];
+  }
+  return [
+    for (final sample in track.samples())
+      if (sample.size > 0) (offset: sample.offset, size: sample.size),
+  ];
+}
+
 typedef _Moov = ({Uint8List bytes, String? firmware});
 
 // The content of the moov box, and the firmware its udta box names (FIRM, as a GoPro writes it)

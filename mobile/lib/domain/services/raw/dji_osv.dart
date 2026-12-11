@@ -25,7 +25,8 @@ import 'dart:typed_data';
 import 'package:collection/collection.dart';
 import 'package:immich_mobile/domain/models/raw/dual_fisheye_calibration.dart';
 import 'package:immich_mobile/domain/services/raw/dual_fisheye_math.dart';
-import 'package:immich_mobile/domain/services/raw/gopro_motion.dart' show readFirstTrackSample;
+import 'package:immich_mobile/domain/services/raw/gopro_motion.dart'
+    show readFirstTrackSample, readTrackSamples;
 import 'package:immich_mobile/domain/services/raw/protobuf_reader.dart';
 import 'package:immich_mobile/domain/services/spherical_probe.dart';
 import 'package:logging/logging.dart';
@@ -143,6 +144,43 @@ Future<DjiCamdMdat?> findDjiCamdMdat(ByteRangeReader read, {int? fileSize}) asyn
   return mdat;
 }
 
+/// Where the attitude records of an Osmo 360 II live: the payload of **every** sample of its camd track.
+///
+/// A long recording spreads the record stream over several samples (5 on a 348 s clip, about 2 GB apart,
+/// interleaved with the video data). Only the first sample carries the ftyp, free and mdat boxes at its
+/// start; the others are the bare protobuf records that carry on from it. Reading the first sample alone,
+/// which is what this reader used to do, covers the first 70 s of the file.
+Future<List<({int start, int length})>> findDjiCamdRuns(
+  ByteRangeReader read, {
+  int? fileSize,
+}) async {
+  final boxes = await listTopLevelBoxes(read);
+  final box = boxes.lastWhereOrNull((b) => b.type == 'camd');
+  if (box != null) {
+    final contentStart = box.offset + box.headerLength;
+    final mdat = await _mdatPlace(
+      read,
+      contentStart,
+      box.size == null ? fileSize : box.offset + box.size!,
+    );
+    return mdat == null ? const [] : [(start: mdat.start, length: mdat.length ?? 0)];
+  }
+  final samples = await readTrackSamples(read, 'camd', fileSize: fileSize);
+  if (samples.isEmpty) {
+    return const [];
+  }
+  final runs = <({int start, int length})>[];
+  final first = samples.first;
+  final mdat = await _mdatPlace(read, first.offset, first.offset + first.size);
+  if (mdat != null) {
+    runs.add((start: mdat.start, length: mdat.length ?? 0));
+  }
+  for (final sample in samples.skip(1)) {
+    runs.add((start: sample.offset, length: sample.size));
+  }
+  return runs;
+}
+
 /// The calibration in [records], the start of the mdat of a camd box (a run of protobuf fields: 1 header, 2 config, 3
 /// frame record), as [readDjiOsvCalibration] reads it; null without a config that holds a usable calibration
 DjiOsvCalibration? parseDjiCamdRecords(Uint8List records) {
@@ -254,12 +292,17 @@ Future<DjiCamdMdat?> _mdatPlace(ByteRangeReader read, int start, int? end) async
       // Runs to the end of camd
       size = available;
     }
-    if ((size != 0 && size < headerLength) || (available != null && size > available)) {
+    if (size != 0 && size < headerLength) {
       return null;
     }
+    // A long recording (an Osmo 360 II of several gigabytes) writes the size of the whole segment in
+    // the mdat of its camd sample while the sample only carries the first part of it: clamp to what
+    // the sample actually holds instead of giving up, which otherwise costs both the calibration and
+    // the entire motion track of such a file.
+    final boxSize = (available != null && size > available) ? available : size;
     if (type == 'mdat') {
       final payloadStart = offset + headerLength;
-      final length = size == 0 ? null : size - headerLength;
+      final length = boxSize == 0 ? null : boxSize - headerLength;
       final inHead = payloadStart >= head.length
           ? Uint8List(0)
           : Uint8List.sublistView(
@@ -273,7 +316,7 @@ Future<DjiCamdMdat?> _mdatPlace(ByteRangeReader read, int start, int? end) async
       // A box before mdat that runs to an unknown end
       return null;
     }
-    offset += size;
+    offset += boxSize;
   }
   return null;
 }
