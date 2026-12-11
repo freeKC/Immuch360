@@ -95,6 +95,8 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
   private let playPauseButton = UIButton(type: .system)
   private let spinner = UIActivityIndicatorView(style: .large)
   private let errorLabel = UILabel()
+  // The dark box behind the error label: the sphere may be white or light where the message shows
+  private let errorView = UIView()
   private let messageView = UIView()
   private let messageLabel = UILabel()
   private let bufferingIndicator: BufferingIndicator
@@ -410,6 +412,7 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
     // The item replaced, if any, tells nothing more
     detachItem()
     player.replaceCurrentItem(with: item)
+    bindPlayerToSphere()
 
     statusObservation = item.observe(\.status, options: [.new]) { [weak self] observed, _ in
       let status = observed.status
@@ -458,6 +461,18 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
         }
       }
     }
+  }
+
+  /// Gives the sphere the player again once it has a new item. SceneKit takes the frames of the item the player has
+  /// when the material gets it, and never those of an item the player gets later: the sphere would stay white (the
+  /// look of a material without a picture) and AVFoundation would never ask the stitch compositor for a frame (issue
+  /// 28). Giving the same player again is not enough, the material must let go of it first. The stitched item is
+  /// built after the scene is set up, and the fallback stream replaces the original there, so every late item comes
+  /// through here. Before setUpScene the material has no contents yet: it gets the player there.
+  private func bindPlayerToSphere() {
+    guard videoMaterial.diffuse.contents != nil else { return }
+    videoMaterial.diffuse.contents = nil
+    videoMaterial.diffuse.contents = player
   }
 
   /// Local files play as they are, those with the extension of a raw camera file as MP4 (see [rawFileAsset]). Server
@@ -650,6 +665,7 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
     spinner.stopAnimating()
     bufferingIndicator.stop()
     errorLabel.isHidden = false
+    errorView.isHidden = false
     playPauseButton.isHidden = true
     setControlsVisible(true)
   }
@@ -726,7 +742,9 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
     // SceneKit draws the current frame of the player straight onto the sphere: no SpriteKit scene in between, so no
     // vertical flip to undo
     let material = videoMaterial
-    material.diffuse.contents = player
+    // Black until the player has an item (the stitched item of a raw video is built after this): a player without an
+    // item is drawn white. install gives the material the player once the item is in, see bindPlayerToSphere
+    material.diffuse.contents = player.currentItem == nil ? UIColor.black : player
     material.lightingModel = .constant
     material.isDoubleSided = true
     // Clamped, an edge of the frame does not blend with the opposite one, the other eye of a stereoscopic video
@@ -858,6 +876,7 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
     stitchGeneration += 1
     let generation = stitchGeneration
     playbackStateChanged()
+    limitStitchBuild(generation)
     Task { @MainActor [weak self] in
       guard let self else { return }
       do {
@@ -892,6 +911,32 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
         self.preparingStitch = false
         self.stitchFailed("\(error)")
       }
+    }
+  }
+
+  /// Seconds the item of a stitched video may take to build. The build only reads the index of the file (a few
+  /// requests over HTTP, whatever the size of the recording): under 3 s in the simulator for a 608 MB X5 file served
+  /// over HTTP. A server whose disk wakes up, or a home server reached from outside, stays well within a minute
+  private static let stitchBuildTimeout: TimeInterval = 60
+
+  /// A build of [generation] still running after stitchBuildTimeout seconds (an asset load that never ends) is
+  /// dropped, and the failure path of a build runs: the next source, or the error message. Only while the app is in
+  /// the foreground: a build that waited in the background gets its time again.
+  private func limitStitchBuild(_ generation: Int) {
+    let limit = Self.stitchBuildTimeout
+    Task { @MainActor [weak self] in
+      try? await Task.sleep(nanoseconds: UInt64(limit * 1_000_000_000))
+      guard let self, generation == self.stitchGeneration, self.preparingStitch, !self.closing, !self.failed else {
+        return
+      }
+      guard UIApplication.shared.applicationState == .active else {
+        self.limitStitchBuild(generation)
+        return
+      }
+      // The build still running is dropped whenever it ends: its generation is no longer the current one
+      self.stitchGeneration += 1
+      self.preparingStitch = false
+      self.stitchFailed("the stitched video did not load within \(Int(limit)) s")
     }
   }
 
@@ -1076,7 +1121,8 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
 
   /// Whether the player has tried to play [item] for stitchFrameTimeout seconds while the compositor's frame count
   /// ([frames]) stayed the same: a lens track AVFoundation never decodes, or SceneKit never pulling the composed
-  /// frames, leaves the spinner or a black sphere with the player waiting or even playing. The clock only runs while
+  /// frames, leaves the spinner or a white sphere (SceneKit's look for a player it gets no frame from, see
+  /// [bindPlayerToSphere]) with the player waiting or even playing. The clock only runs while
   /// the item is ready, the user wants it to play and the player does (not paused by the user, the end or the
   /// background), the app is in the foreground and enough media is loaded, so that a slow network is not taken for a
   /// failure.
@@ -1626,6 +1672,9 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
 
   private func setUpControls() {
     spinner.color = .white
+    // On a dark disc, so that it shows on a white or light sphere too
+    spinner.backgroundColor = UIColor(white: 0, alpha: 0.45)
+    spinner.layer.cornerRadius = 32
     spinner.hidesWhenStopped = true
     spinner.translatesAutoresizingMaskIntoConstraints = false
     spinner.startAnimating()
@@ -1638,7 +1687,12 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
     errorLabel.numberOfLines = 0
     errorLabel.isHidden = true
     errorLabel.translatesAutoresizingMaskIntoConstraints = false
-    view.addSubview(errorLabel)
+    errorView.backgroundColor = UIColor(white: 0, alpha: 0.6)
+    errorView.layer.cornerRadius = 8
+    errorView.isHidden = true
+    errorView.translatesAutoresizingMaskIntoConstraints = false
+    errorView.addSubview(errorLabel)
+    view.addSubview(errorView)
 
     configure(playPauseButton, symbol: "play.fill", pointSize: 28, action: #selector(playPauseTapped))
     playPauseButton.accessibilityLabel = "Play"
@@ -1737,10 +1791,18 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
     NSLayoutConstraint.activate([
       spinner.centerXAnchor.constraint(equalTo: view.centerXAnchor),
       spinner.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+      spinner.widthAnchor.constraint(equalToConstant: 64),
+      spinner.heightAnchor.constraint(equalToConstant: 64),
 
-      errorLabel.centerYAnchor.constraint(equalTo: view.centerYAnchor),
-      errorLabel.leadingAnchor.constraint(equalTo: safeArea.leadingAnchor, constant: 32),
-      errorLabel.trailingAnchor.constraint(equalTo: safeArea.trailingAnchor, constant: -32),
+      errorView.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+      errorView.centerXAnchor.constraint(equalTo: safeArea.centerXAnchor),
+      errorView.leadingAnchor.constraint(greaterThanOrEqualTo: safeArea.leadingAnchor, constant: 32),
+      errorView.trailingAnchor.constraint(lessThanOrEqualTo: safeArea.trailingAnchor, constant: -32),
+
+      errorLabel.topAnchor.constraint(equalTo: errorView.topAnchor, constant: 12),
+      errorLabel.bottomAnchor.constraint(equalTo: errorView.bottomAnchor, constant: -12),
+      errorLabel.leadingAnchor.constraint(equalTo: errorView.leadingAnchor, constant: 16),
+      errorLabel.trailingAnchor.constraint(equalTo: errorView.trailingAnchor, constant: -16),
 
       playPauseButton.centerXAnchor.constraint(equalTo: safeArea.centerXAnchor),
       playPauseButton.bottomAnchor.constraint(equalTo: safeArea.bottomAnchor, constant: -24),
