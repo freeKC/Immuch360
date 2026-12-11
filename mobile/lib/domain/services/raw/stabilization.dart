@@ -767,6 +767,12 @@ class _LevelWindows {
 // duration, or the frame time less the one of frame 0.
 Int64List _presentationTimes(Float64List frameTimes, double? frameDurationUs, {required bool onVideoTimeline}) {
   final times = Int64List(frameTimes.length);
+  // Snapping a track whose rate differs from the video's (a DJI Osmo 360 II writes its attitude at
+  // 59.94 Hz into a 59.902 fps video) puts two frames of the track on the same video frame once the
+  // 11 us a frame have added up to half a frame, around frame 771. A repeated time makes the table
+  // illegal to renderer C, which then refuses all of it and the switch does nothing: keep the times
+  // strictly rising by holding a repeated one one microsecond after the one before it.
+  var previousUs = -1;
   for (var i = 0; i < frameTimes.length; i++) {
     final double us;
     if (onVideoTimeline) {
@@ -776,7 +782,10 @@ Int64List _presentationTimes(Float64List frameTimes, double? frameDurationUs, {r
     } else {
       us = frameDurationUs != null ? i * frameDurationUs : (frameTimes[i] - frameTimes[0]) * 1e6;
     }
-    times[i] = us.round();
+    var t = us.round();
+    if (t <= previousUs) t = previousUs + 1;
+    previousUs = t;
+    times[i] = t;
   }
   return times;
 }
