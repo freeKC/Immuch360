@@ -783,7 +783,9 @@ Int64List _presentationTimes(Float64List frameTimes, double? frameDurationUs, {r
       us = frameDurationUs != null ? i * frameDurationUs : (frameTimes[i] - frameTimes[0]) * 1e6;
     }
     var t = us.round();
-    if (t <= previousUs) t = previousUs + 1;
+    if (t <= previousUs) {
+      t = previousUs + 1;
+    }
     previousUs = t;
     times[i] = t;
   }

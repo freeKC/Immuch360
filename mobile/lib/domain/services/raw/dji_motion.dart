@@ -96,7 +96,6 @@ const _bodyToCamera2 = [0.5, 0.5, 0.5, 0.5];
 // Whether the camera named [model] (1-10 of the header) is an Osmo 360 II
 bool _isOsmo360II(String? model) => model?.trim().toLowerCase().replaceAll(' ', '') == 'osmo360ii';
 
-
 /// Reads the attitude of the DJI Osmo 360 video of [fileSize] bytes that [read] reads: an orientation for each frame of
 /// the video, from the world to the body frame ([CameraMotionTrack.frameOrientations]), and the time of each frame on
 /// the timeline of the video (time 0 at the first frame of the file, whether or not its record was kept: a frame n

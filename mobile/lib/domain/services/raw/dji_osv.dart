@@ -25,8 +25,7 @@ import 'dart:typed_data';
 import 'package:collection/collection.dart';
 import 'package:immich_mobile/domain/models/raw/dual_fisheye_calibration.dart';
 import 'package:immich_mobile/domain/services/raw/dual_fisheye_math.dart';
-import 'package:immich_mobile/domain/services/raw/gopro_motion.dart'
-    show readFirstTrackSample, readTrackSamples;
+import 'package:immich_mobile/domain/services/raw/gopro_motion.dart' show readFirstTrackSample, readTrackSamples;
 import 'package:immich_mobile/domain/services/raw/protobuf_reader.dart';
 import 'package:immich_mobile/domain/services/spherical_probe.dart';
 import 'package:logging/logging.dart';
@@ -150,19 +149,12 @@ Future<DjiCamdMdat?> findDjiCamdMdat(ByteRangeReader read, {int? fileSize}) asyn
 /// interleaved with the video data). Only the first sample carries the ftyp, free and mdat boxes at its
 /// start; the others are the bare protobuf records that carry on from it. Reading the first sample alone,
 /// which is what this reader used to do, covers the first 70 s of the file.
-Future<List<({int start, int length})>> findDjiCamdRuns(
-  ByteRangeReader read, {
-  int? fileSize,
-}) async {
+Future<List<({int start, int length})>> findDjiCamdRuns(ByteRangeReader read, {int? fileSize}) async {
   final boxes = await listTopLevelBoxes(read);
   final box = boxes.lastWhereOrNull((b) => b.type == 'camd');
   if (box != null) {
     final contentStart = box.offset + box.headerLength;
-    final mdat = await _mdatPlace(
-      read,
-      contentStart,
-      box.size == null ? fileSize : box.offset + box.size!,
-    );
+    final mdat = await _mdatPlace(read, contentStart, box.size == null ? fileSize : box.offset + box.size!);
     return mdat == null ? const [] : [(start: mdat.start, length: mdat.length ?? 0)];
   }
   final samples = await readTrackSamples(read, 'camd', fileSize: fileSize);
