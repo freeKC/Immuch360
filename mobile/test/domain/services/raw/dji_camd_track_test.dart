@@ -513,6 +513,8 @@ void main() {
       expect(await findDjiCamdMdat(_reader(f.file, reads: reads), fileSize: f.file.length), isNull);
       expect(await _read(f.file, reads: reads), isNull);
       expect(_readsIn(reads, end, f.moovStart), isEmpty);
+      // Nor a read far away, where the declared size of that box would end
+      expect(reads.where((read) => read.$1 >= f.file.length), isEmpty);
     });
 
     test('an empty one gives no motion, and nothing past it is read', () async {

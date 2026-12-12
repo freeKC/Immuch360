@@ -347,9 +347,9 @@ Future<DjiCamdMdat?> _mdatPlace(ByteRangeReader read, int start, int? end) async
       return null;
     }
     if (available != null && size > available) {
-      // A box that runs past the end of camd is damaged, but for the mdat of the first sample of the camd track of a
-      // long Osmo 360 II recording: it declares the size of the whole record stream, which runs on in the later
-      // samples of the track (findDjiCamdRuns). Its payload is taken to the end of the sample.
+      // A box that runs past the end of the camd box or sample is damaged, but for an mdat: the first sample of the
+      // camd track of a long Osmo 360 II recording declares the whole record stream, which runs on in the later
+      // samples (findDjiCamdRuns), and a damaged camd box is read as far as it goes. Its payload is taken to the end.
       if (type != 'mdat' || available < headerLength) {
         return null;
       }
