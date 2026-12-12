@@ -150,29 +150,12 @@ Future<CameraMotionTrack?> readGoProMotion(
   return track;
 }
 
-/// Where the first sample of the first track whose sample entry is [entryType] lies in the file that [read] reads, from
-/// the sample tables of its moov box (at most [maxMoovLength] bytes of it; [fileSize] bounds a moov box that runs to the
-/// end of the file): the walk of this reader, shared with the camd track of the DJI Osmo 360 II (dji_osv.dart). Null
-/// without a moov box, such a track or a sample in it. Errors of [read] are not caught.
-Future<({int offset, int size})?> readFirstTrackSample(
-  ByteRangeReader read,
-  String entryType, {
-  int? fileSize,
-  int maxMoovLength = goProMaxMoovLength,
-}) async {
-  final moov = await _readMoov(read, fileSize, maxMoovLength);
-  if (moov == null) {
-    return null;
-  }
-  final track = _tracks(moov.bytes).where((track) => track.entryType == entryType).firstOrNull;
-  final sample = track?.samples().firstOrNull;
-  return sample == null || sample.size <= 0 ? null : (offset: sample.offset, size: sample.size);
-}
-
-/// Every sample of the track of [entryType], in order: where it starts and its size. The first entry of a
-/// camd track of an Osmo 360 II carries the boxes of its media data, the later ones the records that
-/// carry on from it.
-Future<List<({int offset, int size})>> readTrackSamples(
+/// Every sample of the first track whose sample entry is [entryType] in the file that [read] reads, in order: where it
+/// starts and its size (0 for an empty sample), from the sample tables of its moov box (at most [maxMoovLength] bytes
+/// of it; [fileSize] bounds a moov box that runs to the end of the file): the walk of this reader, shared with the camd
+/// track of the DJI Osmo 360 II (dji_osv.dart). Empty without a moov box or such a track. Errors of [read] are not
+/// caught.
+Future<Iterable<({int offset, int size})>> readTrackSamples(
   ByteRangeReader read,
   String entryType, {
   int? fileSize,
@@ -183,13 +166,7 @@ Future<List<({int offset, int size})>> readTrackSamples(
     return const [];
   }
   final track = _tracks(moov.bytes).where((track) => track.entryType == entryType).firstOrNull;
-  if (track == null) {
-    return const [];
-  }
-  return [
-    for (final sample in track.samples())
-      if (sample.size > 0) (offset: sample.offset, size: sample.size),
-  ];
+  return track == null ? const [] : track.samples().map((sample) => (offset: sample.offset, size: sample.size));
 }
 
 typedef _Moov = ({Uint8List bytes, String? firmware});

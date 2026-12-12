@@ -2,8 +2,11 @@
 // the track, the first one holding the ftyp, free and mdat boxes, its mdat declaring the size of the whole stream, the
 // later ones the bare records that carry on from it, the video data between them. Also the first Osmo 360 layout (a
 // camd box after moov), which must read as before, and the presentation times of the stabilisation table, which must
-// rise. The layout of the later samples is the one the pull request describes: no long recording was at hand.
+// rise. The layout of the later samples is the one the pull request describes: no long recording was at hand. The
+// tests use only what the readers had before the follow-up of the review, so that they also run against the commit of
+// the pull request alone.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -16,6 +19,7 @@ import 'package:immich_mobile/domain/services/raw/dji_osv.dart';
 import 'package:immich_mobile/domain/services/raw/dual_fisheye_math.dart';
 import 'package:immich_mobile/domain/services/raw/stabilization.dart';
 import 'package:immich_mobile/domain/services/spherical_probe.dart';
+import 'package:logging/logging.dart';
 
 import '../../../fixtures/raw/dji_motion_slices.dart';
 import '../../../fixtures/raw/dji_osv.stub.dart';
@@ -46,6 +50,18 @@ Future<CameraMotionTrack?> _read(
 );
 
 const _twoTo32 = 0x100000000;
+
+// djiMaxCamdRuns of dji_osv.dart, written out so that this file also builds against the readers of the pull request
+const _maxRuns = 1024;
+
+// The log records of the test running
+final _logs = <LogRecord>[];
+
+// The log lines of [level] or above, "logger: message"
+List<String> _lines(Level level) => [
+  for (final record in _logs)
+    if (record.level >= level) '${record.loggerName}: ${record.message}',
+];
 
 // The quaternion of a turn of [degrees] about the unit [axis]
 List<double> _turn(List<double> axis, double degrees) {
@@ -143,6 +159,39 @@ const _ftypFree = [
   );
 }
 
+/// An Osmo 360 II file whose camd track has [parts] as its samples, laid out as [_spreadFile] lays them out
+({Uint8List file, List<(int, int)> samples, int moovStart}) _partsFile(List<List<int>> parts, {int gap = 333}) {
+  final media = <int>[];
+  final samples = <(int, int)>[];
+  final mediaStart = mp4Ftyp.length + 8;
+  for (final part in parts) {
+    media.addAll(List.filled(gap, 0x22));
+    samples.add((mediaStart + media.length, part.length));
+    media.addAll(part);
+  }
+  final camdTrack = mp4Track(
+    mp4FullBox('stsd', [...mp4Uint32(1), ...mp4Box('camd', mp4Zeros(16))]),
+    trackId: 13,
+    handlerType: 'meta',
+    handlerName: 'CAM camd',
+    timescale: 25000,
+    timeToSample: [(samples.length, 1000)],
+    stsz: [
+      ...mp4Stsz(sizes: [for (final (_, size) in samples) size]),
+      ...mp4FullBox('stsc', [...mp4Uint32(1), ...mp4Uint32(1), ...mp4Uint32(1), ...mp4Uint32(1)]),
+      ...mp4FullBox('stco', [...mp4Uint32(samples.length), for (final (offset, _) in samples) ...mp4Uint32(offset)]),
+    ],
+  );
+  final file = mp4File(djiOsvMoov(more: [camdTrack]), moovAtEnd: true, mdat: mp4Box('mdat', media));
+  return (file: file, samples: samples, moovStart: mediaStart + media.length);
+}
+
+// The reads of [reads] that start in the media data of [file] at or after [from], before [to]
+List<(int, int)> _readsIn(List<(int, int)> reads, int from, int to) => [
+  for (final read in reads)
+    if (read.$1 >= from && read.$1 < to) read,
+];
+
 void _expectSameTrack(CameraMotionTrack? actual, CameraMotionTrack expected) {
   expect(actual, isNotNull);
   expect(actual!.frameTimes, expected.frameTimes);
@@ -156,6 +205,14 @@ void _print(String line) {
 }
 
 void main() {
+  late StreamSubscription<LogRecord> logs;
+  setUpAll(() {
+    Logger.root.level = Level.ALL;
+    logs = Logger.root.onRecord.listen(_logs.add);
+  });
+  tearDownAll(() => logs.cancel());
+  setUp(_logs.clear);
+
   group('a camd track of several samples', () {
     test('reads every orientation of the stream, in order and once, a record cut across two samples', () async {
       final pieces = _pieces(12);
@@ -197,7 +254,13 @@ void main() {
       final cut = _startOf(pieces, 5);
       final reads = <(int, int)>[];
       final probe = _spreadFile(records.sublist(0, cut), const []);
-      final spread = _spreadFile(records, [cut], extra: [(probe.file.length + 1000000, 600), (0x7fffffff, 600)]);
+      // The mdat declares the bytes of the two samples past the end too
+      final spread = _spreadFile(
+        records,
+        [cut],
+        declared: records.length + 1200,
+        extra: [(probe.file.length + 1000000, 600), (0x7fffffff, 600)],
+      );
       final whole = (await _read(djiOsv2File(records)))!;
 
       final track = await _read(spread.file, reads: reads);
@@ -230,13 +293,35 @@ void main() {
       ];
       expect(data.fold(0, (sum, read) => sum + read.$2), lessThanOrEqualTo(budget), reason: '$data');
       expect(data.where((read) => read.$1 >= spread.samples[2].$1), isEmpty, reason: '$data');
+      // The budget stopped the walk in a record, which is not cut short in the file
+      expect(_lines(Level.ALL).where((line) => line.contains('cut short')), isEmpty);
+      expect(_lines(Level.WARNING), isEmpty);
     });
 
-    test('reads a stream cut into thousands of tiny samples the same', () async {
+    test('says that the last record is cut short when the records end inside one', () async {
+      final pieces = _pieces(6);
+      final records = [for (final piece in pieces) ...piece];
+      final cut = records.sublist(0, records.length - 10);
+      final spread = _spreadFile(cut, [_startOf(pieces, 3) + 5]);
+
+      final whole = (await _read(djiOsv2File(records)))!;
+
+      final track = await _read(spread.file, chunkLength: 1024);
+
+      // The attitude record of the last frame is whole, its second record is not
+      _expectSameTrack(track, whole);
+      expect(track!.truncated, isFalse);
+      expect(
+        _lines(Level.INFO).where((line) => line.contains('the last record of the camd box is cut short')),
+        hasLength(1),
+      );
+    });
+
+    test('reads a stream cut into hundreds of tiny samples apart from one another the same, one read each', () async {
       final pieces = _pieces(10);
       final records = [for (final piece in pieces) ...piece];
       final first = _startOf(pieces, 1);
-      final cuts = [for (var at = first; at < records.length; at += 3) at];
+      final cuts = [for (var at = first; at < records.length; at += 4) at];
       final spread = _spreadFile(records, cuts, gap: 17);
       final whole = (await _read(djiOsv2File(records)))!;
       final reads = <(int, int)>[];
@@ -245,30 +330,56 @@ void main() {
       final track = await _read(spread.file, reads: reads);
 
       _print('${cuts.length + 1} samples: ${reads.length} reads, ${watch.elapsedMilliseconds} ms');
-      expect(cuts.length, greaterThan(1000));
+      expect(cuts.length, inInclusiveRange(500, _maxRuns - 1));
       _expectSameTrack(track, whole);
+      expect(track!.truncated, isFalse);
+      // The place of the mdat in the first sample, then one read a sample
+      final data = _readsIn(reads, spread.samples.first.$1, spread.moovStart);
+      expect(data, hasLength(1 + spread.samples.length), reason: '${data.take(8)}');
+      expect(_lines(Level.WARNING), isEmpty);
     });
 
-    test(
-      'reads samples that follow one another in one go, whatever their number',
-      () async {
-        final pieces = _pieces(10);
-        final records = [for (final piece in pieces) ...piece];
-        final first = _startOf(pieces, 1);
-        final cuts = [for (var at = first; at < records.length; at++) at];
-        final spread = _spreadFile(records, cuts, contiguous: true);
-        final reads = <(int, int)>[];
+    test('reads the records of at most $_maxRuns places, then says the motion is truncated', () async {
+      final pieces = _pieces(14);
+      final records = [for (final piece in pieces) ...piece];
+      final first = _startOf(pieces, 1);
+      final cuts = [for (var at = first; at < records.length; at += 3) at];
+      final spread = _spreadFile(records, cuts, gap: 17);
+      final whole = (await _read(djiOsv2File(records)))!;
+      final reads = <(int, int)>[];
 
-        final track = await _read(spread.file, reads: reads);
+      final track = await _read(spread.file, reads: reads);
 
-        _print('${cuts.length + 1} one byte samples in a row: ${reads.length} reads');
-        _expectSameTrack(track, (await _read(djiOsv2File(records)))!);
-        expect(reads.length, lessThan(100));
-      },
-      skip:
-          'Fails with pull request 30: each sample of the camd track is read on its own, so a track of n contiguous '
-          'one byte samples costs n reads and n copies of the record being pieced together (review code-2)',
-    );
+      expect(spread.samples.length, greaterThan(_maxRuns + 100));
+      expect(track, isNotNull);
+      expect(track!.truncated, isTrue);
+      final count = track.frameTimes.length;
+      expect(count, inInclusiveRange(1, whole.frameTimes.length - 1));
+      expect(track.frameTimes, whole.frameTimes.sublist(0, count));
+      expect(track.frameOrientations, whole.frameOrientations!.sublist(0, 4 * count));
+      final data = _readsIn(reads, spread.samples.first.$1, spread.moovStart);
+      expect(data.length, lessThanOrEqualTo(1 + _maxRuns), reason: '${data.length} reads');
+      expect(data.where((read) => read.$1 >= spread.samples[_maxRuns].$1), isEmpty);
+      expect(_lines(Level.WARNING), [contains('more than $_maxRuns places')]);
+    });
+
+    test('reads samples that follow one another in one go, whatever their number', () async {
+      final pieces = _pieces(10);
+      final records = [for (final piece in pieces) ...piece];
+      final first = _startOf(pieces, 1);
+      final cuts = [for (var at = first; at < records.length; at++) at];
+      final spread = _spreadFile(records, cuts, contiguous: true);
+      final reads = <(int, int)>[];
+
+      final track = await _read(spread.file, reads: reads);
+
+      _print('${cuts.length + 1} one byte samples in a row: ${reads.length} reads');
+      _expectSameTrack(track, (await _read(djiOsv2File(records)))!);
+      expect(cuts.length, greaterThan(3000));
+      expect(reads.length, lessThan(100));
+      // The place of the mdat in the first sample, then the whole stream in one read
+      expect(_readsIn(reads, spread.samples.first.$1, spread.moovStart), hasLength(2));
+    });
 
     test('keeps only whole frames, in order, when the reader gives fewer bytes in the middle of a sample', () async {
       final pieces = _pieces(12);
@@ -280,13 +391,171 @@ void main() {
       final short = {spread.samples[1].$1 + 1024: 100};
       expect(spread.samples[1].$2, greaterThan(1024 + 1024));
 
-      final track = await _read(spread.file, short: short, chunkLength: 1024);
+      final reads = <(int, int)>[];
+
+      final track = await _read(spread.file, reads: reads, short: short, chunkLength: 1024);
 
       expect(track, isNotNull);
       final count = track!.frameTimes.length;
       _print('a short read in the middle of sample 2: $count frames of ${whole.frameTimes.length}');
       expect(track.frameTimes, whole.frameTimes.sublist(0, count));
       expect(track.frameOrientations, whole.frameOrientations!.sublist(0, 4 * count));
+      // The walk stops there, with the warning and its counts, and drops the record it was piecing together
+      expect(reads.last, (spread.samples[1].$1 + 1024, 1024));
+      const endsEarly = 'DjiMotion: Dji motion: the media data of the camd box ends early, 1124 of';
+      expect(_lines(Level.WARNING), ['$endsEarly ${spread.samples[1].$2} bytes read (place 2 of 3)']);
+      expect(_lines(Level.ALL).where((line) => line.contains('cut short')), isEmpty);
+    });
+
+    test('reads a record cut across two samples far apart whole', () async {
+      final pieces = _pieces(8);
+      final records = [for (final piece in pieces) ...piece];
+      // Inside the record of frame 4, and three bytes later, so that one sample holds only three bytes of it
+      final cuts = [_startOf(pieces, 5) + 40, _startOf(pieces, 5) + 43];
+      final spread = _spreadFile(records, cuts, gap: 50000);
+      final whole = (await _read(djiOsv2File(records)))!;
+
+      for (final chunkLength in [djiMotionChunkLength, 1024]) {
+        final track = await _read(spread.file, chunkLength: chunkLength);
+
+        _expectSameTrack(track, whole);
+        expect(track!.frameTimes, hasLength(8));
+      }
+      expect(_lines(Level.WARNING), isEmpty);
+    });
+  });
+
+  group('the mdat of the first sample of a camd track', () {
+    test('bounds the records by its declared size: the moov of the camd content after them is not read', () async {
+      final pieces = _pieces(12);
+      final records = [for (final piece in pieces) ...piece];
+      final stream = [...records, ...mp4Box('moov', mp4Zeros(120))];
+      final cuts = [_startOf(pieces, 4) + 2, _startOf(pieces, 9) + 37];
+      final spread = _spreadFile(stream, cuts, declared: records.length);
+      final whole = (await _read(djiOsv2File(records)))!;
+      final reads = <(int, int)>[];
+
+      final track = await _read(spread.file, reads: reads, chunkLength: 1024);
+
+      _expectSameTrack(track, whole);
+      expect(track!.truncated, isFalse);
+      expect(_lines(Level.WARNING), isEmpty);
+      final innerMoov = spread.samples.last.$1 + (records.length - cuts.last);
+      final last = _readsIn(reads, spread.samples.last.$1, spread.moovStart);
+      expect(last, isNotEmpty);
+      expect(last.where((read) => read.$1 + read.$2 > innerMoov), isEmpty, reason: '$last');
+    });
+
+    test('reads what the samples hold when they hold less than it declares, and says so', () async {
+      final pieces = _pieces(12);
+      final records = [for (final piece in pieces) ...piece];
+      final spread = _spreadFile(records, [_startOf(pieces, 4) + 2], declared: records.length + 5000);
+      final whole = (await _read(djiOsv2File(records)))!;
+
+      _expectSameTrack(await _read(spread.file), whole);
+      expect(_lines(Level.WARNING), isEmpty);
+      expect(_lines(Level.INFO).where((line) => line.contains('holds ${records.length} of the')), hasLength(1));
+    });
+
+    test('one sample that holds the whole of it is read alone, as before: the samples after it are not', () async {
+      final pieces = _pieces(6);
+      final records = [for (final piece in pieces) ...piece];
+      final f = _partsFile([djiCamdContent(records), List.filled(3000, 0x1a)]);
+      final whole = (await _read(djiOsv2File(records)))!;
+      final reads = <(int, int)>[];
+
+      _expectSameTrack(await _read(f.file, reads: reads), whole);
+      expect(_readsIn(reads, f.samples[1].$1, f.moovStart), isEmpty);
+      expect(_lines(Level.WARNING), isEmpty);
+    });
+
+    test('gives nothing for a 64-bit header with 8 to 15 bytes left in the sample, and throws nothing', () async {
+      for (final left in [8, 12, 15]) {
+        final first = [
+          ..._ftypFree,
+          0,
+          0,
+          0,
+          1,
+          ...ascii.encode('mdat'),
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0x40,
+        ].sublist(0, 28 + left);
+        final f = _partsFile([first, List.filled(64, 0x22)]);
+
+        expect(await findDjiCamdMdat(_reader(f.file), fileSize: f.file.length), isNull, reason: '$left bytes left');
+        expect(await readDjiOsvCalibration(_reader(f.file)), isNull);
+        expect(await _read(f.file), isNull);
+      }
+    });
+
+    test('a box before it that runs past the end of the sample is refused, nothing read past the sample', () async {
+      final pieces = _pieces(3);
+      final records = [for (final piece in pieces) ...piece];
+      final first = [
+        ..._ftypFree.sublist(0, 20),
+        ...mp4Uint32(0x7fffffff),
+        ...ascii.encode('free'),
+        ...mp4Uint32(8 + records.length),
+        ...ascii.encode('mdat'),
+        ...records,
+      ];
+      final f = _partsFile([first, List.filled(64, 0x22)]);
+      final end = f.samples.first.$1 + f.samples.first.$2;
+      final reads = <(int, int)>[];
+
+      expect(await findDjiCamdMdat(_reader(f.file, reads: reads), fileSize: f.file.length), isNull);
+      expect(await _read(f.file, reads: reads), isNull);
+      expect(_readsIn(reads, end, f.moovStart), isEmpty);
+    });
+
+    test('an empty one gives no motion, and nothing past it is read', () async {
+      final pieces = _pieces(6);
+      final records = [for (final piece in pieces) ...piece];
+      final f = _partsFile([
+        [..._ftypFree, ...mp4Uint32(8), ...ascii.encode('mdat')],
+        records,
+      ]);
+      final reads = <(int, int)>[];
+
+      expect(await _read(f.file, reads: reads), isNull);
+      final end = f.samples.first.$1 + f.samples.first.$2;
+      expect(_readsIn(reads, end, f.moovStart), isEmpty, reason: '$reads');
+    });
+
+    test('none in the first sample: no motion, even when a later sample starts on a record', () async {
+      final pieces = _pieces(12);
+      final records = [for (final piece in pieces) ...piece];
+      final cut = _startOf(pieces, 4);
+      final f = _partsFile([
+        [..._ftypFree, ...mp4Uint32(8 + records.length), ...ascii.encode('mdaX'), ...records.sublist(0, cut)],
+        records.sublist(cut),
+      ]);
+
+      expect(await _read(f.file), isNull);
+      expect(_lines(Level.INFO), contains('DjiOsv: Osmo 360 file: its camd track has no media data'));
+    });
+
+    test('the calibration and the motion start from the same first sample, an empty one included', () async {
+      final pieces = _pieces(6);
+      final records = [for (final piece in pieces) ...piece];
+      final f = _partsFile([const [], djiCamdContent(records)]);
+
+      final mdat = await findDjiCamdMdat(_reader(f.file), fileSize: f.file.length);
+      final dji = await readDjiOsvCalibration(_reader(f.file));
+      final track = await _read(f.file);
+
+      expect((mdat, dji, track), (null, null, null));
+      // and the sample after it is read by both once it is the first one
+      final g = _partsFile([djiCamdContent(records)]);
+      expect(await readDjiOsvCalibration(_reader(g.file)), isNotNull);
+      expect(await _read(g.file), isNotNull);
     });
   });
 
@@ -318,23 +587,17 @@ void main() {
       expect(cut.frameTimes.length, lessThan(djiMotionSliceFrames.length));
     });
 
-    test(
-      'reads nothing past an empty mdat of the camd box',
-      () async {
-        final camd = djiCamdBox(const []);
-        final file = mp4File(djiOsvMoov(), moovAtEnd: true, trailing: [...camd, ...mp4Box('free', mp4Zeros(5000))]);
-        final camdEnd = file.length - 5008;
-        final reads = <(int, int)>[];
+    test('reads nothing past an empty mdat of the camd box', () async {
+      final camd = djiCamdBox(const []);
+      final file = mp4File(djiOsvMoov(), moovAtEnd: true, trailing: [...camd, ...mp4Box('free', mp4Zeros(5000))]);
+      final camdEnd = file.length - 5008;
+      final reads = <(int, int)>[];
 
-        expect(await _read(file, reads: reads), isNull);
-        // The walk to the camd box reads 64 KiB from the start of the file, before and after the change
-        final inCamd = reads.where((read) => read.$1 >= camdEnd - camd.length);
-        expect(inCamd.where((read) => read.$1 + read.$2 > camdEnd), isEmpty, reason: '$reads');
-      },
-      skip:
-          'Fails with pull request 30: an mdat of length 0 becomes a run of length 0, which readDjiMotion takes as '
-          '"to the end of the file" (review code-2)',
-    );
+      expect(await _read(file, reads: reads), isNull);
+      // The walk to the camd box reads 64 KiB from the start of the file, before and after the change
+      final inCamd = reads.where((read) => read.$1 >= camdEnd - camd.length);
+      expect(inCamd.where((read) => read.$1 + read.$2 > camdEnd), isEmpty, reason: '$reads');
+    });
   });
 
   group('the presentation times of a table', () {
@@ -367,6 +630,32 @@ void main() {
         final snapped = ((frameTimes[i] * 1e6 / frameDurationUs).round() * frameDurationUs).round();
         expect(times[i] - snapped, inInclusiveRange(0, 1), reason: 'frame $i');
       }
+      expect(times[789], times[788] + 1);
+      // Said once, with the count
+      const held = 'Stabilization: Stabilization: 1 of 2000 frames fell on the video frame of the one before them,';
+      expect(_lines(Level.INFO).where((line) => line.contains('held 1 us')), ['$held each held 1 us after it']);
+    });
+
+    test('leave times that do not rise as they come, for the renderers to refuse', () {
+      Int64List timesOf(List<double> frameTimes, {double? frameDurationUs, bool onVideoTimeline = true}) =>
+          stabilizationOfOrientations(
+            still(10, 25),
+            frameTimes: Float64List.fromList(frameTimes),
+            viewToBody: Mat3.identity,
+            frameDurationUs: frameDurationUs,
+            framesOnVideoTimeline: onVideoTimeline,
+          )!.presentationTimesUs;
+
+      // Decreasing on the timeline of the video, snapped or not
+      expect(timesOf([5, 4, 3, 2], frameDurationUs: 40000), [5000000, 4000000, 3000000, 2000000]);
+      expect(timesOf([5, 4, 3, 2]), [5000000, 4000000, 3000000, 2000000]);
+      // Equal, snapped or not
+      expect(timesOf([1, 1, 1], frameDurationUs: 40000), [1000000, 1000000, 1000000]);
+      expect(timesOf([1, 1, 1]), [1000000, 1000000, 1000000]);
+      // On the clock of a camera: decreasing times, a frame duration of 0
+      expect(timesOf([3, 2, 1], onVideoTimeline: false), [0, -1000000, -2000000]);
+      expect(timesOf([0, 0.04, 0.08], frameDurationUs: 0, onVideoTimeline: false), [0, 0, 0]);
+      expect(_lines(Level.INFO).where((line) => line.contains('held 1 us')), isEmpty);
     });
 
     test('keep the GoPro clock of the existing tests to the microsecond', () {
@@ -388,26 +677,20 @@ void main() {
       expect(table.presentationTimesUs, [for (var i = 0; i < 90; i++) ((0.01 + i / 30) * 1e6).round()]);
     });
 
-    test(
-      'keep the times a reader gives before the first frame of the video',
-      () {
-        final frameTimes = Float64List.fromList([-0.08, -0.04, 0, 0.04, 0.08]);
+    test('keep the times a reader gives before the first frame of the video', () {
+      final frameTimes = Float64List.fromList([-0.08, -0.04, 0, 0.04, 0.08]);
 
-        final timeline = stabilizationOfOrientations(
-          still(10, 25),
-          frameTimes: frameTimes,
-          viewToBody: Mat3.identity,
-          frameDurationUs: 40000,
-        )!;
-        final untimed = stabilizationOfOrientations(still(10, 25), frameTimes: frameTimes, viewToBody: Mat3.identity)!;
+      final timeline = stabilizationOfOrientations(
+        still(10, 25),
+        frameTimes: frameTimes,
+        viewToBody: Mat3.identity,
+        frameDurationUs: 40000,
+      )!;
+      final untimed = stabilizationOfOrientations(still(10, 25), frameTimes: frameTimes, viewToBody: Mat3.identity)!;
 
-        _print('negative times: ${timeline.presentationTimesUs} and ${untimed.presentationTimesUs}');
-        expect(timeline.presentationTimesUs, [-80000, -40000, 0, 40000, 80000]);
-        expect(untimed.presentationTimesUs, [-80000, -40000, 0, 40000, 80000]);
-      },
-      skip:
-          'Fails with pull request 30: previousUs starts at -1, so the times before 0 become 0, 1, 2 us (review '
-          'code-2; base 8b852dfd53 keeps -80000, -40000, 0)',
-    );
+      _print('negative times: ${timeline.presentationTimesUs} and ${untimed.presentationTimesUs}');
+      expect(timeline.presentationTimesUs, [-80000, -40000, 0, 40000, 80000]);
+      expect(untimed.presentationTimesUs, [-80000, -40000, 0, 40000, 80000]);
+    });
   });
 }

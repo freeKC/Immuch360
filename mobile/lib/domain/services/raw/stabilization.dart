@@ -41,8 +41,11 @@
 //    slide by the lean of the fusion while it settles.
 // 7. Time of a frame. The player looks the correction up by the presentation time of each frame. GoPro and DJI give
 //    their frames on the timeline of the video (frame n at n frame durations, a frame without a record leaving a gap):
-//    with the frame duration given, each frame is put on the nearest multiple of it. The frames of an Insta360 are on
-//    the clock of the camera, which runs about 33 ppm off: frame i is at i frame durations.
+//    with the frame duration given, each frame is put on the nearest multiple of it. When the frames of the track come
+//    a little faster than those of the video, two of them can fall on the same multiple now and then: the later one is
+//    held 1 microsecond after the one before it, since the renderers take only times that rise (the player then shows
+//    the next frame with the correction of the later one, in effect). The frames of an Insta360 are on the clock of the
+//    camera, which runs about 33 ppm off: frame i is at i frame durations.
 //
 // Memory: the samples go through one chunk at a time; the tables hold one orientation per frame.
 //
@@ -767,12 +770,8 @@ class _LevelWindows {
 // duration, or the frame time less the one of frame 0.
 Int64List _presentationTimes(Float64List frameTimes, double? frameDurationUs, {required bool onVideoTimeline}) {
   final times = Int64List(frameTimes.length);
-  // Snapping a track whose rate differs from the video's (a DJI Osmo 360 II writes its attitude at
-  // 59.94 Hz into a 59.902 fps video) puts two frames of the track on the same video frame once the
-  // 11 us a frame have added up to half a frame, around frame 771. A repeated time makes the table
-  // illegal to renderer C, which then refuses all of it and the switch does nothing: keep the times
-  // strictly rising by holding a repeated one one microsecond after the one before it.
-  var previousUs = -1;
+  final snapped = onVideoTimeline && frameDurationUs != null;
+  var held = 0;
   for (var i = 0; i < frameTimes.length; i++) {
     final double us;
     if (onVideoTimeline) {
@@ -783,11 +782,20 @@ Int64List _presentationTimes(Float64List frameTimes, double? frameDurationUs, {r
       us = frameDurationUs != null ? i * frameDurationUs : (frameTimes[i] - frameTimes[0]) * 1e6;
     }
     var t = us.round();
-    if (t <= previousUs) {
-      t = previousUs + 1;
+    // Two frames that rise put on the same multiple of the frame duration (a track a little faster than the video):
+    // the later one is held 1 us after the one before it. Times that do not rise are left as they come, for the
+    // renderers to refuse.
+    if (snapped && i > 0 && frameTimes[i] > frameTimes[i - 1] && t <= times[i - 1]) {
+      t = times[i - 1] + 1;
+      held++;
     }
-    previousUs = t;
     times[i] = t;
+  }
+  if (held > 0) {
+    _log.info(
+      'Stabilization: $held of ${frameTimes.length} frames fell on the video frame of the one before them, each held '
+      '1 us after it',
+    );
   }
   return times;
 }

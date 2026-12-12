@@ -1,7 +1,8 @@
 // The attitude of a DJI Osmo 360 in its .osv videos, for the stabilisation of the video at playback.
 //
-// The per frame records of the mdat of the camd box (field 3, see dji_osv.dart) come two per frame, one for each djmd
-// track; the first of each pair holds the attitude:
+// The per frame records of the mdat of the camd box or track (field 3, see dji_osv.dart: findDjiCamdRuns gives where
+// they lie, in one place or over several samples of the track) come two per frame, one for each djmd track; the first
+// of each pair holds the attitude:
 //
 // - 1-1 (as a path inside the record): the index of the record, two a frame (0, 2, 4...; absent for frame 0, the
 //   default value of protobuf); 1-2: the time stamp of the frame, microseconds of the camera clock, a varint;
@@ -54,7 +55,9 @@ import 'package:logging/logging.dart';
 
 final _log = Logger('DjiMotion');
 
-/// Most bytes of the media data of the camd box read: about 37 minutes at 25 frames a second (30 KB a second)
+/// Most bytes of the media data of the camd box or track read: about 37 minutes of an Osmo 360 at 25 frames a second
+/// (30 KB a second), about 444 s (7.4 minutes) of an Osmo 360 II at 59.94 frames a second (151 KB a second, 47,275,880
+/// bytes for 313 s as a contributor read it; 136 KB a second at 25 frames a second on our sample)
 const djiMaxMotionLength = 64 * 1024 * 1024;
 
 /// Bytes of the media data of the camd box read at once
@@ -99,10 +102,12 @@ bool _isOsmo360II(String? model) => model?.trim().toLowerCase().replaceAll(' ', 
 /// Reads the attitude of the DJI Osmo 360 video of [fileSize] bytes that [read] reads: an orientation for each frame of
 /// the video, from the world to the body frame ([CameraMotionTrack.frameOrientations]), and the time of each frame on
 /// the timeline of the video (time 0 at the first frame of the file, whether or not its record was kept: a frame n
-/// frame durations after it is at n / frame rate), from the per frame records of the camd box, [chunkLength] bytes at
-/// a time, at most [maxLength] bytes of them ([CameraMotionTrack.truncated] tells when there are more). The orientation
-/// of a frame is the attitude [attitudeDelayUs] microseconds after its time stamp. Null for a file without a camd box
-/// or track ([findDjiCamdMdat]) or without attitude in it. A record whose frame does not come after the one before is
+/// frame durations after it is at n / frame rate), from the per frame records of the camd box or track, in the places
+/// [findDjiCamdRuns] gives (a record cut at the end of one carries on in the next), [chunkLength] bytes at a time, at
+/// most [maxLength] bytes of them in all ([CameraMotionTrack.truncated] tells when there are more, or when the track
+/// has its records in more than [djiMaxCamdRuns] places). The orientation of a frame is the attitude [attitudeDelayUs]
+/// microseconds after its time stamp. Null for a file without a camd box or track, without an mdat in the box or in the
+/// first sample of the track, or without attitude in it. A record whose frame does not come after the one before is
 /// left out and counted in [CameraMotionTrack.droppedSamples]. Errors of [read] are not caught.
 Future<CameraMotionTrack?> readDjiMotion(
   ByteRangeReader read,
@@ -111,69 +116,83 @@ Future<CameraMotionTrack?> readDjiMotion(
   int chunkLength = djiMotionChunkLength,
   double attitudeDelayUs = djiAttitudeDelayUs,
 }) async {
-  // Every sample of the camd track, not only the first: see findDjiCamdRuns.
-  final runs = await findDjiCamdRuns(read, fileSize: fileSize);
+  final (:runs, :cut) = await findDjiCamdRuns(read, fileSize: fileSize);
   if (runs.isEmpty) {
     return null;
   }
   final collector = _AttitudeCollector(attitudeDelayUs);
   final step = math.max(1024, chunkLength);
-  var pending = Uint8List(0);
+  // The bytes read and not walked yet: the record that the last walk found cut short, which the next bytes complete
+  // (the next chunk, or the next place of the records), then the reads since that walk. They are walked once the new
+  // bytes are at least a chunk and at least as many as the carried ones, so that small reads (small samples) do not
+  // copy the carried record again each time: the copies stay within a few times the bytes read.
+  final gathered = BytesBuilder();
+  var carried = 0;
+  var total = 0;
   var budget = maxLength;
-  var truncated = false;
-  for (final run in runs) {
-    if (budget <= 0) {
-      truncated = true;
-      break;
+  var truncated = cut;
+  var stopped = false;
+
+  // Walks [bytes], the gathered bytes or a whole chunk read when none are, and keeps the record cut short at their end;
+  // false at damaged bytes, with a warning
+  bool walk(Uint8List bytes) {
+    carried = 0;
+    final used = _walkRecords(bytes, collector);
+    if (used < 0) {
+      _log.warning('Dji motion: damaged records before byte $total of the camd media data, the frames before are kept');
+      return false;
     }
-    final held = run.length == 0 ? fileSize - run.start : run.length;
-    final available = math.min(held, fileSize - run.start);
-    final length = math.max(0, math.min(available, budget));
+    final rest = bytes.length - used;
+    if (rest > _maxRecordLength + 32) {
+      _log.warning('Dji motion: no whole record in the last $rest bytes read, the frames before are kept');
+      return false;
+    }
+    if (rest > 0) {
+      gathered.add(Uint8List.sublistView(bytes, used));
+    }
+    carried = rest;
+    return true;
+  }
+
+  for (final (index, run) in runs.indexed) {
+    final available = math.max(0, math.min(run.length ?? fileSize - run.start, fileSize - run.start));
+    final length = math.min(available, budget);
     budget -= length;
     if (length < available) {
       truncated = true;
     }
     var offset = 0;
-    var damaged = false;
-    while (offset < length) {
+    while (offset < length && !stopped) {
       final want = math.min(step, length - offset);
       final chunk = await read(run.start + offset, want);
       offset += chunk.length;
-      final bytes = pending.isEmpty
-          ? chunk
-          : (BytesBuilder(copy: false)
-                  ..add(pending)
-                  ..add(chunk))
-                .takeBytes();
-      final used = _walkRecords(bytes, collector);
-      if (used < 0) {
-        _log.warning(
-          'Dji motion: damaged records before byte $offset of the camd media data, the frames before are kept',
-        );
-        pending = Uint8List(0);
-        damaged = true;
-        break;
+      total += chunk.length;
+      if (gathered.isEmpty && chunk.length >= step) {
+        stopped = !walk(chunk);
+      } else {
+        gathered.add(chunk);
+        if (chunk.length < want || gathered.length - carried >= math.max(step, carried)) {
+          stopped = !walk(gathered.takeBytes());
+        }
       }
-      pending = Uint8List.fromList(Uint8List.sublistView(bytes, used));
-      if (pending.length > _maxRecordLength + 32) {
-        _log.warning(
-          'Dji motion: no whole record in the last ${pending.length} bytes read, the frames before are kept',
-        );
-        pending = Uint8List(0);
-        damaged = true;
-        break;
-      }
-      if (chunk.length < want) {
-        // This sample ended inside a record that the next one carries on with.
-        break;
+      if (!stopped && chunk.length < want) {
+        // The file is shorter than its size said, or the reader failed: the record cut short is dropped
+        final part = runs.length == 1 ? '' : ' (place ${index + 1} of ${runs.length})';
+        _log.warning('Dji motion: the media data of the camd box ends early, $offset of $length bytes read$part');
+        gathered.clear();
+        carried = 0;
+        stopped = true;
       }
     }
-    if (damaged) {
+    if (stopped) {
       break;
     }
   }
-  if (pending.isNotEmpty) {
-    _log.info('Dji motion: the last record is cut short (${pending.length} bytes)');
+  if (!stopped && gathered.length > carried) {
+    stopped = !walk(gathered.takeBytes());
+  }
+  if (carried > 0 && !stopped && !truncated) {
+    _log.info('Dji motion: the last record of the camd box is cut short ($carried bytes)');
   }
   final track = collector.track(truncated: truncated);
   if (track == null) {
