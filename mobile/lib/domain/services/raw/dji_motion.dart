@@ -96,6 +96,7 @@ const _bodyToCamera2 = [0.5, 0.5, 0.5, 0.5];
 // Whether the camera named [model] (1-10 of the header) is an Osmo 360 II
 bool _isOsmo360II(String? model) => model?.trim().toLowerCase().replaceAll(' ', '') == 'osmo360ii';
 
+
 /// Reads the attitude of the DJI Osmo 360 video of [fileSize] bytes that [read] reads: an orientation for each frame of
 /// the video, from the world to the body frame ([CameraMotionTrack.frameOrientations]), and the time of each frame on
 /// the timeline of the video (time 0 at the first frame of the file, whether or not its record was kept: a frame n
@@ -111,49 +112,71 @@ Future<CameraMotionTrack?> readDjiMotion(
   int chunkLength = djiMotionChunkLength,
   double attitudeDelayUs = djiAttitudeDelayUs,
 }) async {
-  final mdat = await findDjiCamdMdat(read, fileSize: fileSize);
-  if (mdat == null) {
+  // Every sample of the camd track, not only the first: see findDjiCamdRuns.
+  final runs = await findDjiCamdRuns(read, fileSize: fileSize);
+  if (runs.isEmpty) {
     return null;
   }
-  final available = math.min(mdat.length ?? fileSize - mdat.start, fileSize - mdat.start);
-  final length = math.max(0, math.min(available, maxLength));
   final collector = _AttitudeCollector(attitudeDelayUs);
   final step = math.max(1024, chunkLength);
   var pending = Uint8List(0);
-  var offset = 0;
-  while (offset < length) {
-    final want = math.min(step, length - offset);
-    final chunk = await read(mdat.start + offset, want);
-    offset += chunk.length;
-    final bytes = pending.isEmpty
-        ? chunk
-        : (BytesBuilder(copy: false)
-                ..add(pending)
-                ..add(chunk))
-              .takeBytes();
-    final used = _walkRecords(bytes, collector);
-    if (used < 0) {
-      _log.warning(
-        'Dji motion: damaged records before byte $offset of the camd media data, the frames before are kept',
-      );
-      pending = Uint8List(0);
+  var budget = maxLength;
+  var truncated = false;
+  for (final run in runs) {
+    if (budget <= 0) {
+      truncated = true;
       break;
     }
-    pending = Uint8List.fromList(Uint8List.sublistView(bytes, used));
-    if (pending.length > _maxRecordLength + 32) {
-      _log.warning('Dji motion: no whole record in the last ${pending.length} bytes read, the frames before are kept');
-      pending = Uint8List(0);
-      break;
+    final held = run.length == 0 ? fileSize - run.start : run.length;
+    final available = math.min(held, fileSize - run.start);
+    final length = math.max(0, math.min(available, budget));
+    budget -= length;
+    if (length < available) {
+      truncated = true;
     }
-    if (chunk.length < want) {
-      _log.warning('Dji motion: the media data of the camd box ends early, $offset of $length bytes read');
+    var offset = 0;
+    var damaged = false;
+    while (offset < length) {
+      final want = math.min(step, length - offset);
+      final chunk = await read(run.start + offset, want);
+      offset += chunk.length;
+      final bytes = pending.isEmpty
+          ? chunk
+          : (BytesBuilder(copy: false)
+                  ..add(pending)
+                  ..add(chunk))
+                .takeBytes();
+      final used = _walkRecords(bytes, collector);
+      if (used < 0) {
+        _log.warning(
+          'Dji motion: damaged records before byte $offset of the camd media data, the frames before are kept',
+        );
+        pending = Uint8List(0);
+        damaged = true;
+        break;
+      }
+      pending = Uint8List.fromList(Uint8List.sublistView(bytes, used));
+      if (pending.length > _maxRecordLength + 32) {
+        _log.warning(
+          'Dji motion: no whole record in the last ${pending.length} bytes read, the frames before are kept',
+        );
+        pending = Uint8List(0);
+        damaged = true;
+        break;
+      }
+      if (chunk.length < want) {
+        // This sample ended inside a record that the next one carries on with.
+        break;
+      }
+    }
+    if (damaged) {
       break;
     }
   }
-  if (pending.isNotEmpty && offset >= available) {
-    _log.info('Dji motion: the last record of the camd box is cut short (${pending.length} bytes)');
+  if (pending.isNotEmpty) {
+    _log.info('Dji motion: the last record is cut short (${pending.length} bytes)');
   }
-  final track = collector.track(truncated: available > length);
+  final track = collector.track(truncated: truncated);
   if (track == null) {
     _log.info('Dji motion: no attitude in the camd box');
     return null;
