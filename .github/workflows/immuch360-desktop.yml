@@ -2890,8 +2890,9 @@ jobs:
       # page, a VR180 side by side clip (ahead the left eye, black behind) and a top and bottom 3D 360° clip (the top
       # eye only); the five pixels of the plugin's probe are checked in the test, with no frame of mpv copied on its
       # way to Metal. The sandboxed app cannot run screencapture: packaging/macos/sphere_shots.py takes the screenshots
-      # it asks for, with its window's bounds (window_bounds.swift), and packaging/linux/sphere_route_check.py checks
-      # their pixels against a sphere. Run after a failed step above too
+      # it asks for, of its window alone (screencapture -l, by the number and bounds window_bounds.swift gives, so that
+      # a system dialog over the window is not in them), and packaging/linux/sphere_route_check.py checks their pixels
+      # against a sphere. Run after a failed step above too
       - name: The 360° view of the player in a built app (Metal)
         if: ${{ !cancelled() }}
         working-directory: mobile

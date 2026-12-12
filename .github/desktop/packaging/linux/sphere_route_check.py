@@ -3,7 +3,9 @@
 Linux draws a sphere (renderer C of media_kit_360, patch 19; issue 26); and those of desktop_spherical_macos_test.dart on
 macOS (renderer C's 360 view in Metal, patch 20; desktop parity lot S1), whose shots name the window's bounds on the
 screen (packaging/macos/sphere_shots.py) and what to check: "sphere" (the default), "black" (the back of a VR180 eye:
-nine in ten pixels of the video black) or "none" (the probe alone, checked by the test).
+nine in ten pixels of the video black) or "none" (the probe alone, checked by the test). The macOS pictures are the
+app's window alone, so that no window of another process over it is checked (a system dialog of the runner); a picture
+of the whole screen, sphere_shots.py's fallback, is still placed by the window's bounds. Each line says which it was.
 
 The clip's colour is its own direction (red the longitude, green the latitude, test/fixtures/video/sphere-directions.sh).
 For each screenshot of record.json, every pixel of the video shows the direction the recorded view looks at there, for a
@@ -60,21 +62,30 @@ def wrap(degrees):
     return (degrees + 180.0) % 360.0 - 180.0
 
 
-def place(folder, shot, image_width):
+def place(folder, shot, image_width, image_height):
     """The video's rectangle in the screenshot, in its pixels. On Linux the test gives it on the screen; on macOS it
     gives it in the Flutter view, which fills the window's content below its title bar, and the window's bounds (in
-    points of the display) come from window_bounds"""
+    points of the display) come from window_bounds. The macOS picture is the window alone ("capture": "window" in its
+    bounds, sphere_shots.py), or else the main display"""
     left, top, width, height = shot["rect"]
     window_file = shot.get("window")
     if not window_file:
         return left, top, width, height
     bounds = json.loads((folder / window_file).read_text())
     window, display = bounds["window"], bounds["display"]
-    scale = image_width / display["width"]
+    if bounds.get("capture") == "window":
+        # The window without its shadow: the picture's size is the window's, in pixels of its screen
+        scale = image_width / window["width"]
+        if abs(image_height - window["height"] * scale) > 1.5:
+            raise ValueError(f"the picture ({image_width} x {image_height}) is not the window ({window})")
+        origin_x, origin_y = window["x"], window["y"]
+    else:
+        scale = image_width / display["width"]
+        origin_x, origin_y = display["x"], display["y"]
     ratio = shot.get("devicePixelRatio") or 1.0
     view_width, view_height = shot["viewSize"]
-    content_left = window["x"] - display["x"] + (window["width"] - view_width / ratio) / 2
-    content_top = window["y"] - display["y"] + window["height"] - view_height / ratio
+    content_left = window["x"] - origin_x + (window["width"] - view_width / ratio) / 2
+    content_top = window["y"] - origin_y + window["height"] - view_height / ratio
     return (
         int(round((content_left + left / ratio) * scale)),
         int(round((content_top + top / ratio) * scale)),
@@ -87,7 +98,7 @@ def check_black(folder, shot):
     if np is None:
         return check_plain(folder, shot)
     image = np.asarray(Image.open(folder / shot["file"]).convert("RGB")).astype(np.float64)
-    left, top, width, height = place(folder, shot, image.shape[1])
+    left, top, width, height = place(folder, shot, image.shape[1], image.shape[0])
     crop = image[top:top + height, left:left + width]
     rows = crop.shape[0]
     inner = crop[rows // 10:rows - rows // 10]
@@ -103,7 +114,7 @@ def check(folder, shot):
     if shot.get("check") == "black":
         return check_black(folder, shot)
     image = np.asarray(Image.open(folder / shot["file"]).convert("RGB")).astype(np.float64)
-    left, top, width, height = place(folder, shot, image.shape[1])
+    left, top, width, height = place(folder, shot, image.shape[1], image.shape[0])
     crop = image[top:top + height, left:left + width]
     height, width = crop.shape[:2]
     seen_lon = (crop[..., 0] / 255.0 - 0.5) * 360.0
@@ -177,8 +188,8 @@ def direction_plain(rows, width, height, x, y, half, aspect):
 
 def check_plain(folder, shot):
     """check() and check_black() without numpy: every second pixel of every second row"""
-    image_width, _, pixel = load_plain(folder / shot["file"])
-    left, top, width, height = place(folder, shot, image_width)
+    image_width, image_height, pixel = load_plain(folder / shot["file"])
+    left, top, width, height = place(folder, shot, image_width, image_height)
     inner = range(height // 10, height - height // 10, 2)
     if shot.get("check") == "black":
         values = [max(pixel(left + x, top + y)) for y in inner for x in range(0, width, 2)]
@@ -259,7 +270,13 @@ def main():
     for failure in record.get("failures", []):
         print("FAIL (test)", failure)
     for shot in shots:
-        result = check(folder, shot)
+        try:
+            result = check(folder, shot)
+        except ValueError as error:  # a picture that is not the window it says
+            result = {"name": shot["name"], "view": shot.get("view"), "error": str(error), "ok": False}
+        window_file = folder / shot["window"] if shot.get("window") else None
+        if window_file is not None and window_file.exists():
+            result["capture"] = json.loads(window_file.read_text()).get("capture", "screen")
         results.append(result)
         ok = ok and result["ok"]
         print(("ok  " if result["ok"] else "FAIL"), json.dumps(result))

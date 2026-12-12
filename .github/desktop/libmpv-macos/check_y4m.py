@@ -64,6 +64,7 @@ import json
 import pathlib
 import platform
 import shutil
+import socketserver
 import subprocess
 import sys
 import tempfile
@@ -397,6 +398,15 @@ class _Server(http.server.ThreadingHTTPServer):
         self.files = files
         self.ranges: dict[str, list[int]] = {name: [] for name in files}
         super().__init__(('127.0.0.1', 0), _Handler)
+
+    def server_bind(self) -> None:
+        # HTTPServer.server_bind names the server by socket.getfqdn, a reverse lookup of 127.0.0.1 that nothing here
+        # reads. On the macOS 15.8.3 image of the runners (20261207) the serve of the self check then took 30 s to give
+        # its port, and the system's dialog "Allow "Python" to find devices on local networks?" came up meanwhile and
+        # stayed over the app in the screenshots of the later steps. The socket alone, on loopback, no lookup
+        socketserver.TCPServer.server_bind(self)
+        self.server_name = '127.0.0.1'
+        self.server_port = self.server_address[1]
 
 
 class _Handler(http.server.BaseHTTPRequestHandler):

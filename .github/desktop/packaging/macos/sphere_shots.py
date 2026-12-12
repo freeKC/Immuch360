@@ -4,11 +4,17 @@ app and cannot run screencapture itself (desktop parity lot S1).
 
 The test writes <name>.request.json ({"name", "pid"}) into immuch360-sphere-macos/ of its temporary folder (the app's
 container, ~/Library/Containers/<bundle id>/Data/tmp/); for each request this script writes <name>.window.json (the
-window's and the main display's bounds, from window_bounds) and <name>.png (screencapture -x, the main display), then
-<name>.done, which the test waits for. Run in the background while the test runs; with --final it copies what the test
-left (pictures, window bounds, record.json, progress.txt; not the clips) to --copy-to once and ends. --name names the
-test's folder: immuch360-sphere-macos by default, immuch360-raw-stitch for integration_test/desktop_raw_stitch_test.dart
-(desktop parity lot S2), which asks for its screenshots the same way.
+window's and the main display's bounds and the window's number, from window_bounds, and "capture": what the picture
+holds) and <name>.png, then <name>.done, which the test waits for. The picture is the app's window alone
+(screencapture -l <number> -o, without its shadow, "capture": "window"): a window of another process over it, such as
+the dialog "Allow "Python" to find devices on local networks?" that the macOS 15.8.3 image of the runners (20261207)
+showed in the middle of the screen, is not in it. Only when the window has no number or screencapture -l fails is it
+the main display (screencapture -x, "capture": "screen"), said in the log.
+
+Run in the background while the test runs; with --final it copies what the test left (pictures, window bounds,
+record.json, progress.txt; not the clips) to --copy-to once and ends. --name names the test's folder:
+immuch360-sphere-macos by default, immuch360-raw-stitch for integration_test/desktop_raw_stitch_test.dart (desktop
+parity lot S2), which asks for its screenshots the same way.
 
 Usage: sphere_shots.py --helper <window_bounds> --copy-to <folder> [--name NAME] [--final] [--seconds N]
 """
@@ -39,16 +45,35 @@ def find_folder(name=NAME):
     return None
 
 
+def capture(picture, number):
+    """The window [number] alone into [picture], else the main display: (what it holds, screencapture's result)"""
+    if number is not None:
+        picture.unlink(missing_ok=True)
+        shot = subprocess.run(["screencapture", "-x", "-o", f"-l{number}", str(picture)], capture_output=True,
+                              text=True, timeout=60)
+        if shot.returncode == 0 and picture.exists() and picture.stat().st_size > 0:
+            return "window", shot
+        print(f"screencapture -l{number} failed (exit {shot.returncode} {shot.stderr.strip()}): the whole screen",
+              flush=True)
+    shot = subprocess.run(["screencapture", "-x", str(picture)], capture_output=True, text=True, timeout=60)
+    return "screen", shot
+
+
 def take(folder, request, helper):
     data = json.loads(request.read_text())
     name, pid = data["name"], data["pid"]
     bounds = subprocess.run([helper, str(pid)], capture_output=True, text=True, timeout=30)
-    (folder / f"{name}.window.json").write_text(bounds.stdout or json.dumps({"error": bounds.stderr}))
-    shot = subprocess.run(["screencapture", "-x", str(folder / f"{name}.png")], capture_output=True, text=True,
-                          timeout=60)
-    (folder / f"{name}.done").write_text(f"screencapture exit {shot.returncode} {shot.stderr.strip()}\n")
-    print(f"{time.strftime('%H:%M:%S')} {name}: window {bounds.stdout.strip()} screencapture {shot.returncode}",
-          flush=True)
+    try:
+        found = json.loads(bounds.stdout)
+    except ValueError:
+        found = {"error": bounds.stderr or bounds.stdout}
+    number = found.get("windowNumber") if "window" in found else None
+    kind, shot = capture(folder / f"{name}.png", number)
+    found["capture"] = kind
+    (folder / f"{name}.window.json").write_text(json.dumps(found, sort_keys=True))
+    (folder / f"{name}.done").write_text(f"screencapture ({kind}) exit {shot.returncode} {shot.stderr.strip()}\n")
+    print(f"{time.strftime('%H:%M:%S')} {name}: window {json.dumps(found, sort_keys=True)} screencapture ({kind}) "
+          f"{shot.returncode}", flush=True)
 
 
 def copy(folder, destination):
