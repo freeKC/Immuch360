@@ -57,6 +57,7 @@ import 'package:immich_mobile/presentation/widgets/play_on_screen/play_on.sheet.
 import 'package:immich_mobile/presentation/widgets/play_on_screen/play_on_button.widget.dart';
 import 'package:immich_mobile/presentation/widgets/tv/remote_back_button.dart';
 import 'package:immich_mobile/presentation/widgets/tv/remote_keys.dart';
+import 'package:immich_mobile/presentation/widgets/tv/tv_photo_zoom.dart';
 import 'package:immich_mobile/providers/ai_immersive/relief_gate.provider.dart';
 import 'package:immich_mobile/providers/asset_viewer/spherical_probe.provider.dart';
 import 'package:immich_mobile/providers/asset_viewer/view_rotation.provider.dart';
@@ -124,7 +125,8 @@ ImageProvider networkPanoramaImage(Uri url, {bool lowRam = false, String? mimeTy
 /// A photo of a share and its media bridge URL
 typedef _Photo = ({NetworkEntry entry, Uri url});
 
-/// A photo of a network share, shown straight from it through the media bridge: pinch or double tap to zoom. A photo
+/// A photo of a network share, shown straight from it through the media bridge: pinch or double tap to zoom; on a TV
+/// the zoom and channel keys of the remote, or Zoom in and Zoom out beside Rotate, as in the library's viewer. A photo
 /// whose file declares a 360° projection gets a 360° button, and any photo can be viewed as 360° from the menu: in
 /// the panorama viewer, or in the immersive viewer on a Meta Quest, which goes from there to the previous and next
 /// 360° photos and videos of [folder]. The menu also sends the photo to the Immich server, when there is one.
@@ -185,6 +187,22 @@ class _NetworkPhotoPageState extends ConsumerState<NetworkPhotoPage> {
   final _transformation = TransformationController();
   Offset? _doubleTapPosition;
 
+  /// The viewer of the photo, whose size the zoom of a TV goes around the middle of
+  final _viewerKey = GlobalKey(debugLabel: 'Network photo viewer');
+
+  /// Zoom in and Zoom out of the app bar of a TV, where OK from the photo never lands: a second OK would zoom
+  final _zoomInFocus = FocusNode(debugLabel: 'Network photo zoom in');
+  final _zoomOutFocus = FocusNode(debugLabel: 'Network photo zoom out');
+
+  /// Whether the photo shows zoomed in, kept for Back on a TV (see [_onTransformation])
+  bool _zoomed = false;
+
+  /// "Zoomed in: the arrows move the photo" shows once per page
+  bool _zoomHintShown = false;
+
+  /// The quarter turns the photo shows with, set by [build]: the fitted size of a turned photo for the zoom of a TV
+  int _turnsShown = 0;
+
   /// Immuch360 Desktop: the zoom of the mouse, the wheel, the trackpad and the keyboard (desktop_photo_zoom.dart)
   final _desktopZoom = CurrentPlatform.isDesktop ? DesktopZoomController() : null;
 
@@ -209,7 +227,69 @@ class _NetworkPhotoPageState extends ConsumerState<NetworkPhotoPage> {
     // Back on a TV depends on where the focus is
     _appBarFocus.addListener(_onAppBarFocus);
     _desktopZoom?.addListener(_onDesktopZoom);
+    _transformation.addListener(_onTransformation);
   }
+
+  /// On a TV, Back shows a zoomed photo whole before it leaves the page: its PopScope follows the zoom, whatever
+  /// changed it (the keys, the buttons, the turn of the photo)
+  void _onTransformation() {
+    final zoomed = tvViewZoomed(_transformation);
+    if (zoomed == _zoomed) {
+      return;
+    }
+    _zoomed = zoomed;
+    if (mounted && ref.read(tvModeProvider)) {
+      setState(() {});
+    }
+  }
+
+  /// Whether the remote of a TV zooms the photo: the remote control layout, a photo found on the share; never on a
+  /// computer, which has its own zoom
+  bool get _tvZoom => _desktopZoom == null && _current != null && ref.read(tvModeProvider);
+
+  /// The size of the viewer of the photo, null before its layout
+  Size? get _viewportSize {
+    final size = _viewerKey.currentContext?.size;
+    return size == null || size.isEmpty ? null : size;
+  }
+
+  /// A zoom key of a remote, or Zoom in and Zoom out of the app bar of a TV: the photo zooms in or out by one step
+  /// around the middle of the screen. The first zoom in of the page says how to move the photo and how to see it whole.
+  void _zoomBy({required bool zoomIn}) {
+    final viewport = _viewportSize;
+    if (viewport == null ||
+        !tvViewZoomBy(_transformation, viewport: viewport, content: _fittedIn(viewport), zoomIn: zoomIn)) {
+      return;
+    }
+    if (zoomIn && !_zoomHintShown) {
+      _zoomHintShown = true;
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text(context.t.tv_photo_zoom_hint), duration: const Duration(seconds: 4)));
+    }
+  }
+
+  /// One press of an arrow on a photo zoomed in by the remote: what comes into view towards [direction]
+  void _panBy(Offset direction) {
+    final viewport = _viewportSize;
+    if (viewport != null) {
+      tvViewPan(_transformation, direction, viewport: viewport, content: _fittedIn(viewport));
+    }
+  }
+
+  /// The photo as fitted whole in [viewport], turned as shown; null while its size is not known
+  Size? _fittedIn(Size viewport) {
+    final pixels = _pixelsOf(_turnsShown);
+    return pixels == null || pixels.isEmpty ? null : applyBoxFit(BoxFit.contain, pixels, viewport).destination;
+  }
+
+  /// What comes into view at each press of an arrow on a photo zoomed in by the remote (see tv_photo_zoom.dart)
+  static final _panDirections = {
+    LogicalKeyboardKey.arrowLeft: const Offset(-1, 0),
+    LogicalKeyboardKey.arrowRight: const Offset(1, 0),
+    LogicalKeyboardKey.arrowUp: const Offset(0, -1),
+    LogicalKeyboardKey.arrowDown: const Offset(0, 1),
+  };
 
   void _onDesktopZoom() {
     final zoom = _desktopZoom;
@@ -237,7 +317,9 @@ class _NetworkPhotoPageState extends ConsumerState<NetworkPhotoPage> {
 
   /// The keys of a remote control, a keyboard or a game pad while the photo itself has the focus: left and right go to
   /// the previous or next file of the folder, OK and Up to the app bar (360°, the menu); in place of a photo that could
-  /// not be read, Down and OK go to Retry. Next and previous keys work from anywhere on the page.
+  /// not be read, Down and OK go to Retry. Next and previous keys work from anywhere on the page. On a TV the zoom keys
+  /// (channel up and down on most remotes) zoom the photo from anywhere on the page, and the arrows move a photo zoomed
+  /// in rather than go to another file or to the app bar.
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     final key = event.logicalKey;
     final press = isRemotePress(event);
@@ -260,6 +342,21 @@ class _NetworkPhotoPageState extends ConsumerState<NetworkPhotoPage> {
       }
       return KeyEventResult.handled;
     }
+    // A TV: the zoom keys of the remote zoom the photo in or out, held as pressed
+    final tvZoom = _tvZoom;
+    final zoomIn = !tvZoom
+        ? null
+        : isRemoteZoomIn(event)
+        ? true
+        : isRemoteZoomOut(event)
+        ? false
+        : null;
+    if (zoomIn != null) {
+      if (event is! KeyUpEvent) {
+        _zoomBy(zoomIn: zoomIn);
+      }
+      return KeyEventResult.handled;
+    }
     // Immuch360 Desktop: + and - zoom, 0 fits, 1 shows the pixels one to one; zoomed in, the arrows of the page itself
     // move the photo and Escape shows it whole before it leaves the page (desktop_photo_zoom.dart)
     final zoom = _desktopZoom;
@@ -271,6 +368,14 @@ class _NetworkPhotoPageState extends ConsumerState<NetworkPhotoPage> {
     }
     if (!node.hasPrimaryFocus) {
       return KeyEventResult.ignored;
+    }
+    // A TV, a photo zoomed in: the arrows move it, held as pressed, rather than go to another file or to the app bar
+    final pan = _panDirections[key];
+    if (pan != null && tvZoom && tvViewZoomed(_transformation)) {
+      if (event is! KeyUpEvent) {
+        _panBy(pan);
+      }
+      return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.arrowRight) {
       if (press) {
@@ -287,8 +392,11 @@ class _NetworkPhotoPageState extends ConsumerState<NetworkPhotoPage> {
     }
     if (remoteOkKeys.contains(key) || key == LogicalKeyboardKey.arrowUp) {
       if (press) {
-        (_actionsFocus.traversalDescendants.firstOrNull ?? _appBarFocus.traversalDescendants.firstOrNull)
-            ?.requestFocus();
+        // Never Zoom in nor Zoom out of a TV: a second OK would zoom
+        final action = _actionsFocus.traversalDescendants
+            .where((node) => node != _zoomInFocus && node != _zoomOutFocus)
+            .firstOrNull;
+        (action ?? _appBarFocus.traversalDescendants.firstOrNull)?.requestFocus();
       }
       return KeyEventResult.handled;
     }
@@ -468,10 +576,13 @@ class _NetworkPhotoPageState extends ConsumerState<NetworkPhotoPage> {
   @override
   void dispose() {
     _imageStream?.removeListener(_imageListener);
+    _transformation.removeListener(_onTransformation);
     _transformation.dispose();
     _desktopZoom?.dispose();
     _appBarFocus.removeListener(_onAppBarFocus);
     _rootFocus.dispose();
+    _zoomInFocus.dispose();
+    _zoomOutFocus.dispose();
     _appBarFocus.dispose();
     _actionsFocus.dispose();
     _errorFocus.dispose();
@@ -676,6 +787,10 @@ class _NetworkPhotoPageState extends ConsumerState<NetworkPhotoPage> {
     // Watched here, in the build of this page: the photo is known once the file was read, which rebuilds the page
     final current = _current;
     final turns = current == null ? 0 : _turnsOf(current);
+    _turnsShown = turns;
+    // A TV: Zoom in and Zoom out beside Rotate, for the remotes without zoom keys (never on a computer, which has its
+    // own zoom)
+    final tvZoomButtons = tvMode && _desktopZoom == null;
     // Immuch360 Desktop: "Make 3D (AI)" in the menu, as for a photo of the library
     // (lib/desktop/ai/ui/share_conversion.dart)
     final makeImmersive = CurrentPlatform.isDesktop && current != null && !tvMode && !relayed
@@ -779,6 +894,23 @@ class _NetworkPhotoPageState extends ConsumerState<NetworkPhotoPage> {
                         onPressed: () => _rotate(photo, 1),
                       ),
                     ),
+                  // A TV: one Right from Rotate, as in the library's viewer, then Zoom out
+                  if (photo != null && tvZoomButtons) ...[
+                    IconButton(
+                      key: const Key('network_photo_zoom_in'),
+                      focusNode: _zoomInFocus,
+                      icon: const Icon(Icons.zoom_in_rounded),
+                      tooltip: context.t.tv_zoom_in,
+                      onPressed: () => _zoomBy(zoomIn: true),
+                    ),
+                    IconButton(
+                      key: const Key('network_photo_zoom_out'),
+                      focusNode: _zoomOutFocus,
+                      icon: const Icon(Icons.zoom_out_rounded),
+                      tooltip: context.t.tv_zoom_out,
+                      onPressed: () => _zoomBy(zoomIn: false),
+                    ),
+                  ],
                   // Immuch360: "Play on..." of a photo of a share, from a phone or a tablet (release 52)
                   if (photo != null && canPlayOnScreens(ref) && _playOnRequest(photo.entry.path) != null)
                     IconButton(
@@ -998,10 +1130,13 @@ class _NetworkPhotoPageState extends ConsumerState<NetworkPhotoPage> {
     );
 
     return PopScope(
-      // On a TV, Back from the app bar goes back to the photo first
-      canPop: !tvMode || !_appBarFocus.hasFocus,
+      // On a TV, Back from the app bar goes back to the photo first, then a photo zoomed in shows whole
+      canPop: !tvMode || (!_appBarFocus.hasFocus && !_zoomed),
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) {
+          if (!_appBarFocus.hasFocus && tvViewZoomed(_transformation)) {
+            tvViewZoomReset(_transformation);
+          }
           _rootFocus.requestFocus();
         }
       },
@@ -1020,6 +1155,7 @@ class _NetworkPhotoPageState extends ConsumerState<NetworkPhotoPage> {
       onDoubleTapDown: (details) => _doubleTapPosition = details.localPosition,
       onDoubleTap: _onDoubleTap,
       child: InteractiveViewer(
+        key: _viewerKey,
         transformationController: _transformation,
         maxScale: 8,
         child: SizedBox.expand(

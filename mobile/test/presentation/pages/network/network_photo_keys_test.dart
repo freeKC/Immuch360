@@ -176,8 +176,10 @@ void main() {
     await pumpPhoto(tester);
     final back = find.byType(BackButtonIcon);
 
-    // OK goes to the menu, Left from there to the Back button
+    // OK goes to the menu, Left from there to the Back button, past Zoom out and Zoom in
     await press(tester, LogicalKeyboardKey.select);
+    await press(tester, LogicalKeyboardKey.arrowLeft);
+    await press(tester, LogicalKeyboardKey.arrowLeft);
     await press(tester, LogicalKeyboardKey.arrowLeft);
     expect(hasFocus(tester, back), isTrue);
 
@@ -192,6 +194,8 @@ void main() {
     expect(FocusManager.instance.primaryFocus?.debugLabel, 'Network photo');
 
     await press(tester, LogicalKeyboardKey.select);
+    await press(tester, LogicalKeyboardKey.arrowLeft);
+    await press(tester, LogicalKeyboardKey.arrowLeft);
     await press(tester, LogicalKeyboardKey.arrowLeft);
     await press(tester, LogicalKeyboardKey.select);
     await tester.pumpAndSettle();
