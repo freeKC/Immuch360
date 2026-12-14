@@ -26,6 +26,7 @@ import 'package:immich_mobile/providers/search/search_input_focus.provider.dart'
 import 'package:immich_mobile/providers/search/tv_search_navigation.provider.dart';
 import 'package:immich_mobile/providers/server_info.provider.dart';
 import 'package:immich_mobile/routing/router.dart';
+import 'package:immich_mobile/utils/camera.utils.dart';
 import 'package:immich_mobile/widgets/common/feature_check.dart';
 import 'package:immich_mobile/widgets/common/search_field.dart';
 import 'package:immich_mobile/widgets/common/tag_picker.dart';
@@ -134,10 +135,13 @@ class SearchPage extends HookConsumerWidget {
       textSearchController.clear();
       peopleCurrentFilterWidget.value = null;
       dateRangeCurrentFilterWidget.value = null;
-      cameraCurrentFilterWidget.value = null;
       mediaTypeCurrentFilterWidget.value = null;
       ratingCurrentFilterWidget.value = null;
       displayOptionCurrentFilterWidget.value = null;
+      final cameraLabel = getCameraName(preFilter.camera.make, preFilter.camera.model);
+      cameraCurrentFilterWidget.value = cameraLabel != null
+          ? Text(cameraLabel, style: context.textTheme.labelLarge)
+          : null;
       locationCurrentFilterWidget.value = preFilter.location.city != null
           ? Text(preFilter.location.city!, style: context.textTheme.labelLarge)
           : null;
