@@ -17,12 +17,19 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late List<LogRecord> records;
+  // The lines of the native 360° player of iOS
+  late List<LogRecord> playerRecords;
 
   setUp(() {
     records = [];
+    playerRecords = [];
     Logger.root.level = Level.ALL;
     final subscription = Logger.root.onRecord.where((record) => record.loggerName == 'AppHealth').listen(records.add);
     addTearDown(subscription.cancel);
+    final players = Logger.root.onRecord
+        .where((record) => record.loggerName == 'SphericalVideoPlayer')
+        .listen(playerRecords.add);
+    addTearDown(players.cancel);
   });
 
   test('writes a stall to the logs with the state of the image cache', () async {
@@ -51,6 +58,33 @@ void main() {
     expect(records.single.message, 'The 360° player cannot play VID.mp4 from the server original');
   });
 
+  // Issue 28: the lines of the iOS 360° player stayed in the system console, out of reach of the log a user exports
+  test('writes a line of the native 360° player at its level, under the name of the player', () async {
+    expect(
+      AppHealthReports.write({
+        'kind': 'player',
+        'level': 'info',
+        'text': 'RawStitch: direct, 2 source(s), output 2880x1440',
+      }),
+      isTrue,
+    );
+    expect(
+      AppHealthReports.write({
+        'kind': 'player',
+        'level': 'warning',
+        'text': 'Cannot play the 360° video: no stitched frame',
+      }),
+      isTrue,
+    );
+    await pumpEventQueue();
+
+    expect(records, isEmpty, reason: 'not a report of the health of the app');
+    expect(playerRecords.map((record) => (record.level, record.message)), [
+      (Level.INFO, 'RawStitch: direct, 2 source(s), output 2880x1440'),
+      (Level.WARNING, 'Cannot play the 360° video: no stitched frame'),
+    ]);
+  });
+
   test('ignores what is not a report', () async {
     expect(AppHealthReports.write('text'), isFalse);
     expect(AppHealthReports.write({'kind': 'stall'}), isFalse);
@@ -64,7 +98,7 @@ void main() {
     expect(AppHealthReports.stateText(foreground: false), 'bg');
   });
 
-  group('with Android', () {
+  group('with the native side', () {
     // What happens on the channel and in the database of the log, in order
     late List<String> events;
     late List<MethodCall> calls;
@@ -155,6 +189,41 @@ void main() {
       expect(records.map((record) => record.message).last, 'The app ended on 2026-11-08 19:06:00: crash');
       expect(events, ['takeReports', 'log written', 'reportsWritten']);
       expect(calls.last.arguments, [id]);
+    });
+
+    test('iOS: takes the lines of its 360° player kept so far, then each new one, and asks nothing more', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(AppHealthReports.channel, (call) async {
+        calls.add(call);
+        events.add(call.method);
+        return call.method == 'takeReports'
+            ? [
+                {'kind': 'player', 'level': 'info', 'text': 'RawStitch: low tier, 25.00 fps'},
+              ]
+            : null;
+      });
+
+      AppHealthReports.setPage('SplashScreenRoute');
+      await AppHealthReports.listen();
+      final message = const StandardMethodCodec().encodeMethodCall(
+        const MethodCall('report', {
+          'kind': 'player',
+          'level': 'warning',
+          'text': 'RawStitch: original(composition: false) failed: a lens track is not decoded',
+        }),
+      );
+      await messenger.handlePlatformMessage(AppHealthReports.channel.name, message, (_) {});
+      AppHealthReports.setPage('TabShellRoute');
+      AppHealthReports.setForeground(false);
+      await pumpEventQueue();
+
+      expect(playerRecords.map((record) => record.message), [
+        'RawStitch: low tier, 25.00 fps',
+        'RawStitch: original(composition: false) failed: a lens track is not decoded',
+      ]);
+      // iOS keeps no state of the app and no report of an end: only the lines are asked for
+      expect(events, ['takeReports']);
     });
 
     test('gives Android the page and the foreground once it listens, once per change', () async {

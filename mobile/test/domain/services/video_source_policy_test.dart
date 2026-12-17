@@ -357,4 +357,19 @@ void main() {
     expect(formatFrameRate(24000 / 1001), '23.98');
     expect(formatFrameRate(29.5), '29.5');
   });
+
+  // Issue 28: "VideoCandidate(null null x null, decodes: null)" in a log read like a file that does not decode, and
+  // "decodes: null" beside the line of the 360° view like a refusal of the original. The log says what was read of the
+  // file and whether the decoder was asked
+  test('a candidate in the log says what was read of the file and whether the decoder was asked, never null', () {
+    expect(VideoCandidate.unknown.toString(), 'VideoCandidate(not read, decoder not asked)');
+    expect(VideoCandidate.of(probe, null).toString(), 'VideoCandidate(HEVC 7680 x 3840, decoder not asked)');
+    expect(VideoCandidate.of(probe, verdict(supported: true)).toString(), 'VideoCandidate(HEVC 7680 x 3840, decodes)');
+    expect(
+      VideoCandidate.of(probe, verdict(supported: false)).toString(),
+      'VideoCandidate(HEVC 7680 x 3840, does not decode)',
+    );
+    expect(const VideoCandidate(codec: 'HEVC').toString(), 'VideoCandidate(HEVC, size not read, decoder not asked)');
+    expect(VideoCandidate.unknown.toString(), isNot(contains('null')));
+  });
 }

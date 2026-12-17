@@ -666,6 +666,18 @@ test("the player reads no attitude: off, the motion of the phone never reaches t
   check(player.contains("motionEnabled = motionEnabled && motionManager.isDeviceMotionAvailable"))
 }
 
+test("every line of the 360° player reaches the log the app exports") {
+  let arguments = CommandLine.arguments
+  guard arguments.count >= 4, let player = try? String(contentsOfFile: arguments[3], encoding: .utf8) else {
+    check(false, "run.sh passes the path of SphericalVideoViewController.swift")
+    return
+  }
+  // A print stays in the system console, which a user cannot send (issue 28): NativeLog prints and keeps the line
+  check(!player.contains("print("), "a print of the player is not in the log the app exports")
+  check(player.contains("NativeLog.player(\"Cannot play the 360° video: "), "the failure the user sees")
+  check(player.contains("NativeLog.player(\"RawStitch: \\(attempt) failed: \\(reason)\", warning: true)"))
+}
+
 // MARK: - Run
 
 for (name, body) in tests {
