@@ -2,9 +2,10 @@
 // the track, the first one holding the ftyp, free and mdat boxes, its mdat declaring the size of the whole stream, the
 // later ones the bare records that carry on from it, the video data between them. Also the first Osmo 360 layout (a
 // camd box after moov), which must read as before, and the presentation times of the stabilisation table, which must
-// rise. The layout of the later samples is the one the pull request describes: no long recording was at hand. The
-// tests use only what the readers had before the follow-up of the review, so that they also run against the commit of
-// the pull request alone.
+// rise. The layout of the later samples is the one the pull request describes: no long recording was at hand. A long
+// recording is stood in for by records padded to its size in bytes, in a file that is never built whole. The tests use
+// only what the readers had before the follow-up of the review, so that they also run against the commit of the pull
+// request alone, but for the count of the bytes walked (walked of readDjiMotion).
 
 import 'dart:async';
 import 'dart:convert';
@@ -26,10 +27,14 @@ import '../../../fixtures/raw/dji_osv.stub.dart';
 import '../../../fixtures/raw/insta360.stub.dart';
 import '../spherical_probe_fixtures.dart';
 
-// A reader of [file] that logs its reads in [reads]; [short] gives fewer bytes than asked at the offsets it names
+// A reader of [file] that logs its reads in [reads]; [short] gives fewer bytes than asked at the offsets it names. A
+// read at a negative offset throws, as it does on a file.
 ByteRangeReader _reader(Uint8List file, {List<(int, int)>? reads, Map<int, int> short = const {}}) =>
     (int offset, int length) async {
       reads?.add((offset, length));
+      if (offset < 0) {
+        throw RangeError('a read at $offset');
+      }
       final start = math.min(offset, file.length);
       final int given = math.min(length, short[offset] ?? length);
       final end = math.min(file.length, start + given);
@@ -108,7 +113,8 @@ const _ftypFree = [
 /// that declares [declared] bytes of payload (the whole stream by default), then the stream up to the first cut; each
 /// later sample the stream up to the next cut. [gap] bytes of video data lie before the first sample and between two.
 /// [extra] adds samples of its own (offset in the file, size) after them; [contiguous] puts each sample right after the
-/// one before. Gives the file and where each sample lies.
+/// one before; [table] gives the samples the track lists from those laid out, in its order (the samples and [extra] by
+/// default), their offsets as co64 when [co64]. Gives the file and where each sample lies.
 ({Uint8List file, List<(int, int)> samples, int payloadStart, int moovStart}) _spreadFile(
   List<int> records,
   List<int> cuts, {
@@ -116,6 +122,8 @@ const _ftypFree = [
   int gap = 333,
   bool contiguous = false,
   List<(int, int)> extra = const [],
+  List<(int, int)> Function(List<(int, int)> samples)? table,
+  bool co64 = false,
 }) {
   final bounds = [0, ...cuts, records.length];
   final parts = [
@@ -136,21 +144,12 @@ const _ftypFree = [
     samples.add((mediaStart + media.length, part.length));
     media.addAll(part);
   }
-  final all = [...samples, ...extra];
-  final camdTrack = mp4Track(
-    mp4FullBox('stsd', [...mp4Uint32(1), ...mp4Box('camd', mp4Zeros(16))]),
-    trackId: 13,
-    handlerType: 'meta',
-    handlerName: 'CAM camd',
-    timescale: 25000,
-    timeToSample: [(all.length, 1000)],
-    stsz: [
-      ...mp4Stsz(sizes: [for (final (_, size) in all) size]),
-      ...mp4FullBox('stsc', [...mp4Uint32(1), ...mp4Uint32(1), ...mp4Uint32(1), ...mp4Uint32(1)]),
-      ...mp4FullBox('stco', [...mp4Uint32(all.length), for (final (offset, _) in all) ...mp4Uint32(offset)]),
-    ],
+  final all = table?.call(samples) ?? [...samples, ...extra];
+  final file = mp4File(
+    djiOsvMoov(more: [_camdTrack(all, co64: co64)]),
+    moovAtEnd: true,
+    mdat: mp4Box('mdat', media),
   );
-  final file = mp4File(djiOsvMoov(more: [camdTrack]), moovAtEnd: true, mdat: mp4Box('mdat', media));
   return (
     file: file,
     samples: samples,
@@ -169,21 +168,138 @@ const _ftypFree = [
     samples.add((mediaStart + media.length, part.length));
     media.addAll(part);
   }
-  final camdTrack = mp4Track(
-    mp4FullBox('stsd', [...mp4Uint32(1), ...mp4Box('camd', mp4Zeros(16))]),
-    trackId: 13,
-    handlerType: 'meta',
-    handlerName: 'CAM camd',
-    timescale: 25000,
-    timeToSample: [(samples.length, 1000)],
-    stsz: [
-      ...mp4Stsz(sizes: [for (final (_, size) in samples) size]),
-      ...mp4FullBox('stsc', [...mp4Uint32(1), ...mp4Uint32(1), ...mp4Uint32(1), ...mp4Uint32(1)]),
-      ...mp4FullBox('stco', [...mp4Uint32(samples.length), for (final (offset, _) in samples) ...mp4Uint32(offset)]),
-    ],
-  );
-  final file = mp4File(djiOsvMoov(more: [camdTrack]), moovAtEnd: true, mdat: mp4Box('mdat', media));
+  final file = mp4File(djiOsvMoov(more: [_camdTrack(samples)]), moovAtEnd: true, mdat: mp4Box('mdat', media));
   return (file: file, samples: samples, moovStart: mediaStart + media.length);
+}
+
+// The camd track (track 13 of the sample) whose samples are [samples] (offset in the file, size), in that order, one a
+// chunk; the offsets as co64 when [co64], 64-bit and signed as a file can hold them
+List<int> _camdTrack(List<(int, int)> samples, {bool co64 = false}) => mp4Track(
+  mp4FullBox('stsd', [...mp4Uint32(1), ...mp4Box('camd', mp4Zeros(16))]),
+  trackId: 13,
+  handlerType: 'meta',
+  handlerName: 'CAM camd',
+  timescale: 25000,
+  timeToSample: [(samples.length, 1000)],
+  stsz: [
+    ...mp4Stsz(sizes: [for (final (_, size) in samples) size]),
+    ...mp4FullBox('stsc', [...mp4Uint32(1), ...mp4Uint32(1), ...mp4Uint32(1), ...mp4Uint32(1)]),
+    if (co64)
+      ...mp4FullBox('co64', [...mp4Uint32(samples.length), for (final (offset, _) in samples) ..._int64(offset)])
+    else
+      ...mp4FullBox('stco', [...mp4Uint32(samples.length), for (final (offset, _) in samples) ...mp4Uint32(offset)]),
+  ],
+);
+
+// [value] as 8 big endian bytes, a negative one in two's complement
+List<int> _int64(int value) => (ByteData(8)..setInt64(0, value)).buffer.asUint8List();
+
+/// A file too large to build in memory: [segments] of bytes at their offsets, zeros everywhere else, [length] bytes in
+/// all
+class _SparseFile {
+  _SparseFile(this.length, this.segments);
+
+  final int length;
+  final List<(int, Uint8List)> segments;
+
+  /// A reader of the file that logs its reads in [reads]; a read at a negative offset throws, as it does on a file
+  ByteRangeReader reader({List<(int, int)>? reads}) => (int offset, int count) async {
+    reads?.add((offset, count));
+    if (offset < 0) {
+      throw RangeError('a read at $offset');
+    }
+    final start = math.min(offset, length);
+    final end = math.min(length, start + count);
+    final out = Uint8List(end - start);
+    for (final (at, bytes) in segments) {
+      final from = math.max(start, at);
+      final to = math.min(end, at + bytes.length);
+      if (from < to) {
+        out.setRange(from - start, to - start, bytes, from - at);
+      }
+    }
+    return out;
+  };
+}
+
+/// An Osmo 360 II file whose camd track holds the record stream that [stream] gives (its real bytes at their offsets in
+/// the stream, zeros between them, [streamLength] bytes in all), cut at [cuts] (offsets in the stream, none inside a
+/// segment), [gap] bytes of video data before each sample, as [_spreadFile] lays it out. The mdat of the first sample
+/// declares the whole stream, or [declared] bytes with a 64-bit header.
+({_SparseFile file, int payloadStart, int moovStart}) _sparseFile(
+  List<(int, List<int>)> stream,
+  int streamLength,
+  List<int> cuts, {
+  int gap = 4096,
+  int? declared,
+}) {
+  final mdatHeader = declared == null
+      ? [...mp4Uint32(8 + streamLength), ...ascii.encode('mdat')]
+      : [...mp4Uint32(1), ...ascii.encode('mdat'), ..._int64(16 + declared)];
+  final head = [..._ftypFree, ...mdatHeader];
+  final bounds = [0, ...cuts, streamLength];
+  final mediaStart = mp4Ftyp.length + 8;
+  final samples = <(int, int)>[];
+  var at = mediaStart;
+  for (var i = 0; i + 1 < bounds.length; i++) {
+    at += gap;
+    final size = bounds[i + 1] - bounds[i] + (i == 0 ? head.length : 0);
+    samples.add((at, size));
+    at += size;
+  }
+  final moovStart = at;
+  final segments = <(int, Uint8List)>[
+    (0, Uint8List.fromList([...mp4Ftyp, ...mp4Uint32(moovStart - mp4Ftyp.length), ...ascii.encode('mdat')])),
+    (samples.first.$1, Uint8List.fromList(head)),
+  ];
+  var sample = 0;
+  for (final (offset, bytes) in stream) {
+    while (offset >= bounds[sample + 1]) {
+      sample++;
+    }
+    final inSample = offset - bounds[sample] + (sample == 0 ? head.length : 0);
+    segments.add((samples[sample].$1 + inSample, Uint8List.fromList(bytes)));
+  }
+  final moov = djiOsvMoov(more: [_camdTrack(samples)]);
+  segments.add((moovStart, Uint8List.fromList(moov)));
+  return (
+    file: _SparseFile(moovStart + moov.length, segments),
+    payloadStart: samples.first.$1 + head.length,
+    moovStart: moovStart,
+  );
+}
+
+/// The record stream of a long recording without its cost: the records of [frames] frames of [_pieces], each followed
+/// by a top level field of [padding] zero bytes that the reader walks over (a recording of the same length in bytes),
+/// cut into samples of about [sampleLength] bytes in the middle of a padding. Gives the file as [_sparseFile] does, and
+/// the records alone.
+({_SparseFile file, int payloadStart, int moovStart, int streamLength, List<int> records}) _longFile(
+  int frames, {
+  int padding = 1000000,
+  int sampleLength = 10000000,
+  int? declared,
+}) {
+  final pieces = _pieces(frames);
+  final stream = <(int, List<int>)>[(0, pieces.first)];
+  final cuts = <int>[];
+  var length = pieces.first.length;
+  for (final piece in pieces.skip(1)) {
+    final bytes = [...piece, ...pbKey(7, 2), ...pbVarint(padding)];
+    stream.add((length, bytes));
+    length += bytes.length;
+    if (length + padding ~/ 2 - (cuts.lastOrNull ?? 0) >= sampleLength) {
+      cuts.add(length + padding ~/ 2);
+    }
+    length += padding;
+  }
+  final f = _sparseFile(stream, length, cuts, declared: declared);
+  return (
+    file: f.file,
+    payloadStart: f.payloadStart,
+    moovStart: f.moovStart,
+    streamLength: length,
+    records: [for (final piece in pieces) ...piece],
+  );
 }
 
 // The reads of [reads] that start in the media data of [file] at or after [from], before [to]
@@ -407,6 +523,91 @@ void main() {
       expect(_lines(Level.ALL).where((line) => line.contains('cut short')), isEmpty);
     });
 
+    test('a sample past the end of the file takes none of the bytes the mdat declares: the next one is read', () async {
+      final pieces = _pieces(12);
+      final records = [for (final piece in pieces) ...piece];
+      final cuts = [_startOf(pieces, 4) + 2, _startOf(pieces, 9) + 37];
+      // The mdat declares the records alone; the table lists a sample past the end before the last one
+      final spread = _spreadFile(
+        records,
+        cuts,
+        table: (samples) => [...samples.take(2), (0x7fffff00, 600), samples[2]],
+      );
+      final whole = (await _read(djiOsv2File(records)))!;
+      final reads = <(int, int)>[];
+
+      final track = await _read(spread.file, reads: reads);
+
+      expect(spread.samples[2].$2, greaterThan(600));
+      _expectSameTrack(track, whole);
+      expect(track!.truncated, isFalse);
+      expect(reads.where((read) => read.$1 >= spread.file.length), isEmpty, reason: '$reads');
+      expect(
+        _lines(Level.ALL).where((line) => line.contains('cut short') || line.contains(' bytes of records')),
+        isEmpty,
+      );
+      expect(_lines(Level.WARNING), isEmpty);
+    });
+
+    test('stops at a later sample whose offset is negative, and reads nothing there nor after it', () async {
+      final pieces = _pieces(12);
+      final records = [for (final piece in pieces) ...piece];
+      // Frames 0 to 7 in the first two samples, 37 bytes of the record of frame 8 at the end of the second
+      final cuts = [_startOf(pieces, 4) + 2, _startOf(pieces, 9) + 37];
+      final whole = (await _read(djiOsv2File(records)))!;
+      // co64 values of 2^64 - 5 and of 2^63, which a 64-bit reader takes as negative
+      for (final negative in [-5, -0x7fffffffffffffff - 1]) {
+        _logs.clear();
+        final spread = _spreadFile(
+          records,
+          cuts,
+          co64: true,
+          table: (samples) => [...samples.take(2), (negative, samples[2].$2), samples[2]],
+        );
+        final reads = <(int, int)>[];
+
+        final track = await _read(spread.file, reads: reads);
+
+        expect(track, isNotNull, reason: '$negative');
+        expect(track!.frameTimes, whole.frameTimes.sublist(0, 8), reason: '$negative');
+        expect(track.frameOrientations, whole.frameOrientations!.sublist(0, 4 * 8));
+        expect(reads.where((read) => read.$1 < 0), isEmpty, reason: '$reads');
+        expect(_readsIn(reads, spread.samples[2].$1, spread.moovStart), isEmpty, reason: '$reads');
+        expect(_lines(Level.WARNING), isEmpty);
+      }
+    });
+
+    test('walks each byte of a record pieced together from a thousand places a few times at most', () async {
+      final pieces = _pieces(4);
+      // A record of a megabyte, which the reader walks over, between frames 1 and 2
+      final padding = [...pbKey(7, 2), ...pbVarint(1000000), ...List.filled(1000000, 0)];
+      final records = [...pieces[0], ...pieces[1], ...pieces[2], ...padding, ...pieces[3], ...pieces[4]];
+      final cuts = [for (var at = _startOf(pieces, 3); at < records.length; at += 1000) at];
+      final spread = _spreadFile(records, cuts, gap: 17);
+      final whole = (await _read(djiOsv2File([for (final piece in pieces) ...piece])))!;
+
+      expect(cuts.length, inInclusiveRange(900, _maxRuns - 1));
+      for (final chunkLength in [djiMotionChunkLength, 1024]) {
+        final reads = <(int, int)>[];
+        var walked = 0;
+
+        final track = await readDjiMotion(
+          _reader(spread.file, reads: reads),
+          spread.file.length,
+          chunkLength: chunkLength,
+          walked: (length) => walked += length,
+        );
+
+        _expectSameTrack(track, whole);
+        final data = _readsIn(reads, spread.payloadStart, spread.moovStart);
+        final read = data.fold(0, (sum, read) => sum + read.$2);
+        _print('chunks of $chunkLength: ${data.length} reads, $read bytes read, $walked walked');
+        // One read a place, two in the first one with chunks of 1024 bytes
+        expect(data.length, inInclusiveRange(cuts.length + 1, cuts.length + 2));
+        expect(walked, inInclusiveRange(read, 3 * read), reason: 'chunks of $chunkLength');
+      }
+    });
+
     test('reads a record cut across two samples far apart whole', () async {
       final pieces = _pieces(8);
       final records = [for (final piece in pieces) ...piece];
@@ -422,6 +623,69 @@ void main() {
         expect(track!.frameTimes, hasLength(8));
       }
       expect(_lines(Level.WARNING), isEmpty);
+    });
+  });
+
+  group('a long recording', () {
+    // djiMaxMotionLength and djiMaxMotionFrames of dji_motion.dart, written out so that this group also runs against
+    // the readers before them
+    const ceiling = 1 << 30;
+    const maxFrames = 1 << 20;
+
+    test('reads every record of a track that holds more than 64 MiB of them', () async {
+      final long = _longFile(72);
+      final whole = (await _read(djiOsv2File(long.records)))!;
+      final reads = <(int, int)>[];
+
+      final track = await readDjiMotion(long.file.reader(reads: reads), long.file.length);
+
+      expect(long.streamLength, greaterThan(64 * 1024 * 1024));
+      _expectSameTrack(track, whole);
+      expect(track!.frameTimes, hasLength(72));
+      expect(track.truncated, isFalse);
+      final data = _readsIn(reads, long.payloadStart, long.moovStart);
+      expect(data.fold(0, (sum, read) => sum + read.$2), long.streamLength);
+      expect(_lines(Level.WARNING), isEmpty);
+    });
+
+    test('reads 1 GiB of records at most, whatever its mdat declares, and says the motion is truncated', () async {
+      // A 64-bit mdat that declares 2^62 bytes, samples that hold more than the ceiling
+      final long = _longFile(1100, declared: 1 << 62);
+      final whole = (await _read(djiOsv2File(long.records)))!;
+      final reads = <(int, int)>[];
+
+      final track = await readDjiMotion(long.file.reader(reads: reads), long.file.length);
+
+      expect(long.streamLength, greaterThan(ceiling));
+      expect(track, isNotNull);
+      expect(track!.truncated, isTrue);
+      final count = track.frameTimes.length;
+      expect(count, inInclusiveRange(1000, 1099));
+      expect(track.frameTimes, whole.frameTimes.sublist(0, count));
+      expect(track.frameOrientations, whole.frameOrientations!.sublist(0, 4 * count));
+      final data = _readsIn(reads, long.payloadStart, long.moovStart);
+      expect(data.fold(0, (sum, read) => sum + read.$2), ceiling);
+      expect(_lines(Level.INFO).where((line) => line.contains('the first $ceiling read')), hasLength(1));
+    });
+
+    test('keeps $maxFrames frames at most of a crafted track of tiny records, and says it is truncated', () async {
+      // A record of 12 bytes that makes a frame: the quaternion of the frame (2-22), w = 1 alone
+      final tiny = pbBytesField(3, pbBytesField(2, pbBytesField(22, pbFloatField(1, 1))));
+      final head = djiOsv2Records();
+      final stream = Uint8List(head.length + (maxFrames + 100) * tiny.length)..setAll(0, head);
+      for (var at = head.length; at < stream.length; at += tiny.length) {
+        stream.setAll(at, tiny);
+      }
+      final f = _sparseFile([(0, stream)], stream.length, const []);
+
+      final track = await readDjiMotion(f.file.reader(), f.file.length);
+
+      expect(tiny, hasLength(12));
+      expect(track, isNotNull);
+      expect(track!.frameTimes, hasLength(maxFrames));
+      expect(track.frameOrientations, hasLength(4 * maxFrames));
+      expect(track.truncated, isTrue);
+      expect(_lines(Level.WARNING), [contains('more than $maxFrames frames')]);
     });
   });
 
