@@ -2,9 +2,11 @@
 // The page selects as a folder of the library does (lib/desktop/selection); its actions are those of the library that
 // only read the files:
 // - "Upload to Immich (N)" first, with a server: the files of the selection the server is not known to hold, as the
-//   viewer of one file sends it (UploadAction), behind the same progress dialog and with the same message at the end;
-//   the other file of a split 360° recording (the _00_ and _10_ files of an Insta360 pair) goes with the one selected
-//   when the page holds it, since one is no recording without the other;
+//   viewer of one file sends it (UploadAction), behind the same progress dialog and with the same message at the end
+//   (kept when a new drop replaces the page during the upload); the other file of a split 360° recording (the _00_
+//   and _10_ files of an Insta360 pair) goes with the one selected when the page holds it, since one is no recording
+//   without the other. N is what the app knows: the files it sends. An opened file has no server id, so one sent
+//   earlier (from the website, say) counts again; the server keeps a single copy and answers that it has it;
 // - Share (Copy, Save to a folder, the share window of the system), which copies the files elsewhere;
 // - Copy, in the menu of a right click and by Control C, through the selection of the timeline.
 // Left out, so that nothing here changes the files: Delete and Free up space (they delete), the AI entries (they write
