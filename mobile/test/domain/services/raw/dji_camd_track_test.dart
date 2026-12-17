@@ -549,6 +549,32 @@ void main() {
       expect(_lines(Level.WARNING), isEmpty);
     });
 
+    test('a sample that the end of the file cuts is the last one read: no later sample carries on from it', () async {
+      final pieces = _pieces(12);
+      final records = [for (final piece in pieces) ...piece];
+      // Frames 0 to 7 in the first two samples, 37 bytes of the record of frame 8 at the end of the second
+      final cuts = [_startOf(pieces, 4) + 2, _startOf(pieces, 9) + 37];
+      // A table of four samples, to know the length of the file
+      final probe = _spreadFile(records, cuts, table: (samples) => [...samples.take(2), (0, 600), samples[2]]);
+      // The table lists, before the last sample, one whose first 100 bytes are the last ones of the file
+      final spread = _spreadFile(
+        records,
+        cuts,
+        table: (samples) => [...samples.take(2), (probe.file.length - 100, 600), samples[2]],
+      );
+      final whole = (await _read(djiOsv2File(records)))!;
+      final reads = <(int, int)>[];
+
+      final track = await _read(spread.file, reads: reads);
+
+      expect(spread.file.length, probe.file.length);
+      expect(track, isNotNull);
+      expect(track!.frameTimes, whole.frameTimes.sublist(0, 8));
+      expect(track.frameOrientations, whole.frameOrientations!.sublist(0, 4 * 8));
+      expect(_readsIn(reads, spread.samples[2].$1, spread.samples[2].$1 + spread.samples[2].$2), isEmpty);
+      expect(reads.where((read) => read.$1 >= spread.file.length), isEmpty, reason: '$reads');
+    });
+
     test('stops at a later sample whose offset is negative, and reads nothing there nor after it', () async {
       final pieces = _pieces(12);
       final records = [for (final piece in pieces) ...piece];
@@ -666,6 +692,28 @@ void main() {
       final data = _readsIn(reads, long.payloadStart, long.moovStart);
       expect(data.fold(0, (sum, read) => sum + read.$2), ceiling);
       expect(_lines(Level.INFO).where((line) => line.contains('the first $ceiling read')), hasLength(1));
+    });
+
+    test('walks 4 records a frame at most: a crafted track of records without attitude stops there', () async {
+      final pieces = _pieces(6);
+      // A record of 6 bytes without attitude: an index alone (1-1)
+      final empty = pbBytesField(3, pbBytesField(1, pbVarintField(1, 2)));
+      final records = [
+        for (final piece in pieces.take(4)) ...piece,
+        for (var i = 0; i < 5000; i++) ...empty,
+        for (final piece in pieces.skip(4)) ...piece,
+      ];
+      final spread = _spreadFile(records, [_startOf(pieces, 4) + 3000]);
+      final whole = (await _read(djiOsv2File([for (final piece in pieces) ...piece])))!;
+
+      final track = await readDjiMotion(_reader(spread.file), spread.file.length, maxFrames: 1000);
+
+      expect(empty, hasLength(6));
+      expect(track, isNotNull);
+      // Frames 0 to 2 (6 records), then 3994 records without attitude: frames 3 to 5 come after the 4000th record
+      expect(track!.frameTimes, whole.frameTimes.sublist(0, 3));
+      expect(track.truncated, isTrue);
+      expect(_lines(Level.WARNING), [contains('more than 1000 frames or 4000 records')]);
     });
 
     test('keeps $maxFrames frames at most of a crafted track of tiny records, and says it is truncated', () async {
