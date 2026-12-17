@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -184,6 +185,48 @@ void main() {
     expect(find.text('Immich server: https://photos.example.org'), findsOneWidget);
     expect(find.byKey(const Key('settings_file_restore')), findsOneWidget);
   });
+
+  testWidgets(
+    'iOS: Choose a file opens the picker of the Files app, and the file picked opens its preview',
+    (tester) async {
+      final folder = Directory.systemTemp.createTempSync('settings_file_import_ios');
+      addTearDown(() => folder.deleteSync(recursive: true));
+      final copy = File('${folder.path}/immuch360-settings-2026-12-17.json')..writeAsStringSync(clearFile);
+      final calls = <MethodCall>[];
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(IosDocumentPicker.channel, (call) async {
+        calls.add(call);
+        return {'path': copy.path, 'name': 'immuch360-settings-2026-12-17.json', 'size': clearFile.length};
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(IosDocumentPicker.channel, null));
+      tester.view
+        ..physicalSize = const Size(1200, 4000)
+        ..devicePixelRatio = 2;
+      addTearDown(tester.view.reset);
+      await tester.pumpConsumerWidget(
+        const SettingsFileImportPage(),
+        overrides: [
+          settingsFileServiceProvider.overrideWithValue(_FakeService()),
+          settingsFileIoProvider.overrideWithValue(PlatformSettingsFileIo(() => throw StateError('Android only'))),
+          tvModeProvider.overrideWithValue(false),
+        ],
+      );
+
+      // The way through Share is no longer the only one
+      expect(find.text('Open the settings file in the Files app, tap Share, then Immuch360.'), findsNothing);
+      await tester.runAsync(() async {
+        await tester.tap(find.byKey(const Key('settings_file_choose')));
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      });
+      await tester.pumpAndSettle();
+
+      expect(calls.single.method, 'pickFile');
+      expect(find.text('Immich server: https://photos.example.org'), findsOneWidget);
+      expect(find.byKey(const Key('settings_file_restore')), findsOneWidget);
+      expect(copy.existsSync(), isFalse, reason: 'the copy is read once, the file stays in Files');
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
 
   testWidgets('an accounts level file asks its passphrase, tells a wrong one, then shows the accounts', (tester) async {
     await pumpPage(tester, initialText: sealedFile, signedIn: true);
