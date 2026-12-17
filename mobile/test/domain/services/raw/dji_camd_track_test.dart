@@ -575,6 +575,29 @@ void main() {
       expect(reads.where((read) => read.$1 >= spread.file.length), isEmpty, reason: '$reads');
     });
 
+    test('a first sample that the end of the file cuts is the only place read', () async {
+      final pieces = _pieces(12);
+      final records = [for (final piece in pieces) ...piece];
+      final cuts = [_startOf(pieces, 4) + 2, _startOf(pieces, 9) + 37];
+      // The mdat declares more than the first sample holds, and the first sample runs 100 KB past the end of the file
+      final spread = _spreadFile(
+        records,
+        cuts,
+        declared: records.length + 1000000,
+        table: (samples) => [(samples[0].$1, 100000), ...samples.skip(1)],
+      );
+      final reads = <(int, int)>[];
+
+      await _read(spread.file, reads: reads);
+
+      expect(spread.samples.first.$1 + 100000, greaterThan(spread.file.length));
+      // Its place runs to the end of the file, over the later samples: they are not read again as places of their own
+      for (final (offset, _) in spread.samples.skip(1)) {
+        expect(reads.where((read) => read.$1 == offset), isEmpty, reason: '$reads');
+      }
+      expect(reads.where((read) => read.$1 >= spread.file.length), isEmpty, reason: '$reads');
+    });
+
     test('stops at a later sample whose offset is negative, and reads nothing there nor after it', () async {
       final pieces = _pieces(12);
       final records = [for (final piece in pieces) ...piece];
@@ -694,27 +717,31 @@ void main() {
       expect(_lines(Level.INFO).where((line) => line.contains('the first $ceiling read')), hasLength(1));
     });
 
-    test('walks 4 records a frame at most: a crafted track of records without attitude stops there', () async {
-      final pieces = _pieces(6);
-      // A record of 6 bytes without attitude: an index alone (1-1)
-      final empty = pbBytesField(3, pbBytesField(1, pbVarintField(1, 2)));
-      final records = [
-        for (final piece in pieces.take(4)) ...piece,
-        for (var i = 0; i < 5000; i++) ...empty,
-        for (final piece in pieces.skip(4)) ...piece,
-      ];
-      final spread = _spreadFile(records, [_startOf(pieces, 4) + 3000]);
-      final whole = (await _read(djiOsv2File([for (final piece in pieces) ...piece])))!;
+    test(
+      'walks 4 records a frame at most: a crafted track of records without attitude, or of bare fields, stops there',
+      () async {
+        final pieces = _pieces(6);
+        final whole = (await _read(djiOsv2File([for (final piece in pieces) ...piece])))!;
+        // A record of 6 bytes without attitude (an index alone, 1-1), a varint field of 2 bytes (field 1)
+        for (final filler in [pbBytesField(3, pbBytesField(1, pbVarintField(1, 2))), pbVarintField(1, 0)]) {
+          _logs.clear();
+          final records = [
+            for (final piece in pieces.take(4)) ...piece,
+            for (var i = 0; i < 5000; i++) ...filler,
+            for (final piece in pieces.skip(4)) ...piece,
+          ];
+          final spread = _spreadFile(records, [_startOf(pieces, 4) + 3000]);
 
-      final track = await readDjiMotion(_reader(spread.file), spread.file.length, maxFrames: 1000);
+          final track = await readDjiMotion(_reader(spread.file), spread.file.length, maxFrames: 1000);
 
-      expect(empty, hasLength(6));
-      expect(track, isNotNull);
-      // Frames 0 to 2 (6 records), then 3994 records without attitude: frames 3 to 5 come after the 4000th record
-      expect(track!.frameTimes, whole.frameTimes.sublist(0, 3));
-      expect(track.truncated, isTrue);
-      expect(_lines(Level.WARNING), [contains('more than 1000 frames or 4000 records')]);
-    });
+          expect(track, isNotNull, reason: '$filler');
+          // The header, the config and frames 0 to 2 (8 records), then 3992 fillers: frames 3 to 5 come after the 4000th
+          expect(track!.frameTimes, whole.frameTimes.sublist(0, 3), reason: '$filler');
+          expect(track.truncated, isTrue);
+          expect(_lines(Level.WARNING), [contains('more than 1000 frames or 4000 records')]);
+        }
+      },
+    );
 
     test('keeps $maxFrames frames at most of a crafted track of tiny records, and says it is truncated', () async {
       // A record of 12 bytes that makes a frame: the quaternion of the frame (2-22), w = 1 alone
