@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -189,6 +191,55 @@ void main() {
       final label = StaticTranslations.instance.upload_to_immich(count: 2);
       expect(label, 'Upload to Immich (2)');
       expect(find.text(label), findsOneWidget);
+    });
+
+    // The Bulgarian label said "Казване" (telling), a slip for "Качване" (uploading), the word of the other upload labels
+    test('says upload in Bulgarian, as the other upload labels', () {
+      final values = jsonDecode(File('../i18n/bg.json').readAsStringSync()) as Map<String, dynamic>;
+      expect(values['upload_to_immich'], 'Качване в Immich ({count})');
+      expect(values['network_upload_action'], 'Качване в Immich');
+    });
+
+    // Immuch360 Desktop: the page of the files opened with the program (opened_files.page.dart) keeps its selection and
+    // its actions in a scope of its own per batch. A new drop while the files go replaces the page, its scope, the
+    // button and the progress dialog (router.replaceAll); the upload carries on and its end message must still come.
+    testWidgets('still tells a failure at the end when its page goes away during the upload', (tester) async {
+      final asset = LocalAssetFactory.create();
+      final uploading = Completer<void>();
+      answerUploadWith(failed: {asset.id}, until: uploading);
+      final batch = ValueNotifier(0);
+      addTearDown(batch.dispose);
+
+      await tester.pumpTestWidget(
+        context,
+        ValueListenableBuilder<int>(
+          valueListenable: batch,
+          builder: (_, value, _) => ProviderScope(
+            key: ValueKey(value),
+            child: const ActionIconButton(
+              action: UploadAction(source: .timeline, showProgress: true),
+            ),
+          ),
+        ),
+        overrides: [
+          ...context.selected({asset}),
+          ...uploadOverrides(),
+        ],
+      );
+      await tester.tap(find.byType(ImmichIconButton));
+      await tester.pump();
+      expect(find.text(StaticTranslations.instance.uploading), findsOneWidget);
+
+      // The new drop: the dialog and the page go, another page comes
+      Navigator.of(tester.element(find.text(StaticTranslations.instance.uploading)), rootNavigator: true).pop();
+      batch.value = 1;
+      await tester.pump();
+
+      uploading.complete();
+      await settleUpload(tester);
+
+      final message = verify(() => context.service.toast.error(captureAny())).captured.single as String;
+      expect(message, StaticTranslations.instance.scaffold_body_error_occurred);
     });
 
     testWidgets('is hidden for a remote asset, which has nothing to upload', (tester) async {
