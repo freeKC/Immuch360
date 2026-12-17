@@ -148,10 +148,11 @@ typedef DjiCamdRun = ({int start, int? length});
 /// Where the records of the camd box or track of the Osmo 360 file that [read] reads lie, in their order: the payload
 /// of the mdat of the camd box, or the part of it that the first sample of the camd track holds ([findDjiCamdMdat]),
 /// then, while the mdat declares more bytes than that, the later samples of the track, the last one cut to what the
-/// mdat declares (the moov of the camd content comes after the records). Samples that follow one another in the file
-/// make one place, and at most [maxRuns] places are given: cut tells when the track holds more. No place without a camd
-/// box or track, or without an mdat in the camd box or in the first sample of the track. [fileSize] as for
-/// [findDjiCamdMdat]. Errors of [read] are not caught.
+/// mdat declares (the moov of the camd content comes after the records); what lies past the end of the file is left
+/// out, and takes none of the bytes declared. Samples that follow one another in the file make one place, and at most
+/// [maxRuns] places are given: cut tells when the track holds more. No place without a camd box or track, or without an
+/// mdat in the camd box or in the first sample of the track. [fileSize] as for [findDjiCamdMdat]. Errors of [read] are
+/// not caught.
 Future<({List<DjiCamdRun> runs, bool cut})> findDjiCamdRuns(
   ByteRangeReader read, {
   int? fileSize,
@@ -174,10 +175,13 @@ Future<({List<DjiCamdRun> runs, bool cut})> findDjiCamdRuns(
     if (rest <= 0 || sample.offset < 0) {
       break;
     }
-    if (sample.size <= 0) {
+    // What lies past the end of the file holds none of the records, and takes none of the bytes declared: a damaged
+    // table may list a sample there before others that hold them
+    final inFile = fileSize == null ? sample.size : math.min(sample.size, fileSize - sample.offset);
+    if (inFile <= 0) {
       continue;
     }
-    final length = math.min(sample.size, rest);
+    final length = math.min(inFile, rest);
     final last = runs.last;
     final lastEnd = last.start + last.length!;
     if (sample.offset == lastEnd) {
