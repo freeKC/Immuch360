@@ -1,6 +1,6 @@
 // The 360° page with a remote control on a 1080p TV: on arrival the first tile of the list has the focus, not nothing,
 // and Up from the first row of the grid goes to the chips above it, not to the Back button of the bar, however far
-// the grid has scrolled.
+// the grid has scrolled: first All, Months and Years of the timeline, then the filters (Date), then the bar.
 
 import 'dart:math' as math;
 
@@ -164,6 +164,8 @@ void main() {
     of: find.text('Date', skipOffstage: false),
     matching: find.byType(InputChip, skipOffstage: false),
   );
+  // All, the first chip of the levels of the timeline (grid, months, years), under the filters
+  final levelChip = find.byKey(const ValueKey('timeline_tv_level_grid'), skipOffstage: false);
 
   Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
     await tester.sendKeyEvent(key);
@@ -196,7 +198,11 @@ void main() {
     expect(tester.getRect(dateChip).bottom, lessThanOrEqualTo(bar.bottom), reason: 'the chips hide under the bar');
 
     await press(tester, LogicalKeyboardKey.arrowUp);
-    expect(focusedIn(dateChip), isTrue, reason: 'the chip above the first column, back in view');
+    expect(focusedIn(levelChip), isTrue, reason: 'the chip of the levels above the first column, back in view');
+    expect(tester.getRect(levelChip).top, greaterThanOrEqualTo(bar.bottom));
+
+    await press(tester, LogicalKeyboardKey.arrowUp);
+    expect(focusedIn(dateChip), isTrue, reason: 'the filter chip above it, back in view');
     expect(tester.getRect(dateChip).top, greaterThanOrEqualTo(bar.bottom));
 
     await press(tester, LogicalKeyboardKey.arrowUp);
