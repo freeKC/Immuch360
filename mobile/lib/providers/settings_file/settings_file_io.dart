@@ -88,8 +88,7 @@ class IosDocumentPicker {
 }
 
 class PlatformSettingsFileIo implements SettingsFileIo {
-  const PlatformSettingsFileIo(this._documentTree, {IosDocumentPicker iosPicker = const IosDocumentPicker()})
-    : _iosPicker = iosPicker;
+  const PlatformSettingsFileIo(this._documentTree, {this._iosPicker = const IosDocumentPicker()});
 
   /// Read on Android only: the computers never call the pigeon API
   final DocumentTreeApi Function() _documentTree;

@@ -10,7 +10,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/desktop/files/file_pickers.dart';
 import 'package:immich_mobile/platform/document_tree_api.g.dart';
 import 'package:immich_mobile/providers/settings_file/settings_file_io.dart';
-import 'package:mocktail/mocktail.dart';
 import 'package:path/path.dart' as p;
 
 class _DocumentTree extends Fake implements DocumentTreeApi {
