@@ -285,7 +285,7 @@ void main() {
   });
 
   testWidgets('on a TV the first zoom of the page says how to move the photo, once', (tester) async {
-    await pumpPhoto(tester);
+    await pumpPhoto(tester, inFolder: false);
 
     await press(tester, LogicalKeyboardKey.channelUp);
     expect(find.text(_hint), findsOneWidget);
