@@ -435,13 +435,14 @@ void main() {
     testWidgets('a photo already decoded shows at once, without an error (${tvMode ? 'TV' : 'phone'})', (tester) async {
       final decoded = await tester.runAsync(() => createTestImage(width: 40, height: 30));
       final image = networkPhotoImage(Uri.parse('http://127.0.0.1:1234/token/nas/a.jpg'));
-      imageCache.putIfAbsent(
-        image,
-        () => OneFrameImageStreamCompleter(SynchronousFuture(ImageInfo(image: decoded!))),
-      );
+      imageCache.putIfAbsent(image, () => OneFrameImageStreamCompleter(SynchronousFuture(ImageInfo(image: decoded!))));
       addTearDown(imageCache.clear);
 
-      await pumpPhoto(tester, tvMode: tvMode, detection: _FlatPhoto(info: const NetworkMediaInfo()));
+      await pumpPhoto(
+        tester,
+        tvMode: tvMode,
+        detection: _FlatPhoto(info: const NetworkMediaInfo()),
+      );
       await tester.pump();
 
       expect(find.textContaining('Could not open this file'), findsNothing);
