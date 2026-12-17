@@ -296,6 +296,11 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
   /// The tile of the grid that had the focus when the remote left the grid: back in its month, it takes the focus again
   int? _tvGridAssetIndex;
 
+  /// The remote control layout: holds the focus while the level changes and the item that takes it next is not built
+  /// yet. Without it Flutter gave the focus back to the last item it had that was still there, a chip above the list,
+  /// and the list scrolled back up to it. It has no size: no ring shows, and the keys still reach [_onTvKey].
+  final _tvFocusHolder = FocusNode(debugLabel: 'Timeline level change', skipTraversal: true);
+
   @override
   void initState() {
     super.initState();
@@ -482,6 +487,10 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
     if (_shownLevel == TimelineZoomLevel.grid && focused is TimelineTileFocusNode) {
       _tvGridAssetIndex = focused.assetIndex;
     }
+    // The focused tile, block or cell goes away with its level
+    if (anchor != null && (focused is TimelineTileFocusNode || focused is OverviewFocusNode)) {
+      _tvFocusHolder.requestFocus();
+    }
     _changeZoom(_zoomOf(to, ref.read(appConfigProvider).timeline.tilesPerRow), anchor: anchor);
     final generation = ++_tvFocusGeneration;
     _tvFocusRequest = anchor == null ? null : (anchor: anchor, level: to, remember: opened == null);
@@ -599,7 +608,10 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
   /// Whether the focus went away with the items of the level left
   bool _tvFocusLost() {
     final focused = FocusManager.instance.primaryFocus;
-    return focused == null || focused is FocusScopeNode || !(focused.context?.mounted ?? false);
+    return focused == null ||
+        focused == _tvFocusHolder ||
+        focused is FocusScopeNode ||
+        !(focused.context?.mounted ?? false);
   }
 
   /// The tile, block or cell nearest the top of the screen under the bar, the left one of a row
@@ -759,6 +771,7 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
     FocusManager.instance.removeListener(_keepFocusInsideTvMargins);
     _fastScrollDebouncer.dispose();
     _heldArrowCooldown?.cancel();
+    _tvFocusHolder.dispose();
     _zoomModifier.dispose();
     _overviewLoader?.dispose();
     _scrollController.dispose();
@@ -1160,7 +1173,21 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
                                     canRequestFocus: false,
                                     skipTraversal: true,
                                     onKeyEvent: _onTvKey,
-                                    child: Actions(actions: {DirectionalFocusIntent: _tvArrows}, child: timeline),
+                                    child: Actions(
+                                      actions: {DirectionalFocusIntent: _tvArrows},
+                                      // The timeline keeps the constraints it had alone
+                                      child: Stack(
+                                        fit: StackFit.passthrough,
+                                        children: [
+                                          timeline,
+                                          Positioned(
+                                            left: 0,
+                                            top: 0,
+                                            child: Focus(focusNode: _tvFocusHolder, child: const SizedBox.shrink()),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
                                   )
                                 // Immuch360 Desktop: the clicks and keys of a selection (lib/desktop/selection)
                                 : withDesktopTimelineSelection(timeline),
