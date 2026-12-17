@@ -172,6 +172,23 @@ void main() {
       expect(translationOf(controller).dy, closeTo(540 - 540 * scale, 1e-9), reason: 'its bottom edge');
     });
 
+    test('centring keeps the zoom and brings the middle of the photo to the middle of the screen', () {
+      final controller = TransformationController();
+      tvViewZoomBy(controller, viewport: screen, zoomIn: true);
+      tvViewZoomBy(controller, viewport: screen, zoomIn: true);
+      tvViewPan(controller, const Offset(1, 1), viewport: screen);
+
+      tvViewCentre(controller, viewport: screen);
+      expect(tvViewZoomOf(controller), closeTo(1.5625, 1e-9));
+      expect(translationOf(controller).dx, closeTo((960 - 960 * 1.5625) / 2, 1e-9));
+      expect(translationOf(controller).dy, closeTo((540 - 540 * 1.5625) / 2, 1e-9));
+
+      // A whole photo stays whole
+      tvViewZoomReset(controller);
+      tvViewCentre(controller, viewport: screen);
+      expect(controller.value, Matrix4.identity());
+    });
+
     test('an empty screen neither zooms nor moves; reset shows the whole photo', () {
       final controller = TransformationController();
       expect(tvViewZoomBy(controller, viewport: Size.zero, zoomIn: true), isFalse);

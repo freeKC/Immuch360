@@ -301,6 +301,26 @@ void main() {
     expect(find.text(_hint), findsNothing, reason: 'once per page');
   });
 
+  testWidgets('on a TV the hint shows once while the arrows go through the photos of the folder', (tester) async {
+    await pumpPhoto(tester);
+    await press(tester, LogicalKeyboardKey.channelUp);
+    expect(find.text(_hint), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    await press(tester, LogicalKeyboardKey.arrowRight);
+    await pumpFrames(tester);
+    expect(shownPath(tester), '/b.jpg');
+
+    await press(tester, LogicalKeyboardKey.channelUp);
+    expect(zoomOf(tester), closeTo(1.25, 1e-9));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text(_hint), findsNothing, reason: 'the library viewer says it once per viewer, not per photo');
+  });
+
   testWidgets('on a TV the next photo starts whole', (tester) async {
     await pumpPhoto(tester);
     await press(tester, LogicalKeyboardKey.channelUp);
@@ -314,18 +334,63 @@ void main() {
     expect(translationOf(tester), Offset.zero);
   });
 
-  testWidgets('on a TV the one-key rotation turns a zoomed photo, which then shows whole', (tester) async {
+  testWidgets('on a TV the one-key rotation turns a zoomed photo, keeps its zoom and centres it, as the library does', (
+    tester,
+  ) async {
     await pumpPhoto(tester);
     await press(tester, LogicalKeyboardKey.channelUp);
+    await press(tester, LogicalKeyboardKey.arrowRight);
     expect(zoomOf(tester), closeTo(1.25, 1e-9));
 
     await press(tester, LogicalKeyboardKey.keyR);
 
     expect(turnsOnScreen(tester), 1);
+    expect(zoomOf(tester), closeTo(1.25, 1e-9), reason: 'the zoom stays, as in the library viewer');
+    final size = tester.getSize(find.byType(InteractiveViewer));
+    expect(translationOf(tester).dx, closeTo((size.width - size.width * 1.25) / 2, 1e-6), reason: 'centred again');
+    expect(translationOf(tester).dy, closeTo((size.height - size.height * 1.25) / 2, 1e-6));
+
+    // Still zoomed: the arrows move it, Back shows it whole, then the arrows go through the photos again
+    await press(tester, LogicalKeyboardKey.arrowUp);
+    expect(shownPath(tester), '/a.jpg');
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'Network photo');
+    await tester.binding.handlePopRoute();
+    await tester.pump();
     expect(zoomOf(tester), closeTo(1, 1e-9));
     await press(tester, LogicalKeyboardKey.arrowRight);
     await pumpFrames(tester);
-    expect(shownPath(tester), '/b.jpg', reason: 'whole, the arrows go through the photos again');
+    expect(shownPath(tester), '/b.jpg');
+  });
+
+  testWidgets('on a TV Rotate of the app bar keeps the zoom too; a whole photo stays whole', (tester) async {
+    await pumpPhoto(tester);
+    await press(tester, LogicalKeyboardKey.select);
+    expect(buttonHasFocus(tester, 'network_photo_rotate'), isTrue);
+    await press(tester, LogicalKeyboardKey.select);
+    expect(turnsOnScreen(tester), 1);
+    expect(zoomOf(tester), closeTo(1, 1e-9));
+    expect(translationOf(tester), Offset.zero);
+
+    await press(tester, LogicalKeyboardKey.channelUp);
+    await press(tester, LogicalKeyboardKey.select);
+    expect(turnsOnScreen(tester), 2);
+    expect(zoomOf(tester), closeTo(1.25, 1e-9));
+  });
+
+  testWidgets('a phone: the rotation still shows a zoomed photo whole', (tester) async {
+    await pumpPhoto(tester, tvMode: false);
+    final viewer = find.byType(InteractiveViewer);
+    await tester.tap(viewer);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(viewer);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(zoomOf(tester), greaterThan(1.01), reason: 'the double tap zooms in');
+
+    await tester.tap(find.byKey(const Key('network_photo_rotate')));
+    await tester.pump();
+    expect(turnsOnScreen(tester), 1);
+    expect(zoomOf(tester), closeTo(1, 1e-9));
+    expect(translationOf(tester), Offset.zero);
   });
 
   testWidgets('a phone keeps its pinch: no zoom buttons, the zoom keys change nothing, the arrows change photo', (
