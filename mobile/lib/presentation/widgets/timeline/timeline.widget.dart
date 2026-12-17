@@ -91,10 +91,12 @@ class Timeline extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tilesPerRow = ref.watch(appConfigProvider.select((config) => config.timeline.tilesPerRow));
     final tvMode = ref.watch(tvModeProvider);
+    final timelineService = ref.watch(timelineServiceProvider);
     final timeline = LayoutBuilder(
       builder: (_, constraints) {
         final columnCount = tvMode ? tvTimelineColumnCount(constraints.maxWidth, tilesPerRow) : tilesPerRow;
         return ProviderScope(
+          key: ObjectKey(timelineService),
           overrides: [
             // overrideWithValue keeps the scoped args in sync with the latest constraints on rebuilds,
             // a function override would stay locked to the first frame's constraints for the whole session
