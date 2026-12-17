@@ -52,7 +52,8 @@ void main() {
       'http://immich.test/api/server/ping': () => Response('{"res":"pong"}', 200),
     });
 
-    expect(await ApiService().resolveEndpoint('http://immich.test'), 'http://immich.test/api');
-    expect(requests.length, lessThan(12));
+    // As a server whose well-known file is missing: the address typed is taken as it is
+    expect(await ApiService().resolveEndpoint('http://immich.test'), 'http://immich.test');
+    expect(requests.where((request) => request.url.path != '/api/server/ping'), hasLength(6));
   });
 }
