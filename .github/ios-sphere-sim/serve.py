@@ -2,9 +2,12 @@
 server serves an original (GET /api/assets/<id>/original, express res.sendFile): byte ranges, Content-Type video/mp4 for
 .insv (mime-types.ts), Content-Disposition inline with the file name, Cache-Control private, ETag and Last-Modified.
 Without the session cookie (immich_access_token) it answers 401, as the server does. Every request is logged with its
-Range and whether the cookie came. Three test modes:
+Range and whether the cookie came. Four test modes:
   octet-NAME           the file NAME given as application/octet-stream, an original AVFoundation cannot open
   stall-NAME           the file NAME, its headers at once, then one byte every two seconds: a load that never ends
+  late-NAME            the file NAME, its boxes at once but the media of its mdat box held until LATE_MEDIA_S seconds
+                       after the first request for it: the item is built and given to the player, which then waits
+                       for its first frame (a server or a network slow to send the media)
   /control/hold/N      (no cookie needed) every /api request that comes in the next N seconds waits until they end
 
 Usage: serve.py FOLDER PORT TOKEN LOG
@@ -23,6 +26,33 @@ FOLDER, PORT, TOKEN, LOG = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[
 lock = threading.Lock()
 # /control/hold: the /api requests wait until this time
 hold_until = 0.0
+# late-NAME: the media of NAME is held until this long after its first request
+LATE_MEDIA_S = 20.0
+late_release = {}
+
+
+def media_payload(path):
+    """Where the media of the MP4 file at [path] lies: (start, end) of the payload of its first mdat box, None when
+    the top level boxes hold none"""
+    size = os.path.getsize(path)
+    pos = 0
+    with open(path, 'rb') as source:
+        while pos + 8 <= size:
+            source.seek(pos)
+            header = source.read(16)
+            box_size = int.from_bytes(header[0:4], 'big')
+            header_size = 8
+            if box_size == 1:
+                box_size = int.from_bytes(header[8:16], 'big')
+                header_size = 16
+            elif box_size == 0:
+                box_size = size - pos
+            if header[4:8] == b'mdat':
+                return pos + header_size, pos + box_size
+            if box_size < header_size:
+                return None
+            pos += box_size
+    return None
 
 
 def log(line):
@@ -62,12 +92,16 @@ class Handler(BaseHTTPRequestHandler):
         # octet-NAME: the file NAME given as application/octet-stream, an original AVFoundation cannot open
         content_type = 'video/mp4'
         stall = False
+        late = False
         if name and name.startswith('octet-'):
             name = name[len('octet-'):]
             content_type = 'application/octet-stream'
         elif name and name.startswith('stall-'):
             name = name[len('stall-'):]
             stall = True
+        elif name and name.startswith('late-'):
+            name = name[len('late-'):]
+            late = True
         file = os.path.join(FOLDER, name) if name else None
         if not authorised:
             status = 401
@@ -113,7 +147,15 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         if not body:
             return
+        # late-NAME: the boxes go at once, the media waits for its release time
+        payload = media_payload(file) if late else None
+        release = 0.0
+        if payload:
+            with lock:
+                release = late_release.setdefault(name, time.time() + LATE_MEDIA_S)
         left = length
+        pos = start
+        held = False
         try:
             with open(file, 'rb') as source:
                 source.seek(start)
@@ -124,11 +166,23 @@ class Handler(BaseHTTPRequestHandler):
                         left -= 1
                         time.sleep(2)
                         continue
-                    chunk = source.read(min(1 << 20, left))
+                    size = min(1 << 20, left)
+                    if payload and time.time() < release:
+                        if payload[0] <= pos < payload[1]:
+                            if not held:
+                                held = True
+                                log(f'  media of {name} held at byte {pos} for {release - time.time():.1f} s')
+                            self.wfile.flush()
+                            time.sleep(max(0.0, release - time.time()))
+                            continue
+                        if pos < payload[0]:
+                            size = min(size, payload[0] - pos)
+                    chunk = source.read(size)
                     if not chunk:
                         break
                     self.wfile.write(chunk)
                     left -= len(chunk)
+                    pos += len(chunk)
         except (BrokenPipeError, ConnectionResetError):
             log(f'  closed by the client after {length - left} of {length} bytes' + (' (stalled)' if stall else ''))
 

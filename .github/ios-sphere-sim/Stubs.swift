@@ -65,3 +65,12 @@ enum URLSessionManager {
 enum SphericalVideoApiImpl {
   static var nextMotion = false
 }
+
+/// The lines the player writes to the log the app exports (Core/NativeLog.swift sends them to the Logs page through
+/// Flutter): the harness prints each one as it would reach that log, for check.py
+enum NativeLog {
+  static func player(_ text: String, warning: Bool = false) {
+    print(text)
+    print("HARNESS log \(warning ? "warning" : "info"): \(text)")
+  }
+}
