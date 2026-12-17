@@ -42,6 +42,7 @@ import 'package:immich_mobile/extensions/platform_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/infrastructure/network/play_on_screen/relay_file_system.dart';
 import 'package:immich_mobile/presentation/pages/network/network_browser.page.dart';
+import 'package:immich_mobile/presentation/pages/network/share_flat_screen_navigator.dart';
 import 'package:immich_mobile/presentation/widgets/ai_immersive/relief_button.dart';
 import 'package:immich_mobile/presentation/widgets/ai_immersive/scene_button.dart';
 import 'package:immich_mobile/presentation/widgets/asset_viewer/immersive_open_error.dart';
@@ -662,9 +663,11 @@ class _NetworkPhotoPageState extends ConsumerState<NetworkPhotoPage> {
   }
 
   /// Shows both eyes of the photo of the share at [path] in the immersive viewer, as [stereo] describes them (an
-  /// Apple spatial photo, two eyes side by side, a relief the headset estimates, a 3D scene): read through the media
-  /// bridge at [url], or at the URL of [path] when none is given, like any photo of a share. No previous or next from
-  /// there yet: the viewer says so itself.
+  /// Apple spatial photo, two eyes side by side, a relief the headset estimates, a 3D scene), or the photo whole on the
+  /// big screen: read through the media bridge at [url], or at the URL of [path] when none is given, like any photo of
+  /// a share. The photo of this page on the flat screen goes through the other photos of its folder with previous,
+  /// next and the slideshow (issue 19, see [_flatScreenNavigatorReader]); a version, a scene or a splat shows alone,
+  /// and the viewer says so itself.
   Future<void> _openStereo(String path, StereoPhotoRequest stereo, {Uri? url}) async {
     // Read before the first await: the page may be gone by then
     final messenger = ScaffoldMessenger.maybeOf(context);
@@ -673,6 +676,7 @@ class _NetworkPhotoPageState extends ConsumerState<NetworkPhotoPage> {
     final stereoLabels = stereoPhotoViewerLabels(context.t);
     final connections = ref.read(networkConnectionsProvider);
     final tiffJpeg = _tiffJpegReader(messenger);
+    final navigatorOf = _flatScreenNavigatorReader(path, stereo);
     final name = path.split('/').last;
     try {
       final shared = url ?? await connections.mediaUrl(widget.sourceId, path);
@@ -683,7 +687,12 @@ class _NetworkPhotoPageState extends ConsumerState<NetworkPhotoPage> {
         view: stereoPhotoSphereView,
         stereoPair: stereo.toImmersiveJson(),
       );
-      await openImmersiveUrl(ref, request: request, stereoLabels: stereoLabels);
+      await openImmersiveUrl(
+        ref,
+        request: request,
+        stereoLabels: stereoLabels,
+        navigator: navigatorOf?.call(request, shared),
+      );
     } on TiffDecodeException catch (error) {
       _log.warning('Could not decode the TIFF $name: $error');
       messenger?.showSnackBar(SnackBar(content: Text(tiffMessage)));
@@ -691,6 +700,73 @@ class _NetworkPhotoPageState extends ConsumerState<NetworkPhotoPage> {
       _log.warning('Could not open $name in 3D: $error');
       messenger?.showSnackBar(SnackBar(content: Text(immersiveOpenFailedMessage(t, error))));
     }
+  }
+
+  /// Previous and next among the photos of the folder for the photo of this page at [path] opened on the flat screen as
+  /// [stereo] (issue 19): each photo comes as the buttons of its page would open it, a relief for a relief opening (see
+  /// shareFlatScreenRequestOf), and the slideshow of the viewer goes through them. Null for another file (a version of
+  /// the photo), a 3D scene or a splat, and before the file of the photo was read. Reads the providers now, before the
+  /// first await of the opener; the settings of a relief are read again at each photo.
+  ImmersiveNavigator Function(ImmersiveRequest request, Uri url)? _flatScreenNavigatorReader(
+    String path,
+    StereoPhotoRequest stereo,
+  ) {
+    final entry = _current?.entry;
+    if (entry == null ||
+        path != widget.path ||
+        stereo is VolumetricSceneStereoPhotoRequest ||
+        stereo is GaussianSplatStereoPhotoRequest) {
+      return null;
+    }
+    final api = ref.read(immersiveApiProvider);
+    final service = ref.read(networkMediaServiceProvider);
+    final client = ref.read(networkBridgeClientProvider);
+    final jpegs = ref.read(tiffJpegCacheProvider);
+    final read = ProviderScope.containerOf(context, listen: false).read;
+    final sourceId = widget.sourceId;
+    final folder = widget.folder;
+    final flat3dByName = _flat3dByName;
+    var settings = ref.read(appConfigProvider).aiImmersive;
+    var rotations = ref.read(viewRotationsProvider);
+    final opening = stereo is DepthReliefStereoPhotoRequest ? stereo.request : null;
+    DepthReliefRequest relief(NetworkEntry photo) {
+      try {
+        // Read at each photo: a strength chosen in the viewer applies to the next one
+        settings = read(appConfigProvider).aiImmersive;
+        rotations = read(viewRotationsProvider);
+      } catch (error) {
+        // The page is gone: what was read last stands
+      }
+      return shareReliefRequestOf(
+        opening!,
+        sourceId: sourceId,
+        entry: photo,
+        quarterTurns: viewRotationShareTurnsOf(
+          rotations,
+          sourceId,
+          photo.path,
+          size: photo.size,
+          modifiedMs: photo.modified?.millisecondsSinceEpoch,
+        ),
+        strength: settings.questStrength,
+        mode: settings.questMode,
+      );
+    }
+
+    return (request, url) {
+      final around = folder?.around(entry, url) ?? (items: [(entry: entry, url: url)], index: 0);
+      return ShareFlatScreenNavigator(
+        api: api,
+        service: service,
+        client: client,
+        items: around.items,
+        index: around.index,
+        request: request,
+        requestOf: (photo, info) =>
+            shareFlatScreenRequestOf(photo, info, flat3dByName: flat3dByName, relief: opening == null ? null : relief),
+        tiffJpegs: jpegs,
+      );
+    };
   }
 
   /// For the immersive viewer of a device that decodes no TIFF (a Meta Quest), whose decoders refuse TIFF: the URL of
@@ -1021,6 +1097,18 @@ class _NetworkPhotoPageState extends ConsumerState<NetworkPhotoPage> {
                       icon: const Icon(Icons.panorama_photosphere_outlined),
                       tooltip: context.t.ai_immersive_view_360_version,
                       onPressed: () => unawaited(_openPanoramaVersion(panoramaVersion)),
+                    ),
+                  // "View on a big screen" on a Meta Quest, for an ordinary photo once its file was read: whole on a
+                  // large flat screen that the grips move and resize, then the other photos of the folder with
+                  // previous, next and the slideshow (issue 19)
+                  if (photo != null && isHorizonOs && _canRotate && !relayed)
+                    IconButton(
+                      key: const Key('network_photo_big_screen'),
+                      icon: const Icon(Icons.fit_screen_rounded),
+                      tooltip: context.t.immersive_view_big_screen,
+                      onPressed: () => unawaited(
+                        _openStereo(photo.entry.path, const StereoPhotoRequest.bigScreen(), url: photo.url),
+                      ),
                     ),
                   if (photo != null && reliefGate.visible)
                     AiReliefButton(

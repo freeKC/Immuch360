@@ -1342,6 +1342,8 @@ Future<void> openImmersiveUrl(
   final sharpFlatScreens = ref.read(appConfigProvider).viewer.sharpFlatScreens;
   final gaussianSplats = ref.read(appConfigProvider).viewer.gaussianSplats;
   final headsetLook = ref.read(appConfigProvider).viewer.headsetLook;
+  // The photos of a share on the flat screen play their slideshow at the app's pace, as those of the library
+  final slideshowSeconds = ref.read(appConfigProvider).slideshow.duration;
   final stabilization = ImmersiveStabilization.read(ref);
   await player?.suspendForExternalPlayer();
   final openingId = session.start(navigator);
@@ -1358,6 +1360,7 @@ Future<void> openImmersiveUrl(
       watchMinDurationMs: watchMinDurationMs,
       startNotice: startNotice,
       stabilization: stabilization,
+      slideshowSeconds: slideshowSeconds,
       headsetLook: headsetLook,
     );
   } catch (_) {
