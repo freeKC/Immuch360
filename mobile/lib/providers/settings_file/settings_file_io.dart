@@ -73,10 +73,7 @@ class IosDocumentPicker {
   static const channel = MethodChannel('immuch360/document_picker');
 
   Future<PickedFile?> pickFile(String folder, int maxBytes) async {
-    final picked = await channel.invokeMapMethod<String, Object?>('pickFile', {
-      'folder': folder,
-      'maxBytes': maxBytes,
-    });
+    final picked = await channel.invokeMapMethod<String, Object?>('pickFile', {'folder': folder, 'maxBytes': maxBytes});
     if (picked == null) {
       return null;
     }

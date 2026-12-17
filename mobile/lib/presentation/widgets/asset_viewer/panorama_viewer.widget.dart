@@ -2336,7 +2336,6 @@ class _SpherePainter extends CustomPainter {
   bool shouldRepaint(_SpherePainter oldDelegate) => true;
 }
 
-
 /// The line of the log that tells which file the 360° view of [name] reads, when its raw [plan] reads another one
 /// than [source], the stream VideoSourceService chose for the players of one stream (and logged just before): a
 /// recording of two tracks is stitched from its original whatever the policy, as the server transcodes one track
