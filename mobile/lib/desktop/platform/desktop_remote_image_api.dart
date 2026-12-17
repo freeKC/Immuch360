@@ -85,6 +85,10 @@ class DesktopRemoteImageApi implements RemoteImageApi {
     }
   }
 
+  /// Nothing to release: the computers never hold back the next big decode (iOS does, upstream pull request 33830)
+  @override
+  Future<void> releaseHeldImage() async {}
+
   /// The bytes freed
   @override
   Future<int> clearCache() => _cache.clear();
