@@ -6,8 +6,9 @@ fixture: the tables and indexes of schema 35 at user_version 34, as a build at s
 build at 35 had migrated. Desktop builds 6 to 8 failed every start on it ("duplicate column name: group_date").
 
 The app starts with the self check (IMMUCH360_SELF_CHECK, lib/desktop/window/self_check.dart). It passes when the
-database reaches user_version 35 with group_date once in each asset table and the app still runs --hold seconds
-later; the report of the self check, when the runner lets the window come up, is kept next to the output of the app
+database reaches the schema of the app (schemaVersion of mobile/lib/data/db/main/database.dart: 36 since the upstream
+sync of 17 December 2026, which brought schema 36) with group_date once in each asset table and the app still runs
+--hold seconds later; the report of the self check, when the runner lets the window come up, is kept next to the output of the app
 in --out. Exit 1 otherwise, with the end of that output.
 
 Refuses to run when the profile already holds a database: on a PC it would be the owner's.
@@ -19,12 +20,22 @@ from __future__ import annotations
 import argparse
 import os
 import pathlib
+import re
 import sqlite3
 import subprocess
 import sys
 import time
 
 TABLES = ('remote_asset_entity', 'local_asset_entity')
+DATABASE_DART = pathlib.Path(__file__).resolve().parents[4] / 'mobile' / 'lib' / 'data' / 'db' / 'main' / 'database.dart'
+
+
+def app_schema(source: pathlib.Path = DATABASE_DART) -> int:
+    """The schema version the app migrates to, read from its database class"""
+    found = re.search(r'int get schemaVersion => (\d+);', source.read_text(encoding='utf-8'))
+    if found is None:
+        sys.exit(f'::error::no schemaVersion in {source}')
+    return int(found.group(1))
 
 
 def profile_folder() -> pathlib.Path:
@@ -63,9 +74,11 @@ def main() -> int:
     parser.add_argument('--exe', required=True, type=pathlib.Path)
     parser.add_argument('--fixture', required=True, type=pathlib.Path)
     parser.add_argument('--out', required=True, type=pathlib.Path)
-    parser.add_argument('--timeout', type=int, default=180, help='seconds for the database to reach 35')
+    parser.add_argument('--timeout', type=int, default=180, help='seconds for the database to reach the schema')
+    parser.add_argument('--schema', type=int, default=None, help='the schema to reach, that of the app by default')
     parser.add_argument('--hold', type=int, default=30, help='seconds the app must keep running afterwards')
     args = parser.parse_args()
+    schema = args.schema if args.schema is not None else app_schema()
 
     profile = profile_folder()
     database = profile / 'immich.sqlite'
@@ -97,8 +110,8 @@ def main() -> int:
                     failure = f'the app ended by itself (exit {app.returncode}) with the database at {state}'
                     break
                 state = read_state(database)
-                if state == (35, [1, 1]):
-                    print(f'database at 35 after {time.monotonic() - started:.0f} s')
+                if state == (schema, [1, 1]):
+                    print(f'database at {schema} after {time.monotonic() - started:.0f} s')
                     break
                 if time.monotonic() - started > args.timeout:
                     failure = f'the database is still at {state} after {args.timeout} s'
