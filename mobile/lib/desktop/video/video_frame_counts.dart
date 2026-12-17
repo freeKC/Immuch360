@@ -106,9 +106,11 @@ class PluginFrameCounts {
         ? ''
         : '; mpv since the file opened: $frameDropCount frames dropped, ${decoderFrameDropCount ?? 0} dropped by the '
               'decoder, ${voDelayedFrameCount ?? 0} delayed, ${mistimedFrameCount ?? 0} mistimed';
-    return '$takesPart: $shown with a new video frame, $repeated without one; $newFrames new video frames: $shown '
-        'shown, $dropped drawn over before Flutter took it, $pending waiting; at most $mostPerTake in one take; '
-        '$offsets$mpv';
+    // The new frames drawn and the takes with a new frame are said apart: a frame waiting at the previous read is
+    // drawn in that span and taken in this one
+    return '$takesPart: $shown with a new video frame, $repeated without one; $newFrames new video frames drawn into '
+        'it; $dropped drawn over before Flutter took it, $pending waiting for the next take; at most $mostPerTake in '
+        'one take; $offsets$mpv';
   }
 }
 
