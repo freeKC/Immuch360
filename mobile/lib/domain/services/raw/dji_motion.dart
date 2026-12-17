@@ -55,10 +55,17 @@ import 'package:logging/logging.dart';
 
 final _log = Logger('DjiMotion');
 
-/// Most bytes of the media data of the camd box or track read: about 37 minutes of an Osmo 360 at 25 frames a second
-/// (30 KB a second), about 444 s (7.4 minutes) of an Osmo 360 II at 59.94 frames a second (151 KB a second, 47,275,880
-/// bytes for 313 s as a contributor read it; 136 KB a second at 25 frames a second on our sample)
-const djiMaxMotionLength = 64 * 1024 * 1024;
+/// Most bytes of the media data of the camd box or track read, the hard ceiling of the budget of [readDjiMotion], which
+/// is otherwise what the camd box or track holds: about 1 hour 58 minutes of an Osmo 360 II at 59.94 frames a second
+/// (151 KB a second, 47,275,880 bytes for 313 s as a contributor read it; 136 KB a second at 25 frames a second on our
+/// sample), about 9.9 hours of an Osmo 360 at 25 frames a second (30 KB a second). The bytes are read a chunk at a time
+/// ([djiMotionChunkLength]) and only the frames are kept ([djiMaxMotionFrames])
+const djiMaxMotionLength = 1024 * 1024 * 1024;
+
+/// Most frames read from the records: about 4.9 hours at 59.94 frames a second, 11.6 hours at 25, more than the hard
+/// ceiling of the bytes holds on either camera (about 426,000 and 894,000 frames). It bounds the memory of a crafted
+/// track of tiny records (a frame takes 12 bytes of records and about 100 bytes of memory until the track is made)
+const djiMaxMotionFrames = 1 << 20;
 
 /// Bytes of the media data of the camd box read at once
 const djiMotionChunkLength = 4 * 1024 * 1024;
@@ -103,24 +110,41 @@ bool _isOsmo360II(String? model) => model?.trim().toLowerCase().replaceAll(' ', 
 /// the video, from the world to the body frame ([CameraMotionTrack.frameOrientations]), and the time of each frame on
 /// the timeline of the video (time 0 at the first frame of the file, whether or not its record was kept: a frame n
 /// frame durations after it is at n / frame rate), from the per frame records of the camd box or track, in the places
-/// [findDjiCamdRuns] gives (a record cut at the end of one carries on in the next), [chunkLength] bytes at a time, at
-/// most [maxLength] bytes of them in all ([CameraMotionTrack.truncated] tells when there are more, or when the track
+/// [findDjiCamdRuns] gives (a record cut at the end of one carries on in the next), [chunkLength] bytes at a time: all
+/// that the places hold (the size the mdat declares, as far as the samples and the file hold it), at most [maxLength]
+/// bytes, and at most [maxFrames] frames ([CameraMotionTrack.truncated] tells when there are more, or when the track
 /// has its records in more than [djiMaxCamdRuns] places). The orientation of a frame is the attitude [attitudeDelayUs]
 /// microseconds after its time stamp. Null for a file without a camd box or track, without an mdat in the box or in the
 /// first sample of the track, or without attitude in it. A record whose frame does not come after the one before is
-/// left out and counted in [CameraMotionTrack.droppedSamples]. Errors of [read] are not caught.
+/// left out and counted in [CameraMotionTrack.droppedSamples]. [walked], when given, is told the length of each stretch
+/// of bytes the records are walked in (what the reads cost in copies). Errors of [read] are not caught.
 Future<CameraMotionTrack?> readDjiMotion(
   ByteRangeReader read,
   int fileSize, {
   int maxLength = djiMaxMotionLength,
+  int maxFrames = djiMaxMotionFrames,
   int chunkLength = djiMotionChunkLength,
   double attitudeDelayUs = djiAttitudeDelayUs,
+  void Function(int length)? walked,
 }) async {
   final (:runs, :cut) = await findDjiCamdRuns(read, fileSize: fileSize);
   if (runs.isEmpty) {
     return null;
   }
-  final collector = _AttitudeCollector(attitudeDelayUs);
+  // The budget: what the places hold, at most maxLength (summed so that no size of the file can overflow it)
+  var held = 0;
+  for (final run in runs) {
+    final available = _availableIn(run, fileSize);
+    if (available > maxLength - held) {
+      _log.info(
+        'Dji motion: the camd box or track holds more than $maxLength bytes of records, the first $maxLength read',
+      );
+      held = maxLength;
+      break;
+    }
+    held += available;
+  }
+  final collector = _AttitudeCollector(attitudeDelayUs, maxFrames);
   final step = math.max(1024, chunkLength);
   // The bytes read and not walked yet: the record that the last walk found cut short, which the next bytes complete
   // (the next chunk, or the next place of the records), then the reads since that walk. They are walked once the new
@@ -129,15 +153,21 @@ Future<CameraMotionTrack?> readDjiMotion(
   final gathered = BytesBuilder();
   var carried = 0;
   var total = 0;
-  var budget = maxLength;
+  var budget = held;
   var truncated = cut;
   var stopped = false;
 
   // Walks [bytes], the gathered bytes or a whole chunk read when none are, and keeps the record cut short at their end;
-  // false at damaged bytes, with a warning
+  // false at damaged bytes, with a warning, or once maxFrames frames are kept
   bool walk(Uint8List bytes) {
     carried = 0;
+    walked?.call(bytes.length);
     final used = _walkRecords(bytes, collector);
+    if (collector.full) {
+      _log.warning('Dji motion: the camd records hold more than $maxFrames frames, the first $maxFrames kept');
+      truncated = true;
+      return false;
+    }
     if (used < 0) {
       _log.warning('Dji motion: damaged records before byte $total of the camd media data, the frames before are kept');
       return false;
@@ -155,7 +185,7 @@ Future<CameraMotionTrack?> readDjiMotion(
   }
 
   for (final (index, run) in runs.indexed) {
-    final available = math.max(0, math.min(run.length ?? fileSize - run.start, fileSize - run.start));
+    final available = _availableIn(run, fileSize);
     final length = math.min(available, budget);
     budget -= length;
     if (length < available) {
@@ -202,6 +232,10 @@ Future<CameraMotionTrack?> readDjiMotion(
   _log.info('Dji motion: $track');
   return track;
 }
+
+// The bytes of [run] that lie in the file of [fileSize] bytes
+int _availableIn(DjiCamdRun run, int fileSize) =>
+    math.max(0, math.min(run.length ?? fileSize - run.start, fileSize - run.start));
 
 // Hands the whole top level fields at the start of [bytes] to [collector]; returns how many bytes they took, or -1 at
 // damaged bytes
@@ -411,9 +445,12 @@ List<double>? _quaternion(Uint8List message) {
 
 /// Turns the attitude records, in their order, into a frame time and an orientation each
 class _AttitudeCollector {
-  _AttitudeCollector(this.delayUs);
+  _AttitudeCollector(this.delayUs, this.maxFrames);
 
   final double delayUs;
+
+  /// Most frames kept; a record that would make one more is refused, and [full] tells it
+  final int maxFrames;
   final List<int> _frameIndices = [];
   final List<double> _orientations = [];
   _AttitudeRecord? _previous;
@@ -426,6 +463,10 @@ class _AttitudeCollector {
   String? _model;
   String? _firmware;
   bool _headerRead = false;
+  bool _full = false;
+
+  /// Whether a record past [maxFrames] frames was refused
+  bool get full => _full;
 
   // The time stamp of the first frame of the video (1-9 of the first header), microseconds of the camera clock
   int? _startStampUs;
@@ -462,6 +503,9 @@ class _AttitudeCollector {
   }
 
   void add(Uint8List bytes) {
+    if (_full) {
+      return;
+    }
     final record = _parseRecord(bytes);
     if (record == null) {
       return;
@@ -507,6 +551,10 @@ class _AttitudeCollector {
 
     final q = _orientation(record);
     if (q == null) {
+      return;
+    }
+    if (_frameIndices.length >= maxFrames) {
+      _full = true;
       return;
     }
     _frameIndex = index;

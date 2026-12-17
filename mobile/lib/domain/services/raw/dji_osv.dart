@@ -52,7 +52,7 @@ const djiBlendEnd = 93.0;
 
 /// Most places in the file the records of a camd track are read from ([findDjiCamdRuns]), once the samples that follow
 /// one another are taken together: a long Osmo 360 II recording writes a sample of about 10 MB (70 s at 59.94 frames a
-/// second) at a time, about 52 an hour, and the budget of the motion (djiMaxMotionLength) covers fewer than 10 of
+/// second) at a time, about 52 an hour, and the hard ceiling of the motion (djiMaxMotionLength) covers about 100 of
 /// them, so this only bounds the reads of a damaged or crafted table of many tiny samples
 const djiMaxCamdRuns = 1024;
 
