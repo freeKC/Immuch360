@@ -3,7 +3,7 @@
 # PlayerStabilization.swift) and of its view (SphereLook.swift, issue 20) with the tests of main.swift, and runs them: no
 # simulator, no target in the Xcode project. Then the pure Foundation code of Runner/Core that iOS alone runs (the lines
 # of the 360° player kept for the log the app exports, NativeLog.swift, and the copy of a picked file,
-# PickedFileCopy.swift) with the tests of core/main.swift.
+# PickedFileCopy.swift) with the tests of core/main.swift, which also read the text of DocumentPickerChannel.swift.
 # On macOS with Xcode (the CI's macOS job), or anywhere a Swift toolchain with Foundation is installed.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -23,4 +23,4 @@ $compiler -swift-version 5 -O -o "$out/stabilization-tests" \
   "$spherical/SphericalVideoViewController.swift"
 $compiler -swift-version 5 -O -o "$out/core-tests" "$core/NativeLog.swift" "$core/PickedFileCopy.swift" \
   "$here/core/main.swift"
-"$out/core-tests"
+"$out/core-tests" "$core/DocumentPickerChannel.swift"

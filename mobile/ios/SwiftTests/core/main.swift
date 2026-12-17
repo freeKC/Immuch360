@@ -180,6 +180,21 @@ test("a file that cannot be read gives the error of the file system") {
   try? FileManager.default.removeItem(at: base)
 }
 
+// MARK: - DocumentPickerChannel
+
+test("a picker closed by a swipe down answers Flutter, so that the next Choose a file opens it again") {
+  let arguments = CommandLine.arguments
+  guard arguments.count >= 2, let channel = try? String(contentsOfFile: arguments[1], encoding: .utf8) else {
+    check(false, "run.sh passes the path of DocumentPickerChannel.swift")
+    return
+  }
+  // The sheet of the picker closes without documentPickerWasCancelled when it is pulled down: without an answer the
+  // call stays pending and every later one is refused as busy
+  check(channel.contains("UIAdaptivePresentationControllerDelegate"), "the channel hears the sheet close")
+  check(channel.contains("picker.presentationController?.delegate = self"), "the picker's sheet tells the channel")
+  check(channel.contains("func presentationControllerDidDismiss("), "a dismissed sheet answers nil")
+}
+
 // MARK: - Run
 
 for (name, body) in tests {
