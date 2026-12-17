@@ -63,9 +63,13 @@ final _log = Logger('DjiMotion');
 const djiMaxMotionLength = 1024 * 1024 * 1024;
 
 /// Most frames read from the records: about 4.9 hours at 59.94 frames a second, 11.6 hours at 25, more than the hard
-/// ceiling of the bytes holds on either camera (about 426,000 and 894,000 frames). It bounds the memory of a crafted
-/// track of tiny records (a frame takes 12 bytes of records and about 100 bytes of memory until the track is made)
+/// ceiling of the bytes holds on either camera (about 426,000 and 894,000 frames). With at most 4 records a frame (a
+/// real file writes two, the attitude and the second track), it bounds the memory and the work of a crafted track of
+/// tiny records (a frame takes 12 bytes of records and 24 bytes of memory, 48 while the buffers grow)
 const djiMaxMotionFrames = 1 << 20;
+
+// Most records walked for each frame kept, the frame records and the others (djiMaxMotionFrames)
+const _maxRecordsPerFrame = 4;
 
 /// Bytes of the media data of the camd box read at once
 const djiMotionChunkLength = 4 * 1024 * 1024;
@@ -164,7 +168,10 @@ Future<CameraMotionTrack?> readDjiMotion(
     walked?.call(bytes.length);
     final used = _walkRecords(bytes, collector);
     if (collector.full) {
-      _log.warning('Dji motion: the camd records hold more than $maxFrames frames, the first $maxFrames kept');
+      _log.warning(
+        'Dji motion: more than $maxFrames frames or ${_maxRecordsPerFrame * maxFrames} records in the camd media data, '
+        'the frames before are kept',
+      );
       truncated = true;
       return false;
     }
@@ -449,10 +456,16 @@ class _AttitudeCollector {
 
   final double delayUs;
 
-  /// Most frames kept; a record that would make one more is refused, and [full] tells it
+  /// Most frames kept, and most records taken ([_maxRecordsPerFrame] a frame); a record past either is refused, and
+  /// [full] tells it
   final int maxFrames;
   final List<int> _frameIndices = [];
-  final List<double> _orientations = [];
+
+  // The orientation of each frame, w x y z, as the track keeps them (32-bit floats); the last one in full in
+  // [_lastBody], for the side of the next one
+  Float32List _orientations = Float32List(256);
+  final List<double> _lastBody = [1, 0, 0, 0];
+  int _records = 0;
   _AttitudeRecord? _previous;
   int _frameIndex = -1;
   double? _frameRate;
@@ -465,7 +478,7 @@ class _AttitudeCollector {
   bool _headerRead = false;
   bool _full = false;
 
-  /// Whether a record past [maxFrames] frames was refused
+  /// Whether a record past [maxFrames] frames, or past [_maxRecordsPerFrame] times as many records, was refused
   bool get full => _full;
 
   // The time stamp of the first frame of the video (1-9 of the first header), microseconds of the camera clock
@@ -503,9 +516,11 @@ class _AttitudeCollector {
   }
 
   void add(Uint8List bytes) {
-    if (_full) {
+    if (_full || _records >= _maxRecordsPerFrame * maxFrames) {
+      _full = true;
       return;
     }
+    _records++;
     final record = _parseRecord(bytes);
     if (record == null) {
       return;
@@ -563,18 +578,19 @@ class _AttitudeCollector {
     // From the world to the body: the inverse of q times the turn from the body to the axes of the camera
     final bodyToWorld = _multiply(q, _isOsmo360II(_model) ? _bodyToCamera2 : _bodyToCamera);
     var body = [bodyToWorld[0], -bodyToWorld[1], -bodyToWorld[2], -bodyToWorld[3]];
-    final count = _orientations.length;
-    if (count >= 4) {
-      final dot =
-          body[0] * _orientations[count - 4] +
-          body[1] * _orientations[count - 3] +
-          body[2] * _orientations[count - 2] +
-          body[3] * _orientations[count - 1];
+    final count = _frameIndices.length - 1;
+    if (count >= 1) {
+      final last = _lastBody;
+      final dot = body[0] * last[0] + body[1] * last[1] + body[2] * last[2] + body[3] * last[3];
       if (dot < 0) {
         body = [-body[0], -body[1], -body[2], -body[3]];
       }
     }
-    _orientations.addAll(body);
+    if (4 * count + 4 > _orientations.length) {
+      _orientations = Float32List(2 * _orientations.length)..setAll(0, _orientations);
+    }
+    _orientations.setAll(4 * count, body);
+    _lastBody.setAll(0, body);
   }
 
   // The attitude of the picture of [record]: in its run at the frame time stamp plus the delay, else the quaternion of
@@ -617,7 +633,10 @@ class _AttitudeCollector {
       return null;
     }
     final rate = _frameRate ?? _defaultFrameRate;
-    final frameTimes = Float64List.fromList([for (final index in _frameIndices) index / rate]);
+    final frameTimes = Float64List(_frameIndices.length);
+    for (var i = 0; i < frameTimes.length; i++) {
+      frameTimes[i] = _frameIndices[i] / rate;
+    }
     if (_frameIndices.first != 0) {
       _log.info('Dji motion: the first frame kept is frame ${_frameIndices.first} of the video');
     }
@@ -633,7 +652,7 @@ class _AttitudeCollector {
       samples: CameraMotionSamples.empty(),
       frameTimes: frameTimes,
       frameExposures: Float32List(0),
-      frameOrientations: Float32List.fromList(_orientations),
+      frameOrientations: Float32List.sublistView(_orientations, 0, 4 * _frameIndices.length),
       cameraModel: _model,
       firmware: _firmware,
       truncated: truncated,
