@@ -77,9 +77,31 @@ void main() {
     expect(
       counts.describe(flutterFrames: 300),
       '300 Flutter frames in 5.0 s; the texture taken 290 times: 148 with a new video frame, 142 without one; 150 new '
-      'video frames: 148 shown, 2 drawn over before Flutter took it, 0 waiting; at most 2 in one take; A/V offset last '
-      '4.0 ms, mean 2.0 ms, largest -12.5 ms (148 readings); mpv since the file opened: 1 frames dropped, 0 dropped by '
-      'the decoder, 0 delayed, 0 mistimed',
+      'video frames drawn into it; 2 drawn over before Flutter took it, 0 waiting for the next take; at most 2 in one '
+      'take; A/V offset last 4.0 ms, mean 2.0 ms, largest -12.5 ms (148 readings); mpv since the file opened: 1 frames '
+      'dropped, 0 dropped by the decoder, 0 delayed, 0 mistimed',
+    );
+  });
+
+  test('a frame waiting at the previous read is taken in the next span: the line gives no sum it does not hold', () {
+    // As the Windows job of media_kit_360's run 50085454873 gave it: 90 new frames drawn, 91 takes with a new frame
+    final counts = PluginFrameCounts.fromMap(const {
+      'armed': true,
+      'spanMs': 3000.0,
+      'takes': 91,
+      'newFrames': 90,
+      'shown': 91,
+      'repeated': 0,
+      'dropped': 0,
+      'pending': 0,
+      'mostPerTake': 1,
+      'avSamples': 0,
+    });
+    expect(
+      counts.describe(flutterFrames: 294),
+      '294 Flutter frames in 3.0 s; the texture taken 91 times: 91 with a new video frame, 0 without one; 90 new video '
+      'frames drawn into it; 0 drawn over before Flutter took it, 0 waiting for the next take; at most 1 in one take; '
+      'no A/V offset (no audio, or mpv gave none)',
     );
   });
 
