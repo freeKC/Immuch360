@@ -1,8 +1,8 @@
 // Where a settings file comes from and goes to on each device. Android (phones, tablets, the Quest, the TVs): the
 // system file picker and save dialog (DocumentTreeApi.pickFile and saveFile), and the share sheet. The computers: their
-// file dialogs, and the share sheet on Windows and macOS. iOS: the share sheet, whose "Save to Files" saves it; a file
-// is opened from the Files app with Share, Immuch360 (see SettingsFileShareIntent), as the app has no document picker
-// for it yet.
+// file dialogs, and the share sheet on Windows and macOS. iOS: the document picker of the Files app
+// (IosDocumentPicker), and the share sheet, whose "Save to Files" saves it; a file still opens from the Files app with
+// Share, Immuch360 too (see SettingsFileShareIntent).
 
 import 'dart:io';
 
@@ -41,7 +41,7 @@ class SettingsFileIoException implements Exception {
 }
 
 abstract interface class SettingsFileIo {
-  /// Whether this device has a file picker the app can open (not iOS: the file comes through Share there)
+  /// Whether this device has a file picker the app can open
   bool get canPick;
 
   /// Whether this device has a save dialog the app can open (iOS saves through the share sheet)
@@ -64,17 +64,46 @@ final settingsFileIoProvider = Provider<SettingsFileIo>(
   (ref) => PlatformSettingsFileIo(() => ref.read(documentTreeApiProvider)),
 );
 
+/// The document picker of iOS (DocumentPickerChannel.swift): the file the user picks in the Files app, copied into the
+/// folder [folder] of the app's temporary files, which holds that copy only; null when they go back. It fails as
+/// DocumentTreeApi.pickFile does on Android: "too_large" beyond [maxBytes], "busy", "no_picker", "failed".
+class IosDocumentPicker {
+  const IosDocumentPicker();
+
+  static const channel = MethodChannel('immuch360/document_picker');
+
+  Future<PickedFile?> pickFile(String folder, int maxBytes) async {
+    final picked = await channel.invokeMapMethod<String, Object?>('pickFile', {
+      'folder': folder,
+      'maxBytes': maxBytes,
+    });
+    if (picked == null) {
+      return null;
+    }
+    final path = picked['path'];
+    if (path is! String) {
+      throw PlatformException(code: 'failed', message: 'The document picker gave no file');
+    }
+    final name = picked['name'];
+    final size = picked['size'];
+    return PickedFile(path: path, name: name is String ? name : p.basename(path), size: size is int ? size : 0);
+  }
+}
+
 class PlatformSettingsFileIo implements SettingsFileIo {
-  const PlatformSettingsFileIo(this._documentTree);
+  const PlatformSettingsFileIo(this._documentTree, {IosDocumentPicker iosPicker = const IosDocumentPicker()})
+    : _iosPicker = iosPicker;
 
   /// Read on Android only: the computers never call the pigeon API
   final DocumentTreeApi Function() _documentTree;
+
+  final IosDocumentPicker _iosPicker;
 
   /// The folder of the cache the files go through: emptied before each new one, so that it holds the last only
   static const _folder = 'settings_file';
 
   @override
-  bool get canPick => CurrentPlatform.isAndroid || CurrentPlatform.isDesktop;
+  bool get canPick => CurrentPlatform.isAndroid || CurrentPlatform.isIOS || CurrentPlatform.isDesktop;
 
   @override
   bool get canSave => CurrentPlatform.isAndroid || CurrentPlatform.isDesktop;
@@ -91,10 +120,12 @@ class PlatformSettingsFileIo implements SettingsFileIo {
         return null;
       }
       path = picked;
-    } else if (CurrentPlatform.isAndroid) {
+    } else if (CurrentPlatform.isAndroid || CurrentPlatform.isIOS) {
       final PickedFile? picked;
       try {
-        picked = await _documentTree().pickFile(_folder, settingsFileMaxBytes);
+        picked = CurrentPlatform.isIOS
+            ? await _iosPicker.pickFile(_folder, settingsFileMaxBytes)
+            : await _documentTree().pickFile(_folder, settingsFileMaxBytes);
       } on PlatformException catch (error) {
         throw SettingsFileIoException(_errorOf(error.code), error.message);
       }
@@ -114,7 +145,7 @@ class PlatformSettingsFileIo implements SettingsFileIo {
     } on FileSystemException catch (error) {
       throw SettingsFileIoException(SettingsFileIoError.failed, error.message);
     } finally {
-      if (CurrentPlatform.isAndroid) {
+      if (CurrentPlatform.isAndroid || CurrentPlatform.isIOS) {
         // The copy in the cache: the file stays where the user keeps it
         _deleteQuietly(file);
       }
