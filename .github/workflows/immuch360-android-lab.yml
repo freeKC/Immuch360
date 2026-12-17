@@ -19,7 +19,9 @@ name: Immuch360 Android lab
 # (--image-format jxl: image/jxl files, a 360 photo among the photos), for lab_jxl_server_test.dart (the timeline, the
 # viewer, the 360° viewer and the native decoder on JPEG XL, decoded by the Rust core), and
 # lab_flat_screen_browse_test.dart (previous and next on the flat screen of the headset over that timeline, a video
-# and the 360 photo passed over, with a recording ImmersiveApi: the viewer itself needs Horizon OS).
+# and the 360 photo passed over, with a recording ImmersiveApi: the viewer itself needs Horizon OS), and
+# lab_share_flat_screen_test.dart (the same over a folder of a share served inside the app, then a folder converted to
+# AI relief through the platform channel, which the phone flavour answers without a model).
 # Runs on a push that changes the vendored ok_http, the native image decoders and the Dart that routes the images to
 # them, the background worker, the invitation to rate the app, the lab tests or this lab, and by hand. Actions pinned
 # to a commit and runner label pinned, read-only, no secret, as the desktop workflow (check_workflow.py).
@@ -48,6 +50,11 @@ on:
       # Previous and next on the flat screen of the headset (lab_flat_screen_browse_test.dart)
       - 'mobile/lib/presentation/widgets/asset_viewer/flat_screen_navigator.dart'
       - 'mobile/lib/domain/services/flat_screen_browse.dart'
+      # The photos of a folder of a share on the flat screen, and a folder converted to AI relief in one go
+      # (lab_share_flat_screen_test.dart)
+      - 'mobile/lib/presentation/pages/network/share_flat_screen_navigator.dart'
+      - 'mobile/lib/domain/services/ai_immersive/relief_batch.dart'
+      - 'mobile/android/app/src/main/kotlin/app/alextran/immich/immersive/ReliefMaps.kt'
       - 'mobile/integration_test/test_utils/lab_server.dart'
       - 'mobile/test/fixtures/android_lab/**'
       # The fake leaves out the keys this file fills, as a 3.3.5 server does
