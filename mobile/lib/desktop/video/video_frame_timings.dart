@@ -3,12 +3,18 @@
 // raster durations Flutter gives for each of its frames (FrameTiming) are summed up every few seconds, with the kind
 // of video playing (its extension), for the measures of a test copy (the app's log read from a copy of its base).
 // Nothing is gathered while no video plays or while the log is above the fine level; the engine hands the timings over
-// in batches (about once a second), so the watch costs nothing between them.
+// in batches (about once a second), so the watch costs nothing between them. With each summary, the counts of the video
+// plugin for the same span when it has a counter (video_frame_counts.dart): how many new video frames the Flutter
+// frames showed. The Flutter frames of a span are the ones the engine reported during it, so a batch late by up to a
+// second falls into the next span.
+
+import 'dart:async';
 
 import 'dart:math' as math;
 
 import 'package:flutter/scheduler.dart';
 import 'package:immich_mobile/desktop/video/media_kit_controller_adapter.dart';
+import 'package:immich_mobile/desktop/video/video_frame_counts.dart';
 import 'package:logging/logging.dart';
 import 'package:native_video_player/native_video_player.dart';
 
@@ -60,7 +66,8 @@ class VideoFrameTimes {
 }
 
 /// Gathers the frame times while [playing] gives the kind of the video that plays (null when none does) and the log
-/// takes the fine level ([enabled]), and writes a summary every [every] (see the top of this file)
+/// takes the fine level ([enabled]), and writes a summary every [every] (see the top of this file), followed by the
+/// plugin's frame counts of the span when [counts] reads them
 class VideoFrameTimingsWatch {
   VideoFrameTimingsWatch({
     required this.playing,
@@ -68,15 +75,18 @@ class VideoFrameTimingsWatch {
     bool Function()? enabled,
     void Function(String line)? write,
     Stopwatch? clock,
+    VideoFrameCountsReader? counts,
   }) : _enabled = enabled ?? (() => _log.isLoggable(Level.FINE)),
        _write = write ?? _log.fine,
-       _clock = clock ?? (Stopwatch()..start());
+       _clock = clock ?? (Stopwatch()..start()),
+       _counts = counts;
 
   final String? Function() playing;
   final Duration every;
   final bool Function() _enabled;
   final void Function(String line) _write;
   final Stopwatch _clock;
+  final VideoFrameCountsReader? _counts;
 
   VideoFrameTimes? _times;
   Duration _since = Duration.zero;
@@ -95,6 +105,10 @@ class VideoFrameTimingsWatch {
     final current = _times ??= VideoFrameTimes(kind);
     if (current.frames == 0) {
       _since = _clock.elapsed;
+      final counts = _counts;
+      if (counts != null) {
+        unawaited(counts.start().catchError((Object error) => _log.fine('Frame counts of the plugin: $error')));
+      }
     }
     timings.forEach(current.add);
     if (_clock.elapsed - _since >= every) {
@@ -107,6 +121,19 @@ class VideoFrameTimingsWatch {
     _times = null;
     if (times != null && times.frames > 0) {
       _write('Frame times while a video plays, ${times.summary(_clock.elapsed - _since)}');
+      final counts = _counts;
+      if (counts != null) {
+        unawaited(
+          counts
+              .line(times.frames)
+              .then((line) {
+                if (line != null) {
+                  _write('Video frames per Flutter frame, ${times.kind}: $line');
+                }
+              })
+              .catchError((Object error) => _log.fine('Frame counts of the plugin: $error')),
+        );
+      }
     }
   }
 }
@@ -125,7 +152,7 @@ String? playingVideoKind() {
 
 /// Watches the frame times of the app's window for its whole life (DesktopShell); returns what stops it
 void Function() watchVideoFrameTimings() {
-  final watch = VideoFrameTimingsWatch(playing: playingVideoKind);
+  final watch = VideoFrameTimingsWatch(playing: playingVideoKind, counts: VideoFrameCountsReader());
   SchedulerBinding.instance.addTimingsCallback(watch.onTimings);
   return () => SchedulerBinding.instance.removeTimingsCallback(watch.onTimings);
 }
