@@ -92,7 +92,11 @@ Future<void> uploadAssets(BuildContext context, WidgetRef ref, List<LocalAsset> 
   final errorMessage = context.t.scaffold_body_error_occurred;
 
   final cancelToken = Completer<void>();
-  ref.read(manualUploadCancelTokenProvider.notifier).state = cancelToken;
+  // Taken before the upload, as the providers above: the widget of [ref] may be gone when it ends (Immuch360 Desktop:
+  // a new drop on the page of the files opened with the program replaces that page while its files go), and the end
+  // still clears the token and tells a failure
+  final cancelTokens = ref.read(manualUploadCancelTokenProvider.notifier);
+  cancelTokens.state = cancelToken;
 
   final uploaded = <String>{};
   final failed = <String>{};
@@ -117,7 +121,10 @@ Future<void> uploadAssets(BuildContext context, WidgetRef ref, List<LocalAsset> 
       ),
     );
   } finally {
-    ref.read(manualUploadCancelTokenProvider.notifier).state = null;
+    // Unless an upload started since holds it now
+    if (identical(cancelTokens.state, cancelToken)) {
+      cancelTokens.state = null;
+    }
   }
 
   final uploadedCount = uploaded.difference(failed).length;
