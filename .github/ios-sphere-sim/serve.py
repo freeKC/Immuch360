@@ -7,7 +7,9 @@ Range and whether the cookie came. Four test modes:
   stall-NAME           the file NAME, its headers at once, then one byte every two seconds: a load that never ends
   late-NAME            the file NAME, its boxes at once but the media of its mdat box held until LATE_MEDIA_S seconds
                        after the first request for it: the item is built and given to the player, which then waits
-                       for its first frame (a server or a network slow to send the media)
+                       for its first frame (a server or a network slow to send the media). A read that starts in the
+                       mdat box and goes past its end is the read of the moov box after it (AVFoundation reads the end
+                       of the file in blocks of 64 KiB): it is not held
   /control/hold/N      (no cookie needed) every /api request that comes in the next N seconds waits until they end
 
 Usage: serve.py FOLDER PORT TOKEN LOG
@@ -26,8 +28,9 @@ FOLDER, PORT, TOKEN, LOG = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[
 lock = threading.Lock()
 # /control/hold: the /api requests wait until this time
 hold_until = 0.0
-# late-NAME: the media of NAME is held until this long after its first request
-LATE_MEDIA_S = 20.0
+# late-NAME: the media of NAME is held until this long after its first request; AVFoundation gives a held read up
+# after about 18 s
+LATE_MEDIA_S = 12.0
 late_release = {}
 
 
@@ -149,6 +152,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         # late-NAME: the boxes go at once, the media waits for its release time
         payload = media_payload(file) if late else None
+        if payload and start >= payload[0] and end >= payload[1]:
+            # The end of the media and the moov box after it
+            payload = None
         release = 0.0
         if payload:
             with lock:

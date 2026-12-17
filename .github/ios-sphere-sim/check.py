@@ -21,8 +21,8 @@ OUT_DIR (the app's standard output, its system log and the screenshots). Exit 1 
                                           seconds and no more than 15 s beyond, then the composition, then the error
                                           message in its box, and the last screenshot is not over 95 % white
   w-vc-x5small-late-media                the X5 copy whose media the server holds for LATE_MEDIA_S seconds: the item is
-                                          in the player and has no frame yet during the hold, the screenshots at 6 and
-                                          12 s are not over 95 % white, then the compositor gives frames and the picture
+                                          in the player and has no frame yet during the hold, the screenshots at 5 and
+                                          9 s are not over 95 % white, then the compositor gives frames and the picture
                                           shows (the screenshot at 40 s is not over 95 % black)
   a-vc-x5-http, h-vc-x5small-stall       the lines of the player reach the log the app exports: each failure line
                                           ("... failed: ...", "Cannot play the 360° video") as a warning
@@ -44,7 +44,7 @@ WHITE_LIMIT = 0.95
 # SphericalVideoViewController.stitchBuildTimeout
 STITCH_BUILD_LIMIT = 60
 # serve.py: the media of a late-NAME file is held this long after its first request
-LATE_MEDIA_S = 20
+LATE_MEDIA_S = 12
 results = []
 # Facts written under the table, not asserted
 INFO = []
@@ -239,12 +239,12 @@ def late_media_case(case):
         return
     # The state under test: the stitched item in the player, no frame from its compositor yet
     waiting = [(t, text) for t, text in timed
-               if presented + 3 <= t <= presented + 12 and ', no item' not in text and frames_of(text) == 0]
+               if presented + 3 <= t <= presented + 10 and ', no item' not in text and frames_of(text) == 0]
     check(case, 'during the hold the player has its item and no frame yet', bool(waiting),
-          f'{len(waiting)} ticks between 3 and 12 s after the presentation' if waiting else
+          f'{len(waiting)} ticks between 3 and 10 s after the presentation' if waiting else
           next((text[:160] for t, text in timed if t >= presented + 6), 'no tick'))
-    screenshot_check(case, 6)
-    screenshot_check(case, 12)
+    screenshot_check(case, 5)
+    screenshot_check(case, 9)
     after = [frames_of(text) or 0 for t, text in timed if t > presented + LATE_MEDIA_S]
     check(case, 'the compositor gives frames once the media comes', max(after, default=0) > 0,
           f'{max(after, default=0)} at most after the hold')

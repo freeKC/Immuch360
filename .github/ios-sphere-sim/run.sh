@@ -120,9 +120,9 @@ want s-vc-sbs-switch && LONG=1 run_case s-vc-sbs-switch -mode vc -projection x5s
 want h-vc-x5small-stall && SHOTS="10 30 70 100 140" run_case h-vc-x5small-stall -mode vc -projection x5 \
   -url "$server_url/stall-x5-1024.insv/original"
 # The white sphere of iOS 18.6 (release 59 kit): a stitched item given to the player draws nothing until its first
-# frame. The server sends the boxes of the X5 copy at once and holds its media for 20 s: the item is built and given
+# frame. The server sends the boxes of the X5 copy at once and holds its media for 12 s: the item is built and given
 # to the player, which waits for its first frame, then the media comes and the picture must show
-want w-vc-x5small-late-media && SHOTS="6 12 30 40" run_case w-vc-x5small-late-media -mode vc -projection x5 \
+want w-vc-x5small-late-media && SHOTS="5 9 30 40" run_case w-vc-x5small-late-media -mode vc -projection x5 \
   -url "$server_url/late-x5-1024.insv/original"
 
 xcrun simctl shutdown "$dev" > /dev/null 2>&1
