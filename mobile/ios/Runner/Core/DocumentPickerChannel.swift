@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 /// The file picked is copied there (PickedFileCopy) and Flutter gets its "path", "name" and "size"; nil when the user
 /// goes back. The errors are those of DocumentTreeApi.pickFile on Android: "too_large", "busy" (a picker is open
 /// already), "no_picker" (nothing to show it from), "failed". The app's engine only: the picker needs a scene.
-final class DocumentPickerChannel: NSObject, UIDocumentPickerDelegate {
+final class DocumentPickerChannel: NSObject, UIDocumentPickerDelegate, UIAdaptivePresentationControllerDelegate {
   static let name = "immuch360/document_picker"
 
   /// The one picker of the app's engine
@@ -45,6 +45,8 @@ final class DocumentPickerChannel: NSObject, UIDocumentPickerDelegate {
     let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.json, .text], asCopy: true)
     picker.delegate = self
     picker.allowsMultipleSelection = false
+    // Its sheet pulled down closes it without documentPickerWasCancelled: see presentationControllerDidDismiss
+    picker.presentationController?.delegate = self
     pending = (result: result, folder: folder, maxBytes: maxBytes)
     presenter.present(picker, animated: true)
   }
@@ -71,6 +73,13 @@ final class DocumentPickerChannel: NSObject, UIDocumentPickerDelegate {
   }
 
   func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+    guard let pending else { return }
+    self.pending = nil
+    pending.result(nil)
+  }
+
+  /// The sheet of the picker pulled down: as Cancel, else the call would stay pending and every later one be busy
+  func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
     guard let pending else { return }
     self.pending = nil
     pending.result(nil)
