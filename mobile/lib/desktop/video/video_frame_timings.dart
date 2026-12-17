@@ -75,18 +75,19 @@ class VideoFrameTimingsWatch {
     bool Function()? enabled,
     void Function(String line)? write,
     Stopwatch? clock,
-    VideoFrameCountsReader? counts,
+    this.counts,
   }) : _enabled = enabled ?? (() => _log.isLoggable(Level.FINE)),
        _write = write ?? _log.fine,
-       _clock = clock ?? (Stopwatch()..start()),
-       _counts = counts;
+       _clock = clock ?? (Stopwatch()..start());
 
   final String? Function() playing;
   final Duration every;
   final bool Function() _enabled;
   final void Function(String line) _write;
   final Stopwatch _clock;
-  final VideoFrameCountsReader? _counts;
+
+  /// Reads the plugin's frame counts of each span, null for none
+  final VideoFrameCountsReader? counts;
 
   VideoFrameTimes? _times;
   Duration _since = Duration.zero;
@@ -105,9 +106,9 @@ class VideoFrameTimingsWatch {
     final current = _times ??= VideoFrameTimes(kind);
     if (current.frames == 0) {
       _since = _clock.elapsed;
-      final counts = _counts;
-      if (counts != null) {
-        unawaited(counts.start().catchError((Object error) => _log.fine('Frame counts of the plugin: $error')));
+      final reader = counts;
+      if (reader != null) {
+        unawaited(reader.start().catchError((Object error) => _log.fine('Frame counts of the plugin: $error')));
       }
     }
     timings.forEach(current.add);
@@ -121,10 +122,10 @@ class VideoFrameTimingsWatch {
     _times = null;
     if (times != null && times.frames > 0) {
       _write('Frame times while a video plays, ${times.summary(_clock.elapsed - _since)}');
-      final counts = _counts;
-      if (counts != null) {
+      final reader = counts;
+      if (reader != null) {
         unawaited(
-          counts
+          reader
               .line(times.frames)
               .then((line) {
                 if (line != null) {
