@@ -68,7 +68,7 @@ const djiMaxMotionLength = 1024 * 1024 * 1024;
 /// tiny records (a frame takes 12 bytes of records and 24 bytes of memory, 48 while the buffers grow)
 const djiMaxMotionFrames = 1 << 20;
 
-// Most records walked for each frame kept, the frame records and the others (djiMaxMotionFrames)
+// Most top level fields (records) walked for each frame kept, the frame records and the others (djiMaxMotionFrames)
 const _maxRecordsPerFrame = 4;
 
 /// Bytes of the media data of the camd box read at once
@@ -287,6 +287,9 @@ int _walkRecords(Uint8List bytes, _AttitudeCollector collector) {
     if (end > bytes.length) {
       return offset;
     }
+    if (!collector.countRecord()) {
+      return offset;
+    }
     if (wireType == protoLengthDelimited && (number == 1 || number == 3)) {
       final payload = Uint8List.sublistView(bytes, payloadStart, end);
       if (number == 3) {
@@ -456,8 +459,8 @@ class _AttitudeCollector {
 
   final double delayUs;
 
-  /// Most frames kept, and most records taken ([_maxRecordsPerFrame] a frame); a record past either is refused, and
-  /// [full] tells it
+  /// Most frames kept, and most records walked ([_maxRecordsPerFrame] a frame, every top level field); a record past
+  /// either is refused, and [full] tells it
   final int maxFrames;
   final List<int> _frameIndices = [];
 
@@ -480,6 +483,16 @@ class _AttitudeCollector {
 
   /// Whether a record past [maxFrames] frames, or past [_maxRecordsPerFrame] times as many records, was refused
   bool get full => _full;
+
+  /// Counts a top level field that the walk takes; false, and [full], once [_maxRecordsPerFrame] times [maxFrames] were
+  bool countRecord() {
+    if (_records >= _maxRecordsPerFrame * maxFrames) {
+      _full = true;
+      return false;
+    }
+    _records++;
+    return true;
+  }
 
   // The time stamp of the first frame of the video (1-9 of the first header), microseconds of the camera clock
   int? _startStampUs;
@@ -516,11 +529,9 @@ class _AttitudeCollector {
   }
 
   void add(Uint8List bytes) {
-    if (_full || _records >= _maxRecordsPerFrame * maxFrames) {
-      _full = true;
+    if (_full) {
       return;
     }
-    _records++;
     final record = _parseRecord(bytes);
     if (record == null) {
       return;
