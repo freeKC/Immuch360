@@ -1,0 +1,176 @@
+// The frame counter of the video plugin in the log (lib/desktop/video/video_frame_counts.dart, video enhancement lot 0):
+// the counts read from the plugin's channel, the line written beside the frame times of each span, and a plugin that
+// does not count (media_kit_360 1.5.0, the macOS plugin), which is asked once and then left alone.
+
+import 'dart:ui' show FrameTiming;
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:immich_mobile/desktop/video/video_frame_counts.dart';
+import 'package:immich_mobile/desktop/video/video_frame_timings.dart';
+
+FrameTiming _frame() => FrameTiming(
+  vsyncStart: 0,
+  buildStart: 100,
+  buildFinish: 1100,
+  rasterStart: 1200,
+  rasterFinish: 3200,
+  rasterFinishWallTime: 3200,
+);
+
+class _FakeClock implements Stopwatch {
+  Duration now = Duration.zero;
+
+  @override
+  Duration get elapsed => now;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+const _span = {
+  'armed': true,
+  'spanMs': 5000.0,
+  'takes': 290,
+  'newFrames': 150,
+  'shown': 148,
+  'repeated': 142,
+  'dropped': 2,
+  'pending': 0,
+  'mostPerTake': 2,
+  'avSamples': 148,
+  'avLastMs': 4.0,
+  'avMeanMs': 2.04,
+  'avLargestMs': -12.5,
+  'frameDropCount': 1,
+  'decoderFrameDropCount': 0,
+  'voDelayedFrameCount': 0,
+  'mistimedFrameCount': 0,
+};
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const channel = MethodChannel('com.alexmercerind/media_kit_video');
+
+  tearDown(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, null);
+  });
+
+  test('the counts read from the plugin\'s channel, and the line of a span', () async {
+    final calls = <MethodCall>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return _span;
+    });
+    final counts = await readPluginFrameCounts(42);
+    expect(calls.single.method, 'VideoOutputManager.FrameCounts');
+    expect(calls.single.arguments, {'handle': 42});
+    expect(counts!.started, isFalse);
+    expect(counts.span, const Duration(seconds: 5));
+    expect((counts.takes, counts.shown, counts.repeated), (290, 148, 142));
+    expect((counts.newFrames, counts.dropped, counts.pending, counts.mostPerTake), (150, 2, 0, 2));
+    expect((counts.avSamples, counts.avLastMs, counts.avMeanMs, counts.avLargestMs), (148, 4.0, 2.04, -12.5));
+    expect(
+      (counts.frameDropCount, counts.decoderFrameDropCount, counts.voDelayedFrameCount, counts.mistimedFrameCount),
+      (1, 0, 0, 0),
+    );
+    expect(
+      counts.describe(flutterFrames: 300),
+      '300 Flutter frames in 5.0 s; the texture taken 290 times: 148 with a new video frame, 142 without one; 150 new '
+      'video frames: 148 shown, 2 drawn over before Flutter took it, 0 waiting; at most 2 in one take; A/V offset last '
+      '4.0 ms, mean 2.0 ms, largest -12.5 ms (148 readings); mpv since the file opened: 1 frames dropped, 0 dropped by '
+      'the decoder, 0 delayed, 0 mistimed',
+    );
+  });
+
+  test('a plugin without the counter: the channel says so', () async {
+    // No handler: the engine answers as for a method no plugin implements (media_kit_360 1.5.0)
+    expect(() => readPluginFrameCounts(42), throwsA(isA<MissingPluginException>()));
+  });
+
+  test('the counts of each span written after its frame times, read from its start', () async {
+    final lines = <String>[];
+    final reads = <int>[];
+    String? playing;
+    final clock = _FakeClock();
+    final watch = VideoFrameTimingsWatch(
+      playing: () => playing,
+      enabled: () => true,
+      write: lines.add,
+      clock: clock,
+      counts: VideoFrameCountsReader(
+        handle: () async => 42,
+        read: (handle) async {
+          reads.add(handle);
+          return PluginFrameCounts.fromMap(reads.length == 1 ? const {'armed': false} : _span);
+        },
+      ),
+    );
+    playing = 'mp4';
+    watch.onTimings([_frame(), _frame()]);
+    await pumpEventQueue();
+    expect(reads, [42], reason: 'the span starts: the plugin counts from now');
+    clock.now += const Duration(seconds: 5);
+    watch.onTimings([_frame()]);
+    await pumpEventQueue();
+    expect(reads, [42, 42]);
+    expect(lines, hasLength(2));
+    expect(lines.first, startsWith('Frame times while a video plays, mp4: 3 frames in 5.0 s'));
+    expect(
+      lines.last,
+      startsWith(
+        'Video frames per Flutter frame, mp4: 3 Flutter frames in 5.0 s; the texture taken 290 times: 148 with a new '
+        'video frame, 142 without one;',
+      ),
+    );
+  });
+
+  test('a plugin without the counter is asked once, and the frame times are still written', () async {
+    final lines = <String>[];
+    var reads = 0;
+    String? playing = 'ivf';
+    final clock = _FakeClock();
+    final reader = VideoFrameCountsReader(
+      handle: () async => 7,
+      read: (handle) async {
+        reads++;
+        throw MissingPluginException('No implementation found for method VideoOutputManager.FrameCounts');
+      },
+    );
+    final watch = VideoFrameTimingsWatch(
+      playing: () => playing,
+      enabled: () => true,
+      write: lines.add,
+      clock: clock,
+      counts: reader,
+    );
+    for (var span = 0; span < 3; span++) {
+      watch.onTimings([_frame()]);
+      await pumpEventQueue();
+      clock.now += const Duration(seconds: 5);
+      watch.onTimings([_frame()]);
+      await pumpEventQueue();
+    }
+    expect(reads, 1);
+    expect(reader.offered, isFalse);
+    expect(lines, hasLength(3));
+    expect(lines.every((line) => line.startsWith('Frame times while a video plays, ivf')), isTrue);
+    playing = null;
+  });
+
+  test('no line when no player plays, or when the player changed during the span', () async {
+    int? handle;
+    final reader = VideoFrameCountsReader(
+      handle: () async => handle,
+      read: (handle) async => PluginFrameCounts.fromMap(_span),
+    );
+    await reader.start();
+    expect(await reader.line(10), isNull, reason: 'no player');
+    handle = 1;
+    await reader.start();
+    handle = 2;
+    expect(await reader.line(10), isNull, reason: 'another player since the start');
+    await reader.start();
+    expect(await reader.line(10), startsWith('10 Flutter frames in 5.0 s'));
+  });
+}
