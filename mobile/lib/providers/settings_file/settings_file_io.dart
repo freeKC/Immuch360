@@ -110,6 +110,8 @@ class PlatformSettingsFileIo implements SettingsFileIo {
   @override
   Future<String?> pick() async {
     final String path;
+    // A phone picker copies the file into the cache of the app; a computer reads it where it is
+    var copied = false;
     if (CurrentPlatform.isDesktop) {
       final picked = await filePickers.openFile(typeLabel: 'Immuch360', extensions: const ['json']);
       if (picked == null) {
@@ -119,9 +121,11 @@ class PlatformSettingsFileIo implements SettingsFileIo {
     } else if (CurrentPlatform.isAndroid || CurrentPlatform.isIOS) {
       final PickedFile? picked;
       try {
-        picked = CurrentPlatform.isIOS
-            ? await _iosPicker.pickFile(_folder, settingsFileMaxBytes)
-            : await _documentTree().pickFile(_folder, settingsFileMaxBytes);
+        if (CurrentPlatform.isIOS) {
+          picked = await _iosPicker.pickFile(_folder, settingsFileMaxBytes);
+        } else {
+          picked = await _documentTree().pickFile(_folder, settingsFileMaxBytes);
+        }
       } on PlatformException catch (error) {
         throw SettingsFileIoException(_errorOf(error.code), error.message);
       }
@@ -129,6 +133,7 @@ class PlatformSettingsFileIo implements SettingsFileIo {
         return null;
       }
       path = picked.path;
+      copied = true;
     } else {
       throw const SettingsFileIoException(SettingsFileIoError.noPicker);
     }
@@ -141,7 +146,7 @@ class PlatformSettingsFileIo implements SettingsFileIo {
     } on FileSystemException catch (error) {
       throw SettingsFileIoException(SettingsFileIoError.failed, error.message);
     } finally {
-      if (CurrentPlatform.isAndroid || CurrentPlatform.isIOS) {
+      if (copied) {
         // The copy in the cache: the file stays where the user keeps it
         _deleteQuietly(file);
       }

@@ -43,8 +43,8 @@ class AppHealthReports {
 
   /// Takes the reports made before the app listened, then each new one: Android, and the lines of the 360° player on iOS
   static Future<void> listen() async {
-    final android = CurrentPlatform.isAndroid;
-    if (!android && !CurrentPlatform.isIOS) {
+    final (android, ios) = (CurrentPlatform.isAndroid, CurrentPlatform.isIOS);
+    if (!android && !ios) {
       return;
     }
     _listening = android;
