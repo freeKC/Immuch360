@@ -166,7 +166,8 @@ Future<({List<DjiCamdRun> runs, bool cut})> findDjiCamdRuns(
   final held = mdat.length;
   final declared = mdat.declaredLength;
   final runs = <DjiCamdRun>[(start: mdat.start, length: held)];
-  if (held == null || declared == null || declared <= held) {
+  // A first sample that the end of the file cuts is the only place, as a later one would be the last (below)
+  if (held == null || declared == null || declared <= held || (fileSize != null && mdat.start + held > fileSize)) {
     return (runs: runs, cut: false);
   }
   var rest = declared - held;
