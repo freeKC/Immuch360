@@ -5,9 +5,11 @@ OUT_DIR (the app's standard output, its system log and the screenshots). Exit 1 
                                           presentation the compositor has given frames, no "no stitched frame" failure
                                           at any time, and the screenshot 6 s after the launch is not over 95 % white
   a-vc-x5-http                           the full X5 file: the compositor has given frames during the case (the
-                                          audit's remark: a sphere that is not white no longer proves a drawing); the
-                                          white share at 10 s and the message are reported only (below the table): the
-                                          simulator's software decoder falls behind on two 3840 x 3840 streams
+                                          audit's remark: a sphere that is not white no longer proves a drawing), and
+                                          the screenshots at 10 and 16 s are not over 95 % white: the simulator's
+                                          software decoder falls behind on two 3840 x 3840 streams, a source may then
+                                          give no frame, and the sphere waiting for it must not be white (the finding
+                                          of the release 59 kit on iOS 18.6); the message is reported (below the table)
   c-vc-equirect-http                     regression, an equirectangular video: not over 95 % white at 6 s
   r-vc-equirect-fallback                 an original that cannot open and its fallback stream: the player switched to
                                           the fallback, and the screenshot at 10 s is not over 95 % white
@@ -18,9 +20,15 @@ OUT_DIR (the app's standard output, its system log and the screenshots). Exit 1 
   h-vc-x5small-stall                     a load that never ends: the first build is given at least STITCH_BUILD_LIMIT
                                           seconds and no more than 15 s beyond, then the composition, then the error
                                           message in its box, and the last screenshot is not over 95 % white
+  w-vc-x5small-late-media                the X5 copy whose media the server holds for LATE_MEDIA_S seconds: the item is
+                                          in the player and has no frame yet during the hold, the screenshots at 6 and
+                                          12 s are not over 95 % white, then the compositor gives frames and the picture
+                                          shows (the screenshot at 40 s is not over 95 % black)
+  a-vc-x5-http, h-vc-x5small-stall       the lines of the player reach the log the app exports: each failure line
+                                          ("... failed: ...", "Cannot play the 360° video") as a warning
 
 White share: the pixels whose three channels are above 235, between 12 % and 88 % of the height (the top bar and the
-play button left out).
+play button left out). Black share: the same with the three channels under 16.
 
 Usage: check.py OUT_DIR
 """
@@ -35,19 +43,29 @@ OUT = sys.argv[1]
 WHITE_LIMIT = 0.95
 # SphericalVideoViewController.stitchBuildTimeout
 STITCH_BUILD_LIMIT = 60
+# serve.py: the media of a late-NAME file is held this long after its first request
+LATE_MEDIA_S = 20
 results = []
 # Facts written under the table, not asserted
 INFO = []
 
 
-def white_share(path):
+def band_pixels(path):
     image = Image.open(path).convert('RGB')
     width, height = image.size
     top, bottom = int(height * 0.12), int(height * 0.88)
     band = image.crop((0, top, width, bottom)).resize((width // 4, (bottom - top) // 4))
-    pixels = list(band.getdata())
-    white = sum(1 for r, g, b in pixels if r > 235 and g > 235 and b > 235)
-    return white / len(pixels)
+    return list(band.getdata())
+
+
+def white_share(path):
+    pixels = band_pixels(path)
+    return sum(1 for r, g, b in pixels if r > 235 and g > 235 and b > 235) / len(pixels)
+
+
+def black_share(path):
+    pixels = band_pixels(path)
+    return sum(1 for r, g, b in pixels if r < 16 and g < 16 and b < 16) / len(pixels)
 
 
 def harness_lines(case):
@@ -134,14 +152,13 @@ def full_x5_case(case):
     counts = [count for _, text in ticks(lines) if (count := frames_of(text)) is not None]
     check(case, 'compositor frames > 0 during the case', max(counts, default=0) > 0,
           f'{max(counts, default=0)} at most over the case')
-    # Reported, not asserted: after its first frames the simulator's software decoder falls behind on two 3840 x 3840
-    # streams, the player moves to the composition, which may give no frame (the sphere of a player whose item gives
-    # no frame is drawn white) until the watchdog shows the message, so the share at 10 s depends on that timing
-    # (93.6 % on iOS 18.6 in run 48320337164, with the message in its box over a white sphere)
-    path = os.path.join(OUT, f'{case}-10s.png')
+    # After its first frames the simulator's software decoder falls behind on two 3840 x 3840 streams and the player
+    # moves to the composition, which may give no frame until the watchdog shows the message: a sphere drawn white
+    # meanwhile, and behind the message, is the finding of the release 59 kit (93.6 % on iOS 18.6 in run 48320337164).
+    # Whether a source gives no frame depends on the timing of the decoder: case w holds the same state on purpose
+    screenshot_check(case, 10)
+    screenshot_check(case, 16)
     shown = [text for _, text in ticks(lines) if 'errorLabel shown' in text]
-    INFO.append(f'{case}: screenshot at 10 s {white_share(path):.1%} white' if os.path.exists(path) else
-                f'{case}: no screenshot at 10 s')
     INFO.append(f'{case}: ' + ('the error message shown during the case (the simulator\'s decoder)' if shown else
                                'no error message during the case'))
 
@@ -210,6 +227,62 @@ def stall_case(case):
     screenshot_check(case, 140)
 
 
+def late_media_case(case):
+    lines = harness_lines(case)
+    if lines is None:
+        check(case, 'ran', False, 'no output')
+        return
+    timed = ticks(lines)
+    presented = presented_at(timed)
+    if presented is None:
+        check(case, 'the player was presented', False, 'no "player presented" line')
+        return
+    # The state under test: the stitched item in the player, no frame from its compositor yet
+    waiting = [(t, text) for t, text in timed
+               if presented + 3 <= t <= presented + 12 and ', no item' not in text and frames_of(text) == 0]
+    check(case, 'during the hold the player has its item and no frame yet', bool(waiting),
+          f'{len(waiting)} ticks between 3 and 12 s after the presentation' if waiting else
+          next((text[:160] for t, text in timed if t >= presented + 6), 'no tick'))
+    screenshot_check(case, 6)
+    screenshot_check(case, 12)
+    after = [frames_of(text) or 0 for t, text in timed if t > presented + LATE_MEDIA_S]
+    check(case, 'the compositor gives frames once the media comes', max(after, default=0) > 0,
+          f'{max(after, default=0)} at most after the hold')
+    last = timed[-1][1] if timed else ''
+    check(case, 'nothing covers the sphere at the end', 'cover shown' not in last,
+          'cover shown' if 'cover shown' in last else 'no cover shown')
+    path = os.path.join(OUT, f'{case}-40s.png')
+    if not os.path.exists(path):
+        check(case, 'the picture shows at 40 s', False, 'no screenshot')
+    else:
+        share = black_share(path)
+        check(case, 'the picture shows at 40 s: the screenshot is not over 95% black', share < WHITE_LIMIT,
+              f'{share:.1%} black, {white_share(path):.1%} white')
+    cannot = cannot_play(lines)
+    check(case, 'no "Cannot play the 360° video"', not cannot, '; '.join(cannot[:2]) or 'none')
+
+
+def log_case(case):
+    """The lines of the player reach the log the app exports (the harness prints each line it is given as
+    "HARNESS log LEVEL: TEXT"): every failure line, as a warning"""
+    lines = harness_lines(case)
+    if lines is None:
+        return
+    logged = {}
+    for line in lines:
+        match = re.match(r'HARNESS log (info|warning): (.*)', line)
+        if match:
+            logged.setdefault(match.group(2), set()).add(match.group(1))
+    check(case, 'the lines of the player reach the log the app exports', bool(logged),
+          f'{len(logged)} distinct lines' if logged else 'none')
+    failures = [line for line in lines if not line.startswith('HARNESS')
+                and (re.match(r'RawStitch: .* failed: ', line) or line.startswith('Cannot play the 360° video'))]
+    missing = [line for line in failures if 'warning' not in logged.get(line, set())]
+    check(case, 'each failure line reaches the log as a warning', bool(failures) and not missing,
+          ('; '.join(missing[:2]) + ' not logged') if missing else (f'{len(failures)} failure lines' if failures else
+                                                                     'no failure line in the case'))
+
+
 def pixel_buffer_errors(case):
     path = os.path.join(OUT, f'{case}.syslog')
     if not os.path.exists(path):
@@ -239,6 +312,11 @@ def main():
         switch_case('s-vc-sbs-switch')
     if 'h-vc-x5small-stall' in cases:
         stall_case('h-vc-x5small-stall')
+    if 'w-vc-x5small-late-media' in cases:
+        late_media_case('w-vc-x5small-late-media')
+    for case in ('a-vc-x5-http', 'h-vc-x5small-stall'):
+        if case in cases:
+            log_case(case)
 
     report = ['| Case | Check | Result | Detail |', '| --- | --- | --- | --- |']
     for case, name, ok, detail in results:

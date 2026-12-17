@@ -162,6 +162,10 @@ private func describe(viewController: UIViewController) -> String {
       if let material = child.value as? SCNMaterial {
         parts.append("material \(material.diffuse.contents.map { "\(type(of: $0))" } ?? "nil")")
       }
+    case "firstFrameCover":
+      if let cover = child.value as? UIView {
+        parts.append("cover \(cover.isHidden ? "hidden" : "shown")")
+      }
     case "spinner":
       if let spinner = child.value as? UIActivityIndicatorView {
         parts.append("spinner \(spinner.isAnimating ? "turning" : "stopped")")
