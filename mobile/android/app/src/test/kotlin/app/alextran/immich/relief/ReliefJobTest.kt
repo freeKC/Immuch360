@@ -888,4 +888,240 @@ class ReliefJobTest {
     assertEquals(1, photo.released)
     assertEquals(1, eyes.single().released)
   }
+
+  // A folder converted in one go (issue 19): the maps alone, one photo after the other
+
+  /** What the batch is told of each map, in order, and the photos read */
+  private class MapRecorder {
+    val outcomes = mutableListOf<Pair<ReliefMapOutcome, String>>()
+    val photos = mutableListOf<FakePhoto>()
+
+    fun reader(photo: FakePhoto? = FakePhoto(64, 48)): () -> ReliefPhoto? = {
+      photo?.also { photos += it }
+    }
+
+    fun done(outcome: ReliefMapOutcome, detail: String) {
+      outcomes += outcome to detail
+    }
+  }
+
+  @Test
+  fun `the map of a photo of a folder goes to the cache without a right eye, and the photo goes before the pass`() {
+    val job = job()
+    val maps = MapRecorder()
+    val photo = FakePhoto(64, 48)
+    var releasedDuringPass = -1
+    engine.duringPass = { releasedDuringPass = photo.released }
+
+    job.makeMap(request(), maps.reader(photo), maps::done)
+    assertTrue("nothing before the thread runs", maps.outcomes.isEmpty())
+    worker.runDue()
+
+    assertEquals(listOf(ReliefMapOutcome.MADE to ""), maps.outcomes)
+    assertEquals(1, engine.passes)
+    assertTrue("no right eye", eyes.isEmpty())
+    assertEquals("the photo freed before the pass", 1, releasedDuringPass)
+    assertEquals(1, photo.released)
+    val map = cache.read(KEY)
+    assertNotNull(map)
+    assertEquals(686 to 518, map!!.width to map.height)
+  }
+
+  @Test
+  fun `the map a folder made is the one the relief of the photo then reads from the cache`() {
+    val job = job()
+    val maps = MapRecorder()
+    job.makeMap(request(), maps.reader(FakePhoto(64, 48)), maps::done)
+    worker.runDue()
+    val passes = engine.passes
+    val recorder = Recorder()
+
+    start(job, FakePhoto(64, 48), recorder)
+    worker.runDue()
+
+    assertEquals("no second pass", passes, engine.passes)
+    assertTrue(recorder.done.single().fromCache)
+  }
+
+  @Test
+  fun `a map in the cache answers at once and the photo is never read`() {
+    val job = job()
+    assertNotNull(cache.write(KEY, ReliefMap(16, 12, ShortArray(16 * 12))))
+    val maps = MapRecorder()
+
+    job.makeMap(request(), maps.reader(), maps::done)
+    worker.runDue()
+
+    assertEquals(listOf(ReliefMapOutcome.CACHED to ""), maps.outcomes)
+    assertTrue(maps.photos.isEmpty())
+    assertTrue(engine.opened.isEmpty())
+  }
+
+  @Test
+  fun `a photo that cannot be read is said, and the next one goes on`() {
+    val job = job()
+    val maps = MapRecorder()
+
+    job.makeMap(request(), maps.reader(null), maps::done)
+    worker.runDue()
+    job.makeMap(request(OTHER_KEY), { throw java.io.IOException("HTTP 404") }, maps::done)
+    worker.runDue()
+    job.makeMap(request(OTHER_KEY), maps.reader(), maps::done)
+    worker.runDue()
+
+    assertEquals(
+      listOf(
+        ReliefMapOutcome.UNREADABLE to "",
+        ReliefMapOutcome.UNREADABLE to "HTTP 404",
+        ReliefMapOutcome.MADE to "",
+      ),
+      maps.outcomes,
+    )
+  }
+
+  @Test
+  fun `the refusals of the headset come before the photo is read`() {
+    val maps = MapRecorder()
+    job(available = false).makeMap(request(), maps.reader(), maps::done)
+    job(totalMemoryBytes = 4 * GIB).makeMap(request(), maps.reader(), maps::done)
+    thermal = ReliefJob.THERMAL_STATUS_SEVERE
+    job().makeMap(request(), maps.reader(), maps::done)
+    worker.runDue()
+
+    assertEquals(
+      listOf(
+        ReliefMapOutcome.NOT_IN_THIS_VERSION to "",
+        ReliefMapOutcome.NOT_ENOUGH_MEMORY to "",
+        ReliefMapOutcome.TOO_WARM to "",
+      ),
+      maps.outcomes,
+    )
+    assertTrue(maps.photos.isEmpty())
+    assertEquals(0, worker.pending)
+  }
+
+  @Test
+  fun `the heat is read again before each photo of the folder`() {
+    val job = job()
+    val maps = MapRecorder()
+    job.makeMap(request(), maps.reader(), maps::done)
+    // Warm between the ask and the turn of the photo on the thread
+    thermal = ReliefJob.THERMAL_STATUS_SEVERE
+    worker.runDue()
+
+    assertEquals(listOf(ReliefMapOutcome.TOO_WARM to ""), maps.outcomes)
+    assertTrue(maps.photos.isEmpty())
+    assertEquals(0, engine.passes)
+  }
+
+  @Test
+  fun `a missing model is said before the photo is downloaded`() {
+    val job = job()
+    val maps = MapRecorder()
+    job.makeMap(request(size = MODEL_SIZE + 1), maps.reader(), maps::done)
+    worker.runDue()
+    model.delete()
+    job.makeMap(request(OTHER_KEY), maps.reader(), maps::done)
+    worker.runDue()
+
+    assertEquals(
+      listOf(ReliefMapOutcome.MODEL_DAMAGED to "", ReliefMapOutcome.MODEL_MISSING to ""),
+      maps.outcomes,
+    )
+    assertTrue(maps.photos.isEmpty())
+  }
+
+  @Test
+  fun `a failure of the model on one photo says so with its message`() {
+    val job = job()
+    engine.openFailure = DepthFailure.OPEN_FAILED
+    val maps = MapRecorder()
+    val photo = FakePhoto(64, 48)
+
+    job.makeMap(request(), maps.reader(photo), maps::done)
+    worker.runDue()
+
+    val (outcome, detail) = maps.outcomes.single()
+    assertEquals(ReliefMapOutcome.FAILED, outcome)
+    assertTrue(detail, detail.contains("no OpenGL ES 3.1 context"))
+    assertEquals(1, photo.released)
+    assertNull(cache.read(KEY))
+  }
+
+  @Test
+  fun `a cancelled batch drops the map not started, and a pass under way keeps its map`() {
+    val job = job()
+    val maps = MapRecorder()
+    // Cancelled during the pass of the first photo, while the second is asked already
+    engine.duringPass = { job.stopMaps() }
+    job.makeMap(request(), maps.reader(), maps::done)
+    job.makeMap(request(OTHER_KEY), maps.reader(), maps::done)
+    worker.runDue()
+
+    assertEquals(listOf(ReliefMapOutcome.MADE to "", ReliefMapOutcome.STOPPED to ""), maps.outcomes)
+    assertNotNull(cache.read(KEY))
+    assertEquals("the second photo never read", 1, maps.photos.size)
+
+    // A new batch goes again
+    engine.duringPass = {}
+    job.makeMap(request(OTHER_KEY), maps.reader(), maps::done)
+    worker.runDue()
+    assertEquals(ReliefMapOutcome.MADE to "", maps.outcomes.last())
+  }
+
+  @Test
+  fun `the model stays open through the photos of a folder and closes 60 s after the last`() {
+    val job = job()
+    val maps = MapRecorder()
+    for (i in 0 until 5) {
+      job.makeMap(request(i.toString(16).repeat(64).take(64)), maps.reader(), maps::done)
+      worker.runDue()
+      nowMs += 1_000
+      worker.runDue()
+    }
+
+    assertEquals(List(5) { ReliefMapOutcome.MADE to "" }, maps.outcomes)
+    assertEquals("one opening for the five photos", 1, engine.opened.size)
+    assertTrue("every photo freed", maps.photos.all { it.released == 1 })
+    nowMs += ReliefJob.IDLE_CLOSE_MS
+    worker.runDue()
+    assertEquals(0, engine.openNow)
+  }
+
+  @Test
+  fun `the end of the batch closes the model at once`() {
+    val job = job()
+    val maps = MapRecorder()
+    job.makeMap(request(), maps.reader(), maps::done)
+    worker.runDue()
+    assertEquals(1, engine.openNow)
+
+    job.close()
+    worker.runDue()
+
+    assertEquals(0, engine.openNow)
+    job.makeMap(request(OTHER_KEY), maps.reader(), maps::done)
+    assertEquals(ReliefMapOutcome.STOPPED to "", maps.outcomes.last())
+  }
+
+  @Test
+  fun `the names of the outcomes are those Flutter reads`() {
+    assertEquals(
+      listOf(
+        "made",
+        "cached",
+        "stopped",
+        "tooWarm",
+        "notEnoughMemory",
+        "notInThisVersion",
+        "modelMissing",
+        "modelDamaged",
+        "failed",
+        "unreadable",
+      ),
+      ReliefMapOutcome.entries.map { it.wire },
+    )
+    assertEquals(ReliefMapOutcome.TOO_WARM, ReliefMapOutcome.of(ReliefStop.TOO_WARM))
+    assertEquals(ReliefMapOutcome.STOPPED, ReliefMapOutcome.of(ReliefStop.STOPPED))
+  }
 }
