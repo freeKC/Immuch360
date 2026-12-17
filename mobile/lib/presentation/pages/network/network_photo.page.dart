@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/desktop/ai/creator/conversion_job.dart' show ConversionKind;
@@ -584,9 +585,20 @@ class _NetworkPhotoPageState extends ConsumerState<NetworkPhotoPage> {
   void _onImage(ImageInfo info, bool _) {
     final size = Size(info.image.width.toDouble(), info.image.height.toDouble());
     info.dispose();
-    if (mounted && size != _imageSize) {
-      setState(() => _imageSize = size);
+    if (!mounted || size == _imageSize) {
+      return;
     }
+    // A photo already in the image cache answers at once, while the page builds (see _listenToImage): the page builds
+    // again after this frame, never during it
+    if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (mounted && size != _imageSize) {
+          setState(() => _imageSize = size);
+        }
+      });
+      return;
+    }
+    setState(() => _imageSize = size);
   }
 
   @override
