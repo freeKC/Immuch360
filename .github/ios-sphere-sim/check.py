@@ -25,7 +25,8 @@ OUT_DIR (the app's standard output, its system log and the screenshots). Exit 1 
                                           9 s are under half white, then the compositor gives frames and the picture
                                           shows (the screenshot at 40 s is not over 95 % black)
   a-vc-x5-http, h-vc-x5small-stall       the lines of the player reach the log the app exports: each failure line
-                                          ("... failed: ...", "Cannot play the 360° video") as a warning
+                                          ("... failed: ...", "Cannot play the 360° video") as a warning; case h
+                                          always has one, case a only when the simulator's decoder falls behind
 
 White share: the pixels whose three channels are above 235, between 12 % and 88 % of the height (the top bar and the
 play button left out). Black share: the same with the three channels under 16.
@@ -266,9 +267,10 @@ def late_media_case(case):
     check(case, 'no "Cannot play the 360° video"', not cannot, '; '.join(cannot[:2]) or 'none')
 
 
-def log_case(case):
+def log_case(case, failure_expected):
     """The lines of the player reach the log the app exports (the harness prints each line it is given as
-    "HARNESS log LEVEL: TEXT"): every failure line, as a warning"""
+    "HARNESS log LEVEL: TEXT"): every failure line, as a warning. [failure_expected]: the case always fails (h); the
+    full X5 file (a) fails only when the simulator's decoder falls behind, so it may have no failure line at all"""
     lines = harness_lines(case)
     if lines is None:
         return
@@ -282,7 +284,8 @@ def log_case(case):
     failures = [line for line in lines if not line.startswith('HARNESS')
                 and (re.match(r'RawStitch: .* failed: ', line) or line.startswith('Cannot play the 360° video'))]
     missing = [line for line in failures if 'warning' not in logged.get(line, set())]
-    check(case, 'each failure line reaches the log as a warning', bool(failures) and not missing,
+    check(case, 'each failure line reaches the log as a warning',
+          (bool(failures) or not failure_expected) and not missing,
           ('; '.join(missing[:2]) + ' not logged') if missing else (f'{len(failures)} failure lines' if failures else
                                                                      'no failure line in the case'))
 
@@ -318,9 +321,9 @@ def main():
         stall_case('h-vc-x5small-stall')
     if 'w-vc-x5small-late-media' in cases:
         late_media_case('w-vc-x5small-late-media')
-    for case in ('a-vc-x5-http', 'h-vc-x5small-stall'):
+    for case, failure_expected in (('a-vc-x5-http', False), ('h-vc-x5small-stall', True)):
         if case in cases:
-            log_case(case)
+            log_case(case, failure_expected)
 
     report = ['| Case | Check | Result | Detail |', '| --- | --- | --- | --- |']
     for case, name, ok, detail in results:
