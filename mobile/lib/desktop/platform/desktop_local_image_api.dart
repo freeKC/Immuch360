@@ -180,6 +180,10 @@ class DesktopLocalImageApi implements LocalImageApi {
     }
   }
 
+  /// Nothing to release: the computers never hold back the next big decode (iOS does, upstream pull request 33981)
+  @override
+  Future<void> releaseHeldImage() async {}
+
   /// {pointer, width, height, rowBytes} of the RGBA pixels of [thumbhash] (base64) in a malloc buffer, the shape the phones
   /// answer with; ThumbhashImageRequest frees it. The phones decode in the Rust native core (native/, since upstream
   /// c0d1dc923), the computers with the same algorithm in the pure Dart thumbhash package: the native core's buffer
