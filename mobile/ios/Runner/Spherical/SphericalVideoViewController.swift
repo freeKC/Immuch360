@@ -99,6 +99,12 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
   private let errorView = UIView()
   private let messageView = UIView()
   private let messageLabel = UILabel()
+  // Black over the sphere from the moment a stitched item is given to the player until its compositor has given a
+  // frame: SceneKit draws the material of a player whose item has no frame yet white, whatever is behind it (iOS 18.6
+  // simulator, the release 59 kit), and a source may give none at all before the message. Touches go through it
+  private let firstFrameCover = UIView()
+  // The screen refreshes since the cover saw the first frame of the compositor: SceneKit draws it at the next one
+  private var refreshesWithFrame = 0
   private let bufferingIndicator: BufferingIndicator
 
   // Where the view looks, in radians: yaw around the vertical axis, growing to the left, and pitch, growing upwards.
@@ -413,6 +419,7 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
     detachItem()
     player.replaceCurrentItem(with: item)
     bindPlayerToSphere()
+    coverUntilFirstFrame(item)
 
     statusObservation = item.observe(\.status, options: [.new]) { [weak self] observed, _ in
       let status = observed.status
@@ -776,12 +783,46 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
     sceneView.isPlaying = true
     sceneView.translatesAutoresizingMaskIntoConstraints = false
     view.addSubview(sceneView)
+    // Above the sphere, below the spinner, the message and the controls, which setUpControls adds after
+    firstFrameCover.backgroundColor = .black
+    firstFrameCover.isUserInteractionEnabled = false
+    firstFrameCover.isHidden = true
+    firstFrameCover.translatesAutoresizingMaskIntoConstraints = false
+    view.addSubview(firstFrameCover)
     NSLayoutConstraint.activate([
       sceneView.topAnchor.constraint(equalTo: view.topAnchor),
       sceneView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
       sceneView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
       sceneView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+      firstFrameCover.topAnchor.constraint(equalTo: view.topAnchor),
+      firstFrameCover.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+      firstFrameCover.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+      firstFrameCover.trailingAnchor.constraint(equalTo: view.trailingAnchor),
     ])
+  }
+
+  /// A stitched item given to the player after the scene draws nothing until its compositor gives a frame: the sphere
+  /// stays covered in black until then, never white (see firstFrameCover). SceneKit still draws the scene under the
+  /// cover, so AVFoundation keeps asking the compositor for frames. Other items keep the sphere as before.
+  private func coverUntilFirstFrame(_ item: AVPlayerItem) {
+    guard let stitchItem, stitchItem.item === item, sceneView.superview != nil else { return }
+    refreshesWithFrame = 0
+    firstFrameCover.isHidden = false
+  }
+
+  /// Every screen refresh while the cover shows: it goes once the compositor of the item in the player has given a
+  /// frame and SceneKit has had one refresh to draw it. A new item covers the sphere again (install)
+  private func updateFirstFrameCover() {
+    guard !firstFrameCover.isHidden, let stitchItem, let item = player.currentItem, item === stitchItem.item,
+      let compositor = item.customVideoCompositor as? RawStitchCompositor,
+      compositor.statistics.snapshot().frames > 0
+    else {
+      return
+    }
+    refreshesWithFrame += 1
+    if refreshesWithFrame >= 2 {
+      firstFrameCover.isHidden = true
+    }
   }
 
   /// Gives the sphere the geometry of the coverage in use. The elements of a geometry take its materials in turn: the
@@ -1429,6 +1470,7 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
   /// Called on every screen refresh: while the gyroscope button is on, each new sample of the phone's rotation rate
   /// turns the view by what it measured since the previous one; off, the motion is not even read
   @objc private func step(_ link: CADisplayLink) {
+    updateFirstFrameCover()
     pollStitchStatistics(link.timestamp)
     guard motionEnabled, !closing, let motion = motionManager.deviceMotion, motion.timestamp != staleMotionTimestamp,
       motion.timestamp != lastMotionTimestamp
