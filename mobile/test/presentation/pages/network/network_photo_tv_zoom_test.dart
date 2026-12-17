@@ -427,6 +427,28 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     }
   });
+
+  // Seen on the TV emulator with a debug build: a photo opened a second time comes from the image cache at once, while
+  // the page builds, and the size of the photo it then sets failed the debug check of a rebuild during a build; the
+  // page showed "Could not open this file" in place of the photo
+  for (final tvMode in [true, false]) {
+    testWidgets('a photo already decoded shows at once, without an error (${tvMode ? 'TV' : 'phone'})', (tester) async {
+      final decoded = await tester.runAsync(() => createTestImage(width: 40, height: 30));
+      final image = networkPhotoImage(Uri.parse('http://127.0.0.1:1234/token/nas/a.jpg'));
+      imageCache.putIfAbsent(
+        image,
+        () => OneFrameImageStreamCompleter(SynchronousFuture(ImageInfo(image: decoded!))),
+      );
+      addTearDown(imageCache.clear);
+
+      await pumpPhoto(tester, tvMode: tvMode, detection: _FlatPhoto(info: const NetworkMediaInfo()));
+      await tester.pump();
+
+      expect(find.textContaining('Could not open this file'), findsNothing);
+      expect(find.textContaining('setState'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }
 
 /// The page reads its file and lays out
