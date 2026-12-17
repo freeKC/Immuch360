@@ -305,5 +305,53 @@ void main() {
       expect(capturedRef.read(assetUploadProgressProvider), isEmpty);
       expect(capturedRef.read(manualUploadCancelTokenProvider), isNull);
     });
+
+    // Immuch360 Desktop: the page a new drop brings may start its own upload while the first one still runs; the end
+    // of the first leaves the cancel token of the second in place
+    testWidgets('leaves the cancel token of an upload started since', (tester) async {
+      final first = LocalAssetFactory.create();
+      final second = LocalAssetFactory.create();
+      final firstGoes = Completer<void>();
+      final secondGoes = Completer<void>();
+      when(
+        () => uploadService.uploadManual(
+          any(),
+          cancelToken: any(named: 'cancelToken'),
+          callbacks: any(named: 'callbacks'),
+        ),
+      ).thenAnswer((invocation) async {
+        final assets = invocation.positionalArguments.first as List<LocalAsset>;
+        await (assets.single.id == first.id ? firstGoes : secondGoes).future;
+      });
+
+      late WidgetRef capturedRef;
+      await tester.pumpTestWidget(
+        context,
+        Consumer(
+          builder: (_, ref, _) {
+            capturedRef = ref;
+            return const SizedBox.shrink();
+          },
+        ),
+        overrides: uploadOverrides(),
+      );
+      final element = tester.element(find.byType(SizedBox));
+
+      final firstUpload = uploadAssets(element, capturedRef, [first]);
+      await tester.pump();
+      final secondUpload = uploadAssets(element, capturedRef, [second]);
+      await tester.pump();
+      final secondToken = capturedRef.read(manualUploadCancelTokenProvider);
+      expect(secondToken, isNotNull);
+
+      firstGoes.complete();
+      await firstUpload;
+      expect(capturedRef.read(manualUploadCancelTokenProvider), same(secondToken));
+
+      secondGoes.complete();
+      await secondUpload;
+      expect(capturedRef.read(manualUploadCancelTokenProvider), isNull);
+      await settleUpload(tester);
+    });
   });
 }
