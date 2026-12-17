@@ -153,6 +153,21 @@ bool tvViewPan(TransformationController controller, Offset direction, {required 
 /// The whole photo again, centred
 void tvViewZoomReset(TransformationController controller) => controller.value = Matrix4.identity();
 
+/// The same zoom, centred on the middle of the photo: a photo turned while zoomed, as PhotoView does in the library's
+/// viewer. A whole photo stays whole.
+void tvViewCentre(TransformationController controller, {required Size viewport}) {
+  if (!tvViewZoomed(controller)) {
+    tvViewZoomReset(controller);
+    return;
+  }
+  final scale = tvViewZoomOf(controller);
+  _setView(
+    controller,
+    scale,
+    Offset(viewport.width - viewport.width * scale, viewport.height - viewport.height * scale) / 2,
+  );
+}
+
 Offset _translationOf(TransformationController controller) {
   final translation = controller.value.getTranslation();
   return Offset(translation.x, translation.y);

@@ -200,6 +200,11 @@ class _NetworkPhotoPageState extends ConsumerState<NetworkPhotoPage> {
   /// "Zoomed in: the arrows move the photo" shows once per page
   bool _zoomHintShown = false;
 
+  /// The folders (their list of files, which the previous and next pages share) where that hint was shown: once while
+  /// the arrows go through the photos of a folder, each photo being a page of its own, as the library's viewer says it
+  /// once per opening
+  static final _zoomHintShownIn = Expando<bool>('Network photo zoom hint');
+
   /// The quarter turns the photo shows with, set by [build]: the fitted size of a turned photo for the zoom of a TV
   int _turnsShown = 0;
 
@@ -254,15 +259,20 @@ class _NetworkPhotoPageState extends ConsumerState<NetworkPhotoPage> {
   }
 
   /// A zoom key of a remote, or Zoom in and Zoom out of the app bar of a TV: the photo zooms in or out by one step
-  /// around the middle of the screen. The first zoom in of the page says how to move the photo and how to see it whole.
+  /// around the middle of the screen. The first zoom in of the page, or of the folder it goes through, says how to move
+  /// the photo and how to see it whole.
   void _zoomBy({required bool zoomIn}) {
     final viewport = _viewportSize;
     if (viewport == null ||
         !tvViewZoomBy(_transformation, viewport: viewport, content: _fittedIn(viewport), zoomIn: zoomIn)) {
       return;
     }
-    if (zoomIn && !_zoomHintShown) {
+    final folder = widget.folder?.entries;
+    if (zoomIn && !_zoomHintShown && (folder == null || _zoomHintShownIn[folder] != true)) {
       _zoomHintShown = true;
+      if (folder != null) {
+        _zoomHintShownIn[folder] = true;
+      }
       ScaffoldMessenger.maybeOf(
         context,
       )?.showSnackBar(SnackBar(content: Text(context.t.tv_photo_zoom_hint), duration: const Duration(seconds: 4)));
@@ -460,7 +470,8 @@ class _NetworkPhotoPageState extends ConsumerState<NetworkPhotoPage> {
     );
   }
 
-  /// Turns [photo] by [delta] quarter turns clockwise, kept on this device for its file, and shows it whole again
+  /// Turns [photo] by [delta] quarter turns clockwise, kept on this device for its file, and shows it whole again; on a
+  /// TV a photo zoomed by the remote keeps its zoom, centred, as in the library's viewer
   void _rotate(_Photo photo, int delta) {
     final entry = photo.entry;
     unawaited(
@@ -474,7 +485,12 @@ class _NetworkPhotoPageState extends ConsumerState<NetworkPhotoPage> {
             modifiedMs: entry.modified?.millisecondsSinceEpoch,
           ),
     );
-    _transformation.value = Matrix4.identity();
+    final viewport = _viewportSize;
+    if (_tvZoom && viewport != null) {
+      tvViewCentre(_transformation, viewport: viewport);
+    } else {
+      _transformation.value = Matrix4.identity();
+    }
     _desktopZoom?.reset();
   }
 
