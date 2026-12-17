@@ -674,8 +674,10 @@ class _NetworkBrowserPageState extends ConsumerState<NetworkBrowserPage> {
             tooltip: context.t.refresh,
             onPressed: () => unawaited(_refresh()),
           ),
-        // A Meta Quest with the AI relief: every photo of the folder converted in one go (issue 19)
-        if (!tvMode && _media.any((entry) => entry.isImage)) _reliefFolderButton(),
+        // A Meta Quest with the AI relief: every photo of the folder converted in one go (issue 19). The gate of the
+        // relief reads the settings: never asked off a headset
+        if (!tvMode && (ref.watch(isHorizonOsProvider).valueOrNull ?? false) && _media.any((entry) => entry.isImage))
+          _reliefFolderButton(),
         if ((_media.isNotEmpty || _splats.isNotEmpty) && !tvMode)
           IconButton(
             icon: const Icon(Icons.checklist_rounded),
