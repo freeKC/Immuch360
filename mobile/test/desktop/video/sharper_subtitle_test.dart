@@ -45,9 +45,11 @@ void main() {
   // Promised to a user of Discussion 25 who saw no change on a sharp 720p clip (1 Dec): the description of the switch
   // says plainly that the gain is small, right after what the switch does, in English and in French
   test('the subtitle says the gain is small, in English and in French', () {
-    String subtitle(String locale) =>
-        (jsonDecode(File('../i18n/$locale.json').readAsStringSync()) as Map<String, dynamic>)['video_picture_sharper_subtitle']
-            as String;
+    String subtitle(String locale) {
+      final values = jsonDecode(File('../i18n/$locale.json').readAsStringSync()) as Map<String, dynamic>;
+      return values['video_picture_sharper_subtitle'] as String;
+    }
+
     expect(
       subtitle('en'),
       startsWith(

@@ -216,9 +216,7 @@ void main() {
           valueListenable: batch,
           builder: (_, value, _) => ProviderScope(
             key: ValueKey(value),
-            child: const ActionIconButton(
-              action: UploadAction(source: .timeline, showProgress: true),
-            ),
+            child: const ActionIconButton(action: UploadAction(source: .timeline, showProgress: true)),
           ),
         ),
         overrides: [
