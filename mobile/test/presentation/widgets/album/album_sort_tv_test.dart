@@ -181,12 +181,12 @@ void main() {
 
       expect(find.byType(SimpleDialog), findsNothing);
       expect(sorts.last, (AlbumSortMode.title, false));
-      expect(find.text('Album title'), findsOneWidget);
+      expect(find.text('Title'), findsOneWidget);
       // Back on the button
-      expect(focusedIn(sortButton('Album title')), isTrue);
-      // Album title sorts A to Z by default
+      expect(focusedIn(sortButton('Title')), isTrue);
+      // Title sorts A to Z by default
       expect(
-        find.descendant(of: sortButton('Album title'), matching: find.byIcon(Icons.keyboard_arrow_up_rounded)),
+        find.descendant(of: sortButton('Title'), matching: find.byIcon(Icons.keyboard_arrow_up_rounded)),
         findsOneWidget,
       );
 
@@ -196,7 +196,7 @@ void main() {
 
       expect(sorts.last, (AlbumSortMode.title, true));
       expect(
-        find.descendant(of: sortButton('Album title'), matching: find.byIcon(Icons.keyboard_arrow_down)),
+        find.descendant(of: sortButton('Title'), matching: find.byIcon(Icons.keyboard_arrow_down)),
         findsOneWidget,
       );
     });
@@ -233,7 +233,7 @@ void main() {
     expect(find.byType(SimpleDialog), findsNothing);
     expect(find.byType(MenuItemButton), findsNWidgets(AlbumSortMode.values.length));
 
-    await tester.tap(find.widgetWithText(MenuItemButton, 'Album title'));
+    await tester.tap(find.widgetWithText(MenuItemButton, 'Title'));
     await tester.pumpAndSettle();
     expect(sorts.last, (AlbumSortMode.title, false));
   });
