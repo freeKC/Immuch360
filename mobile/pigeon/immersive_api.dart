@@ -144,6 +144,19 @@ abstract class ImmersiveApi {
     Float64List? corrections,
     String? summary,
   );
+
+  /// The depth map of one photo of a folder converted to AI relief in one go (issue 19), kept in the relief cache of
+  /// the headset where the viewer finds it when that photo shows: [url] is the photo (the media bridge of a share),
+  /// [depthRelief] the depthRelief JSON the viewer would get for it (the same key of the cache). Answers once the map
+  /// is made, found in the cache already, or not made, with the name of the outcome ("made", "cached", "stopped",
+  /// "tooWarm", "notEnoughMemory", "notInThisVersion", "modelMissing", "modelDamaged", "failed", "unreadable"),
+  /// followed by ": " and the message of a failure when there is one. One photo at a time: the next once answered.
+  @async
+  String makeReliefMap(String url, String depthRelief);
+
+  /// The end of a batch of [makeReliefMap], cancelled, finished or paused while the viewer opens: a map asked and not
+  /// started is dropped, a pass of the model under way ends and keeps its map, and the model is closed.
+  void endReliefMaps();
 }
 
 /// Events from the immersive viewer towards Flutter, attached to the engine of the app UI (the viewer is its own

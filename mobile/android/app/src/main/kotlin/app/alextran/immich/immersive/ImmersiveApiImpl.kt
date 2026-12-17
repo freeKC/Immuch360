@@ -360,4 +360,14 @@ class ImmersiveApiImpl(context: Context) : ImmersiveApi {
     Log.i(TAG, "stabilisation of a video: setting $enabled, track $usable, ${table?.size ?: 0} frames, $summary")
     ImmersiveStabilizationInbox.post(StabilizationInbox.Message(url, enabled, usable, table, summary))
   }
+
+  /** The map of one photo of a folder converted to AI relief in one go (issue 19), see [ReliefMaps.make] */
+  override fun makeReliefMap(url: String, depthRelief: String, callback: (Result<String>) -> Unit) {
+    ReliefMaps.make(appContext, url, depthRelief, callback)
+  }
+
+  /** The end of a batch of maps, see [ReliefMaps.end] */
+  override fun endReliefMaps() {
+    ReliefMaps.end()
+  }
 }

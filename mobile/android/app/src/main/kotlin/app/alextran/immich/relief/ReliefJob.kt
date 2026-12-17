@@ -17,6 +17,8 @@ import java.util.concurrent.CancellationException
 // The headset checks again what the panel checked before asking (design 3.5): an engine in this version, the memory,
 // the heat. Plain JVM code, without Android: the thread, the photo, the eye, the heat and the memory come from the
 // viewer, so that the unit tests run it with fakes.
+// A folder converted in one go from the 2D panel (issue 19) asks a job of its own for the maps alone, one photo after
+// the other, into the same cache (see makeMap): the viewer then shows each of those photos in relief from its map.
 
 /** A relief the viewer asks for, from the depthRelief JSON of the photo */
 class ReliefRequest(
@@ -96,6 +98,46 @@ enum class ReliefStop {
 
   /** The model failed on the CPU too, or the right eye could not be made */
   FAILED,
+}
+
+/**
+ * How the map of one photo of a folder converted in one go went (see [ReliefJob.makeMap]), under the name Flutter reads
+ * (ReliefMapOutcome in lib/domain/services/ai_immersive/relief_batch.dart)
+ */
+enum class ReliefMapOutcome(val wire: String) {
+  /** Made by the model and kept in the cache */
+  MADE("made"),
+
+  /** In the cache already: the photo was not read */
+  CACHED("cached"),
+
+  /** The batch was cancelled, or the job closed, before this photo */
+  STOPPED("stopped"),
+  TOO_WARM("tooWarm"),
+  NOT_ENOUGH_MEMORY("notEnoughMemory"),
+  NOT_IN_THIS_VERSION("notInThisVersion"),
+  MODEL_MISSING("modelMissing"),
+  MODEL_DAMAGED("modelDamaged"),
+
+  /** The model or the cache failed on this photo */
+  FAILED("failed"),
+
+  /** The photo could not be downloaded or decoded */
+  UNREADABLE("unreadable");
+
+  companion object {
+    /** The outcome of a relief the headset refused or stopped for [stop] */
+    fun of(stop: ReliefStop): ReliefMapOutcome =
+      when (stop) {
+        ReliefStop.STOPPED -> STOPPED
+        ReliefStop.TOO_WARM -> TOO_WARM
+        ReliefStop.NOT_IN_THIS_VERSION -> NOT_IN_THIS_VERSION
+        ReliefStop.NOT_ENOUGH_MEMORY -> NOT_ENOUGH_MEMORY
+        ReliefStop.MODEL_MISSING -> MODEL_MISSING
+        ReliefStop.MODEL_DAMAGED -> MODEL_DAMAGED
+        ReliefStop.FAILED -> FAILED
+      }
+  }
 }
 
 /**
@@ -235,14 +277,7 @@ class ReliefJob(
     val run = ReliefRun()
     run.onStopped = { reason -> listener.onFlat(reason, "") }
     current = run
-    val refusal =
-      when {
-        closed -> ReliefStop.STOPPED
-        !engine.available -> ReliefStop.NOT_IN_THIS_VERSION
-        totalMemoryBytes < MIN_TOTAL_MEMORY_BYTES -> ReliefStop.NOT_ENOUGH_MEMORY
-        thermalStatus() >= THERMAL_STATUS_SEVERE -> ReliefStop.TOO_WARM
-        else -> null
-      }
+    val refusal = refusal()
     if (refusal != null) {
       log("relief refused: $refusal (engine ${engine.engine}, ${totalMemoryBytes / 1048576} MB seen)")
       photo.release()
@@ -251,6 +286,116 @@ class ReliefJob(
     }
     worker.post { work(run, request, photo, newEye, listener) }
     return run
+  }
+
+  /** Why the headset makes no relief now (no engine, not enough memory, too warm, the job closed), null when it may */
+  private fun refusal(): ReliefStop? =
+    when {
+      closed -> ReliefStop.STOPPED
+      !engine.available -> ReliefStop.NOT_IN_THIS_VERSION
+      totalMemoryBytes < MIN_TOTAL_MEMORY_BYTES -> ReliefStop.NOT_ENOUGH_MEMORY
+      thermalStatus() >= THERMAL_STATUS_SEVERE -> ReliefStop.TOO_WARM
+      else -> null
+    }
+
+  // The maps asked by [makeMap] since the last [stopMaps]: a map asked before it is dropped. Main thread for the
+  // writes, read on the thread of the relief
+  @Volatile private var mapGeneration = 0
+
+  /**
+   * The depth map of one photo of a folder converted in one go (issue 19), without its right eye: from the cache when
+   * it is there already, the photo then never read, else from the model on the photo that [photo] reads (on the thread
+   * of the relief, null or a throw when it cannot be read), then kept in the cache, where the viewer finds it when the
+   * photo shows. [done] is told how it went on the main thread, with the message of a failure. One map at a time: the
+   * batch asks for the next once told. The refusals of [start] apply, the heat is read again before each photo, the
+   * model stays open from one map to the next and is closed 60 s after the last, as for the reliefs. The photo is freed
+   * as soon as the input of the model is made.
+   */
+  fun makeMap(request: ReliefRequest, photo: () -> ReliefPhoto?, done: (ReliefMapOutcome, String) -> Unit) {
+    val refusal = refusal()
+    if (refusal != null) {
+      log("relief map refused: $refusal (engine ${engine.engine}, ${totalMemoryBytes / 1048576} MB seen)")
+      main(Runnable { done(ReliefMapOutcome.of(refusal), "") })
+      return
+    }
+    val generation = mapGeneration
+    worker.post { mapWork(generation, request, photo, done) }
+  }
+
+  /** The batch was cancelled: a map asked and not started is answered as stopped; a pass under way keeps its map */
+  fun stopMaps() {
+    mapGeneration += 1
+  }
+
+  private fun mapWork(
+    generation: Int,
+    request: ReliefRequest,
+    read: () -> ReliefPhoto?,
+    done: (ReliefMapOutcome, String) -> Unit,
+  ) {
+    worker.cancel(idleClose)
+    fun answer(outcome: ReliefMapOutcome, detail: String = "") {
+      main(Runnable { done(outcome, detail.take(DETAIL_MAX_CHARS)) })
+    }
+    fun dropped(): Boolean = closed || generation != mapGeneration
+    var photo: ReliefPhoto? = null
+    try {
+      if (dropped()) return answer(ReliefMapOutcome.STOPPED)
+      if (thermalStatus() >= THERMAL_STATUS_SEVERE) {
+        log("relief map: the headset is too warm")
+        return answer(ReliefMapOutcome.TOO_WARM)
+      }
+      if (cache.read(request.cacheKey) != null) {
+        log("relief map: already in the cache")
+        return answer(ReliefMapOutcome.CACHED)
+      }
+      checkModel(request)
+      val started = nanoTime()
+      val readPhoto =
+        try {
+          read()
+        } catch (e: Exception) {
+          log("relief map: the photo could not be read: $e")
+          return answer(ReliefMapOutcome.UNREADABLE, e.message ?: e.javaClass.simpleName)
+        }
+      if (readPhoto == null) return answer(ReliefMapOutcome.UNREADABLE)
+      photo = readPhoto
+      if (dropped()) return answer(ReliefMapOutcome.STOPPED)
+      val input = ReliefPreprocess.prepare(readPhoto.width, readPhoto.height, readPhoto, tensorBuffer())
+      val size = "${readPhoto.width}x${readPhoto.height}"
+      // The model needs its input only: the photo goes now, before the pass
+      photo = null
+      readPhoto.release()
+      val pass = parity.estimate(request.model, request.modelId, input)
+      val frame = input.frame
+      val normalized =
+        ReliefSynthesizer.normalize(ReliefPreprocess.cropDepth(pass.depth, frame), frame.width, frame.height)
+      val map = ReliefMap.quantize(frame.width, frame.height, normalized.values)
+      if (cache.write(request.cacheKey, map) == null) {
+        return answer(ReliefMapOutcome.FAILED, "the relief cache could not keep the map")
+      }
+      log("relief map of a $size photo on ${pass.path} in ${elapsedMs(started)} ms, kept in the cache")
+      answer(ReliefMapOutcome.MADE)
+    } catch (e: ReliefRefused) {
+      log("relief map: ${e.message}")
+      answer(ReliefMapOutcome.of(e.reason))
+    } catch (e: DepthEstimatorException) {
+      log("relief map: the depth model failed: ${e.message}")
+      answer(ReliefMapOutcome.of(reasonOf(e.failure)), e.message.orEmpty())
+    } catch (e: OutOfMemoryError) {
+      log("relief map: out of memory: $e")
+      answer(ReliefMapOutcome.NOT_ENOUGH_MEMORY)
+    } catch (e: Exception) {
+      log("relief map failed: $e")
+      answer(ReliefMapOutcome.FAILED, e.message ?: e.javaClass.simpleName)
+    } finally {
+      photo?.release()
+      if (!closed && parity.openPath != null) worker.postDelayed(idleClose, idleCloseMs)
+      if (!closed && parity.checkPending) {
+        worker.cancel(parityCheck)
+        worker.post(parityCheck)
+      }
+    }
   }
 
   /**
