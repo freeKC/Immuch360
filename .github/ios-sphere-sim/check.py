@@ -6,7 +6,7 @@ OUT_DIR (the app's standard output, its system log and the screenshots). Exit 1 
                                           at any time, and the screenshot 6 s after the launch is not over 95 % white
   a-vc-x5-http                           the full X5 file: the compositor has given frames during the case (the
                                           audit's remark: a sphere that is not white no longer proves a drawing), and
-                                          the screenshots at 10 and 16 s are not over 95 % white: the simulator's
+                                          the screenshots at 10 and 16 s are under half white: the simulator's
                                           software decoder falls behind on two 3840 x 3840 streams, a source may then
                                           give no frame, and the sphere waiting for it must not be white (the finding
                                           of the release 59 kit on iOS 18.6); the message is reported (below the table)
@@ -22,7 +22,7 @@ OUT_DIR (the app's standard output, its system log and the screenshots). Exit 1 
                                           message in its box, and the last screenshot is not over 95 % white
   w-vc-x5small-late-media                the X5 copy whose media the server holds for LATE_MEDIA_S seconds: the item is
                                           in the player and has no frame yet during the hold, the screenshots at 5 and
-                                          9 s are not over 95 % white, then the compositor gives frames and the picture
+                                          9 s are under half white, then the compositor gives frames and the picture
                                           shows (the screenshot at 40 s is not over 95 % black)
   a-vc-x5-http, h-vc-x5small-stall       the lines of the player reach the log the app exports: each failure line
                                           ("... failed: ...", "Cannot play the 360° video") as a warning
@@ -41,6 +41,10 @@ from PIL import Image
 
 OUT = sys.argv[1]
 WHITE_LIMIT = 0.95
+# A sphere that waits for a frame: since 3.4.9 the spinner turns on a dark disc and the play button sits on its own
+# disc, so a white sphere is about 94.9 % of the band (case w without the cover, iOS 26.2, run 50070939541): such a
+# screenshot is held under half white
+WAITING_WHITE_LIMIT = 0.5
 # SphericalVideoViewController.stitchBuildTimeout
 STITCH_BUILD_LIMIT = 60
 # serve.py: the media of a late-NAME file is held this long after its first request
@@ -107,13 +111,13 @@ def check(case, name, ok, detail):
     results.append((case, name, ok, detail))
 
 
-def screenshot_check(case, at):
+def screenshot_check(case, at, limit=WHITE_LIMIT):
     path = os.path.join(OUT, f'{case}-{at:02d}s.png')
     if not os.path.exists(path):
         check(case, f'screenshot at {at} s not white', False, 'no screenshot')
         return
     share = white_share(path)
-    check(case, f'screenshot at {at} s under {WHITE_LIMIT:.0%} white', share < WHITE_LIMIT, f'{share:.1%} white')
+    check(case, f'screenshot at {at} s under {limit:.0%} white', share < limit, f'{share:.1%} white')
 
 
 def cannot_play(lines):
@@ -156,8 +160,8 @@ def full_x5_case(case):
     # moves to the composition, which may give no frame until the watchdog shows the message: a sphere drawn white
     # meanwhile, and behind the message, is the finding of the release 59 kit (93.6 % on iOS 18.6 in run 48320337164).
     # Whether a source gives no frame depends on the timing of the decoder: case w holds the same state on purpose
-    screenshot_check(case, 10)
-    screenshot_check(case, 16)
+    screenshot_check(case, 10, WAITING_WHITE_LIMIT)
+    screenshot_check(case, 16, WAITING_WHITE_LIMIT)
     shown = [text for _, text in ticks(lines) if 'errorLabel shown' in text]
     INFO.append(f'{case}: ' + ('the error message shown during the case (the simulator\'s decoder)' if shown else
                                'no error message during the case'))
@@ -243,8 +247,8 @@ def late_media_case(case):
     check(case, 'during the hold the player has its item and no frame yet', bool(waiting),
           f'{len(waiting)} ticks between 3 and 10 s after the presentation' if waiting else
           next((text[:160] for t, text in timed if t >= presented + 6), 'no tick'))
-    screenshot_check(case, 5)
-    screenshot_check(case, 9)
+    screenshot_check(case, 5, WAITING_WHITE_LIMIT)
+    screenshot_check(case, 9, WAITING_WHITE_LIMIT)
     after = [frames_of(text) or 0 for t, text in timed if t > presented + LATE_MEDIA_S]
     check(case, 'the compositor gives frames once the media comes', max(after, default=0) > 0,
           f'{max(after, default=0)} at most after the hold')
