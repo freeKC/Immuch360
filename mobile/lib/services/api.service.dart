@@ -151,17 +151,36 @@ class ApiService {
     return true;
   }
 
+  /// The most redirects of the well-known file followed on the same server
+  static const _maxSameServerRedirects = 5;
+
   Future<String> _getWellKnownEndpoint(String baseUrl) async {
     try {
-      final request = Request('GET', Uri.parse("$baseUrl/.well-known/immich"))..followRedirects = false;
-      final res = await NetworkRepository.client
-          .send(request)
-          .then(Response.fromStream)
-          .timeout(const Duration(seconds: 5));
+      // Immuch360: a redirect that stays on the same server (scheme, host and port), such as the relative Location of
+      // a reverse proxy, is followed, a few times at most; one to another server is asked about at sign in
+      var url = Uri.parse("$baseUrl/.well-known/immich");
+      Response res;
+      var redirects = 0;
+      while (true) {
+        final request = Request('GET', url)..followRedirects = false;
+        res = await NetworkRepository.client
+            .send(request)
+            .then(Response.fromStream)
+            .timeout(const Duration(seconds: 5));
 
-      final location = res.headers['location'];
-      if (res.isRedirect && location != null) {
-        throw ServerRedirectException(request.url, request.url.resolve(location));
+        final location = res.headers['location'];
+        if (!res.isRedirect || location == null) {
+          break;
+        }
+        final target = url.resolve(location);
+        if (target.origin != url.origin) {
+          throw ServerRedirectException(url, target);
+        }
+        if (++redirects > _maxSameServerRedirects) {
+          dPrint(() => "Too many redirects of /.well-known/immich at $baseUrl");
+          return "";
+        }
+        url = target;
       }
 
       if (res.statusCode == 200) {
