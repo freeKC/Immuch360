@@ -73,7 +73,6 @@ class RemoteFullImageProvider extends ImageProvider<RemoteFullImageProvider> {
   final AssetType assetType;
   final bool isAnimated;
   final bool edited;
-  final bool previewOnly;
 
   /// Physical size of the thumbnail shown before the preview.
   final Size? thumbnailSize;
@@ -84,7 +83,8 @@ class RemoteFullImageProvider extends ImageProvider<RemoteFullImageProvider> {
   final bool serverJpegForOriginal;
 
   /// The preview of the server only, never the original, even with "Load original image": a splat photo, whose file
-  /// is mostly its scene (plan of 3 November 2026, section 4)
+  /// is mostly its scene (plan of 3 November 2026, section 4), and a big neighbour the viewer preloads (AssetPreloader,
+  /// upstream pull request 33481)
   final bool previewOnly;
 
   /// Immuch360 Desktop: the original after all, the picture zoomed in past the preview (desktop_photo_zoom.dart) while
