@@ -74,9 +74,10 @@ void main() {
   });
 
   setUp(() async {
-    // The cleanup of an earlier test disposed the store: it comes back from the database
+    // The cleanup of an earlier test disposed the store: it comes back from the database, with the server session
     await StoreService.init(storeRepository: StoreRepository(db), listenUpdates: false);
     await Store.populateCache();
+    await Store.put(StoreKey.accessToken, 'token');
 
     mockLocalSyncService = MockLocalSyncService();
     mockHashService = MockHashService();
@@ -281,8 +282,9 @@ void main() {
     });
 
     test('without a server session indexes the device only', () async {
+      // The next setUp puts it back: the cleanup of the worker disposes the store, which Store follows since upstream
+      // pull request 33442
       await Store.delete(StoreKey.accessToken);
-      addTearDown(() => Store.put(StoreKey.accessToken, 'token'));
 
       await sut.onIosUpload(true, 20);
 

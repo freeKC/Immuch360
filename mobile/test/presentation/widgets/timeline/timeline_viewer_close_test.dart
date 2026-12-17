@@ -14,6 +14,7 @@ import 'package:immich_mobile/presentation/widgets/images/thumbnail_tile.widget.
 import 'package:immich_mobile/presentation/widgets/timeline/timeline.widget.dart';
 import 'package:immich_mobile/providers/infrastructure/settings.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/timeline.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/tv.provider.dart';
 import 'package:immich_mobile/routing/router.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -81,6 +82,8 @@ void main() {
       overrides: [
         timelineServiceProvider.overrideWithValue(service),
         appConfigProvider.overrideWithValue(const AppConfig()),
+        // Immuch360: the TV layout reads the app config, overridden in this scope
+        tvModeProvider.overrideWithValue(false),
       ],
       expectSettle: false,
     );

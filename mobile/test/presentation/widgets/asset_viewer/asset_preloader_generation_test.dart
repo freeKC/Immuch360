@@ -1,10 +1,14 @@
 import 'dart:async';
 
+import 'package:drift/drift.dart' as drift;
+import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:immich_mobile/data/db/main/database.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/services/timeline.service.dart';
+import 'package:immich_mobile/infrastructure/repositories/settings.repository.dart';
 import 'package:immich_mobile/presentation/widgets/asset_viewer/asset_preloader.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -32,6 +36,16 @@ class _ImageProvider extends ImageProvider<_ImageProvider> {
 }
 
 void main() {
+  // The preloader reads "Load original image" (upstream pull request 33481: big neighbours get their preview alone)
+  late Drift db;
+
+  setUpAll(() async {
+    db = Drift(drift.DatabaseConnection(NativeDatabase.memory(), closeStreamsSynchronously: true));
+    await SettingsRepository.ensureInitialized(db);
+  });
+
+  tearDownAll(() => db.close());
+
   testWidgets('a superseded preload cannot replace newer neighbors and dispose releases listeners', (tester) async {
     final timeline = _Timeline();
     final oldPrev = Completer<BaseAsset?>();
