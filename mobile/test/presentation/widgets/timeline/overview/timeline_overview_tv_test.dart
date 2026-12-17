@@ -348,6 +348,32 @@ void main() {
       expect(focusedAsset(tester), 'a126', reason: 'the first tile of March 2025');
     });
 
+    testWidgets('a chip focused earlier never takes the focus back while the grid comes, at the top of the list', (
+      tester,
+    ) async {
+      // Seen on the emulator: the cell of the year left the screen with the years, Flutter gave the focus back to the
+      // last item it had that was still there, the chip All, and the list scrolled up to it
+      await pumpTimeline(tester);
+      await focusTile(tester, 'a0');
+      await press(tester, LogicalKeyboardKey.arrowUp);
+      expect(focusIn(chip('All')), isTrue);
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      expect(focusedAsset(tester), 'a0');
+
+      await press(tester, LogicalKeyboardKey.channelDown);
+      await press(tester, LogicalKeyboardKey.channelDown);
+      await walkTo(tester, yearCell(2025, 'Mar'));
+      await press(tester, LogicalKeyboardKey.select);
+      expect(focusedAsset(tester), 'a126', reason: 'the first tile of March 2025, not the chip');
+
+      await press(tester, LogicalKeyboardKey.channelDown);
+      expect(focusIn(monthBlock('March 2025')), isTrue);
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      expect(focusIn(monthBlock('February 2025')), isTrue);
+      await press(tester, LogicalKeyboardKey.channelUp);
+      expect(focusedAsset(tester), 'a132', reason: 'the first tile of February 2025');
+    });
+
     testWidgets('Back in the months: the grid, the focus on the month that had it', (tester) async {
       await pumpTimeline(tester);
       await toSecondTileOfNovember(tester);
