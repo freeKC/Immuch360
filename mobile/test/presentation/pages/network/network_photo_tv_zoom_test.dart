@@ -210,8 +210,9 @@ void main() {
     await press(tester, LogicalKeyboardKey.arrowRight);
 
     await tester.binding.handlePopRoute();
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.byType(NetworkPhotoPage), findsOneWidget, reason: 'Back shows the photo whole first');
+    expect(shownPath(tester), '/a.jpg', reason: 'the same photo, moved rather than changed by the arrow');
     expect(zoomOf(tester), closeTo(1, 1e-9));
     expect(translationOf(tester), Offset.zero);
 
