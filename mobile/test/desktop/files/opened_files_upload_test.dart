@@ -17,6 +17,7 @@ import 'package:immich_mobile/domain/models/settings_key.dart';
 import 'package:immich_mobile/domain/models/store.model.dart';
 import 'package:immich_mobile/domain/services/store.service.dart';
 import 'package:immich_mobile/entities/store.entity.dart';
+import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/infrastructure/repositories/backup.repository.dart';
 import 'package:immich_mobile/infrastructure/repositories/settings.repository.dart';
 import 'package:immich_mobile/infrastructure/repositories/store.repository.dart';
@@ -179,7 +180,11 @@ void main() {
 
     expect(sent, ['IMG_1.jpg'], reason: 'the server is not asked to take the .osv file');
     expect(failed.keys, [idOf(names.first)]);
-    expect(failed.values.single, contains(names.first));
+    expect(
+      failed.values.single,
+      StaticTranslations.instance.unsupported_file_type(file: names.first, type: '.osv'),
+      reason: 'the message of a type the server does not accept',
+    );
     expect(succeeded, [idOf('IMG_1.jpg')]);
   });
 }
