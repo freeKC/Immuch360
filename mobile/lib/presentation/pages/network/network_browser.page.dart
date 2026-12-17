@@ -22,6 +22,8 @@ import 'package:immich_mobile/infrastructure/network/plex/plex_file_system.dart'
 import 'package:immich_mobile/infrastructure/network/plex/plex_film_list.dart';
 import 'package:immich_mobile/infrastructure/network/plex/plex_films.dart';
 import 'package:immich_mobile/presentation/pages/network/network_shares.page.dart';
+import 'package:immich_mobile/presentation/pages/network/share_relief_batch.dart';
+import 'package:immich_mobile/presentation/widgets/ai_immersive/relief_button.dart';
 import 'package:immich_mobile/presentation/widgets/network/film_download.widget.dart';
 import 'package:immich_mobile/presentation/widgets/network/network_media_tile.widget.dart';
 import 'package:immich_mobile/presentation/widgets/network/network_status.widget.dart';
@@ -30,6 +32,7 @@ import 'package:immich_mobile/presentation/widgets/network/plex_film_filter_shee
 import 'package:immich_mobile/presentation/widgets/splat/splat_save_launch.dart';
 import 'package:immich_mobile/presentation/widgets/splat/splat_tile.widget.dart';
 import 'package:immich_mobile/presentation/widgets/splat/splat_viewer_launch.dart';
+import 'package:immich_mobile/providers/ai_immersive/relief_gate.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/immersive.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/local_session.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/tv.provider.dart';
@@ -671,6 +674,8 @@ class _NetworkBrowserPageState extends ConsumerState<NetworkBrowserPage> {
             tooltip: context.t.refresh,
             onPressed: () => unawaited(_refresh()),
           ),
+        // A Meta Quest with the AI relief: every photo of the folder converted in one go (issue 19)
+        if (!tvMode && _media.any((entry) => entry.isImage)) _reliefFolderButton(),
         if ((_media.isNotEmpty || _splats.isNotEmpty) && !tvMode)
           IconButton(
             icon: const Icon(Icons.checklist_rounded),
@@ -678,6 +683,38 @@ class _NetworkBrowserPageState extends ConsumerState<NetworkBrowserPage> {
             onPressed: selection.start,
           ),
       ],
+    );
+  }
+
+  /// "AI relief of the whole folder" on a Meta Quest whose relief gate shows the AI relief, greyed with its reason when
+  /// the headset refuses it; nothing elsewhere (see startShareReliefBatch)
+  Widget _reliefFolderButton() {
+    final gate = ref.watch(reliefGateProvider);
+    if (!gate.visible) {
+      return const SizedBox.shrink();
+    }
+    final refusal = gate.refusal;
+    return FutureBuilder<_Folder>(
+      future: _folder,
+      builder: (context, snapshot) {
+        final folder = snapshot.data;
+        return IconButton(
+          key: shareReliefFolderButtonKey,
+          icon: const Icon(Icons.auto_awesome_motion_rounded),
+          tooltip: refusal == null ? context.t.ai_immersive_relief_folder : reliefRefusalText(context.t, refusal),
+          onPressed: refusal != null || folder == null
+              ? null
+              : () => unawaited(
+                  startShareReliefBatch(
+                    context,
+                    ref,
+                    sourceId: widget.sourceId,
+                    media: folder.media,
+                    urls: folder.urls,
+                  ),
+                ),
+        );
+      },
     );
   }
 
