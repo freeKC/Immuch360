@@ -225,8 +225,27 @@ class VideoCandidate {
   @override
   int get hashCode => Object.hash(codec, width, height, verdict?.supported, verdict?.maxWidth, verdict?.maxHeight);
 
+  /// For the logs: what was read of the file and what the decoder said, never "null" (issue 28, where
+  /// "VideoCandidate(null null x null, decodes: null)" read like a file that does not decode)
   @override
-  String toString() => 'VideoCandidate($codec $width x $height, decodes: ${verdict?.supported})';
+  String toString() {
+    final codec = this.codec;
+    final width = this.width;
+    final height = this.height;
+    final size = width == null || height == null ? null : '$width x $height';
+    final file = switch ((codec, size)) {
+      (null, null) => 'not read',
+      (final String codec, null) => '$codec, size not read',
+      (null, final String size) => 'codec not read, $size',
+      (final String codec, final String size) => '$codec $size',
+    };
+    final decoder = switch (verdict?.supported) {
+      null => 'decoder not asked',
+      true => 'decodes',
+      false => 'does not decode',
+    };
+    return 'VideoCandidate($file, $decoder)';
+  }
 }
 
 /// Which file of a video plays, decodability first: the shared rule of the in-app player and of the immersive viewer

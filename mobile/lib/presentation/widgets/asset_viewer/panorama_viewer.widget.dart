@@ -181,6 +181,10 @@ Future<void> openPanoramaVideo(BuildContext context, WidgetRef ref, BaseAsset as
         return;
       }
     }
+    final rawSource = rawViewSourceLine(asset.name, plan, source);
+    if (rawSource != null) {
+      _log.info(rawSource);
+    }
     if (localFile == null && plan == null && policy != VideoSourcePolicy.alwaysOriginal) {
       final refused = await videoSources.refusedServerStream(videoId: remoteId!, probe: probe, source: source);
       if (refused != null) {
@@ -2330,4 +2334,21 @@ class _SpherePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_SpherePainter oldDelegate) => true;
+}
+
+
+/// The line of the log that tells which file the 360° view of [name] reads, when its raw [plan] reads another one
+/// than [source], the stream VideoSourceService chose for the players of one stream (and logged just before): a
+/// recording of two tracks is stitched from its original whatever the policy, as the server transcodes one track
+/// only. Without it the log read as if the 360° view played the transcoded stream (issue 28). Null when the view reads
+/// [source] itself.
+@visibleForTesting
+String? rawViewSourceLine(String name, RawVideoPlan? plan, ChosenVideoSource source) {
+  if (plan == null || plan.url == source.url) {
+    return null;
+  }
+  final camera = plan.camera;
+  return '$name: the 360° view reads the original of this raw recording '
+      '(${camera == null ? '' : '$camera, '}${plan.layout.name}) and stitches it on the device; '
+      'the ${source.kind.name} stream chosen above is not used';
 }
