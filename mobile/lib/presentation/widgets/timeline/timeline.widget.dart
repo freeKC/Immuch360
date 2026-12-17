@@ -210,6 +210,7 @@ class _SliverTimeline extends ConsumerStatefulWidget {
 
 class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBindingObserver {
   late final ScrollController _scrollController;
+
   /// The list of each level, a new one for each: the segments of another level are another layout
   final _segmentedListKeys = <TimelineZoomLevel, GlobalKey>{};
   StreamSubscription? _eventSubscription;

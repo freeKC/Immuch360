@@ -30,8 +30,12 @@ class AssetPreloader {
     ImageProvider Function(BaseAsset asset, Size size, Size? thumbnailSize, {bool previewOnly})? imageProvider,
   }) : _imageProvider = imageProvider ?? _fullImageProvider;
 
-  static ImageProvider _fullImageProvider(BaseAsset asset, Size size, Size? thumbnailSize, {bool previewOnly = false}) =>
-      getFullImageProvider(asset, size: size, remoteThumbnailSize: thumbnailSize, previewOnly: previewOnly);
+  static ImageProvider _fullImageProvider(
+    BaseAsset asset,
+    Size size,
+    Size? thumbnailSize, {
+    bool previewOnly = false,
+  }) => getFullImageProvider(asset, size: size, remoteThumbnailSize: thumbnailSize, previewOnly: previewOnly);
 
   /// Preloads adjacent images with the current thumbnail size.
   void preload(int index, Size size, {Size? thumbnailSize}) {
@@ -76,12 +80,8 @@ class AssetPreloader {
         _thumbnailStreams.add(thumbnail..addListener(_dummyListener));
       }
     }
-    return _imageProvider(
-      asset,
-      size,
-      thumbnailSize,
-      previewOnly: previewOnly,
-    ).resolve(ImageConfiguration.empty)..addListener(_dummyListener);
+    return _imageProvider(asset, size, thumbnailSize, previewOnly: previewOnly).resolve(ImageConfiguration.empty)
+      ..addListener(_dummyListener);
   }
 
   void dispose() {

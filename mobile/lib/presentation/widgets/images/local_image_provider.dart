@@ -182,7 +182,8 @@ class LocalFullImageProvider extends ImageProvider<LocalFullImageProvider> {
       _codec(loader, key, decode),
       // A TIFF decoded in Dart starts from its tile when it is in memory, rather than decoding its file twice; a
       // preload of the preview alone has none (AssetPreloader)
-      initialImage: key.previewOnly || (thumbnail.decodeInDart && !PaintingBinding.instance.imageCache.containsKey(thumbnail))
+      initialImage:
+          key.previewOnly || (thumbnail.decodeInDart && !PaintingBinding.instance.imageCache.containsKey(thumbnail))
           ? null
           : loader.getInitialImage(thumbnail),
       informationCollector: () => <DiagnosticsNode>[
