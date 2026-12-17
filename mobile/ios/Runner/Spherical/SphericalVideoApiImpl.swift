@@ -71,7 +71,7 @@ class SphericalVideoApiImpl: SphericalVideoApi {
       do {
         raw = try RawProjection.parse(rawProjection)
       } catch {
-        print("RawStitch: rawProjection rejected: \(error), the 360° video plays unstitched")
+        NativeLog.player("RawStitch: rawProjection rejected: \(error), the 360° video plays unstitched", warning: true)
       }
     }
 
@@ -131,7 +131,7 @@ class SphericalVideoApiImpl: SphericalVideoApi {
         timesUs: presentationTimesUs.map { Self.values($0.data, as: Int64.self) },
         corrections: corrections.map { Self.values($0.data, as: Double.self) }
       ) { reason in
-        print("Stabilisation table refused: \(reason)")
+        NativeLog.player("Stabilisation table refused: \(reason)", warning: true)
       }
     }
     let usable = hasTrack && (table != nil || (presentationTimesUs == nil && corrections == nil))

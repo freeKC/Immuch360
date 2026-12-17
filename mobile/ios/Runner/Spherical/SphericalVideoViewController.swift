@@ -356,7 +356,7 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
     AudioTrackChooser.preferSavedLanguage(player)
     if let stitched {
       if fallbackUrl != nil && stitched.spec.layout == .twoTracks {
-        print("RawStitch: the transcoded stream holds one lens of this recording, it is not used")
+        NativeLog.player("RawStitch: the transcoded stream holds one lens of this recording, it is not used")
       }
       if RawStitchRenderer.shared == nil {
         // Once viewDidLoad has made the controls
@@ -513,24 +513,26 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
     do {
       try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     } catch {
-      print("RawStitch: no .mp4 link to \(url.lastPathComponent), the file plays as it is: \(error)")
+      NativeLog.player(
+        "RawStitch: no .mp4 link to \(url.lastPathComponent), the file plays as it is: \(error)", warning: true)
       return AVURLAsset(url: url)
     }
     do {
       try FileManager.default.linkItem(at: url, to: link)
       temporaryLinks.append(link)
-      print("RawStitch: \(url.lastPathComponent) plays through a hard link named .mp4")
+      NativeLog.player("RawStitch: \(url.lastPathComponent) plays through a hard link named .mp4")
       return AVURLAsset(url: link)
     } catch {
-      print("RawStitch: no hard link to \(url.lastPathComponent): \(error)")
+      NativeLog.player("RawStitch: no hard link to \(url.lastPathComponent): \(error)")
     }
     do {
       try FileManager.default.createSymbolicLink(at: link, withDestinationURL: url)
       temporaryLinks.append(link)
-      print("RawStitch: \(url.lastPathComponent) plays through a symbolic link named .mp4")
+      NativeLog.player("RawStitch: \(url.lastPathComponent) plays through a symbolic link named .mp4")
       return AVURLAsset(url: link)
     } catch {
-      print("RawStitch: no .mp4 link to \(url.lastPathComponent), the file plays as it is: \(error)")
+      NativeLog.player(
+        "RawStitch: no .mp4 link to \(url.lastPathComponent), the file plays as it is: \(error)", warning: true)
       return AVURLAsset(url: url)
     }
   }
@@ -552,7 +554,7 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
       guard let self, !self.closing, !self.fallbackPlaying else { return }
       let reason = verdict.reason ?? "above what this device decodes"
       if !self.switchToFallback(because: reason, format: format) {
-        print("The 360° video may not play smoothly: \(reason)")
+        NativeLog.player("The 360° video may not play smoothly: \(reason)", warning: true)
       }
     }
   }
@@ -593,7 +595,7 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
   private func switchToFallback(because reason: String, format: CMFormatDescription? = nil) -> Bool {
     guard let fallbackUrl, !fallbackPlaying, !failed, !closing else { return false }
     fallbackPlaying = true
-    print("The 360° player switches to the transcoded stream: \(reason)")
+    NativeLog.player("The 360° player switches to the transcoded stream: \(reason)", warning: true)
     let position = player.currentTime()
     let resumeTime: CMTime? = position.isNumeric && position.seconds > 0 ? position : nil
     pendingResume = (time: resumeTime, play: playRequested)
@@ -660,7 +662,7 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
   private func showError(_ reason: String?) {
     guard !failed, !closing else { return }
     failed = true
-    print("Cannot play the 360° video: \(reason ?? "unknown error")")
+    NativeLog.player("Cannot play the 360° video: \(reason ?? "unknown error")", warning: true)
     player.pause()
     spinner.stopAnimating()
     bufferingIndicator.stop()
@@ -724,7 +726,7 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
     closedReported = true
     events.closed(stereoLayout: stereoLayout, coverage: coverage) { result in
       if case .failure(let error) = result {
-        print("Cannot tell Flutter that the 360° player closed: \(error.code)")
+        NativeLog.player("Cannot tell Flutter that the 360° player closed: \(error.code)", warning: true)
       }
     }
   }
@@ -895,7 +897,7 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
           self.stitchAttempt = .original(composition: true)
         }
         let size = built.renderSizes[0]
-        print(
+        NativeLog.player(
           "RawStitch: \(built.mode.rawValue), \(built.sourceTrackIDs.count) source(s), "
             + "output \(Int(size.width))x\(Int(size.height))")
         self.install(built.item)
@@ -1007,10 +1009,10 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
     guard !verdict.supported else { return nil }
     let reason = verdict.reason ?? "above what this device decodes"
     if canPlayTranscoded(stitched.spec) {
-      print("RawStitch: the original is too heavy, the transcoded streams play: \(reason)")
+      NativeLog.player("RawStitch: the original is too heavy, the transcoded streams play: \(reason)", warning: true)
       return .transcoded
     }
-    print("RawStitch: the raw video may not play smoothly: \(reason)")
+    NativeLog.player("RawStitch: the raw video may not play smoothly: \(reason)", warning: true)
     if built.formats.count == 2 && !heavyNoticeShown {
       heavyNoticeShown = true
       let template = stereoText(
@@ -1025,7 +1027,7 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
   /// stays without frames): the next source plays from where it stopped, the error label shows after the last one
   private func stitchFailed(_ reason: String) {
     guard let stitched, let attempt = stitchAttempt, !preparingStitch, !failed, !closing else { return }
-    print("RawStitch: \(attempt) failed: \(reason)")
+    NativeLog.player("RawStitch: \(attempt) failed: \(reason)", warning: true)
     if attempt == .original(composition: false) && stitched.spec.layout == .twoTracks {
       switchStitch(to: .original(composition: true), because: reason, format: nil)
     } else if canPlayTranscoded(stitched.spec) {
@@ -1037,7 +1039,7 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
 
   /// Leaves the item in use for [next], keeping the position and the state the user left it in (playing or paused)
   private func switchStitch(to next: StitchAttempt, because reason: String, format: CMFormatDescription?) {
-    print("RawStitch: switching to \(next): \(reason)")
+    NativeLog.player("RawStitch: switching to \(next): \(reason)", warning: true)
     let position = player.currentTime()
     let resumeTime: CMTime? = position.isNumeric && position.seconds > 0 ? position : nil
     pendingResume = (time: resumeTime, play: playRequested)
@@ -1071,7 +1073,7 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
         continue
       }
       track.isEnabled = true
-      print("RawStitch: enabled lens track \(trackId)")
+      NativeLog.player("RawStitch: enabled lens track \(trackId)")
     }
   }
 
@@ -1111,7 +1113,7 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
       instruction: stitchItem.instruction, renderSize: smaller, frameDuration: stitchItem.frameDuration)
     compositor?.statistics.reset()
     stitchFrameWatch = nil
-    print(
+    NativeLog.player(
       "RawStitch: GPU \(String(format: "%.1f", snapshot.meanGpuMs)) ms per frame, render size lowered to "
         + "\(Int(smaller.width))x\(Int(smaller.height))")
   }
@@ -1163,11 +1165,11 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
   private func applyStabilizationMessage(_ message: StabilizationInbox.Message) {
     stabilization.onSetting(message.enabled)
     if let table = message.table {
-      print("Stabilisation table of \(table.count) frames: \(message.summary ?? "")")
+      NativeLog.player("Stabilisation table of \(table.count) frames: \(message.summary ?? "")")
     } else if message.hasTrack {
-      print("Stabilisation: Flutter reads the motion track")
+      NativeLog.player("Stabilisation: Flutter reads the motion track")
     } else {
-      print("Stabilisation: no motion track in this file")
+      NativeLog.player("Stabilisation: no motion track in this file")
     }
     let notice = stabilization.onTrack(hasTrack: message.hasTrack, table: message.table)
     updateStabilization()
@@ -1195,7 +1197,7 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
     guard let stitchItem else { return }
     let table = stabilization.activeTable
     if table != nil && stitchAttempt == .transcoded {
-      print("Stabilisation: the table of the original turns the frames of the transcoded stream")
+      NativeLog.player("Stabilisation: the table of the original turns the frames of the transcoded stream")
     }
     stitchItem.instruction.stabilization.setTable(table) { [weak self] in
       Task { @MainActor [weak self] in
@@ -1213,11 +1215,11 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
   /// The user pressed the switch: it flips, the setting of the app follows, a paused frame shows the change
   @objc private func stabilizationTapped() {
     let notice = stabilization.toggle()
-    print("Stabilisation turned \(stabilization.enabled ? "on" : "off") by the user")
+    NativeLog.player("Stabilisation turned \(stabilization.enabled ? "on" : "off") by the user")
     updateStabilization()
     events.stabilizationChanged(enabled: stabilization.enabled) { result in
       if case .failure(let error) = result {
-        print("Flutter did not get the stabilisation switch: \(error.code)")
+        NativeLog.player("Flutter did not get the stabilisation switch: \(error.code)", warning: true)
       }
     }
     redrawPausedFrame()
@@ -1236,7 +1238,7 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
     case .noTrack:
       text = stereoText("stabilizationNoTrack", fallback: "This video has no gyroscope track")
     }
-    print("Shown to the user: \(text)")
+    NativeLog.player("Shown to the user: \(text)")
     showMessage(text, duration: stabilizationNoticeDuration)
   }
 
@@ -1275,7 +1277,7 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
     setShaderArgument("rawTangential", SIMD4<Float>(lenses[0].p1, lenses[0].p2, lenses[1].p1, lenses[1].p2))
     let equidistant: Float = calibration.model == .equidistant ? 1 : 0
     setShaderArgument("rawSettings", SIMD4<Float>(equidistant, calibration.squareWidth, 0, 0))
-    print("The 360° player stitches a dual fisheye frame, \(calibration.model.rawValue) lens model")
+    NativeLog.player("The 360° player stitches a dual fisheye frame, \(calibration.model.rawValue) lens model")
   }
 
   /// Every argument of the modifier is a float4, which SceneKit binds from an NSValue of an SCNVector4
@@ -1295,10 +1297,10 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
     let expected = CGFloat(calibration.frameWidth / calibration.frameHeight)
     let ratio = size.width / size.height
     if abs(ratio - expected) > expected * 0.01 {
-      print(
+      NativeLog.player(
         "The dual fisheye frame is \(Int(size.width))x\(Int(size.height)), the calibration was written for "
-          + "\(Int(calibration.frameWidth))x\(Int(calibration.frameHeight))"
-      )
+          + "\(Int(calibration.frameWidth))x\(Int(calibration.frameHeight))",
+        warning: true)
     }
   }
 
@@ -1956,7 +1958,7 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
     SphericalVideoApiImpl.nextMotion = motionEnabled
     events.motionChanged(enabled: motionEnabled) { result in
       if case .failure(let error) = result {
-        print("Cannot tell Flutter that the gyroscope was turned on or off: \(error.code)")
+        NativeLog.player("Cannot tell Flutter that the gyroscope was turned on or off: \(error.code)", warning: true)
       }
     }
     scheduleControlsHiding()

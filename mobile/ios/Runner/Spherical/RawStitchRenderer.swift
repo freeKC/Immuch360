@@ -78,22 +78,22 @@ final class RawStitchRenderer: @unchecked Sendable {
 
   private init?() {
     guard let device = MTLCreateSystemDefaultDevice() else {
-      print("RawStitch: no Metal device")
+      NativeLog.player("RawStitch: no Metal device", warning: true)
       return nil
     }
     guard let commandQueue = device.makeCommandQueue() else {
-      print("RawStitch: no command queue")
+      NativeLog.player("RawStitch: no command queue", warning: true)
       return nil
     }
     guard let library = device.makeDefaultLibrary() else {
-      print("RawStitch: no Metal library")
+      NativeLog.player("RawStitch: no Metal library", warning: true)
       return nil
     }
     guard let vertexFunction = library.makeFunction(name: "rawStitchVertex"),
       let fisheyeFunction = library.makeFunction(name: "rawStitchFisheyeFragment"),
       let eacFunction = library.makeFunction(name: "rawStitchEacFragment")
     else {
-      print("RawStitch: the shaders are missing from the Metal library")
+      NativeLog.player("RawStitch: the shaders are missing from the Metal library", warning: true)
       return nil
     }
     guard
@@ -125,7 +125,7 @@ final class RawStitchRenderer: @unchecked Sendable {
     do {
       return try device.makeRenderPipelineState(descriptor: descriptor)
     } catch {
-      print("RawStitch: cannot create the \(fragment.name) pipeline: \(error)")
+      NativeLog.player("RawStitch: cannot create the \(fragment.name) pipeline: \(error)", warning: true)
       return nil
     }
   }

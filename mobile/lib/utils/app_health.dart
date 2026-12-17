@@ -22,31 +22,40 @@ import 'package:logging/logging.dart';
 /// The app also gives Android its state (the page shown, foreground or background), which Android keeps with the
 /// process and returns with its end, the "Last known state" of the report: page names only, never a name of a file,
 /// a path nor an address.
+///
+/// iOS answers on the same channel (AppHealthChannel.swift) with the lines of its 360° player only ("player" reports,
+/// info or warning), which stayed in the system console before (issue 28): a user's exported log now tells why a raw
+/// 360° video did not play. It keeps no state of the app and no report of an end.
 class AppHealthReports {
   AppHealthReports._();
 
   static const channel = MethodChannel('immuch360/app_health');
   static final _log = Logger('AppHealth');
+  static final _playerLog = Logger('SphericalVideoPlayer');
 
-  // Whether AppHealth listens on the other side: the engine of the app UI on Android ([listen])
+  // Whether AppHealth listens on the other side for the state of the app: the engine of the app UI on Android
+  // ([listen])
   static bool _listening = false;
   static String? _page;
   static bool _foreground = true;
   static String? _stateSent;
   static AppLifecycleListener? _lifecycle;
 
-  /// Takes the reports made before the app listened, then each new one: Android only
+  /// Takes the reports made before the app listened, then each new one: Android, and the lines of the 360° player on iOS
   static Future<void> listen() async {
-    if (!CurrentPlatform.isAndroid) {
+    final android = CurrentPlatform.isAndroid;
+    if (!android && !CurrentPlatform.isIOS) {
       return;
     }
-    _listening = true;
+    _listening = android;
     channel.setMethodCallHandler((call) async {
       if (call.method == 'report') {
         await _writeAll([call.arguments]);
       }
     });
-    _lifecycle ??= AppLifecycleListener(onStateChange: _onLifecycleState);
+    if (android) {
+      _lifecycle ??= AppLifecycleListener(onStateChange: _onLifecycleState);
+    }
     try {
       final pending = await channel.invokeListMethod<Object?>('takeReports');
       await _writeAll(pending ?? const []);
@@ -79,8 +88,9 @@ class AppHealthReports {
     await channel.invokeMethod<void>('reportsWritten', ids);
   }
 
-  /// Writes [report], a map of its kind ("stall", "exit", "video" or "network") and its text, to the logs; false when
-  /// it is not a report
+  /// Writes [report], a map of its kind ("stall", "exit", "video", "network", or "player" with its "level") and its
+  /// text, to the logs; false when it is not a report. A line of the 360° player of iOS goes under the name of the
+  /// player, at its level
   @visibleForTesting
   static bool write(Object? report) {
     if (report is! Map) {
@@ -89,6 +99,14 @@ class AppHealthReports {
     final text = report['text'];
     if (text is! String) {
       return false;
+    }
+    if (report['kind'] == 'player') {
+      if (report['level'] == 'warning') {
+        _playerLog.warning(text);
+      } else {
+        _playerLog.info(text);
+      }
+      return true;
     }
     switch (report['kind']) {
       case 'exit':

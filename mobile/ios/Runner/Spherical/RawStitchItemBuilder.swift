@@ -168,7 +168,7 @@ enum RawStitchItemBuilder {
     let item = AVPlayerItem(asset: asset)
     item.videoComposition = stitching
     item.seekingWaitsForVideoCompositionRendering = true
-    print("RawStitch: \(tier.name) tier, \(String(format: "%.2f", frameRate)) fps")
+    NativeLog.player("RawStitch: \(tier.name) tier, \(String(format: "%.2f", frameRate)) fps")
     return RawStitchItem(
       item: item,
       mode: direct ? .direct : .composition,
@@ -289,7 +289,7 @@ enum RawStitchItemBuilder {
             CMTimeRange(start: from, duration: length), of: audio, at: CMTimeSubtract(from, videoStart))
         }
       } catch {
-        print("RawStitch: the stitched video plays without sound: \(error)")
+        NativeLog.player("RawStitch: the stitched video plays without sound: \(error)", warning: true)
       }
     }
     // The composition's time zero shows the lead source at starts[0], which is that much after its first frame
