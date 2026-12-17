@@ -213,9 +213,8 @@ void main() {
   group('the camera line', () {
     const exif = ExifInfo(make: 'Canon', model: 'EOS R5');
 
-    SheetTile cameraTile(WidgetTester tester) => tester.widget<SheetTile>(
-      find.ancestor(of: find.text('Canon EOS R5'), matching: find.byType(SheetTile)).first,
-    );
+    SheetTile cameraTile(WidgetTester tester) =>
+        tester.widget<SheetTile>(find.ancestor(of: find.text('Canon EOS R5'), matching: find.byType(SheetTile)).first);
 
     testWidgets('leads to the search with a server', (tester) async {
       final photo = RemoteAssetFactory.create();
