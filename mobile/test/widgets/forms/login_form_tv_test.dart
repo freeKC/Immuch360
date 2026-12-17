@@ -72,6 +72,8 @@ void main() {
     tvApi = _MockTvApi();
     // A server with both the password and OAuth
     when(() => context.service.serverInfo.getServerVersion()).thenAnswer((_) async => null);
+    // The media types the server accepts, read with its features since upstream pull request 33320
+    when(() => context.service.serverInfo.refreshSupportedFileExtensions()).thenAnswer((_) async {});
     when(
       () => context.service.serverInfo.getServerFeatures(),
     ).thenAnswer((_) async => const ServerFeatures(map: true, trash: true, oauthEnabled: true, passwordLogin: true));
