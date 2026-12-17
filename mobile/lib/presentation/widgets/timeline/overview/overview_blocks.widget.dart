@@ -3,6 +3,9 @@
 // each with its first asset, its short name and a tint for its count; a month without assets is greyed and does
 // nothing. A tap on a month or a cell opens the grid at that month, a tap on the header of a year at that year.
 //
+// With the remote control layout of a TV, the blocks, the cells and the headers of the years take the focus of the
+// arrows and OK opens them, each with a focus node that names its month or its year (timeline_tv_focus.dart).
+//
 // The thumbnails are bare (no selection, no badges): the same picture of the server as the grid, decoded at the size
 // of the cell, and the thumbnail of the device asked smaller than the grid's.
 
@@ -19,6 +22,8 @@ import 'package:immich_mobile/presentation/widgets/timeline/overview/overview_la
 import 'package:immich_mobile/presentation/widgets/timeline/overview/overview_model.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/overview/timeline_anchor.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/timeline.state.dart';
+import 'package:immich_mobile/presentation/widgets/timeline/timeline_tv_focus.dart';
+import 'package:immich_mobile/presentation/widgets/tv/remote_focusable.widget.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 
 /// The thumbnails of the device are asked at this size in the months and the years (320 on the grid): the cells are
@@ -27,12 +32,15 @@ const kOverviewDeviceThumbnailSide = 192.0;
 
 /// What the blocks need from the timeline: where their thumbnails come from, and the way back to the grid
 class OverviewHost {
-  const OverviewHost({required this.loader, required this.onOpen});
+  const OverviewHost({required this.loader, required this.onOpen, this.remote = false});
 
   final OverviewAssetLoader loader;
 
   /// Opens the grid at a month or a year
   final ValueChanged<TimelineAnchor> onOpen;
+
+  /// The remote control layout: the cells of the years take the focus too
+  final bool remote;
 }
 
 /// The name of a month with its year, as the headers of the grid write it: "October 2024"
@@ -53,55 +61,60 @@ class OverviewMonthBlock extends StatelessWidget {
     final count = context.t.items_count(count: month.assetCount);
     final shown = month.assetCount < layout.monthTiles ? month.assetCount : layout.monthTiles;
     final side = layout.monthTileSide;
+    final anchor = MonthAnchor(month.year, month.month);
     return SizedBox(
       height: layout.monthBlockExtent,
       // The tap goes on the node too: excludeSemantics leaves out that of the InkWell, and a screen reader's with it
       child: Semantics(
         button: true,
         label: '$title, $count',
-        onTap: () => host.onOpen(MonthAnchor(month.year, month.month)),
+        onTap: () => host.onOpen(anchor),
         excludeSemantics: true,
-        child: InkWell(
-          onTap: () => host.onOpen(MonthAnchor(month.year, month.month)),
-          child: Padding(
-            padding: const EdgeInsets.only(
-              left: kOverviewSidePadding,
-              right: kOverviewSidePadding,
-              bottom: kOverviewBlockGap,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(
-                  height: kOverviewHeaderExtent,
-                  child: _BlockHeader(title: title, count: count, style: context.textTheme.titleMedium),
-                ),
-                SizedBox(
-                  height: side,
-                  child: OverviewAssets(
-                    loader: host.loader,
-                    index: month.firstAssetIndex,
-                    count: shown,
-                    builder: (context, assets) => Row(
-                      children: [
-                        for (var i = 0; i < shown; i++)
-                          Padding(
-                            padding: EdgeInsetsDirectional.only(start: i == 0 ? 0 : kOverviewSpacing),
-                            child: SizedBox.square(
-                              dimension: side,
-                              child: ClipRRect(
-                                borderRadius: const BorderRadius.all(Radius.circular(4)),
-                                child: assets != null && i < assets.length
-                                    ? OverviewThumbnail(asset: assets[i], side: side)
-                                    : ColoredBox(color: context.colorScheme.surfaceContainerHighest),
+        child: OverviewFocusTarget(
+          anchor: anchor,
+          builder: (context, focusNode) => InkWell(
+            focusNode: focusNode,
+            onTap: () => host.onOpen(anchor),
+            child: Padding(
+              padding: const EdgeInsets.only(
+                left: kOverviewSidePadding,
+                right: kOverviewSidePadding,
+                bottom: kOverviewBlockGap,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    height: kOverviewHeaderExtent,
+                    child: _BlockHeader(title: title, count: count, style: context.textTheme.titleMedium),
+                  ),
+                  SizedBox(
+                    height: side,
+                    child: OverviewAssets(
+                      loader: host.loader,
+                      index: month.firstAssetIndex,
+                      count: shown,
+                      builder: (context, assets) => Row(
+                        children: [
+                          for (var i = 0; i < shown; i++)
+                            Padding(
+                              padding: EdgeInsetsDirectional.only(start: i == 0 ? 0 : kOverviewSpacing),
+                              child: SizedBox.square(
+                                dimension: side,
+                                child: ClipRRect(
+                                  borderRadius: const BorderRadius.all(Radius.circular(4)),
+                                  child: assets != null && i < assets.length
+                                      ? OverviewThumbnail(asset: assets[i], side: side)
+                                      : ColoredBox(color: context.colorScheme.surfaceContainerHighest),
+                                ),
                               ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -141,9 +154,13 @@ class OverviewYearBlock extends StatelessWidget {
                 label: '${year.year}, $count',
                 onTap: () => host.onOpen(YearAnchor(year.year)),
                 excludeSemantics: true,
-                child: InkWell(
-                  onTap: () => host.onOpen(YearAnchor(year.year)),
-                  child: _BlockHeader(title: '${year.year}', count: count, style: context.textTheme.headlineSmall),
+                child: OverviewFocusTarget(
+                  anchor: YearAnchor(year.year),
+                  builder: (context, focusNode) => InkWell(
+                    focusNode: focusNode,
+                    onTap: () => host.onOpen(YearAnchor(year.year)),
+                    child: _BlockHeader(title: '${year.year}', count: count, style: context.textTheme.headlineSmall),
+                  ),
                 ),
               ),
             ),
@@ -227,53 +244,58 @@ class OverviewYearCell extends StatelessWidget {
       );
     }
     final share = largest <= 0 ? 0.0 : content.assetCount / largest;
+    final anchor = MonthAnchor(year, month);
+    final cell = SizedBox.square(
+      dimension: side,
+      child: ClipRRect(
+        borderRadius: const BorderRadius.all(Radius.circular(6)),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            // The tint of the count, seen until the cover comes
+            ColoredBox(color: colors.primary.withValues(alpha: 0.12 + 0.5 * share)),
+            OverviewAssets(
+              loader: host.loader,
+              index: content.firstAssetIndex,
+              count: 1,
+              builder: (context, assets) => assets == null || assets.isEmpty
+                  ? const SizedBox.shrink()
+                  : OverviewThumbnail(asset: assets.first, side: side),
+            ),
+            // The name of the year on the scrim of the labels over a picture, readable on any cover and on the
+            // tint before it comes
+            PictureLabel(
+              fade: 8,
+              padding: const EdgeInsets.fromLTRB(2, 0, 2, 3),
+              child: Text(
+                name,
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.fade,
+                softWrap: false,
+                style: context.textTheme.labelSmall?.copyWith(
+                  color: PictureLabelShade.text,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
     return Semantics(
       button: true,
       label: '${overviewMonthTitle(date)}, ${context.t.items_count(count: content.assetCount)}',
-      onTap: () => host.onOpen(MonthAnchor(year, month)),
+      onTap: () => host.onOpen(anchor),
       excludeSemantics: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => host.onOpen(MonthAnchor(year, month)),
-        child: SizedBox.square(
-          dimension: side,
-          child: ClipRRect(
-            borderRadius: const BorderRadius.all(Radius.circular(6)),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                // The tint of the count, seen until the cover comes
-                ColoredBox(color: colors.primary.withValues(alpha: 0.12 + 0.5 * share)),
-                OverviewAssets(
-                  loader: host.loader,
-                  index: content.firstAssetIndex,
-                  count: 1,
-                  builder: (context, assets) => assets == null || assets.isEmpty
-                      ? const SizedBox.shrink()
-                      : OverviewThumbnail(asset: assets.first, side: side),
-                ),
-                // The name of the year on the scrim of the labels over a picture, readable on any cover and on the
-                // tint before it comes
-                PictureLabel(
-                  fade: 8,
-                  padding: const EdgeInsets.fromLTRB(2, 0, 2, 3),
-                  child: Text(
-                    name,
-                    textAlign: TextAlign.center,
-                    maxLines: 1,
-                    overflow: TextOverflow.fade,
-                    softWrap: false,
-                    style: context.textTheme.labelSmall?.copyWith(
-                      color: PictureLabelShade.text,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+      // A remote reaches the cell with the arrows and opens it with OK; touch is the same either way
+      child: host.remote
+          ? OverviewFocusTarget(
+              anchor: anchor,
+              builder: (context, focusNode) =>
+                  RemoteFocusable(focusNode: focusNode, onTap: () => host.onOpen(anchor), child: cell),
+            )
+          : GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => host.onOpen(anchor), child: cell),
     );
   }
 }

@@ -19,6 +19,7 @@ import 'package:immich_mobile/presentation/widgets/timeline/segment.model.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/segment_builder.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/timeline.state.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/timeline_drag_region.dart';
+import 'package:immich_mobile/presentation/widgets/timeline/timeline_tv_focus.dart';
 import 'package:immich_mobile/presentation/widgets/tv/remote_focusable.widget.dart';
 import 'package:immich_mobile/providers/asset_viewer/asset_viewer.provider.dart';
 import 'package:immich_mobile/providers/asset_viewer/is_motion_video_playing.provider.dart';
@@ -298,7 +299,8 @@ class _AssetTileWidget extends ConsumerStatefulWidget {
 }
 
 class _AssetTileWidgetState extends ConsumerState<_AssetTileWidget> {
-  final _focusNode = FocusNode(debugLabel: 'Timeline tile');
+  /// Names the asset of the tile, for the remote of a TV coming back from the months and the years
+  final _focusNode = TimelineTileFocusNode();
 
   /// A route covered the timeline while this tile showed the asset of the viewer
   bool _coveredWhileCurrent = false;
@@ -402,6 +404,7 @@ class _AssetTileWidgetState extends ConsumerState<_AssetTileWidget> {
   Widget build(BuildContext context) {
     final remoteSize = size * MediaQuery.devicePixelRatioOf(context);
     final tvMode = ref.watch(tvModeProvider);
+    _focusNode.assetIndex = assetIndex;
 
     final heroOffset = TabsRouterScope.of(context)?.controller.activeIndex ?? 0;
 

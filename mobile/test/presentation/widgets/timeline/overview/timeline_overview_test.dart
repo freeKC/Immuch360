@@ -5,7 +5,7 @@
 // scrubber says the year and the month, the year alone on the years, and slows down under a finger held still, even
 // held longer than the long press of the drag selection. A tapped month comes to the top below a band such as the
 // memories, a screen reader taps the blocks too, and a climb from 4 tiles per row comes back to 4. After a sync the
-// blocks show the assets now at their indexes. Search and the TV keep the grid.
+// blocks show the assets now at their indexes. Search keeps the grid. The TV and its remote: timeline_overview_tv_test.
 
 import 'dart:async';
 import 'dart:math' as math;
@@ -310,16 +310,6 @@ void main() {
       await settle(tester);
       expect(monthBlocks(), findsNothing, reason: 'no scrubber: a search, a map');
       expect(tiles(), findsWidgets);
-    });
-
-    testWidgets('the TV keeps the grid', (tester) async {
-      await pumpTimeline(tester, tvMode: true);
-      final pinch = await _Pinch.start(tester, 400);
-      await pinch.to(150, from: 400);
-      await pinch.up();
-      await settle(tester);
-      expect(monthBlocks(), findsNothing);
-      expect(yearBlocks(), findsNothing);
     });
   });
 

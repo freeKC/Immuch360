@@ -34,6 +34,8 @@ import 'package:immich_mobile/presentation/widgets/timeline/sliver_segmented_lis
 import 'package:immich_mobile/presentation/widgets/timeline/timeline.state.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/timeline_drag_selection.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/timeline_pinch_zoom.dart';
+import 'package:immich_mobile/presentation/widgets/timeline/timeline_tv_focus.dart';
+import 'package:immich_mobile/presentation/widgets/tv/remote_keys.dart';
 import 'package:immich_mobile/presentation/widgets/tv/tv_focus_ring.widget.dart';
 import 'package:immich_mobile/presentation/widgets/tv/tv_shell.widget.dart';
 import 'package:immich_mobile/providers/infrastructure/local_session.provider.dart';
@@ -181,6 +183,32 @@ class _AlwaysReadOnlyNotifier extends ReadOnlyModeNotifier {
 @visibleForTesting
 const tvHeldArrowInterval = Duration(milliseconds: 100);
 
+/// What a key of the remote does on the levels of the timeline of a TV: 1 one level farther (channel down, the zoom out
+/// key, the left shoulder of a game pad: from the grid to the months, then to the years), -1 one level closer (channel
+/// up, the zoom in key, the right shoulder), 0 for any other key. Page up and down keep scrolling the list a screen at
+/// a time, as they did.
+@visibleForTesting
+int tvTimelineZoomStep(LogicalKeyboardKey key) {
+  if (key == LogicalKeyboardKey.pageUp || key == LogicalKeyboardKey.pageDown) {
+    return 0;
+  }
+  if (remoteZoomOutKeys.contains(key)) {
+    return 1;
+  }
+  if (remoteZoomInKeys.contains(key)) {
+    return -1;
+  }
+  return 0;
+}
+
+/// How long the timeline of a TV waits at most for the item that takes the focus on the level the remote asked for
+/// (the tiles of a row come once their assets are read)
+const _tvFocusWait = Duration(seconds: 2);
+
+/// The item that takes the focus once [level] shows: the tile, block or cell of the month or the year of [anchor];
+/// on the grid the tile the remote left when it is in that month and [remember], its first tile otherwise
+typedef _TvFocusRequest = ({TimelineAnchor anchor, TimelineZoomLevel level, bool remember});
+
 class _SliverTimeline extends ConsumerStatefulWidget {
   const _SliverTimeline({
     this.topSliverWidget,
@@ -253,6 +281,20 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
 
   /// Runs for [tvHeldArrowInterval] after an arrow moved the focus in the grid of a TV, see [_throttleHeldArrows]
   Timer? _heldArrowCooldown;
+
+  /// Whether the last build had the months and the years
+  bool _overviewShown = false;
+
+  /// The remote control layout: the cells of the years are built to take the focus, see [OverviewHost.remote]
+  bool? _overviewRemote;
+
+  /// The remote control layout: what takes the focus once the level asked for shows, see [_tvZoomTo]; a new request
+  /// ends the wait of the one before ([_tvFocusGeneration])
+  _TvFocusRequest? _tvFocusRequest;
+  int _tvFocusGeneration = 0;
+
+  /// The tile of the grid that had the focus when the remote left the grid: back in its month, it takes the focus again
+  int? _tvGridAssetIndex;
 
   @override
   void initState() {
@@ -407,11 +449,177 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
     }
   }
 
-  /// A tap on a month or a year: the grid there, at the tiles per row it had before the climb to the months
-  void _openGridAt(TimelineAnchor anchor) => _changeZoom(_gridToComeBack(), anchor: anchor);
+  /// A tap on a month or a year: the grid there, at the tiles per row it had before the climb to the months. On a TV,
+  /// OK there: the first tile of that month or year takes the focus.
+  void _openGridAt(TimelineAnchor anchor) {
+    if (ref.read(tvModeProvider)) {
+      _tvZoomTo(TimelineZoomLevel.grid, opened: anchor);
+      return;
+    }
+    _changeZoom(_gridToComeBack(), anchor: anchor);
+  }
 
-  /// Back in the months or the years: the grid, at the month or the year at the top, rather than leaving the page
-  void _backToGrid() => _changeZoom(_gridToComeBack());
+  /// Back in the months or the years: the grid, at the month or the year at the top, rather than leaving the page. On
+  /// a TV, at the month or the year that has the focus, its tile focused.
+  void _backToGrid() {
+    if (ref.read(tvModeProvider)) {
+      _tvZoomTo(TimelineZoomLevel.grid);
+      return;
+    }
+    _changeZoom(_gridToComeBack());
+  }
+
+  /// The remote control layout: the timeline to [to], by a chip above the list (the focus stays on it), a channel key,
+  /// OK on a month or a year ([opened]) or Back. A focus on a tile, a block or a cell goes on to the same month or year
+  /// on the new level, brought to the top; back on the grid, to the very tile it left when it comes back to its month.
+  /// The grid keeps the tiles per row of the setting: the remote never writes it.
+  void _tvZoomTo(TimelineZoomLevel to, {TimelineAnchor? opened}) {
+    if (!mounted || to == _shownLevel) {
+      return;
+    }
+    final focused = FocusManager.instance.primaryFocus;
+    final anchor = opened ?? _tvAnchorOf(focused);
+    if (_shownLevel == TimelineZoomLevel.grid && focused is TimelineTileFocusNode) {
+      _tvGridAssetIndex = focused.assetIndex;
+    }
+    _changeZoom(_zoomOf(to, ref.read(appConfigProvider).timeline.tilesPerRow), anchor: anchor);
+    final generation = ++_tvFocusGeneration;
+    _tvFocusRequest = anchor == null ? null : (anchor: anchor, level: to, remember: opened == null);
+    if (anchor != null) {
+      _tvFocusAfterFrame(generation, Stopwatch()..start(), 0);
+    }
+  }
+
+  /// The month or the year of the focused item when it is a tile, a block or a cell of this timeline
+  TimelineAnchor? _tvAnchorOf(FocusNode? focused) {
+    if (focused is OverviewFocusNode) {
+      return focused.anchor;
+    }
+    if (focused is TimelineTileFocusNode && _shownLevel == TimelineZoomLevel.grid) {
+      final index = focused.assetIndex;
+      final bucket = _shownSegments.lastWhereOrNull((segment) => segment.firstAssetIndex <= index)?.bucket;
+      if (bucket is TimeBucket) {
+        return MonthAnchor(bucket.date.year, bucket.date.month);
+      }
+    }
+    return null;
+  }
+
+  /// Gives the focus to the item of [_tvFocusRequest] once it is built: from the second frame (the first one still has
+  /// the layout from before the jump to the anchor), at most [_tvFocusWait]. When it never comes and the focus went
+  /// with the level left, the item nearest the top takes it.
+  void _tvFocusAfterFrame(int generation, Stopwatch waited, int frames) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final request = _tvFocusRequest;
+      if (!mounted || generation != _tvFocusGeneration || request == null) {
+        return;
+      }
+      final target = frames == 0 || _shownLevel != request.level ? null : _tvFocusTarget(request);
+      if (target != null) {
+        _tvFocusRequest = null;
+        target.requestFocus();
+        return;
+      }
+      if (frames >= 3 && waited.elapsed > _tvFocusWait) {
+        _tvFocusRequest = null;
+        if (_tvFocusLost()) {
+          _tvFocusNearestTop()?.requestFocus();
+        }
+        return;
+      }
+      _tvFocusAfterFrame(generation, waited, frames + 1);
+    });
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
+  /// The tiles, blocks, cells and headers of years of this timeline that are laid out
+  Iterable<FocusNode> _tvTargets() => FocusScope.of(context).descendants.where(
+    (node) =>
+        (node is TimelineTileFocusNode || node is OverviewFocusNode) && node.canRequestFocus && _isContentItem(node),
+  );
+
+  FocusNode? _tvFocusTarget(_TvFocusRequest request) {
+    final anchor = request.anchor;
+    final targets = _tvTargets();
+    switch (request.level) {
+      case TimelineZoomLevel.grid:
+        final index = _tvGridAssetTarget(anchor, remember: request.remember);
+        return index == null
+            ? null
+            : targets.firstWhereOrNull((node) => node is TimelineTileFocusNode && node.assetIndex == index);
+      case TimelineZoomLevel.months:
+        final months = targets.whereType<OverviewFocusNode>();
+        return switch (anchor) {
+          MonthAnchor() => months.firstWhereOrNull((node) => node.anchor == anchor),
+          // The newest month of the year, the first in the order of the timeline
+          YearAnchor(:final year) => months.firstWhereOrNull(
+            (node) => node.anchor is MonthAnchor && (node.anchor as MonthAnchor).year == year,
+          ),
+          AssetAnchor() => null,
+        };
+      case TimelineZoomLevel.years:
+        final years = targets.whereType<OverviewFocusNode>();
+        return years.firstWhereOrNull((node) => node.anchor == anchor) ??
+            switch (anchor) {
+              MonthAnchor(:final year) => years.firstWhereOrNull((node) => node.anchor == YearAnchor(year)),
+              _ => null,
+            };
+    }
+  }
+
+  /// The asset whose tile takes the focus on the grid for [anchor]: the tile the remote left when it is in that month
+  /// or year and [remember], else the first of the month or the year; null while the grid has no such month
+  int? _tvGridAssetTarget(TimelineAnchor anchor, {required bool remember}) {
+    bool inAnchor(Segment segment) {
+      final bucket = segment.bucket;
+      if (bucket is! TimeBucket) {
+        return false;
+      }
+      return switch (anchor) {
+        MonthAnchor(:final year, :final month) => bucket.date.year == year && bucket.date.month == month,
+        YearAnchor(:final year) => bucket.date.year == year,
+        AssetAnchor() => false,
+      };
+    }
+
+    final first = _shownSegments.firstWhereOrNull(inAnchor);
+    if (first == null) {
+      return null;
+    }
+    final left = _tvGridAssetIndex;
+    if (remember && left != null) {
+      final segment = _shownSegments.lastWhereOrNull((segment) => segment.firstAssetIndex <= left);
+      if (segment != null && inAnchor(segment)) {
+        return left;
+      }
+    }
+    return first.firstAssetIndex;
+  }
+
+  /// Whether the focus went away with the items of the level left
+  bool _tvFocusLost() {
+    final focused = FocusManager.instance.primaryFocus;
+    return focused == null || focused is FocusScopeNode || !(focused.context?.mounted ?? false);
+  }
+
+  /// The tile, block or cell nearest the top of the screen under the bar, the left one of a row
+  FocusNode? _tvFocusNearestTop() {
+    final top = MediaQuery.paddingOf(context).top + kToolbarHeight;
+    FocusNode? best;
+    for (final node in _tvTargets()) {
+      final rect = node.rect;
+      if (rect.center.dy < top) {
+        continue;
+      }
+      final bestRect = best?.rect;
+      if (bestRect == null ||
+          rect.top < bestRect.top - 0.5 ||
+          ((rect.top - bestRect.top).abs() <= 0.5 && rect.left < bestRect.left)) {
+        best = node;
+      }
+    }
+    return best;
+  }
 
   TimelineZoom _gridToComeBack() =>
       TimelineZoom.grid(_climb.gridBefore ?? ref.read(appConfigProvider).timeline.tilesPerRow);
@@ -439,8 +647,9 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
     return _segmentsHaveDates;
   }
 
-  /// The segments of [level]: the grid's as they are, or its months or years, built once per list and width
-  List<Segment> _segmentsOf(TimelineZoomLevel level, List<Segment> grid, double width) {
+  /// The segments of [level]: the grid's as they are, or its months or years, built once per list and width; with the
+  /// remote control layout ([remote]) their cells take the focus
+  List<Segment> _segmentsOf(TimelineZoomLevel level, List<Segment> grid, double width, {required bool remote}) {
     if (level == TimelineZoomLevel.grid) {
       return grid;
     }
@@ -452,20 +661,21 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
       _overviewSource = null;
     }
     final loader = _overviewLoader!;
-    if (!identical(grid, _overviewSource) || width != _overviewWidth) {
+    if (!identical(grid, _overviewSource) || width != _overviewWidth || remote != _overviewRemote) {
       if (!identical(grid, _overviewSource)) {
         // The buckets changed: an index may point at another asset
         loader.clear();
       }
       _overviewSource = grid;
       _overviewWidth = width;
+      _overviewRemote = remote;
       _overviewMonths = overviewMonths(grid.map((segment) => segment.bucket));
       _overviewTotal = _overviewMonths.fold(0, (total, month) => total + month.assetCount);
       _monthSegments = null;
       _yearSegments = null;
     }
     final layout = OverviewLayout.forWidth(width);
-    final host = OverviewHost(loader: loader, onOpen: _openGridAt);
+    final host = OverviewHost(loader: loader, onOpen: _openGridAt, remote: remote);
     return switch (level) {
       TimelineZoomLevel.months => _monthSegments ??= overviewMonthSegments(_overviewMonths, layout, host),
       TimelineZoomLevel.years => _yearSegments ??= overviewYearSegments(overviewYears(_overviewMonths), layout, host),
@@ -582,6 +792,20 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
         object.size.height + _tvBottomMargin(context) + kTvFocusRingReach,
       ),
     );
+  }
+
+  /// The keys of a remote on the timeline of a TV: channel up and down move between the grid, the months and the years
+  /// (a press, a held key moves one level), the arrows as [_throttleHeldArrows] lets them
+  KeyEventResult _onTvKey(FocusNode node, KeyEvent event) {
+    final step = tvTimelineZoomStep(event.logicalKey);
+    if (step == 0 || !_overviewShown) {
+      return _throttleHeldArrows(node, event);
+    }
+    if (event is KeyDownEvent) {
+      final next = (_shownLevel.index + step).clamp(0, TimelineZoomLevel.values.length - 1);
+      _tvZoomTo(TimelineZoomLevel.values[next]);
+    }
+    return KeyEventResult.handled;
   }
 
   /// A held arrow in the grid of a TV moves the focus at most once every [tvHeldArrowInterval]: the remote repeats a
@@ -783,11 +1007,12 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
     final tvMode = ref.watch(tvModeProvider);
     // A TV without a server has no photos of its own: the page says where they are instead of staying empty
     final tvWithoutServer = tvMode && !ref.watch(hasServerProvider);
-    // The months and the years: a timeline with a scrubber whose segments all have a date, out of the remote control
-    // layout; search and lists without dates keep the grid
+    // The months and the years: a timeline with a scrubber whose segments all have a date; search and lists without
+    // dates keep the grid. On a TV the remote reaches them through the chips above the list and the channel keys.
     final loadedSegments = asyncSegments.valueOrNull;
-    final overviewAvailable = widget.withScrubber && !tvMode && loadedSegments != null && _hasDates(loadedSegments);
+    final overviewAvailable = widget.withScrubber && loadedSegments != null && _hasDates(loadedSegments);
     final level = overviewAvailable ? _level : TimelineZoomLevel.grid;
+    _overviewShown = overviewAvailable;
     final wheelZoomHeld = !tvMode && _zoomModifier.value;
     final smoothScrubbing = ref.watch(appConfigProvider.select((config) => config.timeline.smoothScrubbing));
     final snapToMonth = widget.snapToMonth && !smoothScrubbing;
@@ -825,7 +1050,7 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
               onLoading: widget.loadingWidget != null ? () => widget.loadingWidget! : null,
               onData: (gridSegments) {
                 // The months and the years show segments of their own, built from those of the grid (overview/)
-                final segments = _segmentsOf(level, gridSegments, maxWidth);
+                final segments = _segmentsOf(level, gridSegments, maxWidth, remote: tvMode);
                 _shownLevel = level;
                 _shownSegments = segments;
                 final childCount = (segments.lastOrNull?.lastIndex ?? -1) + 1;
@@ -869,7 +1094,20 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
                             widget.appBar is SelectionSliverAppBar ? widget.appBar! : const SelectionSliverAppBar()
                           else if (widget.appBar != null)
                             widget.appBar!,
-                          if (widget.topSliverWidget != null)
+                          // On a TV the chips of the levels come under the band, and scroll away with it
+                          if (tvMode && overviewAvailable)
+                            KeyedSubtree(
+                              key: _topSliverKey,
+                              child: SliverMainAxisGroup(
+                                slivers: [
+                                  if (widget.topSliverWidget != null) widget.topSliverWidget!,
+                                  SliverToBoxAdapter(
+                                    child: _TvLevelChips(level: level, onSelected: _tvZoomTo),
+                                  ),
+                                ],
+                              ),
+                            )
+                          else if (widget.topSliverWidget != null)
                             KeyedSubtree(key: _topSliverKey, child: widget.topSliverWidget!),
                           SliverSegmentedList(
                             key: _segmentedListKeys.putIfAbsent(level, GlobalKey.new),
@@ -921,7 +1159,7 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
                                 ? Focus(
                                     canRequestFocus: false,
                                     skipTraversal: true,
-                                    onKeyEvent: _throttleHeldArrows,
+                                    onKeyEvent: _onTvKey,
                                     child: Actions(actions: {DirectionalFocusIntent: _tvArrows}, child: timeline),
                                   )
                                 // Immuch360 Desktop: the clicks and keys of a selection (lib/desktop/selection)
@@ -953,6 +1191,44 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
               },
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The remote control layout: the levels of the timeline as chips above the list, All, Months and Years, the way to
+/// the months and the years with a remote that has no channel keys. OK on a chip shows its level; the focus stays on
+/// the chip.
+class _TvLevelChips extends StatelessWidget {
+  const _TvLevelChips({required this.level, required this.onSelected});
+
+  final TimelineZoomLevel level;
+  final ValueChanged<TimelineZoomLevel> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    String label(TimelineZoomLevel level) => switch (level) {
+      // Every item one by one, photos and videos, on every page that has the months
+      TimelineZoomLevel.grid => context.t.all,
+      TimelineZoomLevel.months => context.t.timeline_zoom_months,
+      TimelineZoomLevel.years => context.t.timeline_zoom_years,
+    };
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(kOverviewSidePadding, 4, kOverviewSidePadding, 8),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Wrap(
+          spacing: 8,
+          children: [
+            for (final shown in TimelineZoomLevel.values)
+              ChoiceChip(
+                key: ValueKey('timeline_tv_level_${shown.name}'),
+                label: Text(label(shown)),
+                selected: shown == level,
+                onSelected: (_) => onSelected(shown),
+              ),
+          ],
         ),
       ),
     );
