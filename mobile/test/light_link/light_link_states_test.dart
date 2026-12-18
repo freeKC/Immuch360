@@ -4,7 +4,7 @@
 // consent and finalizes: the file comes out with the SHA-256 of the source. Again with one state in ten dropped (more
 // laps of the carousel, as a sender loops), and with each state scaled to 0.7 and blurred, whose outcome is printed as
 // a regression signal, never a failure. Nothing of a file is in the store before the consent; a file above the maximum
-// size is never offered.
+// size is never offered. The receiver's snapshot is read after every frame, while the library changes it.
 //
 // It needs the library, built by the package's hook when the light transfer is on, and the example:
 //
@@ -102,6 +102,9 @@ Map<String, int> _filesUnder(Directory folder) => {
     if (entity is File) entity.path.substring(folder.path.length): entity.lengthSync(),
 };
 
+/// The snapshots read after each frame a receiver is given (a live snapshot changes between the two calls of a read)
+const _snapshotReads = 4;
+
 /// What a reception did: the result, the laps it took, and whether the offer came
 typedef _Outcome = ({LightResult result, int laps, LightOffer? offer, Uint8List? bytes});
 
@@ -141,6 +144,11 @@ Future<_Outcome> _receive(
           await Future<void>.delayed(const Duration(milliseconds: 2));
         }
         frame++;
+        // The snapshot is read while the library's threads change it, as a later lot shows it during a reception: it
+        // may be shorter or longer between the two calls of each read, and always decodes
+        for (var read = 0; read < _snapshotReads; read++) {
+          expect(receiver.snapshot(), isA<Map<String, Object?>>(), reason: 'frame $frame, read $read');
+        }
         if (offer == null) {
           offer = receiver.pendingOffer();
           if (offer != null) {

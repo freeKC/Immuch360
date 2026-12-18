@@ -319,7 +319,7 @@ class LightReceiver {
   /// The library's full snapshot of the session (JSON)
   Map<String, Object?> snapshot() {
     _ensureOpen();
-    final text = _readString('vqrx_snapshot_json', (buffer, capacity, needed) {
+    final text = lightLinkReadString('vqrx_snapshot_json', (buffer, capacity, needed) {
       return vq.vqrx_snapshot_json(handle, buffer, capacity, needed);
     });
     return (jsonDecode(text) as Map).cast<String, Object?>();
@@ -349,7 +349,7 @@ class LightReceiver {
   String? finalPath() {
     _ensureOpen();
     try {
-      return _readString('vqrx_final_path', (buffer, capacity, needed) {
+      return lightLinkReadString('vqrx_final_path', (buffer, capacity, needed) {
         return vq.vqrx_final_path(handle, buffer, capacity, needed);
       });
     } on LightLinkException catch (error) {
@@ -388,7 +388,7 @@ class LightReceiver {
     final text = await _LightWorker.run(
       () => using((arena) {
         final root = _utf8(storeRoot, arena);
-        return _readString('vqrx_sessions_json', (buffer, capacity, needed) {
+        return lightLinkReadString('vqrx_sessions_json', (buffer, capacity, needed) {
           return vq.vqrx_sessions_json(root.pointer, root.length, buffer, capacity, needed);
         });
       }),
@@ -460,8 +460,14 @@ LightResult _finalize(int handle) => using((arena) {
 
 Uint8List _bytes(Array<Uint8> array, int length) => Uint8List.fromList([for (var i = 0; i < length; i++) array[i]]);
 
-/// An output string of the library, by its two calls: the size first, then the text (again if it grew between them)
-String _readString(String operation, int Function(Pointer<Char> buffer, int capacity, Pointer<Size> needed) call) {
+/// An output string of the library, by its two calls: the size first, then the text (again if it grew between them).
+/// The text read is the one the second call wrote: `*needed` always holds its size, NUL included, and a live snapshot
+/// may be shorter than the size the first call gave
+@visibleForTesting
+String lightLinkReadString(
+  String operation,
+  int Function(Pointer<Char> buffer, int capacity, Pointer<Size> needed) call,
+) {
   return using((arena) {
     final needed = arena<Size>();
     var status = call(nullptr, 0, needed);
@@ -473,11 +479,17 @@ String _readString(String operation, int Function(Pointer<Char> buffer, int capa
       final buffer = arena<Uint8>(capacity == 0 ? 1 : capacity);
       status = call(buffer.cast(), capacity, needed);
       if (status == vq.VQ_OK) {
-        return utf8.decode(buffer.asTypedList(capacity > 0 ? capacity - 1 : 0), allowMalformed: true);
+        return _writtenText(buffer, capacity, needed.value);
       }
     }
     throw _failure(operation, status);
   });
+}
+
+/// The text of a successful call into [buffer] of [capacity] bytes: [needed] bytes with its NUL, never past the buffer
+String _writtenText(Pointer<Uint8> buffer, int capacity, int needed) {
+  final length = needed < capacity ? needed : capacity;
+  return utf8.decode(buffer.asTypedList(length > 0 ? length - 1 : 0), allowMalformed: true);
 }
 
 void _check(String operation, int status) {
@@ -501,7 +513,7 @@ LightLinkException _failure(String operation, int status) {
       if (vq.vqrx_last_error_message(buffer.cast(), capacity, needed) != vq.VQ_OK) {
         return '';
       }
-      return utf8.decode(buffer.asTypedList(capacity - 1), allowMalformed: true);
+      return _writtenText(buffer, capacity, needed.value);
     });
     // The message is a help, never a reason to lose the code
     // ignore: avoid_catches_without_on_clauses

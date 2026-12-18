@@ -1,13 +1,16 @@
 // The light transfer's receiving core without its library: the build switch off by default, the status a missing or
 // foreign library gives (never a crash), the configuration every receiver is opened with (the maximum file size always
 // passed, 100 MiB at most; the disk budget of what VORQALUX's receiver checks), the bindings against the header of the
-// pin, and the licence page entry against the pin and the app's start.
+// pin, the output strings read in two calls as the header says, and the licence page entry against the pin and the
+// app's start.
 
+import 'dart:convert';
+import 'dart:ffi';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immuch_vorqalux/immuch_vorqalux.dart';
-import 'package:immuch_vorqalux/src/light_link.dart' show lightLinkStatusOf, lightReceiverConfig;
+import 'package:immuch_vorqalux/src/light_link.dart' show lightLinkReadString, lightLinkStatusOf, lightReceiverConfig;
 import 'package:immuch_vorqalux/src/vorqalux_licenses.dart' show vorqaluxLicensesPin;
 
 const _package = 'packages/immuch_vorqalux';
@@ -78,6 +81,61 @@ void main() {
       expect(lightReceiverConfig(maxFileSize: 10 * mib).diskBudget, 89 * mib);
       expect(lightReceiverConfig(diskBudget: 500 * mib).diskBudget, 500 * mib);
       expect(() => lightReceiverConfig(diskBudget: 0), throwsArgumentError);
+    });
+  });
+
+  group('an output string of the library, read in two calls', () {
+    // VQ_OK and VQ_E_BUFFER_TOO_SMALL of vorqalux.h
+    const ok = 0;
+    const bufferTooSmall = -3;
+
+    // A library whose text is [texts] in turn, one per call, as a live snapshot changes between two calls: `*needed`
+    // always gets the size of the text of this call, NUL included, and the text is written when it fits
+    int Function(Pointer<Char>, int, Pointer<Size>) changing(List<String> texts, {List<int>? capacities}) {
+      var at = 0;
+      return (buffer, capacity, needed) {
+        final bytes = utf8.encode(texts[at < texts.length - 1 ? at++ : at]);
+        capacities?.add(capacity);
+        needed.value = bytes.length + 1;
+        if (capacity < bytes.length + 1) {
+          return bufferTooSmall;
+        }
+        final out = buffer.cast<Uint8>().asTypedList(capacity);
+        out.setAll(0, bytes);
+        out[bytes.length] = 0;
+        return ok;
+      };
+    }
+
+    test('a text that got shorter between the two calls is the shorter text, without its NUL', () {
+      final first = jsonEncode({'frames': 123456, 'rate': 29.97, 'queue': 18});
+      final second = jsonEncode({'frames': 7, 'rate': 30, 'queue': 0});
+      final text = lightLinkReadString('vqrx_snapshot_json', changing([first, second]));
+      expect(text, second);
+      expect(jsonDecode(text), {'frames': 7, 'rate': 30, 'queue': 0});
+    });
+
+    test('a text that grew between the two calls is asked again with the larger size', () {
+      final capacities = <int>[];
+      final text = lightLinkReadString('vqrx_snapshot_json', changing(['{}', '{"queue":18}'], capacities: capacities));
+      expect(text, '{"queue":18}');
+      expect(capacities, [0, 3, 13]);
+    });
+
+    test('an empty text and a text in UTF-8', () {
+      expect(lightLinkReadString('vqrx_final_path', changing([''])), '');
+      expect(lightLinkReadString('vqrx_final_path', changing(['/réception été/ü.jpg'])), '/réception été/ü.jpg');
+    });
+
+    test('a size above the buffer on success is never read past the buffer', () {
+      final text = lightLinkReadString('vqrx_final_path', (buffer, capacity, needed) {
+        needed.value = capacity == 0 ? 4 : 64;
+        if (capacity > 0) {
+          buffer.cast<Uint8>().asTypedList(capacity).setAll(0, [0x61, 0x62, 0x63, 0]);
+        }
+        return capacity == 0 ? bufferTooSmall : ok;
+      });
+      expect(text, 'abc');
     });
   });
 
