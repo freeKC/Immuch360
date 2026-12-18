@@ -126,7 +126,9 @@ Future<List<SplatTailSource>> splatPhotoSourcesOf(WidgetRef ref, BaseAsset asset
   return sources;
 }
 
-/// The key of the scene of [asset] in the cache: its id on the server, else on the device
+/// The key of the scene of [asset] in the cache: its id on the server, else on the device. The kept file is named
+/// server-<key>-<sum>.spz for a photo of the device too (SplatPhotoScenes.nameOf), so that the scenes kept by earlier
+/// builds are found: where the photo is comes from the asset, never from that name
 String splatPhotoSceneKeyOf(BaseAsset asset) =>
     asset.remoteId ?? (asset.localId == null ? asset.id : 'local-${asset.localId}');
 
@@ -198,6 +200,8 @@ Future<SplatPhotoScene?> obtainSplatPhotoScene(
     return null;
   }
   final progress = ValueNotifier<(SplatPrepareStep, double)?>((SplatPrepareStep.download, 0));
+  // While the copy on this device is read nothing is downloaded: the dialog says so until the server is asked
+  final fromDevice = ValueNotifier<bool>(sources.firstOrNull is SplatTailFromFile);
   final cancel = SplatPrepareCancel();
   final navigator = Navigator.of(context, rootNavigator: true);
   var dialogShown = true;
@@ -206,7 +210,12 @@ Future<SplatPhotoScene?> obtainSplatPhotoScene(
       context: context,
       barrierDismissible: false,
       useRootNavigator: true,
-      builder: (context) => SplatPrepareDialog(progress: progress, onCancel: cancel.cancel, downloadTotal: length),
+      builder: (context) => SplatPrepareDialog(
+        progress: progress,
+        onCancel: cancel.cancel,
+        downloadTotal: length,
+        fromDevice: fromDevice,
+      ),
     ).whenComplete(() {
       // Gone without the close below: the routes changed under it, the download stops as on Back
       if (dialogShown) {
@@ -220,6 +229,11 @@ Future<SplatPhotoScene?> obtainSplatPhotoScene(
       key,
       xmp,
       sources: sources,
+      // Each source from its start: the copy that failed a check gives way to the server at 0 bytes
+      onSource: (source) {
+        fromDevice.value = source is SplatTailFromFile;
+        progress.value = (SplatPrepareStep.download, 0);
+      },
       onProgress: (done, total) =>
           progress.value = (SplatPrepareStep.download, total > 0 ? done / total : (done / length).clamp(0.0, 1.0)),
       cancel: cancel,
@@ -241,6 +255,7 @@ Future<SplatPhotoScene?> obtainSplatPhotoScene(
       navigator.pop();
     }
     progress.dispose();
+    fromDevice.dispose();
   }
 }
 
@@ -290,6 +305,7 @@ Future<void> openSplatPhoto(
     cap: open.maxGaussians,
     watchFrames: splatWatchesFrames(device: device, head: scene.head, cap: open.maxGaussians, answer: answer),
     answer: answer,
+    photoOnServer: asset.remoteId != null,
   );
 }
 

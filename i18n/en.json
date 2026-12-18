@@ -4667,6 +4667,7 @@
   "splat_photo_lost": "This copy lost its splat scene: another program saved the photo again",
   "splat_photo_mobile_data": "Download {size} over mobile data?",
   "splat_photo_newer": "This splat photo was made by a newer version of Immuch360",
+  "splat_photo_on_device": "In your photos on this device",
   "splat_photo_on_server": "On your Immich server",
   "splat_photo_open_elsewhere": "Splat scene: explore it on a computer, an Android phone or tablet, or a Meta Quest 3 or 3S",
   "splat_photo_open_elsewhere_ios": "Splat scene: explore it on a computer or in a headset",

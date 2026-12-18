@@ -119,7 +119,8 @@ Future<void> showSplatPhotoAsset(
 
 /// Where a scene to save is: a file of this device, or of a share (copied into the cache before the save)
 final class SplatSaveScene {
-  const SplatSaveScene({required this.path, required this.length, this.sourceId, this.modified});
+  const SplatSaveScene({required this.path, required this.length, this.sourceId, this.modified, String? name})
+    : _name = name;
 
   final String? sourceId;
   final String path;
@@ -128,7 +129,10 @@ final class SplatSaveScene {
   /// When the file last changed: the scene's date in the timeline
   final DateTime? modified;
 
-  String get name => path.split(RegExp(r'[/\\]')).where((part) => part.isNotEmpty).lastOrNull ?? path;
+  /// The name of the scene of a splat photo (its SPZ), whose file in the cache has another
+  final String? _name;
+
+  String get name => _name ?? path.split(RegExp(r'[/\\]')).where((part) => part.isNotEmpty).lastOrNull ?? path;
 
   String get key => splatSaveKeyOf(sourceId: sourceId, path: path);
 
@@ -244,6 +248,7 @@ class SplatViewerSaveSession implements SplatViewerSaving {
     required this.connected,
     required this.albumOn,
     required this._up,
+    this.onDevice = false,
   });
 
   final ProviderContainer _container;
@@ -254,6 +259,10 @@ class SplatViewerSaveSession implements SplatViewerSaving {
 
   /// The scene of a splat photo: "On your Immich server", nothing to save
   final bool onServer;
+
+  /// The scene of a splat photo of this device only, no server connected: "In your photos on this device", nothing to
+  /// save and no server named
+  final bool onDevice;
   final bool connected;
 
   /// The album switch of the panel, as the user left it last time
@@ -272,8 +281,9 @@ class SplatViewerSaveSession implements SplatViewerSaving {
 
   @override
   Map<String, Object?> get session => {
-    'offered': !onServer,
-    'onServer': onServer,
+    'offered': !onServer && !onDevice,
+    // The page shows texts.onServer in place of Save
+    'onServer': onServer || onDevice,
     'connected': connected,
     'mark': _container.read(appConfigProvider).viewer.markSplatPhotos,
     'album': albumOn,
@@ -294,13 +304,13 @@ class SplatViewerSaveSession implements SplatViewerSaving {
       'again': t.splat_save_again,
       'notConnected': t.network_upload_needs_server,
       'noCapture': t.splat_save_no_capture,
-      'onServer': t.splat_photo_on_server,
+      'onServer': onDevice ? t.splat_photo_on_device : t.splat_photo_on_server,
     },
   };
 
   @override
   bool takePoster(Uint8List jpeg) {
-    if (onServer) {
+    if (onServer || onDevice) {
       return false;
     }
     _poster = jpeg;
@@ -383,7 +393,9 @@ class SplatViewerSaveSession implements SplatViewerSaving {
   }
 }
 
-/// Save to Immich for the viewing of [source] in the splat viewer: null where the splats are off
+/// Save to Immich for the viewing of [source] in the splat viewer: null where the splats are off. The scene of a splat
+/// photo of this device only ([photoOnDevice]) is offered as a splat file is when a server is connected, and says where
+/// it is otherwise.
 SplatViewerSaveSession? splatViewerSavingFor(
   BuildContext context,
   WidgetRef ref, {
@@ -391,18 +403,27 @@ SplatViewerSaveSession? splatViewerSavingFor(
   required SplatHead head,
   required int fileBytes,
   required bool onServer,
+  bool photoOnDevice = false,
 }) {
   if (!ref.read(appConfigProvider).viewer.gaussianSplats) {
     return null;
   }
+  final connected = ref.read(splatSaveServerProvider)() != null;
   final saving = SplatViewerSaveSession(
     container: ProviderScope.containerOf(context, listen: false),
     t: context.t,
     locale: Localizations.localeOf(context).toLanguageTag(),
-    scene: SplatSaveScene(path: source.path, length: fileBytes, sourceId: source.sourceId, modified: source.modified),
+    scene: SplatSaveScene(
+      path: source.path,
+      length: fileBytes,
+      sourceId: source.sourceId,
+      modified: source.modified,
+      name: source.name,
+    ),
     head: head,
     onServer: onServer,
-    connected: ref.read(splatSaveServerProvider)() != null,
+    onDevice: photoOnDevice && !connected,
+    connected: connected,
     albumOn: true,
     up: source.up,
   );

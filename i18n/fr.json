@@ -4650,6 +4650,7 @@
   "splat_photo_lost": "Cette copie a perdu sa scène splat : un autre programme a réenregistré la photo",
   "splat_photo_mobile_data": "Télécharger {size} avec les données mobiles ?",
   "splat_photo_newer": "Cette photo splat a été faite par une version plus récente d'Immuch360",
+  "splat_photo_on_device": "Dans vos photos sur cet appareil",
   "splat_photo_on_server": "Sur votre serveur Immich",
   "splat_photo_open_elsewhere": "Scène splat : explorez-la sur un ordinateur, un téléphone ou une tablette Android, ou un Meta Quest 3 ou 3S",
   "splat_photo_open_elsewhere_ios": "Scène splat : explorez-la sur un ordinateur ou dans un casque",

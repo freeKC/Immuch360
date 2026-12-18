@@ -259,7 +259,9 @@ Future<void> openSplatFile(BuildContext context, WidgetRef ref, SplatFileKey key
 /// Shows [source] (its head [head], [fileBytes] long) with at most [cap] gaussians in the splat viewer: a dialog with
 /// the progress and Cancel while a splat above the cap is made ready, then the viewer; what went wrong is said after.
 /// With [watchFrames] the page watches its first frames; the reduced copy the user takes there opens right after. A
-/// whole splat that stopped the viewer last time ([answer] died) offers its reduced copy first.
+/// whole splat that stopped the viewer last time ([answer] died) offers its reduced copy first. The scene of a splat
+/// photo says where that photo is: [photoOnServer] true when it is on the server (it has a remote id), false when it is
+/// on this device only; null for a splat file.
 Future<void> showSplatViewer(
   BuildContext context,
   WidgetRef ref, {
@@ -269,6 +271,7 @@ Future<void> showSplatViewer(
   required int cap,
   bool watchFrames = false,
   SplatFrameAnswer? answer,
+  bool? photoOnServer,
 }) async {
   final service = ref.read(splatViewerServiceProvider);
   if (service == null) {
@@ -291,7 +294,15 @@ Future<void> showSplatViewer(
       ),
     );
     if (reduce) {
-      await showSplatViewer(context, ref, source: source, head: head, fileBytes: fileBytes, cap: offer);
+      await showSplatViewer(
+        context,
+        ref,
+        source: source,
+        head: head,
+        fileBytes: fileBytes,
+        cap: offer,
+        photoOnServer: photoOnServer,
+      );
       return;
     }
     watch = false;
@@ -327,16 +338,17 @@ Future<void> showSplatViewer(
     pixelRatioMax: phone ? splatPhonePixelRatioMax : splatComputerPixelRatioMax,
     gpu: gpu,
   );
-  // Save to Immich in the page; the scene of a splat photo is on the server already
-  final onServer =
-      source.sourceId == null && source.path.split(RegExp(r'[/\\]')).last.startsWith(SplatViewerCache.serverPrefix);
+  // Save to Immich in the page as for a splat file. The scene of a splat photo on the server is there already; that of
+  // a photo of this device only is saved as a splat file is, and says where it is when no server is connected. Told by
+  // the asset, never by the name of the file kept in the cache (server-<asset>-<sum>.spz, local photos included)
   final saving = splatViewerSavingFor(
     context,
     ref,
     source: source,
     head: head,
     fileBytes: fileBytes,
-    onServer: onServer,
+    onServer: photoOnServer ?? false,
+    photoOnDevice: photoOnServer == false,
   );
   final progress = ValueNotifier<(SplatPrepareStep, double)?>(null);
   final cancel = SplatPrepareCancel();
@@ -389,7 +401,15 @@ Future<void> showSplatViewer(
   // The reduced copy the page offered: made now (or found kept), then shown
   final keep = outcome.keep;
   if (outcome.end == SplatViewerEnd.reduce && keep != null && keep < head.gaussians && context.mounted) {
-    await showSplatViewer(context, ref, source: source, head: head, fileBytes: fileBytes, cap: keep);
+    await showSplatViewer(
+      context,
+      ref,
+      source: source,
+      head: head,
+      fileBytes: fileBytes,
+      cap: keep,
+      photoOnServer: photoOnServer,
+    );
     return;
   }
   final text = splatViewerEndText(t, outcome);
@@ -438,17 +458,52 @@ String _percent(BuildContext context, double share) {
 }
 
 /// The progress of the preparation of a splat, with Cancel: the download of the scene of a splat photo of
-/// [downloadTotal] bytes ("Downloading the splat scene: 1.2 MiB of 3.9 MiB"), the copy from a share, the reduction
+/// [downloadTotal] bytes ("Downloading the splat scene: 1.2 MiB of 3.9 MiB"), or its reading out of the copy of the
+/// photo on this device while [fromDevice] holds ("Preparing the splat: 40%": nothing is downloaded), the copy from a
+/// share, the reduction
 class SplatPrepareDialog extends StatelessWidget {
-  const SplatPrepareDialog({super.key, required this.progress, required this.onCancel, this.downloadTotal});
+  const SplatPrepareDialog({
+    super.key,
+    required this.progress,
+    required this.onCancel,
+    this.downloadTotal,
+    this.fromDevice,
+  });
 
   final ValueNotifier<(SplatPrepareStep, double)?> progress;
   final VoidCallback onCancel;
   final int? downloadTotal;
+  final ValueNotifier<bool>? fromDevice;
 
   @override
   Widget build(BuildContext context) {
     final t = context.t;
+    Widget lines({required bool onDevice}) => ValueListenableBuilder<(SplatPrepareStep, double)?>(
+      valueListenable: progress,
+      builder: (context, value, _) {
+        final percent = _percent(context, value?.$2 ?? 0);
+        final total = downloadTotal;
+        final line = switch (value?.$1) {
+          SplatPrepareStep.download when onDevice => t.splat_preparing_progress(percent: percent),
+          SplatPrepareStep.download when total != null => t.splat_photo_downloading(
+            done: formatBytes((total * (value?.$2 ?? 0)).round()),
+            total: formatBytes(total),
+          ),
+          SplatPrepareStep.copy => t.splat_copying_progress(percent: percent),
+          _ => t.splat_preparing_progress(percent: percent),
+        };
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(value == null ? t.splat_preparing : line, key: const Key('splat_prepare_line')),
+            const SizedBox(height: 16),
+            LinearProgressIndicator(value: value?.$2),
+          ],
+        );
+      },
+    );
+    final device = fromDevice;
     // The system Back is Cancel: popping the dialog alone would leave the copy and the reduction running, and the
     // viewer would open later over whatever page the user went to
     return PopScope(
@@ -459,30 +514,12 @@ class SplatPrepareDialog extends StatelessWidget {
         }
       },
       child: AlertDialog(
-        content: ValueListenableBuilder<(SplatPrepareStep, double)?>(
-          valueListenable: progress,
-          builder: (context, value, _) {
-            final percent = _percent(context, value?.$2 ?? 0);
-            final total = downloadTotal;
-            final line = switch (value?.$1) {
-              SplatPrepareStep.download when total != null => t.splat_photo_downloading(
-                done: formatBytes((total * (value?.$2 ?? 0)).round()),
-                total: formatBytes(total),
+        content: device == null
+            ? lines(onDevice: false)
+            : ValueListenableBuilder<bool>(
+                valueListenable: device,
+                builder: (context, onDevice, _) => lines(onDevice: onDevice),
               ),
-              SplatPrepareStep.copy => t.splat_copying_progress(percent: percent),
-              _ => t.splat_preparing_progress(percent: percent),
-            };
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(value == null ? t.splat_preparing : line, key: const Key('splat_prepare_line')),
-                const SizedBox(height: 16),
-                LinearProgressIndicator(value: value?.$2),
-              ],
-            );
-          },
-        ),
         actions: [TextButton(key: const Key('splat_prepare_cancel'), onPressed: onCancel, child: Text(t.cancel))],
       ),
     );
