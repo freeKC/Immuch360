@@ -75,11 +75,18 @@ case "$package" in
   *.rpm)
     # Cisco's openh264 before the package, so that libavcodec-free finds its libopenh264 there and dnf does not take
     # the stub (see above)
+    # Three attempts of 5 minutes at most, so that a repository that stalls every time leaves the half of the job's
+    # 30 minutes to the rest of the check, each stop said as one
     attempt=1
-    until timeout -k 10 600 dnf install -y -q --setopt=fedora-cisco-openh264.skip_if_unavailable=False openh264 \
+    until timeout -k 10 300 dnf install -y -q --setopt=fedora-cisco-openh264.skip_if_unavailable=False openh264 \
       >/tmp/openh264.log 2>&1
     do
-      echo "  openh264 from fedora-cisco-openh264, attempt $attempt of 3: $(grep -v '^\s*$' /tmp/openh264.log | tail -n 1)"
+      status=$?
+      last=$(grep -v '^\s*$' /tmp/openh264.log | tail -n 1) || true
+      case "$status" in
+        124 | 137) echo "  openh264 from fedora-cisco-openh264, attempt $attempt of 3 stopped after 300 seconds: $last" ;;
+        *) echo "  openh264 from fedora-cisco-openh264, attempt $attempt of 3: $last" ;;
+      esac
       [ "$attempt" -lt 3 ] || break
       attempt=$((attempt + 1))
       sleep 15
