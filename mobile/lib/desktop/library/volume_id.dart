@@ -645,7 +645,8 @@ bool isMacStartupMount(String mountPoint) => mountPoint == '/' || mountPoint.sta
 
 /// The volumes of macOS: a local volume other than the startup disk by its volume UUID ("uuid-" and the UUID as
 /// diskutil shows it), so that it is found again under its new name in /Volumes, or wherever it is mounted; the startup
-/// disk, the shares and a volume without a UUID by their mount point ([MountPathVolumeProbe], as before)
+/// disk, the shares and a volume without a UUID by their mount point ([MountPathVolumeProbe], as before), the shares
+/// marked as network volumes
 class MacVolumeProbe extends VolumeProbe {
   const MacVolumeProbe(this.calls);
 
@@ -660,6 +661,16 @@ class MacVolumeProbe extends VolumeProbe {
     final path = p.posix.normalize(absolutePath);
     final byMountPath = _byMountPath.identify(path);
     final mount = calls.mountOf(path);
+    if (byMountPath != null && mount != null && !mount.local) {
+      // A share (smbfs, nfs, afpfs, webdav): rescanned now and then rather than watched, as on Windows and Linux,
+      // under the name the earlier builds gave it
+      return VolumeIdentity(
+        volumeKey: byMountPath.volumeKey,
+        mountPoint: byMountPath.mountPoint,
+        pathInVolume: byMountPath.pathInVolume,
+        isNetwork: true,
+      );
+    }
     if (mount == null || !mount.local || isMacStartupMount(mount.mountPoint)) {
       return byMountPath;
     }
