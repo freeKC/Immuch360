@@ -73,6 +73,9 @@ class _FakeServer implements PhoneShareServer {
   int? get port => started && !stopped ? (preferredPort == 0 ? 40123 : preferredPort) : null;
 
   @override
+  int get bodiesSending => 0;
+
+  @override
   Future<int> start() async {
     if (failure != null) {
       throw failure!;

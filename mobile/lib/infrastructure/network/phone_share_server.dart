@@ -155,6 +155,9 @@ class PhoneShareServer {
   /// The port it listens on, null while it does not run
   int? get port => _server?.port;
 
+  /// How many bodies are being sent now: a body cut for a client that stopped reading is no longer counted
+  int get bodiesSending => _sending.length;
+
   /// Listens on [preferredPort] when it is free, else on any port, on the loopback and the served addresses (every
   /// IPv4 interface without them); returns the port
   Future<int> start() async {

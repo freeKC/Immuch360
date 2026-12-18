@@ -586,13 +586,20 @@ void main() {
       expect(next.status, 200);
       expect(next.body, photoBytes);
       expect(stopwatch.elapsed, lessThan(PhoneShareServer.defaultBodyWaitTimeout));
-      var received = 0;
-      // What the sockets held arrives, then the end of a connection cut before the end of the body
-      await expectLater(
-        responses.first.forEach((chunk) => received += chunk.length),
-        throwsA(anyOf(isA<HttpException>(), isA<SocketException>())),
-      );
-      expect(received, lessThan(_bigSize));
+      // The next body had the turn of the first one cut; the others are cut at their own stall timeout, which a loaded
+      // host may reach after the next body was sent: a client that read again before its own cut got its whole body
+      // (the build host, 7 failures in 200 runs at load 15 to 18)
+      await eventually(() async => server.bodiesSending, (sending) => sending == 0);
+      expect(server.bodiesSending, 0, reason: 'every client that stopped reading is cut');
+      for (final response in responses) {
+        var received = 0;
+        // What the sockets held arrives, then the end of a connection cut before the end of the body
+        await expectLater(
+          response.forEach((chunk) => received += chunk.length),
+          throwsA(anyOf(isA<HttpException>(), isA<SocketException>())),
+        );
+        expect(received, lessThan(_bigSize));
+      }
     });
 
     test('sends at most 8 bodies at once and serves the others after', () async {
