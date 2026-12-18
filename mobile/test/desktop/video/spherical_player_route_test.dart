@@ -1556,6 +1556,36 @@ void main() {
     await close(tester);
   });
 
+  // Tester of issue 26 (release-57/video-viewer.md item 3): Enhance opened in the 360° view, then the view fell to the
+  // flat frame. The log says why the view went flat, when, and what the Enhance group was doing then.
+  testWidgets('a fall to the flat view says why and when, and what the Enhance group was doing', (tester) async {
+    final level = Logger.root.level;
+    Logger.root.level = Level.ALL;
+    addTearDown(() => Logger.root.level = level);
+    final lines = <String>[];
+    final subscription = Logger.root.onRecord
+        .where((record) => record.loggerName == 'SphericalPlayer' && record.message.contains('flat frame ('))
+        .listen((record) => lines.add('${record.level.name} ${record.message}'));
+    addTearDown(subscription.cancel);
+    await pumpLauncher(
+      tester,
+      const SphericalPlayerArgs(url: '/videos/8k.mp4', title: '8k.mp4'),
+      hwdec: 'd3d11va',
+    );
+    channel.counts = () => _second(frames: 10, drawMs: 40);
+    await probe(tester);
+    expect(page(tester).rendering, const SphereRendering.flat(FlatReason.tooSlow));
+    expect(lines, [
+      matches(
+        RegExp(
+          r'^FINE The 360° view shows the flat frame \(tooSlow\) \d+ ms after the open, its first frame shown; '
+          r'the Enhance group (not opened|closed \d+ ms ago)$',
+        ),
+      ),
+    ]);
+    await close(tester);
+  });
+
   testWidgets('a video this system plays flat by design offers no way back to a sphere it never drew', (tester) async {
     await pumpLauncher(
       tester,

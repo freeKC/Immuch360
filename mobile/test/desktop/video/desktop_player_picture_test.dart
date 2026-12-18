@@ -13,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/desktop/video/desktop_player.dart';
 import 'package:immich_mobile/desktop/video/player_resource_options.dart';
 import 'package:immich_mobile/desktop/video/video_picture.dart';
+import 'package:logging/logging.dart';
 import 'package:media_kit/generated/libmpv/bindings.dart' as mpv;
 import 'package:media_kit/media_kit.dart';
 
@@ -164,6 +165,28 @@ void main() {
       expect(native.properties['vf'], 'format=yuv420p');
     },
   );
+
+  // The Windows session of 1 Dec 2026 (store/m2/release-57/video-viewer.md item 8): one window image drawn almost black
+  // about 0.8 s after a 720p video opened with both sharpeners on, while the log had no line between the open and the
+  // switches. What changed, and how long it took, is said at the fine level beside the frame times.
+  test('what the picture changed in mpv and how long it took, in the log at the fine level', () async {
+    final level = Logger.root.level;
+    Logger.root.level = Level.ALL;
+    addTearDown(() => Logger.root.level = level);
+    final lines = <String>[];
+    final subscription = Logger.root.onRecord
+        .where((record) => record.level == Level.FINE && record.message.startsWith('Picture set:'))
+        .listen((record) => lines.add(record.message));
+    addTearDown(subscription.cancel);
+    await player.open('/videos/small.mp4');
+    await player.applyPicture(_driver, PictureContent.flat);
+    await player.applyPicture(_driver, PictureContent.flat);
+    await player.applyPicture(PicturePlan.original, PictureContent.flat);
+    expect(lines, [
+      matches(RegExp(r'^Picture set: scale spline36, vf d3d11vpp=scaling-mode=nvidia:scale=3\.7458, \d+ ms in all$')),
+      matches(RegExp(r'^Picture set: scale bilinear, vf off, \d+ ms in all$')),
+    ]);
+  });
 
   test("another kind of video gets nothing, its own vf left alone", () async {
     const companion = 'http://127.0.0.1:50123/token/video.y4m';

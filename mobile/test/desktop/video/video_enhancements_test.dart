@@ -17,6 +17,7 @@ import 'package:immich_mobile/desktop/video/video_enhancements.dart';
 import 'package:immich_mobile/desktop/video/video_picture.dart';
 import 'package:immich_mobile/desktop/video/video_picture_setting.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
+import 'package:logging/logging.dart';
 
 import '../../unit/presentation/presentation_context.dart';
 
@@ -456,6 +457,37 @@ void main() {
     expect(find.text('Enhance'), findsOneWidget);
     expect(find.text('360°, Spatial 2.5D, AV2 and camera views are not enhanced yet.'), findsOneWidget);
     expect(find.byType(SwitchListTile), findsNothing);
+  });
+
+  // Tester of issue 26 (store/m2/release-57/video-viewer.md item 3): the 360° view fell to the flat frame after Enhance.
+  // The group says when it opened and closed, which the 360° player's line of a fall to flat repeats.
+  testWidgets('the group says when it opened and closed, for the line of a 360° view that falls to flat', (
+    tester,
+  ) async {
+    forgetEnhanceGroupActivity();
+    var now = DateTime(2026, 12, 18, 10);
+    enhanceGroupClock = () => now;
+    addTearDown(() {
+      enhanceGroupClock = DateTime.now;
+      forgetEnhanceGroupActivity();
+    });
+    final level = Logger.root.level;
+    Logger.root.level = Level.ALL;
+    addTearDown(() => Logger.root.level = level);
+    final lines = <String>[];
+    final subscription = Logger.root.onRecord
+        .where((record) => record.loggerName == 'DesktopEnhanceGroup' && record.level == Level.FINE)
+        .listen((record) => lines.add(record.message));
+    addTearDown(subscription.cancel);
+
+    expect(enhanceGroupActivity(), 'the Enhance group not opened');
+    await pumpGroup(tester, view: EnhanceView.notYet);
+    now = now.add(const Duration(milliseconds: 1200));
+    expect(enhanceGroupActivity(), 'the Enhance group open for 1200 ms');
+    await tester.pumpWidget(const SizedBox());
+    now = now.add(const Duration(milliseconds: 300));
+    expect(enhanceGroupActivity(), 'the Enhance group closed 300 ms ago');
+    expect(lines, ['The Enhance group opened (notYet)', 'The Enhance group closed (notYet) after 1200 ms']);
   });
 
   testWidgets('Linux and macOS: the sharper picture switch, one line for the driver upscaling', (tester) async {

@@ -17,6 +17,7 @@ import 'package:immich_mobile/desktop/video/nvidia_app_setting.dart';
 import 'package:immich_mobile/desktop/video/player_pool.dart';
 import 'package:immich_mobile/desktop/video/player_resource_options.dart';
 import 'package:immich_mobile/desktop/video/video_picture.dart';
+import 'package:logging/logging.dart';
 import 'package:native_video_player/native_video_player.dart';
 
 import 'fake_playback_engine.dart';
@@ -108,6 +109,40 @@ void main() {
     async.elapse(MediaKitVideoPlayerController.pictureDelay * 2);
     async.flushMicrotasks();
   }
+
+  // The Windows session of 1 Dec 2026 (store/m2/release-57/video-viewer.md item 8): a dark window image about 0.8 s
+  // after the open. The plan's line says when it came against the load and the first frame, and how long it took.
+  test('the picture line says when it came against the load and the first frame, at the fine level', () {
+    fakeAsync((async) {
+      final level = Logger.root.level;
+      Logger.root.level = Level.ALL;
+      final lines = <String>[];
+      final subscription = Logger.root.onRecord
+          .where((record) => record.level == Level.FINE && record.message.startsWith('Picture: '))
+          .listen((record) => lines.add(record.message));
+      final video = controller();
+      video.setPictureView((width: 1920, height: 1080));
+      unawaited(
+        VideoSource.init(path: '$_bridge/small.mp4', type: VideoSourceType.network).then(video.loadVideoSource),
+      );
+      async.flushMicrotasks();
+      async.elapse(const Duration(seconds: 11));
+      async.flushMicrotasks();
+      unawaited(video.play());
+      video.setPictureView((width: 1600, height: 900));
+      async.elapse(MediaKitVideoPlayerController.pictureDelay * 2);
+      async.flushMicrotasks();
+      // The fake player shows its first frame as the file opens, before the first plan
+      expect(lines, [
+        matches(RegExp(r'^Picture: .*, applied in \d+ ms, \d+ ms after the load \(first frame at \d+ ms\), paused$')),
+        matches(RegExp(r'^Picture: .*, applied in \d+ ms, \d+ ms after the load \(first frame at \d+ ms\), playing$')),
+      ]);
+      unawaited(subscription.cancel());
+      Logger.root.level = level;
+      video.dispose();
+      async.flushMicrotasks();
+    });
+  });
 
   test('a video smaller than the view: the texture at its size on screen with the sharper scaler', () {
     fakeAsync((async) {
