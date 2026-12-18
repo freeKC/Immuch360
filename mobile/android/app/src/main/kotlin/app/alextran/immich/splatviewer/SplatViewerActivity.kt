@@ -33,12 +33,19 @@ private const val TAG = "SplatViewer"
  * WebView to the session's folder, closes on Back and says how it closed. A rotation does not load the page again
  * (configChanges in the manifest). A renderer killed for memory closes the viewer with rendererGone, without taking the
  * app down. Nothing is cached and no JavaScript interface is added.
+ *
+ * With the purpose "light" (lot VQ1) it shows the page of a sending by light instead: the same WebView kept to its
+ * session's folder, full screen with the bars hidden and the screen kept on, the window's brightness raised to full
+ * unless the user turned the switch off, Android System WebView 97 or later (SplatViewerRules.MIN_WEBVIEW_MAJOR_LIGHT);
+ * Back closes it, which ends the sending with the page.
  */
 class SplatViewerActivity : ComponentActivity() {
   companion object {
     private const val EXTRA_URL = "url"
     private const val EXTRA_TITLE = "title"
     private const val EXTRA_VIEWING = "viewing"
+    private const val EXTRA_PURPOSE = "purpose"
+    private const val EXTRA_BRIGHTNESS = "brightness"
 
     /** The viewer on screen, to close it from Flutter; read and written on the main thread */
     var current: SplatViewerActivity? = null
@@ -49,6 +56,12 @@ class SplatViewerActivity : ComponentActivity() {
         .putExtra(EXTRA_URL, url)
         .putExtra(EXTRA_TITLE, title)
         .putExtra(EXTRA_VIEWING, viewing)
+
+    /** The page of a sending by light, [raiseBrightness] for the window's brightness at full */
+    fun lightIntent(context: Context, url: String, title: String, viewing: Long, raiseBrightness: Boolean): Intent =
+      intent(context, url, title, viewing)
+        .putExtra(EXTRA_PURPOSE, SplatViewerRules.PURPOSE_LIGHT)
+        .putExtra(EXTRA_BRIGHTNESS, raiseBrightness)
   }
 
   private var webView: WebView? = null
@@ -72,13 +85,18 @@ class SplatViewerActivity : ComponentActivity() {
       return
     }
     title = intent.getStringExtra(EXTRA_TITLE) ?: ""
+    val purpose = intent.getStringExtra(EXTRA_PURPOSE) ?: ""
     val major = SplatViewerRules.majorOf(WebView.getCurrentWebViewPackage()?.versionName)
-    if (!SplatViewerRules.canShow(major)) {
-      Log.w(TAG, "Android System WebView $major cannot show the splat viewer")
+    if (!SplatViewerRules.canShow(major, purpose)) {
+      Log.w(TAG, "Android System WebView $major cannot show the page ($purpose)")
       finishWith("noWebView")
       return
     }
     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    if (purpose == SplatViewerRules.PURPOSE_LIGHT && intent.getBooleanExtra(EXTRA_BRIGHTNESS, true)) {
+      // The window only, given back when the activity ends: the system's setting is not touched
+      window.attributes = window.attributes.apply { screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_FULL }
+    }
     window.decorView.setBackgroundColor(Color.BLACK)
     WindowCompat.setDecorFitsSystemWindows(window, false)
     WindowInsetsControllerCompat(window, window.decorView).apply {

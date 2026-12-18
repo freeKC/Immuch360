@@ -19,6 +19,11 @@ abstract class SplatViewerApi {
   /// it
   void open(String pageUrl, String title, int viewing);
 
+  /// Shows [pageUrl], the page of a sending by light (lot VQ1), with the light purpose: full screen, bars hidden,
+  /// the screen kept on, the window's brightness raised to full when [raiseBrightness]; it needs Android System
+  /// WebView 97 (the page's CSP keyword 'wasm-unsafe-eval'), else it closes with "noWebView". Back closes it.
+  void openLight(String pageUrl, String title, int viewing, bool raiseBrightness);
+
   /// Closes the viewer when it is open
   void close();
 

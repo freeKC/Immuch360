@@ -11,6 +11,13 @@ object SplatViewerRules {
    */
   const val MIN_WEBVIEW_MAJOR = 91
 
+  /**
+   * The oldest Android System WebView that shows the page of a sending by light: its Content-Security-Policy keyword
+   * 'wasm-unsafe-eval', without which VORQALUX's web sender cannot compile its WebAssembly, came with Chromium 97. The
+   * splat viewer keeps its own floor.
+   */
+  const val MIN_WEBVIEW_MAJOR_LIGHT = 97
+
   /** The folder of the session [pageUrl] is in: the page and everything it loads are under it */
   fun prefixOf(pageUrl: String): String {
     val query = pageUrl.indexOfAny(charArrayOf('?', '#')).let { if (it < 0) pageUrl.length else it }
@@ -30,4 +37,11 @@ object SplatViewerRules {
 
   /** Whether a WebView of [major] can show the page */
   fun canShow(major: Int): Boolean = major >= MIN_WEBVIEW_MAJOR
+
+  /** Whether a WebView of [major] can show the page of [purpose]: "light" for a sending by light, else the splat viewer */
+  fun canShow(major: Int, purpose: String): Boolean =
+    if (purpose == PURPOSE_LIGHT) major >= MIN_WEBVIEW_MAJOR_LIGHT else canShow(major)
+
+  /** The purpose of a sending by light */
+  const val PURPOSE_LIGHT = "light"
 }

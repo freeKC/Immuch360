@@ -55,6 +55,12 @@ class SplatViewerApiImpl(private val context: Context) : SplatViewerApi {
     context.startActivity(intent)
   }
 
+  override fun openLight(pageUrl: String, title: String, viewing: Long, raiseBrightness: Boolean) {
+    val intent = SplatViewerActivity.lightIntent(context, pageUrl, title, viewing, raiseBrightness)
+    if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    context.startActivity(intent)
+  }
+
   override fun close() {
     mainHandler.post { SplatViewerActivity.current?.finishWith("user") }
   }

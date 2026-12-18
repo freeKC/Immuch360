@@ -21,6 +21,7 @@ import 'package:immich_mobile/presentation/actions/lock.action.dart';
 import 'package:immich_mobile/presentation/actions/open_in_browser.action.dart';
 import 'package:immich_mobile/presentation/actions/remove_from_album.action.dart';
 import 'package:immich_mobile/presentation/actions/restore.action.dart';
+import 'package:immich_mobile/presentation/actions/send_by_light.action.dart';
 import 'package:immich_mobile/presentation/actions/set_album_cover.action.dart';
 import 'package:immich_mobile/presentation/actions/set_profile_picture.action.dart';
 import 'package:immich_mobile/presentation/actions/share.action.dart';
@@ -69,6 +70,8 @@ enum ActionButtonType {
   share,
   shareLink,
   cast,
+  // "Send by light" next to "Play on…", on Android phones and tablets of the builds that carry it (lot VQ1)
+  sendByLight,
   setAlbumCover,
   similarPhotos,
   setProfilePicture,
@@ -177,6 +180,9 @@ enum ActionButtonType {
       // Immuch360: "Play on..." (cast.action.dart), which hides itself on a TV and the Quest; an asset on this device only
       // goes to a linked screen from the phone's relay (release 53)
       ActionButtonType.cast => !CurrentPlatform.isDesktop && (context.asset.hasRemote || context.asset.hasLocal),
+      // The computers send by light from their Share menu; the action hides itself where it is not offered (a TV, the
+      // Quest, a store build)
+      ActionButtonType.sendByLight => !CurrentPlatform.isDesktop && (context.asset.isImage || context.asset.isVideo),
       ActionButtonType.slideshow => true,
       // The action decides from the exif and the choices kept on the device: "View as 360°", or "Stop treating as
       // 360°" once chosen. Nothing changes on the server, so it stays in the locked view too.
@@ -270,6 +276,7 @@ enum ActionButtonType {
               },
       ),
       ActionButtonType.cast => const ActionMenuItem(action: CastAction()),
+      ActionButtonType.sendByLight => const ActionMenuItem(action: SendByLightAction()),
       ActionButtonType.viewAs360 => ActionMenuItem(action: ViewAs360Action(source: context.source)),
       ActionButtonType.watchProgress => WatchProgressMenuItems(source: context.source),
       // Guarded, so that the phones and the Quest do not carry the desktop screens

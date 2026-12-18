@@ -1,10 +1,12 @@
 // The splat viewer of the Android phones and tablets (lot SV6 of the splat viewer): SplatViewerActivity, a WebView
 // full screen, opened through pigeon (pigeon/splat_viewer_api.dart). The page talks to the app over HTTP through the
-// media bridge; the activity only says how it closed.
+// media bridge; the activity only says how it closed. The same activity shows the page of a sending by light with its
+// light purpose (openLight, lot VQ1).
 
 import 'dart:async';
 
 import 'package:immich_mobile/domain/models/rate_app.dart';
+import 'package:immich_mobile/domain/services/light_send/light_send_service.dart';
 import 'package:immich_mobile/domain/services/rate_app.service.dart';
 import 'package:immich_mobile/domain/services/splat_viewer_host.dart';
 import 'package:immich_mobile/platform/splat_viewer_api.g.dart';
@@ -13,7 +15,7 @@ import 'package:logging/logging.dart';
 final _log = Logger('SplatViewerActivity');
 
 /// See the top of this file
-class PigeonSplatViewerHost implements SplatViewerHost {
+class PigeonSplatViewerHost implements SplatViewerHost, LightSendHost {
   /// [listen] false leaves the events of the activity to the tests, which call [onActivityClosed]
   PigeonSplatViewerHost({SplatViewerApi? api, bool listen = true}) : _api = api ?? SplatViewerApi() {
     if (listen) {
@@ -65,6 +67,31 @@ class PigeonSplatViewerHost implements SplatViewerHost {
     return ended.future;
   }
 
+  /// The page of a sending by light: the activity with its light purpose (Android System WebView 97 or later, the
+  /// brightness raised when [raiseBrightness]); the rating signals of the viewers are left out
+  @override
+  Future<SplatHostClosed> openLight(Uri pageUrl, {required String title, required bool raiseBrightness}) async {
+    _end(SplatHostClosed.user);
+    final viewing = ++_viewing;
+    final ended = Completer<SplatHostClosed>();
+    _ended = ended;
+    _light = viewing;
+    try {
+      await _api.openLight(pageUrl.toString(), title, viewing, raiseBrightness);
+    } catch (error) {
+      _log.warning('The light page did not open: $error');
+      _end(SplatHostClosed.error);
+    }
+    return ended.future;
+  }
+
+  /// The number of the viewing that shows a page of light, which no rating signal counts
+  int? _light;
+
+  /// Android's WebView gives the page its device pixels: nothing to read
+  @override
+  Future<Map<Object?, Object?>?> displayScale() async => null;
+
   @override
   Future<void> close() async {
     try {
@@ -82,7 +109,9 @@ class PigeonSplatViewerHost implements SplatViewerHost {
       _log.fine('That was the viewing $viewing; the viewing $_viewing goes on');
       return;
     }
-    RateAppSignals.viewingClosed(RateAppViewing.splat, normal: reason == 'user');
+    if (viewing != _light) {
+      RateAppSignals.viewingClosed(RateAppViewing.splat, normal: reason == 'user');
+    }
     _end(switch (reason) {
       'rendererGone' => SplatHostClosed.rendererGone,
       'noWebView' => SplatHostClosed.noWebView,
