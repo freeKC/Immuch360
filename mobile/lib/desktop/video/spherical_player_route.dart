@@ -36,6 +36,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/desktop/video/decoder_measure.dart';
+import 'package:immich_mobile/desktop/video/desktop_enhance_menu.dart';
 import 'package:immich_mobile/desktop/video/desktop_player.dart';
 import 'package:immich_mobile/desktop/video/desktop_stabilization.dart';
 import 'package:immich_mobile/desktop/video/desktop_video_setup.dart';
@@ -1175,6 +1176,10 @@ class DesktopSphericalPlayerPageState extends ConsumerState<DesktopSphericalPlay
   }
 
   void _showFlat(FlatReason reason) {
+    _log.fine(
+      'The 360° view shows the flat frame (${reason.name}) ${_openWatch.elapsedMilliseconds} ms after the open, '
+      '${_ready ? 'its first frame shown' : 'before its first frame'}; ${enhanceGroupActivity()}',
+    );
     _probe.stop();
     _setRendering(SphereRendering.flat(reason));
     // A flat view has no stitched sphere to turn: the button goes

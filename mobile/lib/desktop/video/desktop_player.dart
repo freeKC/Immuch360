@@ -990,20 +990,31 @@ class DesktopPlayer implements PlaybackEngine, PictureEngine {
     if (target.filter != null) {
       await enableDriverLog();
     }
+    final watch = Stopwatch()..start();
+    final changes = <String>[];
     if (controller != null && target.texture != before.texture) {
       final texture = target.texture;
       // A size given to media_kit_video stays until it is given back (its IMMUCH360-NOTE.md, patch 3); given back,
       // the texture follows the video again, capped at maxRenderHeight
       await (texture == null ? controller.setSize() : controller.setSize(width: texture.width, height: texture.height));
+      changes.add('texture ${_sizeText(before.texture)} to ${_sizeText(texture)} in ${watch.elapsedMilliseconds} ms');
     }
     final was = before.mpvOptions(PictureContent.flat);
     for (final MapEntry(:key, :value) in target.mpvOptions(PictureContent.flat).entries) {
       if (was[key] != value) {
         await _set(key, value);
+        changes.add('$key ${value.isEmpty ? 'off' : value}');
       }
     }
     _picture = target;
+    // A new texture or a filter set while the video shows: the line beside the frame times of the log (a frame drawn
+    // dark right after the change, release-57/video-viewer.md item 8)
+    if (changes.isNotEmpty) {
+      _log.fine('Picture set: ${changes.join(', ')}, ${watch.elapsedMilliseconds} ms in all');
+    }
   }
+
+  static String _sizeText(VideoFrameSize? size) => size == null ? "the video's own" : '${size.width} x ${size.height}';
 
   /// mpv gives this player d3d11vpp's VERBOSE lines from now on, among the warnings and errors of every module as
   /// before (driverMsgLevel): the line that says the driver took the vendor's extension is VERBOSE, while the app

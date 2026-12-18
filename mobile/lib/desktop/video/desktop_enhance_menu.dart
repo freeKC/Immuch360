@@ -23,6 +23,9 @@ import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/platform_extensions.dart';
 import 'package:immich_mobile/extensions/theme_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
+import 'package:logging/logging.dart';
+
+final _log = Logger('DesktopEnhanceGroup');
 
 /// What the group is shown for
 enum EnhanceView {
@@ -35,6 +38,39 @@ enum EnhanceView {
 
 /// The width of the group in a menu: room for a state line on two lines at most
 const enhanceGroupWidth = 320.0;
+
+/// The groups shown now, and when the last one opened and closed: for the log of the 360° player, which says what the
+/// menu was doing when its view fell to the flat frame (release-57/video-viewer.md item 3)
+int _groupsOpen = 0;
+DateTime? _groupOpenedAt;
+DateTime? _groupClosedAt;
+
+/// The clock of [enhanceGroupActivity], replaced by the tests
+@visibleForTesting
+DateTime Function() enhanceGroupClock = DateTime.now;
+
+/// Forgets what the groups did, for the tests
+@visibleForTesting
+void forgetEnhanceGroupActivity() {
+  _groupsOpen = 0;
+  _groupOpenedAt = null;
+  _groupClosedAt = null;
+}
+
+/// What the Enhance group did lately, in words for the log: open for how long, closed how long ago, or never opened
+String enhanceGroupActivity() {
+  final now = enhanceGroupClock();
+  String since(DateTime at) => '${now.difference(at).inMilliseconds} ms';
+  final opened = _groupOpenedAt;
+  final closed = _groupClosedAt;
+  if (_groupsOpen > 0 && opened != null) {
+    return 'the Enhance group open for ${since(opened)}';
+  }
+  if (closed != null) {
+    return 'the Enhance group closed ${since(closed)} ago';
+  }
+  return 'the Enhance group not opened';
+}
 
 /// Whether the group is offered here: a computer, outside its remote control layout
 bool enhanceGroupOffered({required bool tv}) => CurrentPlatform.isDesktop && !tv;
@@ -162,6 +198,9 @@ class _DesktopEnhanceGroupState extends State<DesktopEnhanceGroup> {
   @override
   void initState() {
     super.initState();
+    _groupsOpen++;
+    _groupOpenedAt = enhanceGroupClock();
+    _log.fine('The Enhance group opened (${widget.view.name})');
     for (final source in _sources) {
       source.addListener(_changed);
     }
@@ -206,6 +245,15 @@ class _DesktopEnhanceGroupState extends State<DesktopEnhanceGroup> {
 
   @override
   void dispose() {
+    if (_groupsOpen > 0) {
+      _groupsOpen--;
+    }
+    _groupClosedAt = enhanceGroupClock();
+    final opened = _groupOpenedAt;
+    _log.fine(
+      'The Enhance group closed (${widget.view.name})'
+      '${opened == null ? '' : ' after ${_groupClosedAt!.difference(opened).inMilliseconds} ms'}',
+    );
     for (final source in _sources) {
       source.removeListener(_changed);
     }

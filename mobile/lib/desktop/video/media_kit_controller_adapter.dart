@@ -421,10 +421,18 @@ class MediaKitVideoPlayerController with ChangeNotifier implements NativeVideoPl
             !engine.playing.value &&
             !engine.completed.value &&
             _status == PlaybackStatus.paused;
+        final applying = Stopwatch()..start();
         if (!await _onEngine(engine, () => pictureEngine.applyPicture(plan, content))) {
           return;
         }
-        _log.fine('Picture: $plan');
+        // When the new texture and filter came, against the open and the first frame (the dark frame of the Windows
+        // session of 1 Dec 2026, release-57/video-viewer.md item 8)
+        final firstFrame = _firstFrameMs;
+        _log.fine(
+          'Picture: $plan, applied in ${applying.elapsedMilliseconds} ms, ${_loadWatch.elapsedMilliseconds} ms after '
+          'the load (${firstFrame == null ? 'before the first frame' : 'first frame at $firstFrame ms'}), '
+          '${engine.playing.value ? 'playing' : 'paused'}${redraw ? ', the paused frame drawn again' : ''}',
+        );
         if (redraw && !_disposed && generation == _generation && identical(_engine, engine)) {
           await _onEngine(engine, () => engine.seek(engine.position.value));
         }
@@ -523,6 +531,9 @@ class MediaKitVideoPlayerController with ChangeNotifier implements NativeVideoPl
 
   /// From the load to the first frame, and from a seek to the frame after it: the times the log gives
   final _loadWatch = Stopwatch();
+
+  /// When the first frame of the video loaded now came, in [_loadWatch]'s time; null before it
+  int? _firstFrameMs;
   Stopwatch? _seekWatch;
 
   /// Changed by every load and stop: what an older one started is not taken for the current video
@@ -579,6 +590,7 @@ class MediaKitVideoPlayerController with ChangeNotifier implements NativeVideoPl
     _loadWatch
       ..reset()
       ..start();
+    _firstFrameMs = null;
     _seekWatch = null;
     final generation = ++_generation;
     _letGo(_resource);
@@ -1179,6 +1191,7 @@ class MediaKitVideoPlayerController with ChangeNotifier implements NativeVideoPl
         }
         if (!_restarted && !_unloaded) {
           _log.fine('The first frame ${_loadWatch.elapsedMilliseconds} ms after the load');
+          _firstFrameMs = _loadWatch.elapsedMilliseconds;
           _restarted = true;
           _readyTimer?.cancel();
           _readyTimer = Timer(readyWithoutSize, () => _announceReady(force: true));
