@@ -434,7 +434,10 @@ void main() {
     players.made.single.load(const Duration(seconds: 60));
     await tester.pump();
     expect(shown, findsOneWidget, reason: 'the frame mpv drew still has to reach the window');
-    await tester.pump(DesktopSphericalPlayerPageState.stillAfterFirstFrame);
+    // 150 ms after the first frame, not before (renderer C's frame on its way to the window)
+    await tester.pump(const Duration(milliseconds: 149));
+    expect(shown, findsOneWidget, reason: 'held 150 ms after the first frame');
+    await tester.pump(const Duration(milliseconds: 1));
     await tester.pump();
     expect(shown, findsNothing);
     expect(page(tester).still, isNull);
