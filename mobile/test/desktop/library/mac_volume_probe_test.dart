@@ -98,6 +98,33 @@ void main() {
       expect(linked.volumeKey, 'mnt-/');
     });
 
+    test('a share is a network volume, rescanned now and then rather than watched, under the name it had', () {
+      final mac = _FakeMac()
+        ..mount('/Volumes/photos', fsType: 'smbfs', local: false, uuid: _uuid)
+        ..mount('/Volumes/nas', fsType: 'nfs', local: false)
+        ..mount('/Volumes/old', fsType: 'afpfs', local: false)
+        ..mount('/Volumes/cloud', fsType: 'webdav', local: false)
+        ..mount('/Users/me/nas', fsType: 'nfs', local: false)
+        ..mount('/Volumes/Card', uuid: _uuid);
+      for (final path in [
+        '/Volumes/photos/2024',
+        '/Volumes/nas/DCIM',
+        '/Volumes/old',
+        '/Volumes/cloud/Photos',
+        '/Users/me/nas/2024',
+      ]) {
+        final identity = mac.probe.identify(path)!;
+        final before = const MountPathVolumeProbe().identify(path)!;
+        expect(identity.isNetwork, isTrue, reason: path);
+        // The ids of its files do not change
+        expect(identity.rootId(caseFold: true), before.rootId(caseFold: true), reason: path);
+        expect(identity.former, isNull, reason: path);
+      }
+      for (final path in ['/Users/me/Pictures', '/Volumes/Card/DCIM']) {
+        expect(mac.probe.identify(path)!.isNetwork, isFalse, reason: path);
+      }
+    });
+
     test('a drive renamed, or mounted elsewhere, is found again by its UUID', () {
       final dir = Directory.systemTemp.createTempSync('mac_volume_probe_test_');
       addTearDown(() => dir.deleteSync(recursive: true));
@@ -205,6 +232,16 @@ void main() {
       expect(root.id, 'uuid-$_uuid:/photos');
       expect(root.volumeKey, 'uuid-$_uuid');
       expect(library.holdsFolder(p.posix.join(card, 'Photos', '2024')), isTrue);
+    });
+
+    test('a folder of a share is added as a network folder', () {
+      final share = p.posix.join(dir.path, 'Volumes', 'photos');
+      Directory(p.posix.join(share, '2024')).createSync(recursive: true);
+      final mac = _FakeMac()..mount(share, fsType: 'smbfs', local: false);
+      final library = FolderLibrary(p.posix.join(dir.path, 'share.sqlite'), probe: mac.probe, rules: rules);
+      addTearDown(library.close);
+      expect(library.addRoot(p.posix.join(share, '2024')).isNetwork, isTrue);
+      expect(library.roots().single.isNetwork, isTrue);
     });
 
     test('a folder added by UUID keeps that name when its drive gets back the name of a root of that build', () {
