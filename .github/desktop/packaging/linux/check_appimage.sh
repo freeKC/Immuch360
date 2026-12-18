@@ -140,7 +140,7 @@ stack_versions "$family"
 (cd "$work" && "$appimage" --appimage-extract >/dev/null)
 root="$work/squashfs-root"
 for file in AppRun .DirIcon com.aprogsys.immuch360.desktop com.aprogsys.immuch360.png fallback/xdg-user-dir \
-  immuch360/immuch360 immuch360/lib/libsmb2.so immuch360/lib/libimmuch_sbs_codec.so \
+  immuch360/immuch360 immuch360/lib/libsmb2.so immuch360/lib/libimmuch_sbs_codec.so immuch360/lib/libvorqalux_rx.so \
   usr/share/applications/com.aprogsys.immuch360.desktop usr/share/metainfo/com.aprogsys.immuch360.appdata.xml \
   usr/share/mime/packages/com.aprogsys.immuch360.xml usr/share/icons/hicolor/256x256/apps/com.aprogsys.immuch360.png \
   usr/share/doc/immuch360/copyright usr/share/licenses/immuch360/LICENSE \

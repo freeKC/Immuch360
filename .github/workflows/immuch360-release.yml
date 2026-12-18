@@ -93,6 +93,24 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # The light transfer (VORQALUX, mobile/packages/immuch_vorqalux) ships in the APKs published on GitHub only, never
+      # in the App Bundle of Google Play nor in the Quest APK of the Meta Horizon Store (decision of 17 December 2026,
+      # until VORQALUX answers on the RaptorQ IPR disclosures): its sources, a submodule pinned to a tag, fetched alone,
+      # without credentials, and the stripped libraries an earlier run built from the same pin, toolchain and recipe
+      - name: Sources of the light transfer
+        id: light_link
+        run: |
+          git -c core.autocrlf=false submodule update --init --depth 1 mobile/packages/immuch_vorqalux/third_party/vorqalux
+          pin=$(git rev-parse HEAD:mobile/packages/immuch_vorqalux/third_party/vorqalux)
+          channel=$(sed -n 's/^channel = "\([^"]*\)".*/\1/p' native/crates/native_core_ffi/rust-toolchain.toml)
+          echo "key=vorqalux-rx-android-$pin-$channel" >> "$GITHUB_OUTPUT"
+
+      - name: Libraries of the light transfer from an earlier run
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/immuch-vorqalux
+          key: ${{ steps.light_link.outputs.key }}-${{ hashFiles('mobile/packages/immuch_vorqalux/lib/src/vorqalux_build.dart') }}
+
       - name: Install mise
         uses: jdx/mise-action@v2
         with:
@@ -157,10 +175,15 @@ jobs:
           # "Symbols and mappings" keeps them
           maps="$RUNNER_TEMP/mappings"
           mkdir -p "$maps"
-          mise exec -- flutter build apk --release --flavor phone $BUILD_NUMBER
+          # The APKs published on GitHub with the light transfer (light_link_switch.py: the build hook's switch, and the
+          # define the build reads), the App Bundle of Google Play and the Quest APK without it
+          python3 "$GITHUB_WORKSPACE/.github/desktop/light_link_switch.py" on
+          light=--dart-define=IMMUCH360_LIGHT_LINK=true
+          mise exec -- flutter build apk --release --flavor phone $BUILD_NUMBER $light
           cp build/app/outputs/mapping/phoneRelease/mapping.txt "$maps/phone-universal.txt"
-          mise exec -- flutter build apk --release --flavor phone --split-per-abi --target-platform android-arm,android-arm64,android-x64 $BUILD_NUMBER
+          mise exec -- flutter build apk --release --flavor phone --split-per-abi --target-platform android-arm,android-arm64,android-x64 $BUILD_NUMBER $light
           cp build/app/outputs/mapping/phoneRelease/mapping.txt "$maps/phone-split.txt"
+          python3 "$GITHUB_WORKSPACE/.github/desktop/light_link_switch.py" off
           mise exec -- flutter build appbundle --release --flavor phone $BUILD_NUMBER
           cp build/app/outputs/mapping/phoneRelease/mapping.txt "$maps/phone-bundle.txt"
           mise exec -- flutter build apk --release --flavor quest --target-platform android-arm64 --android-project-arg arm64only=true $BUILD_NUMBER
@@ -175,6 +198,33 @@ jobs:
           python3 .github/desktop/check_android_manifest.py \
             mobile/build/app/intermediates/merged_manifest/phoneRelease/processPhoneReleaseMainManifest/AndroidManifest.xml \
             mobile/build/app/intermediates/merged_manifest/questRelease/processQuestReleaseMainManifest/AndroidManifest.xml
+
+      # The light transfer both ways, on the very files: the GitHub APKs hold libvorqalux_rx.so of each ABI and the
+      # compiled Dart that carries it; the App Bundle of Google Play and the Quest APK hold neither. The library's entries
+      # are listed with their sizes in the APKs (stored or compressed), the growth it brings
+      - name: The light transfer in the GitHub APKs only
+        working-directory: mobile/build/app/outputs
+        run: |
+          switch="$GITHUB_WORKSPACE/.github/desktop/light_link_switch.py"
+          python3 "$switch" check --expect on flutter-apk/app-phone-release.apk flutter-apk/app-*-phone-release.apk
+          python3 "$switch" check --expect off bundle/phoneRelease/app-phone-release.aab flutter-apk/app-quest-release.apk
+          for apk in flutter-apk/app-phone-release.apk flutter-apk/app-*-phone-release.apk; do
+            echo "$apk:"
+            unzip -lv "$apk" | grep -E 'lib/[^/]+/(libvorqalux_rx|libapp)\.so$'
+          done
+          echo "App Bundle and Quest APK, files of the library: $(unzip -l bundle/phoneRelease/app-phone-release.aab | grep -c libvorqalux_rx || true) and $(unzip -l flutter-apk/app-quest-release.apk | grep -c libvorqalux_rx || true)"
+
+      # The camera stays optional: no feature of the phone APK is required, so that Google Play keeps offering the app
+      # to the TVs and to the devices without a camera (AndroidManifest.xml declares them required="false")
+      - name: No camera feature required in the phone APK
+        run: |
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging mobile/build/app/outputs/flutter-apk/app-phone-release.apk > "$RUNNER_TEMP/badging.txt"
+          # aapt indents them under feature-group: "  uses-feature-not-required: name='android.hardware.camera'"
+          grep -E '^\s*uses-(implied-)?feature' "$RUNNER_TEMP/badging.txt"
+          if grep -E "^\s*uses-feature: name='android\.hardware\.camera" "$RUNNER_TEMP/badging.txt"; then
+            echo "::error::a camera feature is required by the phone APK"
+            exit 1
+          fi
 
       - name: 16 KB page size check
         # Google Play refuses an app targeting Android 15 or later when a 64 bit native library has LOAD segments

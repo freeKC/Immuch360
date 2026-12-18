@@ -483,7 +483,8 @@ jobs:
             integration_test/desktop_share_test.dart integration_test/desktop_spherical_linux_test.dart \
             integration_test/desktop_opened_files_test.dart \
             packages/flutter_secure_storage_windows \
-            packages/immuch_sbs_codec packages/immuch_head_tracker/lib packages/immuch_head_tracker/hook
+            packages/immuch_sbs_codec packages/immuch_head_tracker/lib packages/immuch_head_tracker/hook \
+            packages/immuch_vorqalux/lib packages/immuch_vorqalux/hook test/light_link
 
       # The Rust JPEG codec of the AI features (mobile/packages/immuch_sbs_codec), in release as its build hook makes
       # it: round trip, ICC profile, quality, subsampling, segments, a panic turned into a status, the C functions.
@@ -782,6 +783,25 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+      # The light transfer (VORQALUX, mobile/packages/immuch_vorqalux) ships in the builds published on GitHub, which every
+      # desktop build is: its sources (a submodule pinned to a tag, fetched alone, without credentials, its line endings
+      # as they are), the switch (light_link_switch.py: the pubspec's user-define for the build hook, LIGHT_LINK_DEFINE
+      # for the build), and the stripped libraries an earlier run built from the same pin, toolchain and recipe
+      - name: Light transfer on
+        id: light_link
+        run: |
+          git -c core.autocrlf=false submodule update --init --depth 1 mobile/packages/immuch_vorqalux/third_party/vorqalux
+          python3 .github/desktop/light_link_switch.py on
+          pin=$(git rev-parse HEAD:mobile/packages/immuch_vorqalux/third_party/vorqalux)
+          channel=$(sed -n 's/^channel = "\([^"]*\)".*/\1/p' native/crates/native_core_ffi/rust-toolchain.toml)
+          echo "key=vorqalux-rx-${{ runner.os }}-$pin-$channel" >> "$GITHUB_OUTPUT"
+
+      - name: Libraries of the light transfer from an earlier run
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/immuch-vorqalux
+          key: ${{ steps.light_link.outputs.key }}-${{ hashFiles('mobile/packages/immuch_vorqalux/lib/src/vorqalux_build.dart') }}
+
       # The label reaches the app as IMMUCH360_DESKTOP_LABEL, for the version line of its About box (the three systems,
       # mobile/lib/utils/app_version_label.dart), the same text as `immuch360 --version`
       - name: Build
@@ -793,7 +813,7 @@ jobs:
         run: |
           mise exec -- flutter pub get --enforce-lockfile
           mise exec -- flutter build linux --release -t lib/main_desktop.dart --build-number "$BUILD_NUMBER" \
-            --dart-define=IMMUCH360_DESKTOP_LABEL="$LABEL"
+            --dart-define=IMMUCH360_DESKTOP_LABEL="$LABEL" $LIGHT_LINK_DEFINE
 
       # nFPM, one static program pinned by its version and its SHA-256, makes both packages from one description; the
       # libraries the ELF files of the bundle link are listed first, for the dependencies the packages declare
@@ -902,6 +922,30 @@ jobs:
             echo "::error::the head tracker links a camera library"
             exit 1
           fi
+
+      # The light transfer in the bundle and both packages: its library, and the compiled Dart that carries it
+      - name: The light transfer in the bundle and the packages
+        run: |
+          python3 .github/desktop/light_link_switch.py check --expect on mobile/build/linux/x64/release/bundle
+          lib=mobile/build/linux/x64/release/bundle/lib/libvorqalux_rx.so
+          grep -qxF ./opt/immuch360/lib/libvorqalux_rx.so "$RUNNER_TEMP/deb.txt" || { echo "::error::no libvorqalux_rx.so in the .deb"; exit 1; }
+          grep -qxF /opt/immuch360/lib/libvorqalux_rx.so "$RUNNER_TEMP/rpm.txt" || { echo "::error::no libvorqalux_rx.so in the .rpm"; exit 1; }
+          objdump -p "$lib" | awk '/NEEDED|RUNPATH/'
+          echo "libvorqalux_rx.so: $(stat -c %s "$lib") bytes, sha256 $(sha256sum "$lib" | cut -c1-64)"
+
+      # The receiving core through dart:ffi on the library of this build's hook: VORQALUX's send_states example, built
+      # at the pin, writes the states of a 20 KiB file, a 1 MiB file and a sealed settings file, which the test hands
+      # to a receiver, also with one state in ten dropped (test/light_link/light_link_states_test.dart); the sources of
+      # VORQALUX stay as the pin has them
+      - name: The light transfer rebuilds files from the states of VORQALUX
+        working-directory: mobile
+        run: |
+          channel=$(sed -n 's/^channel = "\([^"]*\)".*/\1/p' ../native/crates/native_core_ffi/rust-toolchain.toml)
+          examples="$RUNNER_TEMP/vorqalux-examples"
+          (cd packages/immuch_vorqalux/third_party/vorqalux && CARGO_TARGET_DIR="$examples" CARGO_PROFILE_RELEASE_DEBUG=false \
+            mise exec -- rustup run "$channel" cargo build --locked --release -p vorqalux-tx --example send_states)
+          IMMUCH360_VQ_SEND_STATES="$examples/release/examples/send_states" IMMUCH360_REQUIRE_LIGHT_LINK=1 \
+            mise exec -- flutter test test/light_link/light_link_states_test.dart --reporter expanded $LIGHT_LINK_DEFINE
 
       # The AppImage (issue 22, release 52): the bundle staged as for the packages, laid out as an AppDir whose AppRun
       # looks for the libraries of the system before the start and says which packages to install, with the command
@@ -1898,6 +1942,25 @@ jobs:
           IMMUCH360_SPLAT_SCENE_PROBE: ${{ steps.fake_sd_cli.outputs.scene }}
         run: flutter test test/desktop
 
+      # The light transfer (VORQALUX, mobile/packages/immuch_vorqalux) ships in the builds published on GitHub, which every
+      # desktop build is: its sources (a submodule pinned to a tag, fetched alone, without credentials, its line endings
+      # as they are), the switch (light_link_switch.py: the pubspec's user-define for the build hook, LIGHT_LINK_DEFINE
+      # for the build), and the stripped libraries an earlier run built from the same pin, toolchain and recipe
+      - name: Light transfer on
+        id: light_link
+        run: |
+          git -c core.autocrlf=false submodule update --init --depth 1 mobile/packages/immuch_vorqalux/third_party/vorqalux
+          python .github/desktop/light_link_switch.py on
+          pin=$(git rev-parse HEAD:mobile/packages/immuch_vorqalux/third_party/vorqalux)
+          channel=$(sed -n 's/^channel = "\([^"]*\)".*/\1/p' native/crates/native_core_ffi/rust-toolchain.toml)
+          echo "key=vorqalux-rx-${{ runner.os }}-$pin-$channel" >> "$GITHUB_OUTPUT"
+
+      - name: Libraries of the light transfer from an earlier run
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/immuch-vorqalux
+          key: ${{ steps.light_link.outputs.key }}-${{ hashFiles('mobile/packages/immuch_vorqalux/lib/src/vorqalux_build.dart') }}
+
       - name: Build
         working-directory: mobile
         env:
@@ -1905,7 +1968,7 @@ jobs:
           LABEL: ${{ needs.codegen.outputs.label }}
         run: >-
           flutter build windows --release -t lib/main_desktop.dart --build-number "$BUILD_NUMBER"
-          --dart-define=IMMUCH360_DESKTOP_LABEL="$LABEL"
+          --dart-define=IMMUCH360_DESKTOP_LABEL="$LABEL" $LIGHT_LINK_DEFINE
 
       # The Release folder plus the Visual C++ runtime, without dartjni.dll, each DLL import checked against what a
       # clean Windows has, and the file version of the executable checked; the debug symbols, if the build made any,
@@ -1922,6 +1985,28 @@ jobs:
             --zip "$zip" --symbols dist/symbols --file-version "$FILE_VERSION" --info "version=$LABEL" \
             --info "file version=$FILE_VERSION" --info "commit=$GITHUB_SHA" --info "built by=$RUN_URL"
           echo "zip=$zip" >> "$GITHUB_OUTPUT"
+
+      # The light transfer in the ZIP as a user unzips it: vorqalux_rx.dll, whose imports windows_bundle.py checked with
+      # the others, and the compiled Dart that carries it
+      - name: The light transfer in the ZIP
+        run: |
+          python .github/desktop/light_link_switch.py check --expect on "${{ steps.bundle.outputs.zip }}"
+          dll=mobile/build/windows/x64/runner/Release/vorqalux_rx.dll
+          echo "vorqalux_rx.dll: $(stat -c %s "$dll") bytes, sha256 $(sha256sum "$dll" | cut -c1-64)"
+
+      # The receiving core through dart:ffi on the library of this build's hook: VORQALUX's send_states example, built
+      # at the pin, writes the states of a 20 KiB file, a 1 MiB file and a sealed settings file, which the test hands
+      # to a receiver, also with one state in ten dropped (test/light_link/light_link_states_test.dart); the sources of
+      # VORQALUX stay as the pin has them
+      - name: The light transfer rebuilds files from the states of VORQALUX
+        working-directory: mobile
+        run: |
+          channel=$(sed -n 's/^channel = "\([^"]*\)".*/\1/p' ../native/crates/native_core_ffi/rust-toolchain.toml)
+          examples="$RUNNER_TEMP/vorqalux-examples"
+          (cd packages/immuch_vorqalux/third_party/vorqalux && CARGO_TARGET_DIR="$examples" CARGO_PROFILE_RELEASE_DEBUG=false \
+            rustup run "$channel" cargo build --locked --release -p vorqalux-tx --example send_states)
+          IMMUCH360_VQ_SEND_STATES="$examples/release/examples/send_states.exe" IMMUCH360_REQUIRE_LIGHT_LINK=1 \
+            flutter test test/light_link/light_link_states_test.dart --reporter expanded $LIGHT_LINK_DEFINE
 
       # libsmb2 (dart_smb2, LGPL-2.1-or-later) in the ZIP as a user unzips it: the DLL, its notice and licence texts in
       # licenses/libsmb2, and the assets of the package with the archive of its sources, byte for byte the asset packed
@@ -2462,6 +2547,25 @@ jobs:
         working-directory: mobile/packages/immuch_sbs_codec/rust
         run: mise exec -- cargo test --release
 
+      # The light transfer (VORQALUX, mobile/packages/immuch_vorqalux) ships in the builds published on GitHub, which every
+      # desktop build is: its sources (a submodule pinned to a tag, fetched alone, without credentials, its line endings
+      # as they are), the switch (light_link_switch.py: the pubspec's user-define for the build hook, LIGHT_LINK_DEFINE
+      # for the build), and the stripped libraries an earlier run built from the same pin, toolchain and recipe
+      - name: Light transfer on
+        id: light_link
+        run: |
+          git -c core.autocrlf=false submodule update --init --depth 1 mobile/packages/immuch_vorqalux/third_party/vorqalux
+          python3 .github/desktop/light_link_switch.py on
+          pin=$(git rev-parse HEAD:mobile/packages/immuch_vorqalux/third_party/vorqalux)
+          channel=$(sed -n 's/^channel = "\([^"]*\)".*/\1/p' native/crates/native_core_ffi/rust-toolchain.toml)
+          echo "key=vorqalux-rx-${{ runner.os }}-$pin-$channel" >> "$GITHUB_OUTPUT"
+
+      - name: Libraries of the light transfer from an earlier run
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/immuch-vorqalux
+          key: ${{ steps.light_link.outputs.key }}-${{ hashFiles('mobile/packages/immuch_vorqalux/lib/src/vorqalux_build.dart') }}
+
       - name: Build without signing
         working-directory: mobile
         env:
@@ -2471,7 +2575,7 @@ jobs:
           tar -xf generated-dart.tar && rm generated-dart.tar
           mise exec -- flutter pub get --enforce-lockfile
           mise exec -- flutter build macos --release -t lib/main_desktop.dart --build-number "$BUILD_NUMBER" \
-            --dart-define=IMMUCH360_DESKTOP_LABEL="$LABEL"
+            --dart-define=IMMUCH360_DESKTOP_LABEL="$LABEL" $LIGHT_LINK_DEFINE
 
       # The app as Flutter builds it: universal, signed for the computer that runs it only ("Sign to Run Locally", no
       # Apple certificate) and not notarized, so macOS asks for a confirmation at the first start. Zipped with ditto,
@@ -2494,6 +2598,28 @@ jobs:
           # (make_tiny_vosr.py), every graph opened with Core ML, the picture the processor gives
           IMMUCH360_ORT_LIB="$ort/libonnxruntime.1.31.0.dylib" IMMUCH360_ORT_COREML=1 \
             mise exec -- flutter test test/desktop/ai/enhance/natural_ort_test.dart --reporter expanded
+
+      # The light transfer in the app: the framework of the library in both slices, and the compiled Dart that carries it
+      - name: The light transfer in the app
+        run: |
+          app="mobile/build/macos/Build/Products/Release/Immuch360 Desktop.app"
+          python3 .github/desktop/light_link_switch.py check --expect on "$app"
+          lib="$app/Contents/Frameworks/vorqalux_rx.framework/vorqalux_rx"
+          echo "vorqalux_rx: $(lipo -archs "$lib"), $(stat -L -f %z "$lib") bytes"
+
+      # The receiving core through dart:ffi on the library of this build's hook: VORQALUX's send_states example, built
+      # at the pin, writes the states of a 20 KiB file, a 1 MiB file and a sealed settings file, which the test hands
+      # to a receiver, also with one state in ten dropped (test/light_link/light_link_states_test.dart); the sources of
+      # VORQALUX stay as the pin has them
+      - name: The light transfer rebuilds files from the states of VORQALUX
+        working-directory: mobile
+        run: |
+          channel=$(sed -n 's/^channel = "\([^"]*\)".*/\1/p' ../native/crates/native_core_ffi/rust-toolchain.toml)
+          examples="$RUNNER_TEMP/vorqalux-examples"
+          (cd packages/immuch_vorqalux/third_party/vorqalux && CARGO_TARGET_DIR="$examples" CARGO_PROFILE_RELEASE_DEBUG=false \
+            mise exec -- rustup run "$channel" cargo build --locked --release -p vorqalux-tx --example send_states)
+          IMMUCH360_VQ_SEND_STATES="$examples/release/examples/send_states" IMMUCH360_REQUIRE_LIGHT_LINK=1 \
+            mise exec -- flutter test test/light_link/light_link_states_test.dart --reporter expanded $LIGHT_LINK_DEFINE
 
       - name: ZIP and DMG
         id: app
