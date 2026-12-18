@@ -718,12 +718,17 @@ void main() {
       segmentSeconds: 1,
     );
 
+    // Three jobs of the real engine on 100 frames each, all on the processor, so the time they take grows with the
+    // load of the host: on the build host 15 s alone, 27 s (31 s at most) with seven others at once at a load of 10 to
+    // 16, 98 s (133 s at most) at a load of 40 to 60, past the 30 s a test has by default and the 60 s each stage had.
+    // The stages and the test have 4 minutes; a job that never ends still fails it
+    const jobsTime = Duration(minutes: 4);
     test('made through the queue, paused after its first segment and resumed: the bytes of a whole job', () async {
       engine = real();
       final notifier = queue();
       final wholeFolder = Directory(p.join(root.path, 'w'))..createSync();
       final whole = addVideos(notifier, [video('whole.mp4', folder: wholeFolder.path)]);
-      await until((state) => state.byId(whole.single)!.state.isEnded, within: const Duration(seconds: 60));
+      await until((state) => state.byId(whole.single)!.state.isEnded, within: jobsTime);
       expect(job(whole.single).state, ConversionState.done, reason: '${job(whole.single).message}');
       final wholeBytes = File(job(whole.single).writtenPath!).readAsStringSync();
       expect(job(whole.single).videoDone?.frames, 100);
@@ -740,7 +745,7 @@ void main() {
           notifier.pause(id);
         }
       });
-      await until((state) => state.byId(id)!.state.isEnded, within: const Duration(seconds: 60));
+      await until((state) => state.byId(id)!.state.isEnded, within: jobsTime);
       subscription.close();
       expect(job(id).state, ConversionState.paused, reason: '${job(id).message}');
       final work = Directory(videoWorkFolderIn(videos, 'job1'));
@@ -748,7 +753,7 @@ void main() {
       expect(File(p.join(root.path, 'logs', 'video3d-job1.log')).existsSync(), isTrue);
 
       notifier.retry(id);
-      await until((state) => state.byId(id)!.state.isEnded, within: const Duration(seconds: 60));
+      await until((state) => state.byId(id)!.state.isEnded, within: jobsTime);
       expect(job(id).state, ConversionState.done, reason: '${job(id).message}');
       final decoder = runner.calls.firstWhere((call) => call.contains('-stats_enc_pre'));
       expect(decoder, contains('-ss'), reason: 'resumed, not started again');
@@ -762,7 +767,7 @@ void main() {
       expect(log, contains('saved as ${made.path}'));
       expect(log, contains('timings of this run'));
       expect(await store.read(), isEmpty);
-    });
+    }, timeout: const Timeout(jobsTime));
 
     test('a job that ends well forgets the logs of jobs older than 30 days, not the recent ones', () async {
       engine = real();
