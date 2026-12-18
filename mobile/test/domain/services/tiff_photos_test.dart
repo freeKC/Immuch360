@@ -176,6 +176,34 @@ void main() {
       expect(TiffBudget.large.maxConcurrentDecodes, 2);
     });
 
+    test('a TV that is not low on memory and whose GL takes 8192 pixels decodes up to 8192 in its viewers', () {
+      const gigabyte = 1 << 30;
+      TiffBudget of({required bool tv, bool lowRam = false, int? memory, int? texture}) => TiffBudget.forDevice(
+        isTelevision: tv,
+        isLowRamDevice: lowRam,
+        totalMemoryBytes: memory,
+        maxTextureSize: texture,
+      );
+      expect(of(tv: true, memory: 4 * gigabyte, texture: 8192), TiffBudget.television);
+      expect(of(tv: true, memory: 8 * gigabyte, texture: 16384), TiffBudget.television);
+      expect(TiffBudget.television.maxViewerSide, 8192);
+      // The rest of the budget of a TV stays the small one
+      expect(TiffBudget.television.maxFileBytes, TiffBudget.small.maxFileBytes);
+      expect(TiffBudget.television.maxDecodedBytes, TiffBudget.small.maxDecodedBytes);
+      expect(TiffBudget.television.maxConcurrentDecodes, 1);
+      // A GL of 4096 pixels, or one not read: 4096 as before
+      expect(of(tv: true, memory: 8 * gigabyte, texture: 4096), TiffBudget.small);
+      expect(of(tv: true, memory: 8 * gigabyte), TiffBudget.small);
+      // A TV low on memory stays small whatever its GL takes
+      expect(of(tv: true, lowRam: true, memory: 2 * gigabyte, texture: 8192), TiffBudget.small);
+      expect(of(tv: true, lowRam: true, memory: 8 * gigabyte, texture: 16384), TiffBudget.small);
+      expect(of(tv: true, memory: 2 * gigabyte, texture: 8192), TiffBudget.small);
+      // The phones and the Quest keep their budgets
+      expect(of(tv: false, memory: 4 * gigabyte, texture: 8192), TiffBudget.medium);
+      expect(of(tv: false, memory: (7.3 * gigabyte).round(), texture: 4096), TiffBudget.large);
+      expect(of(tv: false, memory: 2 * gigabyte, texture: 16384), TiffBudget.small);
+    });
+
     test('reads the memory of the device as Linux and Android tell it', () async {
       final folder = Directory.systemTemp.createTempSync('meminfo_');
       addTearDown(() => folder.deleteSync(recursive: true));

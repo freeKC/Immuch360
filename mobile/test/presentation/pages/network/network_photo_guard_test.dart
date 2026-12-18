@@ -188,41 +188,88 @@ void main() {
     await endRealIo(tester);
   });
 
+  /// The width of the image [image] gives, or the error it ends with, through the real bridge and decoders
+  Future<Object?> resolveWidth(WidgetTester tester, ImageProvider image) async {
+    final done = Completer<Object?>();
+    final stream = image.resolve(ImageConfiguration.empty);
+    final listener = ImageStreamListener(
+      (info, _) {
+        if (!done.isCompleted) {
+          done.complete(info.image.width);
+        }
+        info.dispose();
+      },
+      onError: (error, _) {
+        if (!done.isCompleted) {
+          done.complete(error);
+        }
+      },
+    );
+    stream.addListener(listener);
+    await pumpRealIo(tester, () => done.isCompleted);
+    stream.removeListener(listener);
+    return done.isCompleted ? await done.future : null;
+  }
+
   testWidgets('the 360° view decodes a HEIC natively within 8191 x 4095, 4095 x 2047 on a TV of little memory', (
     tester,
   ) async {
     share.files['/pano.heic'] = heic;
-    Future<Object?> resolve(ImageProvider image) async {
-      final done = Completer<Object?>();
-      final stream = image.resolve(ImageConfiguration.empty);
-      final listener = ImageStreamListener(
-        (info, _) {
-          if (!done.isCompleted) {
-            done.complete(info.image.width);
-          }
-          info.dispose();
-        },
-        onError: (error, _) {
-          if (!done.isCompleted) {
-            done.complete(error);
-          }
-        },
-      );
-      stream.addListener(listener);
-      await pumpRealIo(tester, () => done.isCompleted);
-      stream.removeListener(listener);
-      return done.isCompleted ? await done.future : null;
-    }
 
-    expect(await resolve(networkPanoramaImage(server.urlOf('/pano.heic'))), isA<int>());
+    expect(await resolveWidth(tester, networkPanoramaImage(server.urlOf('/pano.heic'))), isA<int>());
     expect(
-      await resolve(
+      await resolveWidth(
+        tester,
         networkPanoramaImage(server.urlOf('/pano.heic'), device: TvDeviceInfo(isTelevision: true, isLowRamDevice: true)),
       ),
       isA<int>(),
     );
 
     expect(native.calls.map((call) => (call.maxWidth, call.maxHeight)), [(8191, 4095), (4095, 2047)]);
+
+    await endRealIo(tester);
+  });
+
+  testWidgets('a TV that is not low on memory decodes a HEIC within 8192 x 4096 where its GL takes it, else 4096', (
+    tester,
+  ) async {
+    share.files['/pano.heic'] = heic;
+    for (final texture in [8192, 16384, 4096, null]) {
+      final device = TvDeviceInfo(isTelevision: true, isLowRamDevice: false, maxTextureSize: texture);
+      expect(await resolveWidth(tester, networkPanoramaImage(server.urlOf('/pano.heic'), device: device)), isA<int>());
+      // The same bounds would take the image of the cache
+      PaintingBinding.instance.imageCache
+        ..clear()
+        ..clearLiveImages();
+    }
+    // A TV low on memory keeps its bounds whatever its GL takes
+    final lowRam = TvDeviceInfo(isTelevision: true, isLowRamDevice: true, maxTextureSize: 8192);
+    expect(await resolveWidth(tester, networkPanoramaImage(server.urlOf('/pano.heic'), device: lowRam)), isA<int>());
+
+    expect(native.calls.map((call) => (call.maxWidth, call.maxHeight)), [
+      (8192, 4096),
+      (8192, 4096),
+      (4096, 2048),
+      (4096, 2048),
+      (4095, 2047),
+    ]);
+
+    await endRealIo(tester);
+  });
+
+  testWidgets('a JPEG as large as the texture of a TV is decoded at its own size, one pixel under on a TV low on memory', (
+    tester,
+  ) async {
+    share.files['/pano8k.jpg'] = _jpeg(8192, 4096);
+    share.files['/pano4k.jpg'] = _jpeg(4096, 2048);
+    final tv = TvDeviceInfo(isTelevision: true, isLowRamDevice: false, maxTextureSize: 8192);
+    final lowRam = TvDeviceInfo(isTelevision: true, isLowRamDevice: true, maxTextureSize: 8192);
+
+    expect(await resolveWidth(tester, networkPanoramaImage(server.urlOf('/pano8k.jpg'), device: tv)), 8192);
+    expect(await resolveWidth(tester, networkPanoramaImage(server.urlOf('/pano4k.jpg'), device: lowRam)), 4095);
+    // A phone, as before
+    expect(await resolveWidth(tester, networkPanoramaImage(server.urlOf('/pano8k.jpg'))), 8191);
+    expect(native.calls, isEmpty, reason: 'a JPEG is for the engine');
 
     await endRealIo(tester);
   });

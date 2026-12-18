@@ -1,6 +1,6 @@
 // The sharp image the panorama viewer loads once zoomed in on a photo of the server: the full size image of the
 // server for most photos, the original for a raw dual fisheye one, whose full size image is its preview on a default
-// server.
+// server. A TV that is not low on memory loads it at once, at the size of its texture; a TV low on memory never.
 
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -19,8 +19,10 @@ import 'package:immich_mobile/domain/services/raw/dual_fisheye_calibration_store
 import 'package:immich_mobile/domain/services/raw/insta360_trailer.dart';
 import 'package:immich_mobile/generated/codegen_loader.g.dart';
 import 'package:immich_mobile/platform/remote_image_api.g.dart';
+import 'package:immich_mobile/platform/tv_api.g.dart';
 import 'package:immich_mobile/presentation/widgets/asset_viewer/panorama_viewer.widget.dart';
 import 'package:immich_mobile/providers/infrastructure/immersive.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/tv.provider.dart';
 import 'package:immich_mobile/providers/raw/dual_fisheye.provider.dart';
 
 import '../../../fixtures/raw/insta360.stub.dart';
@@ -67,7 +69,10 @@ void main() {
   // The URL and the decode size of each image asked of the image loader of the app
   late List<(Object?, Object?, Object?)> requests;
 
-  final gyroscopeButton = find.byTooltip('Gyroscope');
+  // The sphere on screen: its painter, on a TV too, where the viewer offers no gyroscope
+  final sphere = find.byWidgetPredicate(
+    (widget) => widget is CustomPaint && widget.painter.runtimeType.toString() == '_SpherePainter',
+  );
 
   setUp(() async {
     context = await PresentationContext.create();
@@ -89,7 +94,7 @@ void main() {
 
   /// Pumps the viewer on [asset] until it shows the sphere. The shader of a raw photo stitches outside the fake time
   /// of the test: the spinner meanwhile would never let the frames settle.
-  Future<void> pumpViewer(WidgetTester tester, BaseAsset asset) async {
+  Future<void> pumpViewer(WidgetTester tester, BaseAsset asset, {TvDeviceInfo? device}) async {
     final image = (await tester.runAsync(() => createTestImage(width: 128, height: 64)))!;
     addTearDown(image.dispose);
     await tester.pumpWidget(
@@ -107,6 +112,7 @@ void main() {
             panoramaGPanoClientProvider.overrideWithValue(MockClient((_) async => http.Response('', 404))),
             isHorizonOsProvider.overrideWith((ref) => false),
             dualFisheyeCalibrationServiceProvider.overrideWithValue(_FixedCalibrations()),
+            if (device != null) tvDeviceProvider.overrideWithValue(device),
           ],
           child: Builder(
             builder: (context) => MaterialApp(
@@ -119,11 +125,11 @@ void main() {
         ),
       ),
     );
-    for (var i = 0; i < 100 && gyroscopeButton.evaluate().isEmpty; i++) {
+    for (var i = 0; i < 100 && sphere.evaluate().isEmpty; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
       await tester.pump();
     }
-    expect(gyroscopeButton, findsOneWidget, reason: 'the sphere shows');
+    expect(sphere, findsOneWidget, reason: 'the sphere shows');
   }
 
   Future<void> doubleTapToZoomIn(WidgetTester tester) async {
@@ -153,5 +159,59 @@ void main() {
     expect(requests, [
       ('${PresentationContext.serverEndpoint}/assets/${asset.id}/thumbnail?size=fullsize&edited=false', 8191, 1),
     ]);
+  });
+
+  group('on a TV', () {
+    String fullSize(BaseAsset asset) =>
+        '${PresentationContext.serverEndpoint}/assets/${asset.id}/thumbnail?size=fullsize&edited=false';
+
+    testWidgets('that is not low on memory, loads the sharp image at once, 8192 wide for a photo of 8192 x 4096', (
+      tester,
+    ) async {
+      final asset = RemoteAssetFactory.create(name: 'stadium.jpg', width: 8192, height: 4096);
+      await pumpViewer(
+        tester,
+        asset,
+        device: TvDeviceInfo(isTelevision: true, isLowRamDevice: false, maxTextureSize: 8192),
+      );
+
+      expect(requests, [(fullSize(asset), 8192, 1)], reason: 'the default view, not zoomed in');
+
+      await doubleTapToZoomIn(tester);
+      expect(requests, hasLength(1), reason: 'loaded once');
+    });
+
+    testWidgets('keeps one pixel under 8192 for a larger photo, and 4096 where its GL takes no more', (tester) async {
+      final large = RemoteAssetFactory.create(name: 'x3.jpg', width: 11968, height: 5984);
+      await pumpViewer(
+        tester,
+        large,
+        device: TvDeviceInfo(isTelevision: true, isLowRamDevice: false, maxTextureSize: 16384),
+      );
+      expect(requests, [(fullSize(large), 8191, 1)]);
+
+      requests.clear();
+      await tester.pumpWidget(const SizedBox());
+      final small = RemoteAssetFactory.create(name: 'trip.jpg', width: 4096, height: 2048);
+      await pumpViewer(
+        tester,
+        small,
+        device: TvDeviceInfo(isTelevision: true, isLowRamDevice: false, maxTextureSize: 4096),
+      );
+      expect(requests, [(fullSize(small), 4096, 1)]);
+    });
+
+    testWidgets('low on memory, never loads it, zoomed in or not', (tester) async {
+      final asset = RemoteAssetFactory.create(name: 'stadium.jpg', width: 8192, height: 4096);
+      await pumpViewer(
+        tester,
+        asset,
+        device: TvDeviceInfo(isTelevision: true, isLowRamDevice: true, maxTextureSize: 8192),
+      );
+      expect(requests, isEmpty);
+
+      await doubleTapToZoomIn(tester);
+      expect(requests, isEmpty, reason: 'the preview stays, as before');
+    });
   });
 }
