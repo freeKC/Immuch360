@@ -1,9 +1,12 @@
 // RTX Video Super Resolution in the NVIDIA app, read from reg.exe's listings of the display adapters' class key
 // (nvidia_app_setting.dart): the subkey of the card in use found by its device id, its value read as on, off or
-// unknown, and the reading kept a few seconds.
+// unknown, and the reading kept a few seconds; read again once the driver answered, a reading that failed never kept
+// nor taken for off, and each reading said at the info level with what reg.exe gave (store/m2/release-57/
+// video-viewer.md item 7: "Not now" on a fresh profile with the setting on, and no line said what was read).
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/desktop/video/nvidia_app_setting.dart';
+import 'package:logging/logging.dart';
 
 /// reg.exe's listing of the class key on a laptop with an Intel chip (0000) and an RTX 4060 Laptop GPU (0001)
 const _classListing = '''
@@ -41,6 +44,7 @@ void main() {
   tearDown(() {
     NvidiaAppSetting.forget();
     NvidiaAppSetting.reader = (device) async => VendorAppSetting.unknown;
+    NvidiaAppSetting.clock = DateTime.now;
   });
 
   test("the card's ids from the key the probe's answer is kept with", () {
@@ -83,7 +87,7 @@ void main() {
     expect(superResolutionOf(registryValues(_intelListing), 0xa788), isNull, reason: 'not an NVIDIA card');
   });
 
-  test('a reading is kept a few seconds, and a reader that fails reads unknown', () async {
+  test('a reading is kept a few seconds, and a reader that fails reads unread, kept for nothing', () async {
     var reads = 0;
     NvidiaAppSetting.reader = (device) async {
       reads++;
@@ -95,7 +99,72 @@ void main() {
     expect(await NvidiaAppSetting.superResolution(0x2860), VendorAppSetting.on, reason: 'another card is read');
     expect(reads, 2);
     NvidiaAppSetting.forget();
-    NvidiaAppSetting.reader = (device) async => throw StateError('no reg.exe');
+    var failures = 0;
+    NvidiaAppSetting.reader = (device) async {
+      failures++;
+      throw StateError('no reg.exe');
+    };
+    expect(await NvidiaAppSetting.superResolution(0x28e0), VendorAppSetting.unread);
+    expect(await NvidiaAppSetting.superResolution(0x28e0), VendorAppSetting.unread);
+    expect(failures, 2, reason: 'a reading that failed is read again at once, never kept');
+  });
+
+  test('a reading made before the driver answered is made again once it answered', () async {
+    final answer = Object();
+    var reads = 0;
+    var setting = VendorAppSetting.unknown;
+    NvidiaAppSetting.reader = (device) async {
+      reads++;
+      return setting;
+    };
     expect(await NvidiaAppSetting.superResolution(0x28e0), VendorAppSetting.unknown);
+    setting = VendorAppSetting.on;
+    expect(await NvidiaAppSetting.superResolution(0x28e0), VendorAppSetting.unknown, reason: 'kept, same answer');
+    expect(await NvidiaAppSetting.superResolution(0x28e0, after: answer), VendorAppSetting.on);
+    expect(await NvidiaAppSetting.superResolution(0x28e0, after: answer), VendorAppSetting.on);
+    expect(reads, 2);
+  });
+
+  test('each reading is said at the info level, with what reg.exe gave and its time', () async {
+    final level = Logger.root.level;
+    Logger.root.level = Level.ALL;
+    addTearDown(() => Logger.root.level = level);
+    final lines = <String>[];
+    final subscription = Logger.root.onRecord
+        .where((record) => record.loggerName == 'NvidiaAppSetting')
+        .listen((record) => lines.add('${record.level.name} ${record.message}'));
+    addTearDown(subscription.cancel);
+    final values = registryValues(_nvidiaListing());
+    expect(
+      superResolutionDetails(
+        r'HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\0001',
+        values,
+      ),
+      'adapter 0001: XEN 0x80000001, VAL 0x4',
+    );
+    expect(
+      superResolutionDetails('HKEY_LOCAL_MACHINE\\X\\0001', registryValues(_nvidiaListing(superResolution: null))),
+      'adapter 0001: XEN missing, VAL 0x4',
+    );
+
+    NvidiaAppSetting.reader = (device) async => VendorAppSetting.on;
+    await NvidiaAppSetting.superResolution(0x28e0);
+    await NvidiaAppSetting.superResolution(0x28e0);
+    NvidiaAppSetting.reader = (device) async => throw StateError('reg.exe took longer than 5 s');
+    await NvidiaAppSetting.superResolution(0x28e0, after: Object());
+    expect(lines, [
+      matches(
+        RegExp(
+          r'^INFO RTX Video Super Resolution in the NVIDIA app: on for the card 10de:28e0, before the driver answered, '
+          r'read in \d+ ms$',
+        ),
+      ),
+      matches(
+        RegExp(
+          r'^INFO RTX Video Super Resolution in the NVIDIA app: unread for the card 10de:28e0, the driver answered '
+          r'\(Bad state: reg.exe took longer than 5 s\), read in \d+ ms$',
+        ),
+      ),
+    ]);
   });
 }

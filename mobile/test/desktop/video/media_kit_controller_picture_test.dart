@@ -444,6 +444,115 @@ void main() {
       DriverUpscalingProbe.cardKey = () async => 'card';
     });
 
+    // The Windows session of 1 Dec 2026 (store/m2/release-57/video-viewer.md item 7): a fresh profile with RTX Video
+    // Super Resolution on in the NVIDIA app showed "Not now: it needs RTX Video Super Resolution turned on in the
+    // NVIDIA app". A reading that failed (reg.exe slow at the first run of a copy just extracted) was taken for off and
+    // kept for the whole video.
+    test('a fresh profile: a reading of the NVIDIA app that failed says nothing and is read again, then the driver is '
+        'asked and its filter set', () {
+      const key = '10de:28e0:32.0.15.6094:NVIDIA GeForce RTX 4060 Laptop GPU';
+      fakeAsync((async) {
+        // reg.exe answers once the copy of the app is no longer being scanned
+        var answers = false;
+        var reads = 0;
+        NvidiaAppSetting.reader = (device) async {
+          reads++;
+          if (!answers) {
+            throw TimeoutException('reg.exe', const Duration(seconds: 5));
+          }
+          return VendorAppSetting.on;
+        };
+        DriverUpscalingProbe.cardKey = () async => key;
+        var probes = 0;
+        DriverUpscalingProbe.runner = (key) async {
+          probes++;
+          return DriverProbeResult(key: key, upscaler: DriverUpscaler.nvidia);
+        };
+        final video = controller();
+        video.setPictureView((width: 1920, height: 1080));
+        load(async, video, '$_bridge/small.mp4');
+        final engine = made.single..hwdec.value = 'd3d11va';
+        async.elapse(MediaKitVideoPlayerController.pictureDelay * 4);
+        async.flushMicrotasks();
+        expect(reads, greaterThanOrEqualTo(1));
+        expect(video.picture.value?.plan.driverOff, DriverOff.notAsked, reason: 'nothing said of a setting not read');
+        expect(probes, 0, reason: 'the driver is not asked before the setting is read');
+
+        answers = true;
+        final before = reads;
+        async.elapse(NvidiaAppSetting.retryAfter + MediaKitVideoPlayerController.pictureDelay * 4);
+        async.flushMicrotasks();
+        expect(reads, greaterThan(before), reason: 'read again without anything else changing');
+        expect(probes, 1);
+        expect(engine.appliedPicture.filter, isNotNull);
+        expect(video.picture.value?.plan.driverOff, isNull);
+        video.dispose();
+        async.flushMicrotasks();
+      });
+      DriverUpscalingProbe.cardKey = () async => 'card';
+    });
+
+    test('a reading that keeps failing is read again a few times only, and never says "Not now"', () {
+      const key = '10de:28e0:32.0.15.6094:NVIDIA GeForce RTX 4060 Laptop GPU';
+      fakeAsync((async) {
+        var reads = 0;
+        NvidiaAppSetting.reader = (device) async {
+          reads++;
+          throw StateError('reg.exe listed no display adapter');
+        };
+        DriverUpscalingProbe.cardKey = () async => key;
+        final video = controller();
+        video.setPictureView((width: 1920, height: 1080));
+        load(async, video, '$_bridge/small.mp4');
+        made.single.hwdec.value = 'd3d11va';
+        async.elapse(const Duration(minutes: 1));
+        async.flushMicrotasks();
+        final settled = reads;
+        // The plans of the open (the size, the decoding known) read too: the retries come on top of them
+        expect(settled, inInclusiveRange(1 + NvidiaAppSetting.retries, 2 + NvidiaAppSetting.retries));
+        async.elapse(const Duration(minutes: 1));
+        async.flushMicrotasks();
+        expect(reads, settled, reason: 'no reg.exe run every few seconds for the whole video');
+        expect(video.picture.value?.plan.driverOff, DriverOff.notAsked);
+        video.dispose();
+        async.flushMicrotasks();
+      });
+      DriverUpscalingProbe.cardKey = () async => 'card';
+    });
+
+    test('the NVIDIA app is read again once the driver answered: the state comes from that reading', () {
+      const key = '10de:28e0:32.0.15.6094:NVIDIA GeForce RTX 4060 Laptop GPU';
+      fakeAsync((async) {
+        final afters = <bool>[];
+        var setting = VendorAppSetting.on;
+        NvidiaAppSetting.reader = (device) async => setting;
+        DriverUpscalingProbe.cardKey = () async => key;
+        DriverUpscalingProbe.runner = (key) async {
+          // The user turned it off in the NVIDIA app while the driver was asked
+          setting = VendorAppSetting.off;
+          return DriverProbeResult(key: key, upscaler: DriverUpscaler.nvidia);
+        };
+        final level = Logger.root.level;
+        Logger.root.level = Level.ALL;
+        final subscription = Logger.root.onRecord
+            .where((record) => record.loggerName == 'NvidiaAppSetting')
+            .listen((record) => afters.add(!record.message.contains('before the driver answered')));
+        final video = controller();
+        video.setPictureView((width: 1920, height: 1080));
+        load(async, video, '$_bridge/small.mp4');
+        made.single.hwdec.value = 'd3d11va';
+        async.elapse(MediaKitVideoPlayerController.pictureDelay * 6);
+        async.flushMicrotasks();
+        expect(afters, [false, true], reason: 'one reading before the driver was asked, one once it answered');
+        expect(video.picture.value?.plan.driverOff, DriverOff.vendorApp);
+        unawaited(subscription.cancel());
+        Logger.root.level = level;
+        video.dispose();
+        async.flushMicrotasks();
+      });
+      DriverUpscalingProbe.cardKey = () async => 'card';
+    });
+
     test('on by default: never asked for a video it would not suit, nor once the user turned it off', () {
       fakeAsync((async) {
         var probes = 0;
