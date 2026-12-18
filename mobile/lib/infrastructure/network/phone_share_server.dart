@@ -500,8 +500,9 @@ class PhoneShareServer {
       // Opened before the headers go out, so that a file that cannot be read answers with a status
       reader = await file.open();
       writeHeaders();
-      // Pushed back at each chunk the client takes (see _read): only a client that stopped reading is cut
-      response.deadline = _stallTimeout;
+      // No deadline while the first chunk is read from the disk (a sleeping disk of a NAS, a loaded phone): it starts
+      // when that chunk is ready to be written and is pushed back at each chunk the client takes (see _read), so only a
+      // client that stopped reading is cut
       await response.addStream(_read(reader, start, end, response));
       await response.close();
     } on FileSystemException catch (error) {
@@ -524,7 +525,8 @@ class PhoneShareServer {
   }
 
   /// Bytes [start] to [end] (excluded) of [file], a chunk at a time; stops when the server stops or the client leaves.
-  /// The next chunk is read once the socket took the previous one, so each one pushes back the deadline of [response].
+  /// The next chunk is read once the socket took the previous one; each chunk, once read, sets the deadline of
+  /// [response] again, so the deadline starts with the first chunk: the time the disk takes to give it is not counted.
   Stream<List<int>> _read(RandomAccessFile file, int start, int end, HttpResponse response) async* {
     await file.setPosition(start);
     var position = start;

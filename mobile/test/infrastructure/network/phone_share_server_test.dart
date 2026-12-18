@@ -575,11 +575,10 @@ void main() {
     test('a client that stops reading is cut after the stall timeout, and its turn goes to the next body', () async {
       final big = addBigVideo();
       await server.stop();
-      // The deadline of a body starts with its headers, before its first chunk is read from the disk and sent: with
-      // 300 ms, a loaded host cut some bodies before their headers left ("Connection closed before full header was
-      // received" while the eight were opened: 31 of 980 runs on the build host at load 45 to 80, and none of 1118
-      // beside them once that first deadline was left out). 2 s leaves that first read its time (1 of 1216 at the same
-      // load) and asserts the same cut
+      // The deadline of a body starts once its first chunk is ready to be written. When it started with the headers,
+      // before that chunk was read from the disk, 300 ms cut some bodies on a loaded host before their headers left
+      // ("Connection closed before full header was received" while the eight were opened: 31 of 980 runs on the build
+      // host at load 45 to 80); 2 s keeps a margin between two chunks of a loaded host and asserts the same cut
       await startServer(stallTimeout: const Duration(seconds: 2));
       final stalled = HttpClient();
       addTearDown(() => stalled.close(force: true));
@@ -605,6 +604,23 @@ void main() {
         );
         expect(received, lessThan(_bigSize));
       }
+    });
+
+    test('a body whose first chunk is slow to come from the disk is sent whole', () async {
+      // A sleeping disk of a NAS, or a loaded phone, gives the first chunk 2 s after it was asked, four times the stall
+      // timeout: the stall timeout is about a client that stopped reading, and this one reads all along
+      await server.stop();
+      final disk = _SleepingDisk('${temp.path}/v1.mp4', const Duration(seconds: 2));
+      await IOOverrides.runZoned(
+        () => startServer(stallTimeout: const Duration(milliseconds: 500)),
+        createFile: disk.create,
+      );
+
+      final answer = await send('GET', '/Albums/Camera/VID%20%C3%A9t%C3%A9%202026.mp4');
+
+      expect(disk.slowReads, 1, reason: 'the first read of the video was the slow one');
+      expect(answer.status, 200);
+      expect(answer.body, videoBytes);
     });
 
     test('sends at most 8 bodies at once and serves the others after', () async {
@@ -743,4 +759,73 @@ void main() {
       expect(partBytes.takeBytes(), videoBytes.sublist(1048000, 1050000));
     });
   });
+}
+
+/// The files of the phone on a disk that sleeps: the first read of [path] through a reader the server opened comes
+/// [firstReadDelay] after it was asked; every other file is the real one
+class _SleepingDisk {
+  _SleepingDisk(this.path, this.firstReadDelay);
+
+  final String path;
+  final Duration firstReadDelay;
+  var slowReads = 0;
+
+  File create(String path) {
+    // Outside the zone of the overrides, where File makes the real file
+    final real = Zone.root.run(() => File(path));
+    return path == this.path ? _SleepingFile(real, this) : real;
+  }
+}
+
+class _SleepingFile implements File {
+  _SleepingFile(this._file, this._disk);
+
+  final File _file;
+  final _SleepingDisk _disk;
+
+  @override
+  String get path => _file.path;
+
+  @override
+  Future<int> length() => _file.length();
+
+  @override
+  Future<RandomAccessFile> open({FileMode mode = FileMode.read}) async =>
+      _SleepingReader(await _file.open(mode: mode), _disk);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _SleepingReader implements RandomAccessFile {
+  _SleepingReader(this._reader, this._disk);
+
+  final RandomAccessFile _reader;
+  final _SleepingDisk _disk;
+  var _first = true;
+
+  @override
+  String get path => _reader.path;
+
+  @override
+  Future<RandomAccessFile> setPosition(int position) async {
+    await _reader.setPosition(position);
+    return this;
+  }
+
+  @override
+  Future<Uint8List> read(int count) async {
+    if (_first) {
+      _first = false;
+      _disk.slowReads++;
+      await Future<void>.delayed(_disk.firstReadDelay);
+    }
+    return _reader.read(count);
+  }
+
+  @override
+  Future<void> close() => _reader.close();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
