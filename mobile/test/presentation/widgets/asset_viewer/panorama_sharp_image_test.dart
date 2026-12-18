@@ -17,6 +17,7 @@ import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/raw/dual_fisheye_calibration.dart';
 import 'package:immich_mobile/domain/services/raw/dual_fisheye_calibration_store.dart';
 import 'package:immich_mobile/domain/services/raw/insta360_trailer.dart';
+import 'package:immich_mobile/domain/services/tiff_photos.dart';
 import 'package:immich_mobile/generated/codegen_loader.g.dart';
 import 'package:immich_mobile/platform/remote_image_api.g.dart';
 import 'package:immich_mobile/platform/tv_api.g.dart';
@@ -201,7 +202,27 @@ void main() {
       expect(requests, [(fullSize(small), 4096, 1)]);
     });
 
-    testWidgets('low on memory, never loads it, zoomed in or not', (tester) async {
+    testWidgets('low on memory, never loads it, zoomed in or not, and keeps its small budget and its 4096 texture', (
+      tester,
+    ) async {
+      // Whatever its GL takes: the small TIFF budget, no texture and no decode over 4096 x 2048
+      for (final texture in [null, 4096, 8192, 16384]) {
+        final budget = TiffBudget.forDevice(
+          isTelevision: true,
+          isLowRamDevice: true,
+          totalMemoryBytes: 2 << 30,
+          maxTextureSize: texture,
+        );
+        expect(budget, TiffBudget.small, reason: '$texture');
+        expect(budget.maxViewerSide, 4096);
+        final sphere = SphereTexture.of(
+          TvDeviceInfo(isTelevision: true, isLowRamDevice: true, maxTextureSize: texture),
+        );
+        expect((sphere.width, sphere.height), (4096, 2048), reason: '$texture');
+        expect(sphere.maxDecodeWidth, lessThanOrEqualTo(4096));
+        expect(sphere.maxDecodeHeight, lessThanOrEqualTo(2048));
+      }
+
       final asset = RemoteAssetFactory.create(name: 'stadium.jpg', width: 8192, height: 4096);
       await pumpViewer(
         tester,

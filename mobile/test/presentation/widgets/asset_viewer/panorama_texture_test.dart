@@ -90,11 +90,11 @@ void main() {
       expect(SphereTexture.of(device(texture: 2048)), const SphereTexture(2048, 1024, exact: true));
     });
 
-    test('a TV low on memory keeps 4096 x 2048, one pixel under it, whatever its GL takes', () {
+    test('a TV low on memory keeps 4096 x 2048 whatever its GL takes, decoded at that size', () {
       for (final texture in [null, 4096, 8192, 16384]) {
         final sphere = SphereTexture.of(device(lowRam: true, texture: texture));
         expect(sphere, SphereTexture.lowRamTelevision, reason: '$texture');
-        expect((sphere.maxDecodeWidth, sphere.maxDecodeHeight), (4095, 2047));
+        expect((sphere.maxDecodeWidth, sphere.maxDecodeHeight), (4096, 2048));
       }
     });
 

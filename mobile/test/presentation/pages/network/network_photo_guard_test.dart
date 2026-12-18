@@ -211,7 +211,7 @@ void main() {
     return done.isCompleted ? await done.future : null;
   }
 
-  testWidgets('the 360° view decodes a HEIC natively within 8191 x 4095, 4095 x 2047 on a TV of little memory', (
+  testWidgets('the 360° view decodes a HEIC natively within 8191 x 4095, 4096 x 2048 on a TV of little memory', (
     tester,
   ) async {
     share.files['/pano.heic'] = heic;
@@ -228,7 +228,7 @@ void main() {
       isA<int>(),
     );
 
-    expect(native.calls.map((call) => (call.maxWidth, call.maxHeight)), [(8191, 4095), (4095, 2047)]);
+    expect(native.calls.map((call) => (call.maxWidth, call.maxHeight)), [(8191, 4095), (4096, 2048)]);
 
     await endRealIo(tester);
   });
@@ -254,14 +254,14 @@ void main() {
       (8192, 4096),
       (4096, 2048),
       (4096, 2048),
-      (4095, 2047),
+      (4096, 2048),
     ]);
 
     await endRealIo(tester);
   });
 
   testWidgets(
-    'a JPEG as large as the texture of a TV is decoded at its own size, one pixel under on a TV low on memory',
+    'a JPEG as large as the texture of a TV is decoded at its own size, at 4096 at most on a TV low on memory',
     (tester) async {
       share.files['/pano8k.jpg'] = _jpeg(8192, 4096);
       share.files['/pano4k.jpg'] = _jpeg(4096, 2048);
@@ -269,7 +269,8 @@ void main() {
       final lowRam = TvDeviceInfo(isTelevision: true, isLowRamDevice: true, maxTextureSize: 8192);
 
       expect(await resolveWidth(tester, networkPanoramaImage(server.urlOf('/pano8k.jpg'), device: tv)), 8192);
-      expect(await resolveWidth(tester, networkPanoramaImage(server.urlOf('/pano4k.jpg'), device: lowRam)), 4095);
+      expect(await resolveWidth(tester, networkPanoramaImage(server.urlOf('/pano4k.jpg'), device: lowRam)), 4096);
+      expect(await resolveWidth(tester, networkPanoramaImage(server.urlOf('/pano8k.jpg'), device: lowRam)), 4096);
       // A phone, as before
       expect(await resolveWidth(tester, networkPanoramaImage(server.urlOf('/pano8k.jpg'))), 8191);
       expect(native.calls, isEmpty, reason: 'a JPEG is for the engine');
