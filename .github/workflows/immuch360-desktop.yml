@@ -2122,11 +2122,41 @@ jobs:
       # The Spatial 2.5D passes of the video plugin in a built app (media_kit_360 patch 17, renderer C, here on WARP):
       # a side by side clip of random dots with a nearer square, played then paused, its views at three viewpoints,
       # the disparity map and a VR180 eye read through SpatialStats and its probe. flutter test builds the test as a
-      # debug app and runs it in a window
+      # debug app and runs it in a window. The app once left 0.4 s after the start of the test without a word (run
+      # 50069563010, attempt 1): Windows Error Reporting keeps a full dump of immuch360.exe if it dies (the test clears
+      # the error mode of the runner that turns it off) and the test keeps the standard error of the app in a file
+      # (integration_test/windows_crash_record.dart), both kept below when the step fails (the dump opens in WinDbg,
+      # or with cdb -z, with the PDB files of the Debug build)
       - name: The Spatial passes on a stereo clip in a built app (WARP)
+        id: spatial-passes
         working-directory: mobile
         timeout-minutes: 20
-        run: flutter test integration_test/desktop_spatial_video_test.dart -d windows --reporter expanded
+        env:
+          IMMUCH360_STDERR_FILE: ${{ runner.temp }}\spatial-crash\stderr.txt
+        run: |
+          crash="$RUNNER_TEMP/spatial-crash"
+          mkdir -p "$crash"
+          key='HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\immuch360.exe'
+          MSYS_NO_PATHCONV=1 reg add "$key" /v DumpFolder /t REG_EXPAND_SZ /d "$(cygpath -w "$crash")" /f
+          MSYS_NO_PATHCONV=1 reg add "$key" /v DumpType /t REG_DWORD /d 2 /f
+          MSYS_NO_PATHCONV=1 reg add "$key" /v DumpCount /t REG_DWORD /d 3 /f
+          status=0
+          flutter test integration_test/desktop_spatial_video_test.dart -d windows --reporter expanded || status=$?
+          echo "-- the standard error of the app"
+          sed 's/^/  | /' "$crash/stderr.txt" || true
+          ls -l "$crash"
+          exit "$status"
+
+      - name: The crash dump and the standard error of the app of the Spatial passes
+        if: ${{ !cancelled() && steps.spatial-passes.outcome == 'failure' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: windows-spatial-passes-crash
+          path: |
+            ${{ runner.temp }}/spatial-crash/
+            mobile/build/windows/x64/**/Debug/*.pdb
+          if-no-files-found: warn
+          retention-days: 14
 
       # The picture of a flat video (lib/desktop/video/video_picture.dart) in a built app, through the app's flat view
       # and players, on WARP: a 320 x 180 clip in a view of 960 x 540 physical pixels gets a texture of the view's size

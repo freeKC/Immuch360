@@ -33,6 +33,8 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:path/path.dart' as p;
 
+import 'windows_crash_record.dart';
+
 String _clip() {
   final given = Platform.environment['IMMUCH360_SPATIAL_CLIP'];
   if (given != null && given.isNotEmpty) {
@@ -158,6 +160,7 @@ String _describe(SpatialStats stats) =>
     '${stats.viewpoint}, error ${stats.draws.error}';
 
 void main() {
+  keepCrashRecord();
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   // Frames as in the app: the engine draws the video texture as it comes
   binding.framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
