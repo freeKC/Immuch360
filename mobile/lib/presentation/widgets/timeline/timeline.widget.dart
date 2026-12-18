@@ -303,9 +303,7 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
 
   /// The remote control layout: the nodes of the chips All, Months and Years, which Left and Right from another item
   /// never reach, see [_focusAcrossBesideLevelChips]
-  final _tvLevelChipNodes = [
-    for (final level in TimelineZoomLevel.values) FocusNode(debugLabel: 'Timeline ${level.name}'),
-  ];
+  final _tvLevelChipNodes = [for (final level in TimelineZoomLevel.values) TimelineLevelChipFocusNode(level.name)];
 
   @override
   void initState() {

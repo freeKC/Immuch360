@@ -13,6 +13,13 @@ class TimelineTileFocusNode extends FocusNode {
   int assetIndex = -1;
 }
 
+/// The focus node of a chip All, Months or Years above the timeline of a TV. A page that opens is never given one while
+/// it has another item to give: the first photo keeps the focus a page opened on before the chips came, and Up from the
+/// first row reaches them (see focusFirstItemIfNone in routing/app_navigation_observer.dart)
+class TimelineLevelChipFocusNode extends FocusNode {
+  TimelineLevelChipFocusNode(String level) : super(debugLabel: 'Timeline level $level');
+}
+
 /// The focus node of a block of the months, of a cell or of the header of a year: the month or the year it opens
 class OverviewFocusNode extends FocusNode {
   OverviewFocusNode(this.anchor) : super(debugLabel: 'Overview $anchor');
