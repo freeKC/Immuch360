@@ -165,6 +165,7 @@ void main() {
   late ShareFolder? Function(NetworkEntry entry) folderOf;
   late FakeShareWriter writer;
   late _Enhance enhance;
+  late Future<String> Function() downloadFolder;
   final modified = DateTime.utc(2026, 11, 25, 12);
 
   const nas = ShareFolder(
@@ -189,6 +190,7 @@ void main() {
     folderOf = (entry) => null;
     writer = FakeShareWriter();
     enhance = _Enhance();
+    downloadFolder = () async => chosen;
   });
 
   // A path gone under the recursive deletion (PathNotFoundException, errno 3 on Windows: Desktop CI 47656107997, the
@@ -239,7 +241,7 @@ void main() {
           store: settings,
           writer: safeWriter,
           volumes: _LocalVolumes(),
-          downloadFolder: () async => chosen,
+          downloadFolder: () => downloadFolder(),
           rules: LibraryPathRules(context: p.context, caseFold: false),
           shareProbe: (folder) async => const ProbeResult(ProbeStatus.ready),
         ),
@@ -276,6 +278,22 @@ void main() {
     await tester.tap(finder);
   }
 
+  Finder start() => find.byKey(const Key('ai_enhance_start'));
+
+  /// Where the results go, said by the dialog once it planned the photos: beside their original, on their share, in
+  /// the folder of my choice, or the question for a network folder not allowed yet
+  bool destinationSaid() => find
+      .byWidgetPredicate(
+        (widget) => switch (widget.key) {
+          ValueKey<String>(:final value) =>
+            const {'ai_enhance_saved_beside', 'ai_enhance_saved_share', 'ai_enhance_saved_folder'}.contains(value) ||
+                value.startsWith('ai_enhance_network_yes_'),
+          _ => false,
+        },
+      )
+      .evaluate()
+      .isNotEmpty;
+
   Future<ProviderContainer> openDialog(WidgetTester tester, List<NetworkEntry> entries, {bool wait = true}) async {
     tester.view.physicalSize = const Size(1600, 1400);
     tester.view.devicePixelRatio = 1;
@@ -294,14 +312,14 @@ void main() {
     );
     await tester.tap(find.byKey(const Key('open')));
     if (wait) {
-      await settle(tester, until: () => find.byKey(const Key('ai_enhance_start')).evaluate().isNotEmpty);
+      // Until the dialog says where the results go: the Start button shows before its first check of the folders
+      // ends, and a screen still for a while is no proof of that on a slow disk (Desktop CI 50230963083, Windows)
+      await settle(tester, until: () => start().evaluate().isNotEmpty && destinationSaid());
     } else {
       await tester.pump();
     }
     return ProviderScope.containerOf(tester.element(find.byKey(const Key('ai_enhance_dialog'))));
   }
-
-  Finder start() => find.byKey(const Key('ai_enhance_start'));
 
   bool startEnabled(WidgetTester tester) => tester.widget<FilledButton>(start()).onPressed != null;
 
@@ -402,6 +420,23 @@ void main() {
     expect(p.dirname(job.writtenPath!), chosen);
     expect(p.basename(job.writtenPath!), 'salon_enhanced.jpg');
     expect(writer.calls, isEmpty);
+  });
+
+  testWidgets('a photo of a media server on a slow disk: the folder of my choice is said once the disk answered', (
+    tester,
+  ) async {
+    // The download folder known after 3 s of the wall clock, as a slow disk of a loaded runner may answer (a timer of
+    // the real clock, as the real files of the other steps): the screen is still meanwhile, the Start button greyed
+    downloadFolder = () async {
+      await Zone.root.run(() => Future<void>.delayed(const Duration(seconds: 3)));
+      return chosen;
+    };
+    final salon = shared('/Photos/salon.jpg', jpegFile(width: 4000, height: 3000));
+    await openDialog(tester, [salon]);
+
+    expect(find.byKey(const Key('ai_enhance_saved_folder')), findsOneWidget);
+    expect(find.textContaining(chosen), findsOneWidget);
+    expect(startEnabled(tester), isTrue);
   });
 
   testWidgets('a 360° photo and a 3D photo of a share are enhanced as such, a video skipped', (tester) async {
