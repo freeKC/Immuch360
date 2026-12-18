@@ -129,20 +129,31 @@ Future<int?> playingPlayerHandle() async {
   return player == null ? null : await player.handle;
 }
 
+/// The wall clock in microseconds since the epoch, the clock of FramePhase.rasterFinishWallTime
+int wallClockMicros() => DateTime.now().microsecondsSinceEpoch;
+
 /// Reads the plugin's counts over the spans of [VideoFrameTimingsWatch]: [start] when a span starts (the counts since
-/// then are what the next read gives), [line] when it ends. Stops asking once the plugin says it has no counter.
+/// then are what the next read gives), [line] when it ends. Stops asking once the plugin says it has no counter. The
+/// wall clock at each read bounds the Flutter frames of the span: the engine hands the timings over late (about once a
+/// second in a release build), so the batch that starts a span holds frames drawn before the plugin counted.
 class VideoFrameCountsReader {
-  VideoFrameCountsReader({Future<int?> Function()? handle, Future<PluginFrameCounts?> Function(int handle)? read})
-    : _handle = handle ?? playingPlayerHandle,
-      _read = read ?? readPluginFrameCounts;
+  VideoFrameCountsReader({
+    Future<int?> Function()? handle,
+    Future<PluginFrameCounts?> Function(int handle)? read,
+    int Function()? wallClock,
+  }) : _handle = handle ?? playingPlayerHandle,
+       _read = read ?? readPluginFrameCounts,
+       _wallClock = wallClock ?? wallClockMicros;
 
   final Future<int?> Function() _handle;
   final Future<PluginFrameCounts?> Function(int handle) _read;
+  final int Function() _wallClock;
 
   /// False once the plugin answered that it has no counter
   bool get offered => _offered;
   bool _offered = true;
   int? _spanHandle;
+  int? _spanStart;
 
   Future<PluginFrameCounts?> _readOf(int handle) async {
     try {
@@ -161,26 +172,31 @@ class VideoFrameCountsReader {
     final handle = await _handle();
     _spanHandle = handle;
     if (handle != null) {
+      _spanStart = _wallClock();
       await _readOf(handle);
     }
   }
 
-  /// The counts since [start] as one line, with the [flutterFrames] of the span; null when the plugin does not count,
-  /// no player plays, or the player changed since [start]
-  Future<String?> line(int flutterFrames) async {
+  /// The counts since [start] as one line, with the Flutter frames of the span: [flutterFramesBetween] gives how many
+  /// finished their raster after the wall clock time of the start read and up to that of this read (microseconds);
+  /// null when the plugin does not count, no player plays, or the player changed since [start]
+  Future<String?> line(int Function(int fromMicros, int toMicros) flutterFramesBetween) async {
     final started = _spanHandle;
+    final from = _spanStart;
     _spanHandle = null;
-    if (!_offered || started == null) {
+    _spanStart = null;
+    if (!_offered || started == null || from == null) {
       return null;
     }
     final handle = await _handle();
     if (handle != started) {
       return null;
     }
+    final to = _wallClock();
     final counts = await _readOf(handle!);
     if (counts == null || counts.started) {
       return null;
     }
-    return counts.describe(flutterFrames: flutterFrames);
+    return counts.describe(flutterFrames: flutterFramesBetween(from, to));
   }
 }

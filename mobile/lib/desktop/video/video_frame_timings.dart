@@ -5,12 +5,14 @@
 // Nothing is gathered while no video plays or while the log is above the fine level; the engine hands the timings over
 // in batches (about once a second), so the watch costs nothing between them. With each summary, the counts of the video
 // plugin for the same span when it has a counter (video_frame_counts.dart): how many new video frames the Flutter
-// frames showed. The Flutter frames of a span are the ones the engine reported during it, so a batch late by up to a
-// second falls into the next span.
+// frames showed. The frame times of a span are the ones the engine reported during it, so a batch late by up to a
+// second falls into the next span; the Flutter frames put beside the plugin's counts are only those whose raster
+// finished between the two reads of the plugin (by the wall clock), so that both count the same stretch of time.
 
 import 'dart:async';
 
 import 'dart:math' as math;
+import 'dart:ui' show FramePhase;
 
 import 'package:flutter/scheduler.dart';
 import 'package:immich_mobile/desktop/video/media_kit_controller_adapter.dart';
@@ -30,6 +32,7 @@ class VideoFrameTimes {
   final _build = <int>[];
   final _raster = <int>[];
   final _total = <int>[];
+  final _rasterFinished = <int>[];
 
   int get frames => _build.length;
 
@@ -37,7 +40,12 @@ class VideoFrameTimes {
     _build.add(timing.buildDuration.inMicroseconds);
     _raster.add(timing.rasterDuration.inMicroseconds);
     _total.add(timing.totalSpan.inMicroseconds);
+    _rasterFinished.add(timing.timestampInMicroseconds(FramePhase.rasterFinishWallTime));
   }
+
+  /// The frames whose raster finished after [fromMicros] and up to [toMicros], on the wall clock
+  int framesFinishedBetween(int fromMicros, int toMicros) =>
+      _rasterFinished.where((micros) => micros > fromMicros && micros <= toMicros).length;
 
   /// The [share] quantile of [values] (0.5 the median), the value at that rank of the sorted list
   static int quantile(List<int> values, double share) {
@@ -126,7 +134,7 @@ class VideoFrameTimingsWatch {
       if (reader != null) {
         unawaited(
           reader
-              .line(times.frames)
+              .line(times.framesFinishedBetween)
               .then((line) {
                 if (line != null) {
                   _write('Video frames per Flutter frame, ${times.kind}: $line');
