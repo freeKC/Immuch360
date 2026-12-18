@@ -138,8 +138,8 @@ void main() {
         title: 'Send by light',
         raiseBrightness: false,
         texts: {
-          'ready': 'Send by light: ${p.basename(file.path)}',
-          'sending': 'Sending',
+          'ready': 'Send by light: {name}',
+          'sending': 'Sending {name}',
           'stopsIn': 'Stops by itself in {time}',
           'untilStop': 'Sending until you stop',
           'keep': 'Keep sending',
@@ -163,6 +163,8 @@ void main() {
               if (state == 'sending' && !sending.isCompleted) {
                 sending.complete();
               }
+            case LightSendReady(:final name, :final size):
+              _say('READY $name $size');
             case LightSendStart():
               started = event;
               _say('START ${jsonEncode(event.fields)}');

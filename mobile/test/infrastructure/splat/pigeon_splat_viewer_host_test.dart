@@ -3,6 +3,8 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:immich_mobile/domain/models/rate_app.dart';
+import 'package:immich_mobile/domain/services/rate_app.service.dart';
 import 'package:immich_mobile/domain/services/splat_viewer_host.dart';
 import 'package:immich_mobile/infrastructure/splat/pigeon_splat_viewer_host.dart';
 import 'package:immich_mobile/platform/splat_viewer_api.g.dart';
@@ -39,6 +41,20 @@ class _Api extends SplatViewerApi {
   Future<int> webViewMajorVersion() async => fails ? throw Exception('no WebView') : major;
 }
 
+/// What the rating invitation is told of the viewings
+class _Rate implements RateAppService {
+  final told = <String>[];
+
+  @override
+  void viewingOpened(RateAppViewing kind) => told.add('opened ${kind.name}');
+
+  @override
+  void viewingClosed(RateAppViewing kind, {bool normal = true}) => told.add('closed ${kind.name}');
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
 void main() {
   final page = Uri.parse('http://127.0.0.1:41000/token/0123456789abcdef0123456789abcdef/index.html');
 
@@ -58,6 +74,24 @@ void main() {
       host.onActivityClosed('noWebView', 2);
       expect(await ended, SplatHostClosed.noWebView, reason: 'a WebView older than 97');
       expect(api.light.last.$4, isTrue);
+    });
+
+    test('a page of light is no splat viewing for the rating invitation', () async {
+      final rate = _Rate();
+      RateAppSignals.register(rate);
+      addTearDown(() => RateAppSignals.register(null));
+      final host = PigeonSplatViewerHost(api: _Api(), listen: false);
+      final ended = host.openLight(page, title: 'Send by light', raiseBrightness: true);
+      await pumpEventQueue();
+      host.onActivityClosed('user', 1);
+      expect(await ended, SplatHostClosed.user);
+      expect(rate.told, isEmpty);
+
+      final viewing = host.open(page, title: 'cactus.spz');
+      await pumpEventQueue();
+      host.onActivityClosed('user', 2);
+      await viewing;
+      expect(rate.told, ['opened splat', 'closed splat']);
     });
 
     test('an activity that does not open ends the sending as an error; nothing to read of the scale', () async {

@@ -8,6 +8,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:auto_route/auto_route.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/constants/enums.dart';
@@ -196,6 +197,7 @@ void main() {
     expect(find.text('IMG_0042.jpg, 4.8 MiB'), findsOneWidget);
     expect(key('light_send_estimate'), findsOneWidget);
     expect(find.text(t.light_send_brightness_computer), findsOneWidget);
+    expect(key('light_send_brightness'), findsNothing, reason: 'the switch is for Android');
     expect(key('light_send_reduced_motion'), findsNothing);
     expect(key('light_send_scale_hint'), findsNothing);
     await tester.tap(key('light_send_continue'));
@@ -204,7 +206,9 @@ void main() {
     expect(sent.name, 'IMG_0042.jpg');
     expect(sent.bytes, 5000000);
     expect(sent.lang, 'en');
-    expect(sent.texts['ready'], t.light_send_bar_ready_computer(name: 'IMG_0042.jpg'));
+    // The page puts the name of the file the element holds (the user may choose or drop another one on it)
+    expect(sent.texts['ready'], t.light_send_bar_ready_computer(name: '{name}'));
+    expect(sent.texts['sending'], t.light_send_bar_sending(name: '{name}'));
     expect(sent.texts['stopsIn'], contains('{time}'));
     expect(sent.texts['keep'], t.light_send_bar_keep);
     expect(sent.existed, isTrue);
@@ -313,7 +317,7 @@ void main() {
     await tester.tap(key('light_send_continue'));
     await until(tester, () => service.sent.isNotEmpty);
     expect(service.sent.single.bright, isFalse);
-    expect(service.sent.single.texts['ready'], t.light_send_bar_ready_phone(name: 'IMG_0042.jpg'));
+    expect(service.sent.single.texts['ready'], t.light_send_bar_ready_phone(name: '{name}'));
     // Written as the switch moved, by the file system: read again until it has
     bool? kept;
     for (var i = 0; i < 100 && kept != false; i++) {
@@ -338,6 +342,22 @@ void main() {
     await until(tester, () => key('light_send_continue').evaluate().isNotEmpty);
     await tester.tap(key('light_send_continue'));
     await until(tester, () => find.text(t.light_send_no_webview).evaluate().isNotEmpty);
+  });
+
+  testWidgets('the app in French: the element in French too', (tester) async {
+    await tester.runAsync(store.setWarningRead);
+    final context = await pumpPage(tester);
+    await context.setLocale(const Locale('fr'));
+    await tester.pumpAndSettle();
+    final page = tester.element(find.byKey(const Key('page')));
+    unawaited(flow().send(page, photo));
+    await until(tester, () => key('light_send_continue').evaluate().isNotEmpty);
+    await tester.tap(key('light_send_continue'));
+    await until(tester, () => service.sent.isNotEmpty);
+    expect(service.sent.single.lang, 'fr');
+    // English again for the tests after this one
+    await page.setLocale(const Locale('en'));
+    await tester.pumpAndSettle();
   });
 
   test('the estimate in words', () {

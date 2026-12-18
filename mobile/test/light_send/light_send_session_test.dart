@@ -111,6 +111,14 @@ void main() {
     expect(js, contains('sender.stop()'));
   });
 
+  test('a file chosen or dropped on the element: the page tells its name and size, and puts its name in the bar', () {
+    final js = File('$lightPageAssetFolder/light.js').readAsStringSync();
+    expect(js, contains("addEventListener('vorqalux-ready'"));
+    expect(js, contains("post('ready', { name: detail.name, size: detail.size })"));
+    expect(js, contains("fill(texts.ready, '{name}', fileName)"));
+    expect(js, contains("fill(texts.sending, '{name}', fileName)"));
+  });
+
   test('the sender byte for byte, as a module script and as WebAssembly', () async {
     final script = await _send(bridge.urlFor(id, 'vorqalux-sender.js'));
     expect(script.headers.value(HttpHeaders.contentTypeHeader), 'text/javascript; charset=utf-8');
@@ -175,11 +183,13 @@ void main() {
     expect(await post('events', '{"type":"error","where":"init","message":"no worker"}'), HttpStatus.noContent);
     expect(await post('events', '{"type":"keep"}'), HttpStatus.noContent);
     expect(await post('events', '{"type":"close"}'), HttpStatus.noContent);
+    expect(await post('events', '{"type":"ready","name":"other.bin","size":30000000}'), HttpStatus.noContent);
+    expect(await post('events', '{"type":"ready","name":7,"size":"many"}'), HttpStatus.noContent);
     expect(await post('events', 'not json'), HttpStatus.noContent);
     expect(await post('events', '{"type":"something new"}'), HttpStatus.noContent);
     expect(await post('control', '{"stop":5}'), HttpStatus.notFound);
     expect(await post('file', 'x'), HttpStatus.notFound);
-    expect(events, hasLength(7));
+    expect(events, hasLength(9));
     expect(events[0], isA<LightSendPrepared>());
     expect((events[1] as LightSendState).state, 'sending');
     final start = events[2] as LightSendStart;
@@ -190,6 +200,10 @@ void main() {
     expect((events[4] as LightSendError).where, 'init');
     expect(events[5], isA<LightSendKeep>());
     expect(events[6], isA<LightSendClose>());
+    final ready = events[7] as LightSendReady;
+    expect((ready.name, ready.size), ('other.bin', 30000000));
+    final odd = events[8] as LightSendReady;
+    expect((odd.name, odd.size), (null, null), reason: 'fields of another type are left out');
   });
 
   test('nothing is served once the session is unregistered', () async {

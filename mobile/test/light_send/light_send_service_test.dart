@@ -179,6 +179,35 @@ void main() {
     expect(outcome.sent, const Duration(hours: 2));
   });
 
+  test('another file chosen or dropped on the element: the automatic stop counts on its size', () async {
+    final sending = start();
+    await host.opened.future;
+    // The app's own file first (0.5 MB: the floor of 60 s), then a clip of 30 MB the user chose in the element
+    await host.post({'type': 'state', 'state': 'ready'});
+    await host.post({'type': 'ready', 'name': 'clip.mp4', 'size': 500000});
+    await host.post({'type': 'state', 'state': 'ready'});
+    await host.post({'type': 'ready', 'name': 'other.bin', 'size': 30000000});
+    await host.post({'type': 'state', 'state': 'arming'});
+    await host.post({'type': 'start', 'netKiBs': 680.0});
+    await host.post({'type': 'state', 'state': 'sending'});
+    await ticks();
+    // 30,000,000 bytes at 0.35 of 680 KiB/s: about 123 s a lap, three laps 369 s
+    expect(await host.get('control'), {'stop': 0, 'remaining': 369, 'keep': false});
+    now += const Duration(seconds: 61);
+    await ticks();
+    expect((await host.get('control'))['stop'], 0, reason: 'the first lap of the larger file is not cut');
+
+    // Back to a small file: its own floor again
+    await host.post({'type': 'state', 'state': 'stopped'});
+    await host.post({'type': 'ready', 'name': 'small.jpg', 'size': 400000});
+    await host.post({'type': 'state', 'state': 'sending'});
+    await host.post({'type': 'start', 'netKiBs': 680.0});
+    await ticks();
+    expect((await host.get('control'))['remaining'], 60);
+    await host.close();
+    await sending;
+  });
+
   test('an element that cannot start in this web view: the page closes, said as a web view too old', () async {
     final sending = start();
     await host.opened.future;

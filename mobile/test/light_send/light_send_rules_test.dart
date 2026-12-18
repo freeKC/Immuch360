@@ -174,6 +174,17 @@ void main() {
       );
       // An external 4K screen at "looks like 2560 x 1440": a 5120 x 2880 backing for a 3840 x 2160 panel
       expect(lightScaleOf({'system': 'macos', 'pixelWidth': 5120, 'nativeWidth': 3840}), LightScale.resamples);
+      // The same width, another height: resampled too
+      expect(
+        lightScaleOf({
+          'system': 'macos',
+          'pixelWidth': 2560,
+          'pixelHeight': 1440,
+          'nativeWidth': 2560,
+          'nativeHeight': 1600,
+        }),
+        LightScale.resamples,
+      );
       expect(lightScaleOf({'system': 'macos', 'pixelWidth': 2560}), LightScale.unknown);
     });
 
@@ -204,5 +215,13 @@ void main() {
       expect(lightScaleOf(null), LightScale.unknown);
       expect(lightScaleOf({'system': 'linux'}), LightScale.unknown);
     });
+  });
+
+  test('the size a refused file shows: never the limit itself', () {
+    expect(lightSendSizeText(5000000), '4.8 MiB');
+    expect(lightSendSizeText(lightSendMaxBytes), '32.0 MiB');
+    expect(lightSendSizeText(lightSendMaxBytes + 40000), '32.1 MiB');
+    expect(lightSendSizeText(40 << 20), '40.0 MiB');
+    expect(lightSendSizeText(3 << 30), '3.0 GiB');
   });
 }
