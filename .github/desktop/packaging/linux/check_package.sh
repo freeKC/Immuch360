@@ -46,6 +46,9 @@ fallback=${5:-}
 [ -f "$package" ] || { echo "no package at $package"; exit 1; }
 # shellcheck source=/dev/null
 . /etc/os-release
+# Each dnf ends within 10 minutes, its last lines shown when it fails or is stopped (apt_install.sh has its own limits)
+# shellcheck source=/dev/null
+. "$(dirname "$0")/package_limits.sh"
 echo "== $PRETTY_NAME: $(basename "$package")"
 
 case "$package" in
@@ -73,14 +76,15 @@ case "$package" in
     # Cisco's openh264 before the package, so that libavcodec-free finds its libopenh264 there and dnf does not take
     # the stub (see above)
     attempt=1
-    until dnf install -y -q --setopt=fedora-cisco-openh264.skip_if_unavailable=False openh264 >/tmp/openh264.log 2>&1
+    until timeout -k 10 600 dnf install -y -q --setopt=fedora-cisco-openh264.skip_if_unavailable=False openh264 \
+      >/tmp/openh264.log 2>&1
     do
       echo "  openh264 from fedora-cisco-openh264, attempt $attempt of 3: $(grep -v '^\s*$' /tmp/openh264.log | tail -n 1)"
       [ "$attempt" -lt 3 ] || break
       attempt=$((attempt + 1))
       sleep 15
     done
-    dnf install -y -q "$package" desktop-file-utils >/tmp/install.log 2>&1 || { cat /tmp/install.log; exit 1; }
+    bounded /tmp/install.log 600 dnf install -y -q "$package" desktop-file-utils || exit 1
     rpm -q --qf '  Version: %{VERSION}-%{RELEASE}\n' immuch360
     echo "  Requires: $(rpm -q --requires immuch360 | grep -v '^rpmlib(' | tr '\n' ' ')"
     if rpm -q openh264 >/dev/null 2>&1; then
@@ -90,9 +94,8 @@ case "$package" in
     fi
     echo "  libopenh264: $(rpm -q openh264 noopenh264 | grep -v 'not installed' | tr '\n' ' ')"
     install_extra() {
-      dnf install -y -q xorg-x11-server-Xvfb xorg-x11-xauth mesa-dri-drivers xwd xwininfo sqlite gdb xdotool \
-        >/tmp/extra.log \
-        2>&1 || { cat /tmp/extra.log; exit 1; }
+      bounded /tmp/extra.log 600 dnf install -y -q xorg-x11-server-Xvfb xorg-x11-xauth mesa-dri-drivers xwd xwininfo \
+        sqlite gdb xdotool || exit 1
     }
     video_stack() {
       rpm -q mpv-libs libavcodec-free openh264 noopenh264 mesa-dri-drivers llvm-libs gtk3 | grep -v 'not installed' \
@@ -102,6 +105,7 @@ case "$package" in
   *) echo "not a .deb or an .rpm: $package"; exit 1 ;;
 esac
 
+case "$package" in *.deb) stack_versions debian ;; *) stack_versions fedora ;; esac
 echo "-- the launcher"
 version=$(immuch360 --version)
 echo "  $version"

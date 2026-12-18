@@ -56,11 +56,14 @@ case " ${ID:-} ${ID_LIKE:-} " in
   *) echo "no family for $ID"; exit 1 ;;
 esac
 
-# The package database of the container, then what the check itself needs, never a library of the app
+# The package database of the container, then what the check itself needs, never a library of the app. Each call of
+# a package manager ends within 10 minutes, its last lines shown when it fails or is stopped (package_limits.sh)
+# shellcheck source=/dev/null
+. "$(dirname "$0")/package_limits.sh"
 quiet() {
   log=$1
   shift
-  "$@" >"$log" 2>&1 || { tail -n 40 "$log"; return 1; }
+  bounded "$log" 600 "$@"
 }
 case "$family" in
   arch)
@@ -133,6 +136,7 @@ grep -q "^WebKitGTK: the AppImage's" /tmp/check-installed.txt \
 
 echo "-- the files of the AppImage"
 check_tools $extra
+stack_versions "$family"
 (cd "$work" && "$appimage" --appimage-extract >/dev/null)
 root="$work/squashfs-root"
 for file in AppRun .DirIcon com.aprogsys.immuch360.desktop com.aprogsys.immuch360.png fallback/xdg-user-dir \
