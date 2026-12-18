@@ -575,7 +575,12 @@ void main() {
     test('a client that stops reading is cut after the stall timeout, and its turn goes to the next body', () async {
       final big = addBigVideo();
       await server.stop();
-      await startServer(stallTimeout: const Duration(milliseconds: 300));
+      // The deadline of a body starts with its headers, before its first chunk is read from the disk and sent: with
+      // 300 ms, a loaded host cut some bodies before their headers left ("Connection closed before full header was
+      // received" while the eight were opened: 31 of 980 runs on the build host at load 45 to 80, and none of 1118
+      // beside them once that first deadline was left out). 2 s leaves that first read its time (1 of 1216 at the same
+      // load) and asserts the same cut
+      await startServer(stallTimeout: const Duration(seconds: 2));
       final stalled = HttpClient();
       addTearDown(() => stalled.close(force: true));
       final responses = [for (var i = 0; i < PhoneShareServer.maxBodies; i++) await getWithoutReading(stalled, big)];
