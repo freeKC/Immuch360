@@ -1,0 +1,13 @@
+/* The page of Send by light: the app's static bar of 48 CSS px, then VORQALUX's element, which takes the rest of the
+   window. The element has no fill attribute: its height comes from here, and it stays wholly inside the window (it
+   pauses when a part of it is hidden). Nothing moves in the bar but the countdown's figures. */
+html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #000; color: #e8e8e8; }
+body { display: flex; flex-direction: column; font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+#bar { flex: 0 0 48px; height: 48px; box-sizing: border-box; display: flex; align-items: center; gap: 12px;
+  padding: 0 12px; background: #15171c; overflow: hidden; }
+#status { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#keep { flex: 0 0 auto; font: inherit; padding: 6px 14px; border-radius: 6px; border: 1px solid #4a4f5c;
+  background: transparent; color: #e8e8e8; cursor: pointer; }
+#keep[hidden] { display: none; }
+vorqalux-sender { flex: 0 0 auto; width: 100%; height: calc(100vh - 48px); height: calc(100dvh - 48px);
+  --vorqalux-reserved-height: 48px; }

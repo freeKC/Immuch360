@@ -1,0 +1,171 @@
+// One sending by light from start to end (lot VQ1): the session registered on the media bridge, the page shown by the
+// web view of this device (LightSendHost: the window of a computer, SplatViewerActivity with its light purpose on
+// Android), the automatic stop counted from what the element says, the session gone once the page closed.
+
+import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:immich_mobile/domain/services/light_send/light_send_rules.dart';
+import 'package:immich_mobile/domain/services/light_send/light_send_session.dart';
+import 'package:immich_mobile/domain/services/network_file_system.dart';
+import 'package:immich_mobile/domain/services/splat_viewer_host.dart';
+import 'package:immich_mobile/domain/services/splat_viewer_session.dart';
+import 'package:logging/logging.dart';
+
+final _log = Logger('LightSend');
+
+/// The web view that shows the page of a sending: a window of its own, maximized, on a computer; SplatViewerActivity
+/// full screen with the light purpose on Android phones and tablets
+abstract interface class LightSendHost {
+  /// Shows [pageUrl] titled [title] and completes with how it ended once its window or screen is gone; on Android
+  /// [raiseBrightness] raises the window's brightness while it shows
+  Future<SplatHostClosed> openLight(Uri pageUrl, {required String title, required bool raiseBrightness});
+
+  /// Closes the page (Esc in it, an error of the element, the app closing); nothing when none is open
+  Future<void> close();
+
+  /// What the system says of the display scale before the page opens (D19 of the plan: desktop_webview_window's
+  /// displayScale on a computer), null where there is nothing to read (Android)
+  Future<Map<Object?, Object?>?> displayScale();
+}
+
+/// How a sending ended
+enum LightSendEnd {
+  /// The user closed the page (Esc, Back, the window's close)
+  closed,
+
+  /// No web view can run the sender: none at all, one too old, or the element refused to start ("init")
+  noWebView,
+
+  /// The page or its web view failed
+  failed,
+}
+
+class LightSendOutcome {
+  const LightSendOutcome(this.end, {this.sent = Duration.zero});
+
+  final LightSendEnd end;
+
+  /// The time spent sending, every emission of the window together
+  final Duration sent;
+}
+
+/// See the top of this file
+class LightSendService {
+  LightSendService({
+    required this._bridge,
+    required this._host,
+    required this._loadPage,
+    Duration Function()? clock,
+    this.tick = const Duration(seconds: 1),
+  }) : _clock = clock ?? _monotonic;
+
+  final MediaBridge _bridge;
+  final LightSendHost _host;
+  final Future<Map<String, Uint8List>> Function() _loadPage;
+  final Duration Function() _clock;
+
+  /// How often the countdown and the automatic stop are looked at
+  final Duration tick;
+
+  static final _watch = Stopwatch()..start();
+  static Duration _monotonic() => _watch.elapsed;
+
+  /// Shows [source] ([bytes] long, named [name]) by light until the page closes. [texts] are the bar's texts in the
+  /// app's language ([lang], `en` or `fr` for the element: its own texts exist in those two only)
+  Future<LightSendOutcome> send({
+    required File source,
+    required String name,
+    required int bytes,
+    required String lang,
+    required Map<String, String> texts,
+    required String title,
+    bool raiseBrightness = true,
+    void Function(LightSendEvent event)? onEvent,
+  }) async {
+    await _bridge.start();
+    final page = await _loadPage();
+    final id = newSplatViewerSessionId();
+    final control = LightSendControl();
+    final stop = LightAutoStop(bytes: bytes, clock: _clock);
+    var noWebView = false;
+    var pageFailed = false;
+
+    void update() {
+      control.remaining = stop.remaining;
+      control.kept = stop.kept;
+      if (stop.takeDue()) {
+        _log.info('Sent for ${stop.sent.inSeconds} s: the automatic stop is asked');
+        control.stop();
+      }
+    }
+
+    void handle(LightSendEvent event) {
+      switch (event) {
+        case LightSendState(:final state):
+          stop.onState(state);
+        case LightSendStart(:final netKiBs):
+          if (netKiBs != null) {
+            stop.onStart(netKiBs);
+          }
+          _log.info(
+            'The element sends: ${event.zoneWidth}x${event.zoneHeight} physical pixels at ${event.hz?.toStringAsFixed(1)} Hz, '
+            '${netKiBs?.toStringAsFixed(1)} KiB/s calculated, exact pixels ${event.exactPixels}, restart ${event.restart}',
+          );
+        case LightSendKeep():
+          stop.keep();
+        case LightSendStop(:final reason):
+          _log.info('The element stopped: $reason');
+        case LightSendError(:final where, :final message):
+          _log.warning('The element failed at $where: $message');
+          if (where == 'init') {
+            // A web view that cannot run the sender (no module Worker, no WebAssembly): said as a web view too old
+            noWebView = true;
+            unawaited(_host.close());
+          } else if (where == 'file' || where == 'page') {
+            pageFailed = true;
+            unawaited(_host.close());
+          }
+        case LightSendClose():
+          unawaited(_host.close());
+        case LightSendPrepared() || LightSendPlan():
+          break;
+      }
+      update();
+      onEvent?.call(event);
+    }
+
+    _bridge.registerGenerated(
+      id,
+      LightSendSession(
+        id: id,
+        page: page,
+        light: {'v': 1, 'lang': lang, 'name': name, 'size': bytes, 'title': title, ...texts},
+        source: source,
+        control: control,
+        onEvent: handle,
+      ),
+    );
+    final ticker = Timer.periodic(tick, (_) => update());
+    try {
+      final how = await _host.openLight(
+        _bridge.urlFor(id, 'index.html'),
+        title: title,
+        raiseBrightness: raiseBrightness,
+      );
+      stop.onState('closed');
+      _log.info('The light page closed: $how, sent for ${stop.totalSent.inSeconds} s');
+      if (noWebView || how == SplatHostClosed.noWebView) {
+        return LightSendOutcome(LightSendEnd.noWebView, sent: stop.totalSent);
+      }
+      if (pageFailed || how != SplatHostClosed.user) {
+        return LightSendOutcome(LightSendEnd.failed, sent: stop.totalSent);
+      }
+      return LightSendOutcome(LightSendEnd.closed, sent: stop.totalSent);
+    } finally {
+      ticker.cancel();
+      _bridge.unregisterGenerated(id);
+    }
+  }
+}

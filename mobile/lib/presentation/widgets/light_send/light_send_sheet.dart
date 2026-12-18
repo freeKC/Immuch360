@@ -1,0 +1,236 @@
+// The sheet before a sending by light (lot VQ1, plan of 17 December 2026, section 3.1): what is sent and about how
+// long it takes, which app receives it, that anyone who films the screen can receive it, the flicker warning every
+// time (and its long text the first time on this device, in a step of its own), the line of reduced motion, the
+// display scale hint of a computer, the brightness, and the 32 MB gate. Nothing flickers from here: the page opens on
+// Continue, and the sending starts only with the user's own click on Start, under the element's warning line.
+
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:immich_mobile/domain/services/light_send/light_send_rules.dart';
+import 'package:immich_mobile/generated/translations.g.dart';
+import 'package:immich_mobile/utils/bytes_units.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+/// VORQALUX's site and its Android app, the receiver of this lot
+final vorqaluxSite = Uri.parse('https://vorqalux.com');
+final vorqaluxPlayPage = Uri.parse('https://play.google.com/store/apps/details?id=com.vorqalux.app');
+
+/// What the sheet says of one file on this device
+class LightSendFacts {
+  const LightSendFacts({
+    required this.name,
+    required this.bytes,
+    required this.isVideo,
+    required this.computer,
+    this.estimate,
+    this.hasSmallerCopy = false,
+    this.reducedMotion = false,
+    this.scale,
+    this.raiseBrightness = true,
+  });
+
+  final String name;
+  final int bytes;
+  final bool isVideo;
+
+  /// A computer (Windows, Linux, macOS), else an Android phone or tablet
+  final bool computer;
+
+  /// About how long the file takes, null when no rate can be told
+  final Duration? estimate;
+
+  /// A photo of the server whose preview can be sent instead when it is too large
+  final bool hasSmallerCopy;
+
+  /// The system asks for less motion
+  final bool reducedMotion;
+
+  /// What the display of a computer does to the signal (D19), null on Android
+  final LightScale? scale;
+
+  /// Android: "Raise the brightness while sending"
+  final bool raiseBrightness;
+
+  LightSendFit get fit => lightSendFitOf(bytes, isVideo: isVideo, hasSmallerCopy: hasSmallerCopy);
+}
+
+/// The user's answer
+enum LightSendChoice {
+  /// Continue (or "Send anyway" at a scale that blurs): the page opens
+  send,
+
+  /// "Send the smaller copy": the server's preview of the photo instead
+  smaller,
+}
+
+/// The estimate in words, null when none
+String? lightSendEstimateText(Duration? estimate, Translations t) {
+  if (estimate == null) {
+    return null;
+  }
+  final units = lightSendEstimateUnits(estimate);
+  return units.minutes
+      ? t.light_send_estimate_minutes(count: units.count)
+      : t.light_send_estimate_seconds(count: units.count);
+}
+
+/// The long warning, the first time on this device: true once the user read it ("I understand")
+Future<bool> showLightSendLongWarning(BuildContext context) async {
+  final t = context.t;
+  final understood = await showDialog<bool>(
+    context: context,
+    useRootNavigator: true,
+    builder: (dialogContext) => AlertDialog(
+      key: const Key('light_send_long_warning'),
+      icon: const Icon(Icons.warning_amber_rounded),
+      title: Text(t.light_send_title),
+      content: SingleChildScrollView(child: Text(t.light_send_warning_long)),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: Text(t.cancel)),
+        FilledButton(
+          key: const Key('light_send_understand'),
+          onPressed: () => Navigator.of(dialogContext).pop(true),
+          child: Text(t.light_send_understand),
+        ),
+      ],
+    ),
+  );
+  return understood ?? false;
+}
+
+/// The sheet of [facts]; [onBrightness] is told the brightness switch of Android. Null when the user cancels.
+Future<LightSendChoice?> showLightSendSheet(
+  BuildContext context,
+  LightSendFacts facts, {
+  void Function(bool on)? onBrightness,
+  Future<bool> Function(Uri url)? openUrl,
+}) => showDialog<LightSendChoice>(
+  context: context,
+  useRootNavigator: true,
+  builder: (_) => LightSendSheet(facts: facts, onBrightness: onBrightness, openUrl: openUrl),
+);
+
+class LightSendSheet extends StatefulWidget {
+  const LightSendSheet({super.key, required this.facts, this.onBrightness, this.openUrl});
+
+  final LightSendFacts facts;
+  final void Function(bool on)? onBrightness;
+  final Future<bool> Function(Uri url)? openUrl;
+
+  @override
+  State<LightSendSheet> createState() => _LightSendSheetState();
+}
+
+class _LightSendSheetState extends State<LightSendSheet> {
+  late bool _brightness = widget.facts.raiseBrightness;
+
+  void _open(Uri url) =>
+      unawaited((widget.openUrl ?? (url) => launchUrl(url, mode: LaunchMode.externalApplication))(url));
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.t;
+    final facts = widget.facts;
+    final theme = Theme.of(context);
+    final fit = facts.fit;
+    final estimate = fit == LightSendFit.fits ? lightSendEstimateText(facts.estimate, t) : null;
+    final warningStyle = theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error);
+    Widget line(String key, String text, {TextStyle? style}) => Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Text(text, key: Key(key), style: style),
+    );
+
+    final children = <Widget>[
+      line('light_send_file', '${facts.name}, ${formatBytes(facts.bytes)}', style: theme.textTheme.titleSmall),
+      if (estimate != null) line('light_send_estimate', estimate),
+      if (fit == LightSendFit.fits) ...[
+        line('light_send_receiver', t.light_send_receiver),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton.icon(
+            key: const Key('light_send_play_link'),
+            onPressed: () => _open(vorqaluxPlayPage),
+            icon: const Icon(Icons.open_in_new_rounded, size: 18),
+            label: Text(t.light_send_receiver_link),
+          ),
+        ),
+        line('light_send_anyone', t.light_send_anyone),
+        line('light_send_warning', t.light_send_warning, style: warningStyle),
+        if (facts.reducedMotion) line('light_send_reduced_motion', t.light_send_reduced_motion, style: warningStyle),
+        if (facts.scale == LightScale.resamples) line('light_send_scale_hint', t.light_send_scale_hint),
+        if (facts.computer && facts.scale == LightScale.unknown)
+          line('light_send_scale_advice', t.light_send_scale_advice),
+        if (facts.computer) line('light_send_brightness_computer', t.light_send_brightness_computer),
+        if (!facts.computer)
+          SwitchListTile(
+            key: const Key('light_send_brightness'),
+            contentPadding: EdgeInsets.zero,
+            title: Text(t.light_send_brightness),
+            value: _brightness,
+            onChanged: (on) {
+              setState(() => _brightness = on);
+              widget.onBrightness?.call(on);
+            },
+          ),
+      ] else
+        line(
+          'light_send_too_large',
+          facts.computer
+              ? t.light_send_too_large_computer(fileSize: formatBytes(facts.bytes))
+              : t.light_send_too_large_phone(fileSize: formatBytes(facts.bytes)),
+        ),
+    ];
+
+    return AlertDialog(
+      key: const Key('light_send_sheet'),
+      title: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(t.light_send_title),
+          InkWell(
+            key: const Key('light_send_with_vorqalux'),
+            onTap: () => _open(vorqaluxSite),
+            child: Text(
+              t.light_send_with_vorqalux,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.primary,
+                decoration: TextDecoration.underline,
+              ),
+            ),
+          ),
+        ],
+      ),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520),
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: children,
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          key: const Key('light_send_cancel'),
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(t.cancel),
+        ),
+        if (fit == LightSendFit.fits)
+          FilledButton(
+            key: const Key('light_send_continue'),
+            onPressed: () => Navigator.of(context).pop(LightSendChoice.send),
+            child: Text(facts.scale == LightScale.resamples ? t.light_send_anyway : t.continue$),
+          ),
+        if (fit == LightSendFit.photoTooLarge)
+          FilledButton(
+            key: const Key('light_send_smaller'),
+            onPressed: () => Navigator.of(context).pop(LightSendChoice.smaller),
+            child: Text(t.light_send_smaller),
+          ),
+      ],
+    );
+  }
+}
