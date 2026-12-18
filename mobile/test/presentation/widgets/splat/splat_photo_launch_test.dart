@@ -3,7 +3,10 @@
 // or the immersive viewer of a Meta Quest gets it in the unchanged gaussianSplat request with its up; nothing
 // downloaded at the second opening; a large scene over a metered network is asked first. On a computer the chip is
 // read under the splat viewer's spinner, and a scene that stopped the viewer last time offers its reduced copy first,
-// as a splat file of a share does (integration 41).
+// as a splat file of a share does (integration 41). Where the photo is, told by the asset (lot SPLAT-LOCAL): a photo of
+// this device only is read out of its copy ("Preparing the splat", nothing downloaded), offers Save to Immich when a
+// server is connected and says "In your photos on this device" when none is; a photo on the server says "On your Immich
+// server" as before.
 
 import 'dart:async';
 import 'dart:convert';
@@ -33,16 +36,22 @@ import 'package:immich_mobile/presentation/widgets/splat/splat_photo_launch.dart
 import 'package:immich_mobile/providers/infrastructure/immersive.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/settings.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/storage.provider.dart';
+import 'package:immich_mobile/providers/splat/splat_save.provider.dart';
 import 'package:immich_mobile/providers/splat/splat_viewer.provider.dart';
 import 'package:mocktail/mocktail.dart';
 
 import '../../../domain/splat_photo/splat_photo_fixtures.dart';
+import '../../../domain/splat_photo/splat_save_fakes.dart';
 import '../../../infrastructure/repository.mock.dart';
+import '../../../unit/factories/local_asset_factory.dart';
 import '../../../unit/factories/remote_asset_factory.dart';
 import '../../../widget_tester_extensions.dart';
 
 class _Viewings implements SplatViewerService {
   final shown = <({SplatViewerSource source, SplatHead head, int fileBytes, int cap, bool watch, String? gpu})>[];
+
+  /// Save to Immich of each viewing: what the page gets in its session
+  final savings = <SplatViewerSaving?>[];
 
   @override
   Future<SplatViewerOutcome> show({
@@ -58,12 +67,30 @@ class _Viewings implements SplatViewerService {
     SplatViewerSaving? saving,
   }) async {
     shown.add((source: source, head: head, fileBytes: fileBytes, cap: cap, watch: watchFrames, gpu: look.gpu));
+    savings.add(saving);
     onOpening?.call();
     return const SplatViewerOutcome(SplatViewerEnd.closed);
   }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// The copy of a photo on the device whose reading waits for [_held]: the dialog is seen while that copy is read
+class _HeldFile extends Fake implements File {
+  _HeldFile(this._real, this._held);
+
+  final File _real;
+  final Future<void> _held;
+
+  @override
+  String get path => _real.path;
+
+  @override
+  Future<RandomAccessFile> open({FileMode mode = FileMode.read}) async {
+    await _held;
+    return _real.open(mode: mode);
+  }
 }
 
 class _RecordingImmersiveApi extends ImmersiveApi {
@@ -110,6 +137,8 @@ void main() {
   late _RecordingImmersiveApi immersiveApi;
   late MockStorageRepository storage;
   var metered = false;
+  // The server answers once it completes, when a test holds it
+  Completer<void>? serverHeld;
 
   setUp(() {
     dir = Directory.systemTemp.createTempSync('splat_photo_launch');
@@ -119,6 +148,7 @@ void main() {
     immersiveApi = _RecordingImmersiveApi();
     storage = MockStorageRepository();
     metered = false;
+    serverHeld = null;
   });
 
   tearDown(() => dir.deleteSync(recursive: true));
@@ -126,6 +156,7 @@ void main() {
   // The server answers the suffix range with 206
   http.Client server() => MockClient((request) async {
     requests.add(request);
+    await serverHeld?.future;
     final range = request.headers['range'];
     final suffix = int.tryParse(RegExp(r'bytes=-(\d+)').firstMatch(range ?? '')?.group(1) ?? '');
     if (suffix == null) {
@@ -365,6 +396,189 @@ void main() {
       await tester.pumpAndSettle();
       expect(viewings.shown.map((viewing) => (viewing.cap, viewing.watch)), [(300, false)]);
       expect(await tester.runAsync(() => answers.answer('axes_v2.spz', 913)), const SplatFrameAnswer.reduce(300));
+    });
+  });
+
+  group('where the photo is, told by the asset (SPLAT-LOCAL)', () {
+    late Directory photos;
+    late Completer<void> copyHeld;
+
+    setUp(() {
+      photos = Directory.systemTemp.createTempSync('splat_photo_copies');
+      copyHeld = Completer<void>();
+    });
+
+    tearDown(() => photos.deleteSync(recursive: true));
+
+    /// The copy of the photo on this device, of [fixture], read once [copyHeld] completes
+    void copyOnDevice(String localId, {String fixture = 'ok_v2.jpg'}) {
+      final copy = File('${photos.path}/$localId.jpg')..writeAsBytesSync(splatPhotoFixture(fixture));
+      when(() => storage.getFileForAsset(localId)).thenAnswer((_) async => _HeldFile(copy, copyHeld.future));
+    }
+
+    List<Override> withServer({required bool connected}) => [
+      ...overrides(),
+      splatSaveServerProvider.overrideWithValue(() => connected ? FakeSplatSaveServer() : null),
+    ];
+
+    /// The line of the dialog shown while the scene is taken out of its photo
+    String prepareLine(WidgetTester tester) => tester.widget<Text>(find.byKey(const Key('splat_prepare_line'))).data!;
+
+    Map<String, Object?> sessionOf(int viewing) => viewings.savings[viewing]!.session;
+
+    Map<String, Object?> textsOf(int viewing) => (sessionOf(viewing)['texts']! as Map).cast<String, Object?>();
+
+    testWidgets('a photo of this device only, no server: its copy is read, then its own line in place of Save', (
+      tester,
+    ) async {
+      final asset = LocalAssetFactory.create(id: 'photo-1', name: 'axes_splat.jpg');
+      copyOnDevice('photo-1');
+      final xmp = SplatPhotoXmp.findIn(served)!;
+      await tester.pumpConsumerWidget(opener(asset, xmp, requestOf(xmp)), overrides: withServer(connected: false));
+
+      await tester.runAsync(() => tester.tap(find.text('open')));
+      await until(tester, () => find.byKey(const Key('splat_prepare_line')).evaluate().isNotEmpty);
+      expect(prepareLine(tester), startsWith('Preparing the splat: '), reason: 'nothing is downloaded');
+      expect(find.textContaining('Downloading'), findsNothing);
+
+      await tester.runAsync(() async => copyHeld.complete());
+      await until(tester, () => viewings.shown.isNotEmpty);
+      await tester.pumpAndSettle();
+      expect(requests, isEmpty);
+      expect(File(viewings.shown.single.source.path).readAsBytesSync(), splatFixture('axes_v2.spz'));
+      expect(sessionOf(0)['offered'], isFalse);
+      expect(sessionOf(0)['onServer'], isTrue, reason: 'the page shows its line in place of Save');
+      expect(textsOf(0)['onServer'], 'In your photos on this device');
+    });
+
+    testWidgets('a photo of this device only, a server connected: Save to Immich offered under the name of its SPZ', (
+      tester,
+    ) async {
+      final asset = LocalAssetFactory.create(id: 'photo-2', name: 'axes_splat.jpg');
+      copyOnDevice('photo-2');
+      copyHeld.complete();
+      final xmp = SplatPhotoXmp.findIn(served)!;
+      await tester.pumpConsumerWidget(opener(asset, xmp, requestOf(xmp)), overrides: withServer(connected: true));
+
+      await open(tester, () => viewings.shown.isNotEmpty);
+      expect(requests, isEmpty);
+      expect(sessionOf(0)['offered'], isTrue);
+      expect(sessionOf(0)['onServer'], isFalse);
+      expect(sessionOf(0)['connected'], isTrue);
+      expect(sessionOf(0)['name'], 'axes_v2.spz', reason: 'not the name of its file in the cache');
+      expect(viewings.savings.single!.takePoster(splatPhotoFixture('poster.jpg')), isTrue);
+    });
+
+    testWidgets('a photo both on this device and on the server: its copy is read, then "On your Immich server"', (
+      tester,
+    ) async {
+      final asset = LocalAssetFactory.create(id: 'photo-3', name: 'axes_splat.jpg', remoteId: 'remote-3');
+      copyOnDevice('photo-3');
+      final xmp = SplatPhotoXmp.findIn(served)!;
+      await tester.pumpConsumerWidget(opener(asset, xmp, requestOf(xmp)), overrides: withServer(connected: true));
+
+      await tester.runAsync(() => tester.tap(find.text('open')));
+      await until(tester, () => find.byKey(const Key('splat_prepare_line')).evaluate().isNotEmpty);
+      expect(prepareLine(tester), startsWith('Preparing the splat: '), reason: 'the copy on the device comes first');
+
+      await tester.runAsync(() async => copyHeld.complete());
+      await until(tester, () => viewings.shown.isNotEmpty);
+      await tester.pumpAndSettle();
+      expect(requests, isEmpty, reason: 'nothing downloaded');
+      expect(sessionOf(0)['offered'], isFalse);
+      expect(sessionOf(0)['onServer'], isTrue);
+      expect(textsOf(0)['onServer'], 'On your Immich server');
+    });
+
+    testWidgets('a copy on the device that lost its scene: the dialog says Downloading once the server is asked', (
+      tester,
+    ) async {
+      final asset = LocalAssetFactory.create(id: 'photo-4', name: 'axes_splat.jpg', remoteId: 'remote-4');
+      copyOnDevice('photo-4', fixture: 'trailer.jpg');
+      copyHeld.complete();
+      serverHeld = Completer<void>();
+      final xmp = SplatPhotoXmp.findIn(served)!;
+      await tester.pumpConsumerWidget(opener(asset, xmp, requestOf(xmp)), overrides: withServer(connected: true));
+
+      await tester.runAsync(() => tester.tap(find.text('open')));
+      await until(tester, () => requests.isNotEmpty);
+      await tester.pump();
+      expect(prepareLine(tester), 'Downloading the splat scene: 0 B of 913 B');
+
+      await tester.runAsync(() async => serverHeld!.complete());
+      await until(tester, () => viewings.shown.isNotEmpty);
+      await tester.pumpAndSettle();
+      expect(requests, hasLength(1));
+      expect(textsOf(0)['onServer'], 'On your Immich server');
+    });
+
+    testWidgets('a photo on the server only, as on the phones before: downloaded, then "On your Immich server"', (
+      tester,
+    ) async {
+      serverHeld = Completer<void>();
+      final asset = RemoteAssetFactory.create(name: 'axes_splat.jpg', width: 48, height: 32);
+      final xmp = SplatPhotoXmp.findIn(served)!;
+      await tester.pumpConsumerWidget(opener(asset, xmp, requestOf(xmp)), overrides: withServer(connected: true));
+
+      await tester.runAsync(() => tester.tap(find.text('open')));
+      await until(tester, () => requests.isNotEmpty);
+      await tester.pump();
+      expect(prepareLine(tester), 'Downloading the splat scene: 0 B of 913 B');
+
+      await tester.runAsync(() async => serverHeld!.complete());
+      await until(tester, () => viewings.shown.isNotEmpty);
+      await tester.pumpAndSettle();
+      expect(requests, hasLength(1));
+      expect(sessionOf(0)['offered'], isFalse);
+      expect(sessionOf(0)['onServer'], isTrue);
+      expect(textsOf(0)['onServer'], 'On your Immich server');
+      expect(viewings.savings.single!.takePoster(splatPhotoFixture('poster.jpg')), isFalse);
+    });
+
+    testWidgets('a scene kept by an earlier build as server-local-<id>-<sum>.spz is still found, and said local', (
+      tester,
+    ) async {
+      final xmp = SplatPhotoXmp.findIn(served)!;
+      // The name builds 53 and desktop 41 gave the scene of a photo of the device
+      final kept = File('${dir.path}/server-local-photo-5-${xmp.splatSha256!.substring(0, 16)}.spz')
+        ..writeAsBytesSync(splatFixture('axes_v2.spz'));
+      final asset = LocalAssetFactory.create(id: 'photo-5', name: 'axes_splat.jpg');
+      await tester.pumpConsumerWidget(opener(asset, xmp, requestOf(xmp)), overrides: withServer(connected: false));
+
+      await open(tester, () => viewings.shown.isNotEmpty);
+      verifyNever(() => storage.getFileForAsset(any()));
+      expect(requests, isEmpty);
+      expect(viewings.shown.single.source.path, kept.path);
+      expect(textsOf(0)['onServer'], 'In your photos on this device');
+    });
+
+    testWidgets('on a computer, a photo of a library folder with no server: "In your photos on this device"', (
+      tester,
+    ) async {
+      const computer = SplatComputer(
+        gpu: SplatGpu(SplatGpuKind.dedicated, name: 'NVIDIA GeForce RTX 4060 Laptop GPU', memory: 8188 << 20),
+        physicalMemory: 16013 << 20,
+      );
+      final asset = LocalAssetFactory.create(id: 'photo-6', name: 'moped_splat.jpg');
+      copyOnDevice('photo-6');
+      copyHeld.complete();
+      final xmp = SplatPhotoXmp.findIn(served)!;
+      await tester.pumpConsumerWidget(
+        opener(asset, xmp, requestOf(xmp)),
+        overrides: [
+          ...overrides(device: SplatDeviceClass.computer),
+          splatComputerReaderProvider.overrideWithValue(() async => computer),
+          splatAnswerStoreProvider.overrideWithValue(
+            SplatAnswerStore(() async => throw const FileSystemException('no support folder')),
+          ),
+          splatSaveServerProvider.overrideWithValue(() => null),
+        ],
+      );
+
+      await open(tester, () => viewings.shown.isNotEmpty);
+      expect(requests, isEmpty);
+      expect(sessionOf(0)['offered'], isFalse);
+      expect(textsOf(0)['onServer'], 'In your photos on this device');
     });
   });
 }
