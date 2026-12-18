@@ -15,8 +15,10 @@
 // The sizes: the .spz takes some 24 bytes a gaussian (22.6 to 25.3 measured), the .ply 236; Headset trains 150 000 at
 // most, Detailed and Maximum as many as the scene grows (126 000 to 131 000 for an object, 721 000 to 846 000 for a
 // place in the measure), told here as 150 000 and 850 000. The .spz of Headset is the copy for the headset: for an
-// object, the copy cropped to it (40 365 gaussians, 1.0 MB in the measure), told as 48 000 (review of lot Q1); its
-// .ply keeps the whole scene. Pure Dart: no Flutter.
+// object, the copy cropped to it, whose share of the scene depends on what was filmed (40 365 gaussians, 1.0 MB, in the
+// measure; 96 783, 2.1 MiB, for FreeKC's moped on 2 December, told 1.1 MiB then), told as 68 000; its .ply keeps the
+// whole scene. Once this computer made a scene of a quality and a subject, the gaussians its scenes of that line kept
+// tell the size instead ([SplatSizes], kept in desktop_ai.json as the times of the steps are). Pure Dart: no Flutter.
 
 import 'dart:math' as math;
 
@@ -128,13 +130,60 @@ int splatPlannedGaussiansOf(SplatQuality quality, SplatSubject subject) =>
     ? SplatV1.headsetObjectGaussians
     : splatSceneGaussiansOf(quality, subject);
 
-/// The size the .spz of a scene of [quality] of [subject] is told ([splatPlannedGaussiansOf])
-int splatSpzBytesOf(SplatQuality quality, SplatSubject subject) =>
-    splatPlannedGaussiansOf(quality, subject) * SplatV1.spzBytesPerGaussian;
+/// The gaussians the splat scenes this computer made kept, by the line of the dialog they were made at ([keyOf]:
+/// "headset.object"): "spz" those of the .spz, "scene" those of the whole scene (its .ply); for each, the mean of what it
+/// was and what the last scene kept ([merged], as AiTimings.merged keeps the times of the steps). Kept in desktop_ai.json
+/// (DesktopAiSettings.splatGaussians); a line no scene was made at keeps the counts told before any
+/// ([splatPlannedGaussiansOf], [splatSceneGaussiansOf])
+class SplatSizes {
+  const SplatSizes([this.kept = const {}]);
 
-/// The size the .ply of the same scene is told: the whole scene at every quality
-int splatPlyBytesOf(SplatQuality quality, SplatSubject subject) =>
-    splatSceneGaussiansOf(quality, subject) * SplatV1.plyBytesPerGaussian;
+  final Map<String, Map<String, int>> kept;
+
+  /// The key of a line: the quality and what was filmed, "detailed.place"
+  static String keyOf(SplatQuality quality, SplatSubject subject) => '${quality.name}.${subject.name}';
+
+  /// The gaussians the .spz of a scene of [quality] of [subject] is told
+  int spzGaussiansOf(SplatQuality quality, SplatSubject subject) =>
+      kept[keyOf(quality, subject)]?['spz'] ?? splatPlannedGaussiansOf(quality, subject);
+
+  /// The gaussians the whole scene of [quality] of [subject] is told, those of its .ply
+  int sceneGaussiansOf(SplatQuality quality, SplatSubject subject) =>
+      kept[keyOf(quality, subject)]?['scene'] ?? splatSceneGaussiansOf(quality, subject);
+
+  /// [kept] with what a scene of [quality] of [subject] just made kept: [spz] gaussians in its .spz, [scene] in the
+  /// whole scene; each the mean with what was kept (the first time, itself), a count under one left out; the other
+  /// lines as they were
+  static Map<String, Map<String, int>> merged(
+    Map<String, Map<String, int>> kept,
+    SplatQuality quality,
+    SplatSubject subject, {
+    required int spz,
+    required int scene,
+  }) {
+    final key = keyOf(quality, subject);
+    final line = kept[key] ?? const {};
+    final counts = {
+      for (final (name, count) in [('spz', spz), ('scene', scene)])
+        if (count > 0) name: line[name] == null ? count : (line[name]! + count + 1) ~/ 2,
+    };
+    if (counts.isEmpty) {
+      return kept;
+    }
+    return {
+      ...kept,
+      key: {...line, ...counts},
+    };
+  }
+}
+
+/// The size the .spz of a scene of [quality] of [subject] is told ([SplatSizes.spzGaussiansOf])
+int splatSpzBytesOf(SplatQuality quality, SplatSubject subject, [SplatSizes sizes = const SplatSizes()]) =>
+    sizes.spzGaussiansOf(quality, subject) * SplatV1.spzBytesPerGaussian;
+
+/// The size the .ply of the same scene is told: the whole scene at every quality ([SplatSizes.sceneGaussiansOf])
+int splatPlyBytesOf(SplatQuality quality, SplatSubject subject, [SplatSizes sizes = const SplatSizes()]) =>
+    sizes.sceneGaussiansOf(quality, subject) * SplatV1.plyBytesPerGaussian;
 
 /// The size of the copy for the headset of Detailed and Maximum: [SplatV1.headsetGaussians] at most (300 000)
 const splatHeadsetCopyBytes = SplatV1.headsetGaussians * SplatV1.spzBytesPerGaussian;

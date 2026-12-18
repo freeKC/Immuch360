@@ -11,7 +11,10 @@
 // or relief-v2, lot I3), its default [defaultReliefVersion]. Kept in desktop_ai.json of the support folder, beside
 // desktop_files.json and written the same way: a whole new file renamed over the old one, so a crash never leaves half
 // a setting. Keys this build does not know (a newer version) are kept as they are. Release 52 adds "Update AI
-// components automatically" (issue 21), on by default.
+// components automatically" (issue 21), on by default. Desktop build 42 adds the gaussians the splat scenes kept
+// (splatGaussians, the size the dialog tells: SplatSizes of splat_quality.dart) and the version of the times kept
+// (timingsVersion, [aiTimingsVersion]): a file without it was written by build 41 or before, whose matching of a video
+// may be that of every pair of build 38, so it is read without it once (see DesktopAiSettings.fromJson).
 //
 // The shared switches (the AI features on or off, the older headsets) are SettingsKey entries, see AiImmersiveConfig.
 
@@ -45,6 +48,15 @@ enum AiGeneratedAlbumState { pending, excluded }
 /// "Relief quality" of a computer where the user never chose it (lot I3 of release 46, see its measure)
 const defaultReliefVersion = ReliefVersion.v2;
 
+/// The version of the times kept in desktop_ai.json ("timingsVersion"), written with every file since desktop build 42.
+/// 1: the matching of a splat scene of a video is that of the list of its pairs (2 887 for 150 frames), as every build
+/// since 39 matches a video. A file without it may hold the time build 38 took to match every pair (11 175 for 150
+/// frames: 630 s on the RTX 4060 Laptop of take B4 of 2 December, where the list takes some 110), which builds 39 to 41
+/// read as the time of the list and told a first video scene some 22 min for 14 (F1 of the review of 4 December); the
+/// times of builds 39 to 41 cannot be told from it, so the matching of a video is read as missing (its default) until
+/// the next scene measures it
+const aiTimingsVersion = 1;
+
 /// The settings in desktop_ai.json
 class DesktopAiSettings {
   const DesktopAiSettings({
@@ -73,6 +85,7 @@ class DesktopAiSettings {
     this.reliefVersion = defaultReliefVersion,
     this.videoDepthDevice = 'auto',
     this.autoUpdateComponents = true,
+    this.splatGaussians = const {},
   });
 
   final AiDestination destination;
@@ -153,6 +166,10 @@ class DesktopAiSettings {
   /// connection, and never above aiUpdateConfirmBytes without asking (ai_components_updater.dart)
   final bool autoUpdateComponents;
 
+  /// The gaussians the splat scenes of this computer kept, by quality and subject ("headset.object"), "spz" and
+  /// "scene": the size the dialog tells (SplatSizes of splat_quality.dart)
+  final Map<String, Map<String, int>> splatGaussians;
+
   DesktopAiSettings copyWith({
     AiDestination? destination,
     String? Function()? folder,
@@ -179,6 +196,7 @@ class DesktopAiSettings {
     Map<String, int>? videoFrameMillis,
     String? videoDepthDevice,
     bool? autoUpdateComponents,
+    Map<String, Map<String, int>>? splatGaussians,
   }) => DesktopAiSettings(
     destination: destination ?? this.destination,
     folder: folder == null ? this.folder : folder(),
@@ -205,6 +223,7 @@ class DesktopAiSettings {
     videoFrameMillis: videoFrameMillis ?? this.videoFrameMillis,
     videoDepthDevice: videoDepthDevice ?? this.videoDepthDevice,
     autoUpdateComponents: autoUpdateComponents ?? this.autoUpdateComponents,
+    splatGaussians: splatGaussians ?? this.splatGaussians,
   );
 
   Map<String, Object?> toJson() => {
@@ -221,6 +240,7 @@ class DesktopAiSettings {
     'componentsFolder': componentsFolder,
     'integratedGpuAllowed': integratedGpuAllowed,
     'timings': timings,
+    'timingsVersion': aiTimingsVersion,
     'comfyUiUrl': comfyUiUrl,
     'splatScenes': splatScenes,
     'splatSubject': splatSubject.name,
@@ -233,6 +253,7 @@ class DesktopAiSettings {
     'videoFrameMillis': videoFrameMillis,
     'videoDepthDevice': videoDepthDevice,
     'autoUpdateComponents': autoUpdateComponents,
+    'splatGaussians': splatGaussians,
   };
 
   /// The settings of [json], a default for each value that is missing or not understood
@@ -253,6 +274,21 @@ class DesktopAiSettings {
       _ => fallback,
     };
     final timings = json['timings'];
+    // A file of build 41 or before: the matching of a video it kept may be that of every pair (see aiTimingsVersion)
+    final timingsVersion = json['timingsVersion'];
+    final oldTimings = timingsVersion is! int || timingsVersion < aiTimingsVersion;
+    Map<String, Map<String, int>> countsOf(Object? value, {required bool Function(int count) keeps}) => value is Map
+        ? Map.unmodifiable({
+            for (final MapEntry(:key, :value) in value.entries)
+              if (key is String && value is Map)
+                key: Map<String, int>.unmodifiable({
+                  for (final MapEntry(key: step, value: count) in value.entries)
+                    if (step is String && count is int && keeps(count)) step: count,
+                }),
+          })
+        : const {};
+    final readTimings = countsOf(timings, keeps: (millis) => millis >= 0);
+    final videoTimings = readTimings['splatSceneVideo'];
     return DesktopAiSettings(
       destination: named(AiDestination.values, json['destination'], defaults.destination),
       folder: folder is String && folder.isNotEmpty ? folder : null,
@@ -275,16 +311,12 @@ class DesktopAiSettings {
       exportGlb: flag('exportGlb', defaults.exportGlb),
       componentsFolder: text('componentsFolder'),
       integratedGpuAllowed: flag('integratedGpuAllowed', defaults.integratedGpuAllowed),
-      timings: timings is Map
+      timings: oldTimings && videoTimings != null && videoTimings.containsKey('matching')
           ? Map.unmodifiable({
-              for (final MapEntry(:key, :value) in timings.entries)
-                if (key is String && value is Map)
-                  key: Map<String, int>.unmodifiable({
-                    for (final MapEntry(key: step, value: millis) in value.entries)
-                      if (step is String && millis is int && millis >= 0) step: millis,
-                  }),
+              ...readTimings,
+              'splatSceneVideo': Map<String, int>.unmodifiable({...videoTimings}..remove('matching')),
             })
-          : const {},
+          : readTimings,
       comfyUiUrl: text('comfyUiUrl'),
       splatScenes: flag('splatScenes', defaults.splatScenes),
       splatSubject: named(SplatSubject.values, json['splatSubject'], defaults.splatSubject),
@@ -304,6 +336,7 @@ class DesktopAiSettings {
           kept,
         _ => defaults.videoDepthDevice,
       },
+      splatGaussians: countsOf(json['splatGaussians'], keeps: (count) => count > 0),
       videoFrameMillis: switch (json['videoFrameMillis']) {
         final Map<Object?, Object?> kept => Map.unmodifiable({
           for (final MapEntry(:key, :value) in kept.entries)
@@ -341,6 +374,7 @@ class DesktopAiSettings {
       other.videoHalfSbs == videoHalfSbs &&
       other.videoDepthDevice == videoDepthDevice &&
       other.autoUpdateComponents == autoUpdateComponents &&
+      _sameTimings(other.splatGaussians, splatGaussians) &&
       _sameMap(
         other.videoFrameMillis.map((k, v) => MapEntry(k, '$v')),
         videoFrameMillis.map((k, v) => MapEntry(k, '$v')),
@@ -373,6 +407,7 @@ class DesktopAiSettings {
     Object.hashAllUnordered(videoFrameMillis.keys),
     videoDepthDevice,
     autoUpdateComponents,
+    Object.hashAllUnordered(splatGaussians.keys),
   ]);
 }
 

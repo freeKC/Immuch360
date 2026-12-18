@@ -99,6 +99,7 @@ import 'package:immich_mobile/desktop/ai/gpu/graphics_release.dart';
 import 'package:immich_mobile/desktop/ai/hardware_gate.dart';
 import 'package:immich_mobile/desktop/ai/memory_probe.dart';
 import 'package:immich_mobile/desktop/ai/settings/desktop_ai_settings.dart';
+import 'package:immich_mobile/desktop/ai/splat/splat_quality.dart';
 import 'package:immich_mobile/desktop/ai/video3d/video_engine.dart';
 import 'package:immich_mobile/desktop/ai/video3d/video_estimates.dart' show sphereJobMemoryBytes, videoPaceKey;
 import 'package:immich_mobile/desktop/ai/video3d/video_jobs.dart';
@@ -1404,8 +1405,14 @@ class ConversionQueueNotifier extends Notifier<ConversionQueueState> {
         );
         return;
       }
-      // Kept before the job is told done: nothing of it is still written once it shows done
-      await _keepTimings(tools, job.kind.timingsKey(fromVideo: job.fromVideo), result.stageTimes);
+      // Kept before the job is told done: nothing of it is still written once it shows done. A splat scene keeps the
+      // gaussians it kept too, from which the next dialog tells the size of a scene of its line (SplatSizes)
+      await _keepTimings(
+        tools,
+        job.kind.timingsKey(fromVideo: job.fromVideo),
+        result.stageTimes,
+        splat: details is SplatResultDetails ? details : null,
+      );
       // What the writer did, not what was asked: it keeps both when the version is no longer ours at the rename
       final replaced = saved.outcome == ConversionSaveOutcome.replaced;
       _set(
@@ -2105,15 +2112,31 @@ class ConversionQueueNotifier extends Notifier<ConversionQueueState> {
   }
 
   /// Takes in the times of the steps of a job that ended well, kept under [key] (ConversionKind.timingsKey)
-  Future<void> _keepTimings(ConversionTools tools, String key, Map<ImmersiveStage, Duration> stageTimes) async {
+  Future<void> _keepTimings(
+    ConversionTools tools,
+    String key,
+    Map<ImmersiveStage, Duration> stageTimes, {
+    SplatResultDetails? splat,
+  }) async {
     final store = tools.settings;
-    if (store == null || stageTimes.isEmpty) {
+    if (store == null || (stageTimes.isEmpty && splat == null)) {
       return;
     }
     final times = {for (final MapEntry(key: stage, value: time) in stageTimes.entries) stage.name: time.inMilliseconds};
     try {
       final kept = await store.update(
-        (settings) => settings.copyWith(timings: AiTimings.merged(settings.timings, key, times)),
+        (settings) => settings.copyWith(
+          timings: times.isEmpty ? null : AiTimings.merged(settings.timings, key, times),
+          splatGaussians: splat == null
+              ? null
+              : SplatSizes.merged(
+                  settings.splatGaussians,
+                  splat.quality,
+                  splat.subject,
+                  spz: splat.gaussians,
+                  scene: splat.sceneGaussians,
+                ),
+        ),
       );
       _measured = kept.timings;
     } catch (error) {

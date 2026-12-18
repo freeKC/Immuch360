@@ -821,16 +821,18 @@ abstract final class SplatV1 {
   static const maximumMemoryShare = 0.5;
   static const maximumResolutionStep = 64;
 
-  /// The sizes told before a scene is made: [spzBytesPerGaussian] in the .spz (22.6 to 25.3 measured, degree 3),
-  /// [plyBytesPerGaussian] in the .ply (59 floats); the gaussians of a scene of Detailed or Maximum
+  /// The sizes told before a computer made a scene of that quality and subject (then the gaussians its scenes kept,
+  /// SplatSizes of splat_quality.dart): [spzBytesPerGaussian] in the .spz (22.6 to 25.3 measured, degree 3; 22.9 for
+  /// FreeKC's moped), [plyBytesPerGaussian] in the .ply (59 floats); the gaussians of a scene of Detailed or Maximum
   /// ([placeGaussians] for a place, 721 000 to 846 000 measured; [objectGaussians] for an object, 126 000 to 131 000);
-  /// the copy for the headset of an object, cropped to it ([headsetObjectGaussians]: 40 365 for Headset, 46 432 and
-  /// 47 945 for Detailed and Maximum, 1.0 to 1.2 MB)
+  /// the copy for the headset of an object, cropped to it ([headsetObjectGaussians]): the crop kept 40 365 of the 131 285
+  /// gaussians of the object of the measure of 5 November (1.0 MB) and 96 783 of the 150 000 of FreeKC's moped on 2
+  /// December (2.1 MiB, told 1.1 MiB from the first measure alone); told as the mean of the two, some 1.6 MiB
   static const spzBytesPerGaussian = 24;
   static const plyBytesPerGaussian = 59 * 4;
   static const placeGaussians = 850000;
   static const objectGaussians = 150000;
-  static const headsetObjectGaussians = 48000;
+  static const headsetObjectGaussians = 68000;
 
   /// A program that writes nothing for this long is stopped: an exhaustive block of COLMAP took up to 31 s, Brush
   /// writes a line every 200 steps (2 to 8 s)

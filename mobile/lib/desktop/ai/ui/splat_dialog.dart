@@ -382,12 +382,18 @@ String splatQualityText(Translations t, SplatQuality quality) => switch (quality
 };
 
 /// "About 33 min on this computer, a file of about 19.5 MiB": what a scene of [quality] would take, its time on this
-/// computer and the size of its .spz (the whole scene for Detailed and Maximum)
-String splatQualityEstimateText(Translations t, SplatTime time, SplatQuality quality, SplatSubject subject) =>
-    t.ai_immersive_splat_quality_estimate(
-      time: aiDurationText(t, time.total),
-      size: formatBytes(splatSpzBytesOf(quality, subject)),
-    );
+/// computer and the size of its .spz (the whole scene for Detailed and Maximum), from the gaussians the scenes of this
+/// computer kept at that line once it made one ([sizes])
+String splatQualityEstimateText(
+  Translations t,
+  SplatTime time,
+  SplatQuality quality,
+  SplatSubject subject, [
+  SplatSizes sizes = const SplatSizes(),
+]) => t.ai_immersive_splat_quality_estimate(
+  time: aiDurationText(t, time.total),
+  size: formatBytes(splatSpzBytesOf(quality, subject, sizes)),
+);
 
 /// "About 13 min on this computer: 5 min on the processor to place the photos, 8 min on the graphics card to train the
 /// splat", "to place the frames" for a video
@@ -1005,7 +1011,9 @@ class _SplatDialogState extends ConsumerState<SplatDialog> {
                   value: _keepPly,
                   title: Text(t.ai_immersive_splat_keep_ply),
                   subtitle: Text(
-                    t.ai_immersive_splat_keep_ply_hint(size: formatBytes(splatPlyBytesOf(_quality, _subject))),
+                    t.ai_immersive_splat_keep_ply_hint(
+                      size: formatBytes(splatPlyBytesOf(_quality, _subject, SplatSizes(_settings.splatGaussians))),
+                    ),
                   ),
                   onChanged: _launched ? null : (on) => setState(() => _keepPly = on ?? false),
                 ),
@@ -1163,7 +1171,13 @@ class _SplatDialogState extends ConsumerState<SplatDialog> {
                 subtitle: Text(
                   quality == SplatQuality.maximum && maximum == null
                       ? t.ai_immersive_splat_quality_same
-                      : splatQualityEstimateText(t, _time(plan, quality), quality, _subject),
+                      : splatQualityEstimateText(
+                          t,
+                          _time(plan, quality),
+                          quality,
+                          _subject,
+                          SplatSizes(_settings.splatGaussians),
+                        ),
                   key: Key('ai_splat_quality_${quality.name}_estimate'),
                 ),
               ),
