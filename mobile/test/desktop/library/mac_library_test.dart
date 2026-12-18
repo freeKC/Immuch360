@@ -60,8 +60,22 @@ void main() {
     return mountPoint;
   }
 
+  /// Detaches the drive at [mountPoint]. Spotlight may still be reading a volume macOS has just mounted or renamed
+  /// ("Resource busy", seen once on the Intel runner): a few tries a second apart, the last one forced, as a user who
+  /// ejects it anyway
   void detach(String mountPoint) {
-    run('hdiutil', ['detach', mountPoint]);
+    const tries = 5;
+    for (var attempt = 1; ; attempt++) {
+      final last = attempt == tries;
+      final result = Process.runSync('hdiutil', ['detach', mountPoint, if (last) '-force']);
+      if (result.exitCode == 0) {
+        break;
+      }
+      if (last) {
+        fail('hdiutil detach $mountPoint: ${result.stdout} ${result.stderr}');
+      }
+      sleep(const Duration(seconds: 1));
+    }
     attached.remove(mountPoint);
   }
 
