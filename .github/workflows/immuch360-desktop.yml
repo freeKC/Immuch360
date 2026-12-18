@@ -272,6 +272,29 @@ jobs:
           cd mobile && mise install
           mise exec -- flutter --version
 
+      # The jar of the OpenAPI generator, which the generator downloads from Maven Central in one attempt at its first
+      # run: kept in the Actions cache by its version (open-api/openapitools.json), else fetched with spaced attempts
+      # and put where the generator looks for it (.github/desktop/openapi_generator_jar.py: a 429 of Maven Central lost
+      # three jobs on 18 December 2026)
+      - name: The OpenAPI generator's jar from the cache
+        id: openapi_jar
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/immuch360-openapi-generator
+          key: openapi-generator-jar-${{ hashFiles('open-api/openapitools.json') }}
+
+      - name: The OpenAPI generator's jar where the generator looks for it
+        run: |
+          python3 .github/desktop/openapi_generator_jar.py --cache ~/.cache/immuch360-openapi-generator \
+            --cli "$(mise where npm:@openapitools/openapi-generator-cli)"
+
+      - name: Keep the OpenAPI generator's jar in the cache
+        if: ${{ steps.openapi_jar.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/immuch360-openapi-generator
+          key: ${{ steps.openapi_jar.outputs.cache-primary-key }}
+
       - name: Dependencies and code generation
         run: |
           mise //mobile:install:ci
