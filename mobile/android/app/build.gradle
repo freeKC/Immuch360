@@ -7,6 +7,26 @@ plugins {
   alias(libs.plugins.kotlin.compose)
 }
 
+// The light transfer (VORQALUX, mobile/packages/immuch_vorqalux), built in only when the build passes
+// --dart-define=IMMUCH360_LIGHT_LINK=true, which the Flutter tool hands to Gradle in the dart-defines property (each
+// define in base64). Set by .github/desktop/light_link_switch.py for the APKs published on GitHub, never for the App
+// Bundle of Google Play nor the Quest APK of the Meta Horizon Store. With it, the phone flavour compiles LightLink of
+// src/lightlink and RxNative.kt of the pin, and packages libvorqalux_rx.so (built by the package's hook, whose switch is
+// the user-define light_link of the app's pubspec); without it, or in the quest flavour, the stub of src/nolightlink
+// and no library.
+def dartDefines = project.hasProperty('dart-defines') ?
+  project.property('dart-defines').toString().split(',').findAll { it }.collect { new String(it.decodeBase64(), 'UTF-8') } : []
+def lightLink = dartDefines.contains('IMMUCH360_LIGHT_LINK=true')
+// RxNative.kt, the JNI declarations of the receiving library, from the submodule at the pin: copied alone (an include
+// filter) into a generated source folder of the phone flavour, never edited, so that they always match the library
+def vorqaluxSdkSources = file('../../packages/immuch_vorqalux/third_party/vorqalux/apps/android/sdk/src/main/java')
+def vorqaluxRxNative = 'com/vorqalux/sdk/internal/RxNative.kt'
+def vorqaluxKotlin = layout.buildDirectory.dir('generated/vorqalux/kotlin')
+if (lightLink && !new File(vorqaluxSdkSources, vorqaluxRxNative).exists()) {
+  throw new GradleException("The light transfer is on, but ${vorqaluxRxNative} is missing: fetch VORQALUX with " +
+    "git submodule update --init --depth 1 mobile/packages/immuch_vorqalux/third_party/vorqalux")
+}
+
 def keystoreProperties = new Properties()
 def keystorePropertiesFile = rootProject.file('key.properties')
 if (keystorePropertiesFile.exists()) {
@@ -29,6 +49,13 @@ android {
 
   sourceSets {
     main.java.srcDirs += 'src/main/kotlin'
+    // The light transfer: see lightLink at the top of this file
+    if (lightLink) {
+      phone.java.srcDirs += ['src/lightlink/kotlin', vorqaluxKotlin.get().asFile]
+    } else {
+      phone.java.srcDirs += 'src/nolightlink/kotlin'
+    }
+    quest.java.srcDirs += 'src/nolightlink/kotlin'
   }
 
   buildFeatures {
@@ -58,6 +85,10 @@ android {
   productFlavors {
     phone {
       dimension "store"
+      // The JNI functions of libvorqalux_rx are found by the names of RxNative: R8 keeps them, with the light transfer
+      if (lightLink) {
+        proguardFile 'proguard-lightlink.pro'
+      }
     }
     quest {
       dimension "store"
@@ -147,6 +178,26 @@ tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
 
 flutter {
   source '../..'
+}
+
+// The light transfer (lightLink at the top of this file): RxNative.kt copied from the pin before any compilation, and
+// libvorqalux_rx.so kept out of every APK and bundle of a build without the switch and of the quest flavour in any case,
+// whatever the build hook left in the native assets (the Quest has no light transfer; its store build stays as it was)
+def vorqaluxRxNativeSource = tasks.register('vorqaluxRxNativeSource', Sync) {
+  from(vorqaluxSdkSources) {
+    include vorqaluxRxNative
+  }
+  into vorqaluxKotlin
+}
+if (lightLink) {
+  tasks.named('preBuild').configure { dependsOn vorqaluxRxNativeSource }
+}
+androidComponents {
+  onVariants(selector().all()) { variant ->
+    if (!lightLink || variant.flavorName == 'quest') {
+      variant.packaging.jniLibs.excludes.add('**/libvorqalux_rx.so')
+    }
+  }
 }
 
 // libmpv in the quest flavour only (release 46: the films the headset cannot decode, MpvPlayers of src/quest): the
