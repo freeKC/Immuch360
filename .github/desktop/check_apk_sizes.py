@@ -192,6 +192,23 @@ ONE_TIME_KIND_THRESHOLDS = {
         'universal': 2.0,
         'x86_64': 2.0,
     },
+    # 18 December 2026, for the release that brings the light transfer's receiving core (lot VQ2, branch
+    # lot-vq2-receive-core; it merges after the cut of release 61), compared with release 61. The APKs published on
+    # GitHub carry libvorqalux_rx.so of each ABI, stored uncompressed and aligned on 16 KiB (Android release run
+    # 50205050889 at f527323789): arm64-v8a 2,719,216 bytes, armeabi-v7a 1,961,356, x86_64 3,053,752, the three in the
+    # universal APK 7,733,324; and in libapp.so the Dart of the light transfer with its licence texts (about 160 KB of
+    # source, not measured apart). Against the packages of that run without the library (arm64-v8a 169,056,406 bytes
+    # with it): about +1.7 % arm64-v8a, +1.9 % armeabi-v7a, +2.8 % x86_64, +2.3 % universal. The App Bundle of Google
+    # Play and the Quest APK are built without the light transfer (light_link_switch.py) and keep the ordinary
+    # threshold. Each kind gets that estimate plus half a point, rounded up to a tenth; the kit of that release measures
+    # its packages and moves an entry with its reason if other lots add to them. Should another release be published
+    # first, this entry moves to the tag that release becomes.
+    'v3.4.10-61': {
+        'x86_64': 3.4,
+        'universal': 2.9,
+        'armeabi-v7a': 2.5,
+        'arm64-v8a': 2.3,
+    },
 }
 
 

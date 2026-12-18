@@ -1050,6 +1050,33 @@ abstract class SyncEvents {
       expect(over.output, contains('(+3.100 %), more than 3 % (threshold of the aab kind: 3 %)'));
     });
 
+    test('against release 61 the GitHub APKs have the threshold of the light transfer, not the AAB and the Quest', () {
+      // The release after the cut of 61 brings libvorqalux_rx.so into the APKs published on GitHub only: the App
+      // Bundle of Google Play and the Quest APK are built without it and keep 1 %
+      const against61 = ['--release', 'v3.4.10-61'];
+      final run = check({
+        'app-arm64-v8a-phone-release.apk': 102200,
+        'app-phone-release.apk': 205600,
+        'app-quest-release.apk': 100500,
+        'app-phone-release.aab': 150900,
+      }, options: against61);
+      expect(run.exitCode, 0, reason: '$run');
+      expect(run.output, contains('arm64-v8a: one-time threshold of 2.3 % against v3.4.10-61'));
+      expect(run.output, contains('(+2.200 %), ok (threshold of the arm64-v8a kind: 2.3 %)'));
+      expect(run.output, contains('(+2.800 %), ok (threshold of the universal kind: 2.9 %)'));
+
+      final over = check({'app-quest-release.apk': 101200, 'app-phone-release.aab': 151800}, options: against61);
+      expect(over.exitCode, 1, reason: '$over');
+      expect(
+        over.output,
+        contains('app-quest-release.apk: quest, 101200 bytes against 100000 (+1.200 %), more than 1 %'),
+      );
+      expect(
+        over.output,
+        contains('app-phone-release.aab: aab, 151800 bytes against 150000 (+1.200 %), more than 1 %'),
+      );
+    });
+
     test('against release 35 the Quest APK has the one-time threshold of the splats, the phone packages keep 1 %', () {
       // The release of the Gaussian splats: the splat module is in the Quest APK alone, +0.908 % against release 35 on
       // 30 October 2026, 0.09 point under 1 %. The sizes come from the file, --release names the release they stand for
