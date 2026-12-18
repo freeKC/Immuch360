@@ -39,7 +39,7 @@ void main() {
     return match.group(1)!;
   }
 
-  /// A disk image of [fileSystem] ("APFS", "ExFAT") named [name], not attached
+  /// A disk image of [fileSystem] ("APFS", "ExFAT", "MS-DOS FAT32") named [name], not attached
   String image(String fileSystem, String name) {
     final path = p.join(dir.path, '${images++}.dmg');
     run('hdiutil', ['create', '-size', '40m', '-fs', fileSystem, '-volname', name, '-type', 'UDIF', path]);
@@ -109,7 +109,7 @@ void main() {
   final name = 'IM${pid % 100000}';
   final newName = 'IR${pid % 100000}';
 
-  for (final fileSystem in ['APFS', 'ExFAT']) {
+  for (final fileSystem in ['APFS', 'ExFAT', 'MS-DOS FAT32']) {
     test('$fileSystem: a drive is named by its volume UUID, found again renamed, then mounted elsewhere', () {
       final disk = image(fileSystem, name);
       final mountPoint = attach(disk);
@@ -186,7 +186,11 @@ void main() {
     expect(reader(p.join(dir.path, 'missing.jpg')), isNull);
     expect(isCloudPlaceholderFile(file.path), isFalse);
 
-    final entries = FolderLister.forThisComputer().list(p.join(dir.path, 'Photos'))!;
+    // The lister of a scan reads them: without the reader it would read the files iCloud keeps online only, and so
+    // download them
+    final lister = FolderLister.forThisComputer();
+    expect(lister, isA<IoFolderLister>().having((lister) => lister.attributesOf, 'attributesOf', isNotNull));
+    final entries = lister.list(p.join(dir.path, 'Photos'))!;
     expect(entries.map((entry) => entry.name), unorderedEquals(['IMG_1.JPG', 'elsewhere']));
   });
 }
