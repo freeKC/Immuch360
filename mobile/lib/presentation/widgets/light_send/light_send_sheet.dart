@@ -9,7 +9,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:immich_mobile/domain/services/light_send/light_send_rules.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
-import 'package:immich_mobile/utils/bytes_units.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /// VORQALUX's site and its Android app, the receiver of this lot
@@ -142,7 +141,7 @@ class _LightSendSheetState extends State<LightSendSheet> {
     );
 
     final children = <Widget>[
-      line('light_send_file', '${facts.name}, ${formatBytes(facts.bytes)}', style: theme.textTheme.titleSmall),
+      line('light_send_file', '${facts.name}, ${lightSendSizeText(facts.bytes)}', style: theme.textTheme.titleSmall),
       if (estimate != null) line('light_send_estimate', estimate),
       if (fit == LightSendFit.fits) ...[
         line('light_send_receiver', t.light_send_receiver),
@@ -177,8 +176,8 @@ class _LightSendSheetState extends State<LightSendSheet> {
         line(
           'light_send_too_large',
           facts.computer
-              ? t.light_send_too_large_computer(fileSize: formatBytes(facts.bytes))
-              : t.light_send_too_large_phone(fileSize: formatBytes(facts.bytes)),
+              ? t.light_send_too_large_computer(fileSize: lightSendSizeText(facts.bytes))
+              : t.light_send_too_large_phone(fileSize: lightSendSizeText(facts.bytes)),
         ),
     ];
 

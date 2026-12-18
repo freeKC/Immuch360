@@ -78,14 +78,10 @@ Future<bool> openSettingsFileFromOutside(
     return false;
   }
   _log.info('A settings file given to the app opens the restore page');
-  unawaited(
-    navigator.push(
-      MaterialPageRoute<void>(
-        builder: (_) => page != null
-            ? page(text, fromWelcome: !hasSession)
-            : SettingsFileImportPage(initialText: text, fromWelcome: !hasSession),
-      ),
-    ),
-  );
+  final restorePage = page ?? _restorePage;
+  unawaited(navigator.push(MaterialPageRoute<void>(builder: (_) => restorePage(text, fromWelcome: !hasSession))));
   return true;
 }
+
+Widget _restorePage(String text, {required bool fromWelcome}) =>
+    SettingsFileImportPage(initialText: text, fromWelcome: fromWelcome);

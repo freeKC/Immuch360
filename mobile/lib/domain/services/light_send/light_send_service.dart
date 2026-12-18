@@ -73,7 +73,8 @@ class LightSendService {
   static Duration _monotonic() => _watch.elapsed;
 
   /// Shows [source] ([bytes] long, named [name]) by light until the page closes. [texts] are the bar's texts in the
-  /// app's language ([lang], `en` or `fr` for the element: its own texts exist in those two only)
+  /// app's language ([lang], `en` or `fr` for the element: its own texts exist in those two only), with `{name}` where
+  /// the page puts the name of the file the element holds (the user may choose or drop another one on it)
   Future<LightSendOutcome> send({
     required File source,
     required String name,
@@ -126,6 +127,12 @@ class LightSendService {
           } else if (where == 'file' || where == 'page') {
             pageFailed = true;
             unawaited(_host.close());
+          }
+        case LightSendReady(:final size):
+          // A file the user chose or dropped on the element: the stop counts on its size from now on
+          if (size != null && size > 0 && size != stop.bytes) {
+            _log.info('The element took another file of $size bytes');
+            stop.bytes = size;
           }
         case LightSendClose():
           unawaited(_host.close());

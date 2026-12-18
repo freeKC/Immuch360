@@ -120,9 +120,12 @@ class LightSendFlow {
           lang: lang,
           title: t.light_send_title,
           raiseBrightness: raise,
+          // `{name}` filled by the page with the file the element holds, which the user may change in it
           texts: {
-            'ready': computer ? t.light_send_bar_ready_computer(name: name) : t.light_send_bar_ready_phone(name: name),
-            'sending': t.light_send_bar_sending(name: name),
+            'ready': computer
+                ? t.light_send_bar_ready_computer(name: '{name}')
+                : t.light_send_bar_ready_phone(name: '{name}'),
+            'sending': t.light_send_bar_sending(name: '{name}'),
             'stopsIn': t.light_send_bar_stops_in(time: '{time}'),
             'untilStop': t.light_send_bar_until_stop,
             'keep': t.light_send_bar_keep,

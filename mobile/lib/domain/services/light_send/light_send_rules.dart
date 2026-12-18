@@ -8,6 +8,8 @@
 
 import 'dart:math';
 
+import 'package:immich_mobile/utils/bytes_units.dart';
+
 /// The largest file the web sender takes: it holds the whole file in the memory of its WebAssembly module
 const lightSendMaxBytes = 32 << 20;
 
@@ -100,6 +102,16 @@ LightSendFit lightSendFitOf(int bytes, {required bool isVideo, required bool has
   return !isVideo && hasSmallerCopy ? LightSendFit.photoTooLarge : LightSendFit.tooLarge;
 }
 
+/// The size of a file as the sheet shows it ([formatBytes]), but a file over the limit in MiB rounded up to a tenth,
+/// so that a file just over the limit never reads as the limit itself (32.04 MiB shows 32.1 MiB, not 32.0)
+String lightSendSizeText(int bytes) {
+  if (bytes > lightSendMaxBytes && bytes < 1 << 30) {
+    final tenths = (bytes * 10 / (1 << 20)).ceil();
+    return '${tenths ~/ 10}.${tenths % 10} MiB';
+  }
+  return formatBytes(bytes);
+}
+
 /// An estimate in words: seconds under two minutes, whole minutes above (rounded up, never shorter than it is)
 ({int count, bool minutes}) lightSendEstimateUnits(Duration estimate) {
   final seconds = max(1, (estimate.inMilliseconds / 1000).ceil());
@@ -121,7 +133,8 @@ String lightSendClock(Duration duration) {
 class LightAutoStop {
   LightAutoStop({required this.bytes, required this._clock});
 
-  final int bytes;
+  /// The size of the file the element holds: the app's, then the one the user chose or dropped on it
+  int bytes;
   final Duration Function() _clock;
 
   Duration _sent = Duration.zero;

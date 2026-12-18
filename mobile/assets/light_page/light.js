@@ -2,7 +2,8 @@
 // the element says (small JSON posts to the session's events), and reads every 500 ms what the app asks of it (a stop,
 // the countdown of the automatic stop). The sending starts only with a real click on the element's Start, under the
 // element's own warning line: nothing here starts it. Esc while nothing is sent asks the app to close the window (the
-// element stops itself on Esc while it sends).
+// element stops itself on Esc while it sends). The element also takes a file the user chooses or drops on it ("Choose
+// another file"): its name goes in the bar and its size to the app, whose automatic stop counts on it.
 
 const sender = document.getElementById('sender');
 const status = document.getElementById('status');
@@ -14,6 +15,10 @@ let state = 'idle';
 let stopsSeen = null;
 let control = { stop: 0, remaining: null, keep: false };
 let activeAtKey = false;
+// The name of the file the element holds (the app's, or one the user chose or dropped)
+let fileName = '';
+// "Keep sending" clicked in this emission: kept until the emission ends, whatever a poll already in flight says
+let keepAsked = false;
 
 function post(type, fields = {}) {
   const body = JSON.stringify({ type, ...fields });
@@ -26,18 +31,23 @@ function clock(seconds) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
+// A text of the bar with its placeholder filled (a function, so that a name holding "$&" stays as it is)
+function fill(text, key, value) {
+  return text.replace(key, () => value);
+}
+
 function showBar() {
   if (!texts) return;
-  let line = texts.ready;
+  let line = fill(texts.ready, '{name}', fileName);
   let offerKeep = false;
   if (ACTIVE.has(state)) {
-    if (control.keep) {
+    if (control.keep || keepAsked) {
       line = texts.untilStop;
     } else if (typeof control.remaining === 'number') {
-      line = texts.stopsIn.replace('{time}', clock(control.remaining));
+      line = fill(texts.stopsIn, '{time}', clock(control.remaining));
       offerKeep = true;
     } else {
-      line = texts.sending;
+      line = fill(texts.sending, '{name}', fileName);
     }
   }
   if (status.textContent !== line) status.textContent = line;
@@ -49,14 +59,23 @@ for (const name of ['plan', 'start', 'stop', 'state', 'error']) {
     const detail = event.detail || {};
     if (name === 'state') {
       state = detail.state || state;
+      if (!ACTIVE.has(state)) keepAsked = false;
       showBar();
     }
     post(name, detail);
   });
 }
 
+// The element took a file, the app's or one the user chose or dropped: the bar says its name, the app gets its size
+sender.addEventListener('vorqalux-ready', (event) => {
+  const detail = event.detail || {};
+  if (typeof detail.name === 'string') fileName = detail.name;
+  showBar();
+  post('ready', { name: detail.name, size: detail.size });
+});
+
 keep.addEventListener('click', () => {
-  control.keep = true;
+  keepAsked = true;
   showBar();
   post('keep');
 });
@@ -95,6 +114,7 @@ async function start() {
     post('error', { where: 'page', message: 'light.json' });
     return;
   }
+  fileName = texts.name;
   document.documentElement.lang = texts.lang;
   document.title = texts.title;
   sender.setAttribute('lang', texts.lang);

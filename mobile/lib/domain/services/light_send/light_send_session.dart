@@ -59,6 +59,10 @@ sealed class LightSendEvent {
   /// The event of [json], null for one this app does not know
   static LightSendEvent? parse(Map<String, Object?> json) => switch (json['type']) {
     'prepared' => const LightSendPrepared(),
+    'ready' => LightSendReady(json['name'] is String ? '${json['name']}' : null, switch (json['size']) {
+      final num size => size.toInt(),
+      _ => null,
+    }),
     'plan' => LightSendPlan(json),
     'start' => LightSendStart(json),
     'state' when json['state'] is String => LightSendState('${json['state']}'),
@@ -73,6 +77,15 @@ sealed class LightSendEvent {
 /// The element took the file: its Start is offered
 final class LightSendPrepared extends LightSendEvent {
   const LightSendPrepared();
+}
+
+/// The element took a file (`vorqalux-ready`): the app's at first, then any the user chose or dropped on it ("Choose
+/// another file"), whose [size] the automatic stop counts on
+final class LightSendReady extends LightSendEvent {
+  const LightSendReady(this.name, this.size);
+
+  final String? name;
+  final int? size;
 }
 
 /// The frame the element plans in its area, before the start (`vorqalux-plan`)
