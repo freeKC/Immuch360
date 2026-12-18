@@ -591,6 +591,9 @@ void main() {
           // Up to ten tries: the Ubuntu 22.04 runner's mpv once gave no frame and no probe through five of them, at
           // the fifth view of the third clip (Desktop CI run 47630723210, desktop parity lot S3)
           var attempts = 0;
+          // What the plugin drew while no probe came, for the record of a view without one
+          var frames = 0;
+          var redraws = 0;
           for (var attempt = 0; attempt < 10 && stats?.probe == null; attempt++) {
             attempts = attempt + 1;
             await wait(const Duration(milliseconds: 700));
@@ -606,15 +609,27 @@ void main() {
             final asked = await plugin.stats(probe: true);
             count(asked);
             plugin.setView(PluginView(yaw: yaw, pitch: pitch, fov: fov), moving: false);
-            await wait(const Duration(milliseconds: 700));
-            stats = await plugin.stats();
-            count(stats);
+            // The probe comes with the first draw after it was asked: read until it is there, 5 s at most. A single
+            // read 700 ms later missed a probe drawn after it, and the request of the next try then took that probe
+            // with its own answer and dropped it, try after try (the GoPro clip on llvmpipe, Desktop CI runs
+            // 50087207380 and 50236366582: ten tries without a probe)
+            final drawn = DateTime.now().add(const Duration(seconds: 5));
+            do {
+              await wait(const Duration(milliseconds: 100));
+              stats = await plugin.stats();
+              count(stats);
+              frames += stats?.frames ?? 0;
+              redraws += stats?.redraws ?? 0;
+            } while (stats?.probe == null && DateTime.now().isBefore(drawn));
           }
           final probe = stats?.probe;
           final width = stats?.outputWidth ?? 0;
           final height = stats?.outputHeight ?? 0;
           if (probe == null || probe.length != 5 || width < 2 || height < 2) {
-            failures.add('${clip.name} $name: no probe ($stats)');
+            failures.add(
+              '${clip.name} $name: no probe in $attempts tries ($frames new frames and $redraws redraws drawn '
+              'meanwhile, error "${stats?.error}")',
+            );
             continue;
           }
           if (stats!.frameWidth != frameWidth) {
