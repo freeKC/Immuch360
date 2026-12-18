@@ -1030,7 +1030,10 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+      # The .deb and the .rpm once made, even when a later step failed (the source of the AppImage's libraries, which
+      # comes from the Ubuntu mirrors, the AppImage or its check), so that the package jobs still check them
       - name: Upload the .deb
+        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           path: ${{ steps.packages.outputs.deb }}
@@ -1039,6 +1042,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload the .rpm
+        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           path: ${{ steps.packages.outputs.rpm }}
