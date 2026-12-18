@@ -220,7 +220,10 @@ void main() {
     expect(
       await resolveWidth(
         tester,
-        networkPanoramaImage(server.urlOf('/pano.heic'), device: TvDeviceInfo(isTelevision: true, isLowRamDevice: true)),
+        networkPanoramaImage(
+          server.urlOf('/pano.heic'),
+          device: TvDeviceInfo(isTelevision: true, isLowRamDevice: true),
+        ),
       ),
       isA<int>(),
     );
@@ -257,22 +260,23 @@ void main() {
     await endRealIo(tester);
   });
 
-  testWidgets('a JPEG as large as the texture of a TV is decoded at its own size, one pixel under on a TV low on memory', (
-    tester,
-  ) async {
-    share.files['/pano8k.jpg'] = _jpeg(8192, 4096);
-    share.files['/pano4k.jpg'] = _jpeg(4096, 2048);
-    final tv = TvDeviceInfo(isTelevision: true, isLowRamDevice: false, maxTextureSize: 8192);
-    final lowRam = TvDeviceInfo(isTelevision: true, isLowRamDevice: true, maxTextureSize: 8192);
+  testWidgets(
+    'a JPEG as large as the texture of a TV is decoded at its own size, one pixel under on a TV low on memory',
+    (tester) async {
+      share.files['/pano8k.jpg'] = _jpeg(8192, 4096);
+      share.files['/pano4k.jpg'] = _jpeg(4096, 2048);
+      final tv = TvDeviceInfo(isTelevision: true, isLowRamDevice: false, maxTextureSize: 8192);
+      final lowRam = TvDeviceInfo(isTelevision: true, isLowRamDevice: true, maxTextureSize: 8192);
 
-    expect(await resolveWidth(tester, networkPanoramaImage(server.urlOf('/pano8k.jpg'), device: tv)), 8192);
-    expect(await resolveWidth(tester, networkPanoramaImage(server.urlOf('/pano4k.jpg'), device: lowRam)), 4095);
-    // A phone, as before
-    expect(await resolveWidth(tester, networkPanoramaImage(server.urlOf('/pano8k.jpg'))), 8191);
-    expect(native.calls, isEmpty, reason: 'a JPEG is for the engine');
+      expect(await resolveWidth(tester, networkPanoramaImage(server.urlOf('/pano8k.jpg'), device: tv)), 8192);
+      expect(await resolveWidth(tester, networkPanoramaImage(server.urlOf('/pano4k.jpg'), device: lowRam)), 4095);
+      // A phone, as before
+      expect(await resolveWidth(tester, networkPanoramaImage(server.urlOf('/pano8k.jpg'))), 8191);
+      expect(native.calls, isEmpty, reason: 'a JPEG is for the engine');
 
-    await endRealIo(tester);
-  });
+      await endRealIo(tester);
+    },
+  );
 
   testWidgets('a photo the native decoder cannot decode shows the error view, and is read once in the session', (
     tester,

@@ -650,12 +650,7 @@ class _NetworkPhotoPageState extends ConsumerState<NetworkPhotoPage> {
     }
     final device = ref.read(tvDeviceProvider);
     final PanoramaSource source = (
-      image: networkPanoramaImage(
-        photo.url,
-        device: device,
-        mimeType: photo.entry.mimeType,
-        size: photo.entry.size,
-      ),
+      image: networkPanoramaImage(photo.url, device: device, mimeType: photo.entry.mimeType, size: photo.entry.size),
       name: photo.entry.name,
       length: photo.entry.size,
       read: httpRangeReader(client, photo.url),
