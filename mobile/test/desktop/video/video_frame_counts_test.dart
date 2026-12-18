@@ -49,6 +49,69 @@ const _span = {
   'mistimedFrameCount': 0,
 };
 
+/// The wall clock of the second 0 of a run, in microseconds since the epoch
+const _origin = 1800000000000000;
+
+/// What the app is at one second of a run: the kind of video that plays (null for none), the handle of the player of
+/// the app's video (null for none), and whether the log takes the fine level
+typedef _At = ({String? kind, int? handle, bool fine});
+
+const _start = {'armed': false};
+
+/// The plugin's answer at the end of a span with [takes] takes of the texture, each with a new video frame
+Map<String, Object> _counted(int takes, {required double spanMs, int newFrames = -1, int dropped = 0}) => {
+  'armed': true,
+  'spanMs': spanMs,
+  'takes': takes,
+  'shown': takes,
+  'newFrames': newFrames < 0 ? takes : newFrames,
+  'dropped': dropped,
+};
+
+/// A run of the watch over [seconds] seconds at 60 Flutter frames a second, the engine handing the frames of each
+/// second over at its end, as a release build does (about once a second); [at] gives the app's state from each second
+/// on, [drawn] whether Flutter drew in a second (no frame, so no batch, while the window is hidden), [answers] the
+/// plugin's answers in the order it is read. Gives the lines written and the reads of the plugin as (second, handle).
+Future<({List<String> lines, List<(int, int)> reads})> _run(
+  int seconds,
+  _At Function(int second) at, {
+  required List<Map<String, Object>> answers,
+  bool Function(int second)? drawn,
+}) async {
+  final lines = <String>[];
+  final reads = <(int, int)>[];
+  final clock = _FakeClock();
+  var wall = _origin;
+  var state = at(0);
+  final watch = VideoFrameTimingsWatch(
+    playing: () => state.kind,
+    enabled: () => state.fine,
+    write: lines.add,
+    clock: clock,
+    counts: VideoFrameCountsReader(
+      handle: () async => state.handle,
+      read: (handle) async {
+        reads.add(((wall - _origin) ~/ 1000000, handle));
+        return PluginFrameCounts.fromMap(answers[reads.length - 1]);
+      },
+      wallClock: () => wall,
+    ),
+  );
+  for (var second = 1; second <= seconds; second++) {
+    clock.now = Duration(seconds: second);
+    wall = _origin + second * 1000000;
+    state = at(second);
+    if (drawn?.call(second) ?? true) {
+      watch.onTimings([
+        for (var frame = 1; frame <= 60; frame++)
+          _frame(wall: _origin + (second - 1) * 1000000 + frame * 1000000 ~/ 60),
+      ]);
+    }
+    await pumpEventQueue();
+  }
+  return (lines: lines, reads: reads);
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('com.alexmercerind/media_kit_video');
@@ -254,5 +317,148 @@ void main() {
     await reader.start();
     expect(await reader.line(frames), startsWith('10 Flutter frames in 5.0 s'));
     expect(bounds, [(wall - 1000, wall)], reason: 'the wall clock at the start read and at this one');
+  });
+
+  // Every way a span ends: the Flutter frames of the line and the plugin's counts must cover the same stretch of time,
+  // from the start read to the end read. The 5 s clock is the test 'the Flutter frames of a span are the ones drawn
+  // between its two reads of the plugin' above.
+
+  test('a span that ends with a pause: the frames of its last batch count, as the plugin counted them', () async {
+    // Paused at 3.9 s; the batch of 3 to 4 s is the first one after the pause and ends the span. The plugin, read at
+    // 1 s and 4 s, took the texture 174 times; Flutter drew 180 frames between the two reads.
+    final run = await _run(
+      4,
+      (second) => (kind: second < 4 ? 'mp4' : null, handle: 42, fine: true),
+      answers: [_start, _counted(174, spanMs: 3000)],
+    );
+    expect(run.reads, [(1, 42), (4, 42)]);
+    expect(run.lines, hasLength(2));
+    expect(run.lines.first, startsWith('Frame times while a video plays, mp4: 180 frames in 3.0 s, build'));
+    expect(
+      run.lines.last,
+      startsWith(
+        'Video frames per Flutter frame, mp4: 180 Flutter frames in 3.0 s; the texture taken 174 times: 174 with a '
+        'new video frame, 0 without one;',
+      ),
+    );
+  });
+
+  test('a span that ends because the log leaves the fine level: the frames of its last batch count', () async {
+    // The watch writes with the log's fine level, which no longer takes it there: in the app this line is gathered but
+    // not written; the counts it would give still cover the stretch of the plugin's two reads
+    final run = await _run(
+      4,
+      (second) => (kind: 'mp4', handle: 42, fine: second < 4),
+      answers: [_start, _counted(180, spanMs: 3000)],
+    );
+    expect(run.reads, [(1, 42), (4, 42)]);
+    expect(run.lines.first, startsWith('Frame times while a video plays, mp4: 180 frames in 3.0 s, build'));
+    expect(
+      run.lines.last,
+      startsWith('Video frames per Flutter frame, mp4: 180 Flutter frames in 3.0 s; the texture taken 180 times'),
+    );
+  });
+
+  test('a file of another kind in the same player: the first span keeps its last batch, the next starts at its own '
+      'read', () async {
+    final run = await _run(
+      9,
+      (second) => (kind: second < 4 ? 'mp4' : 'mkv', handle: 42, fine: true),
+      answers: [_start, _counted(180, spanMs: 3000), _start, _counted(300, spanMs: 5000)],
+    );
+    expect(
+      run.reads,
+      [(1, 42), (4, 42), (4, 42), (9, 42)],
+      reason: 'the end read of the first span, then the start read of the next',
+    );
+    expect(run.lines, hasLength(4));
+    expect(run.lines[0], startsWith('Frame times while a video plays, mp4: 180 frames in 3.0 s, build'));
+    expect(
+      run.lines[1],
+      startsWith('Video frames per Flutter frame, mp4: 180 Flutter frames in 3.0 s; the texture taken 180 times'),
+    );
+    // The frame times of the next span hold the batch that started it, as before; its Flutter frames do not
+    expect(run.lines[2], startsWith('Frame times while a video plays, mkv: 360 frames in 5.0 s, build'));
+    expect(
+      run.lines[3],
+      startsWith('Video frames per Flutter frame, mkv: 300 Flutter frames in 5.0 s; the texture taken 300 times'),
+    );
+  });
+
+  test('the player disposed: no line of counts for its span, and the next video is read from its own start', () async {
+    // The page closes at 3.5 s (activeDesktopVideo cleared, no player); another video plays from 5 s in player 43
+    final run = await _run(
+      10,
+      (second) => switch (second) {
+        < 4 => (kind: 'mp4', handle: 42, fine: true),
+        4 => (kind: null, handle: null, fine: true),
+        _ => (kind: 'mp4', handle: 43, fine: true),
+      },
+      answers: [_start, _start, _counted(300, spanMs: 5000)],
+    );
+    expect(run.reads, [(1, 42), (5, 43), (10, 43)], reason: 'no end read without a player');
+    expect(run.lines, hasLength(3));
+    expect(run.lines[0], startsWith('Frame times while a video plays, mp4: 180 frames in 3.0 s, build'));
+    expect(run.lines[1], startsWith('Frame times while a video plays, mp4: 360 frames in 5.0 s, build'));
+    expect(
+      run.lines[2],
+      startsWith('Video frames per Flutter frame, mp4: 300 Flutter frames in 5.0 s; the texture taken 300 times'),
+    );
+  });
+
+  test('a second video opened while one plays, in another player: no line of counts for the span of both', () async {
+    // Between two batches the first page closes and the next one plays its video (same kind) in player 43: the span
+    // goes on, but its end read would be of another player than its start read
+    final run = await _run(
+      12,
+      (second) => (kind: 'mp4', handle: second < 4 ? 42 : 43, fine: true),
+      answers: [_start, _start, _counted(300, spanMs: 5000)],
+    );
+    expect(run.reads, [(1, 42), (7, 43), (12, 43)]);
+    expect(run.lines, hasLength(3));
+    expect(run.lines[0], startsWith('Frame times while a video plays, mp4: 360 frames in 5.0 s, build'));
+    expect(run.lines[1], startsWith('Frame times while a video plays, mp4: 360 frames in 5.0 s, build'));
+    expect(
+      run.lines[2],
+      startsWith('Video frames per Flutter frame, mp4: 300 Flutter frames in 5.0 s; the texture taken 300 times'),
+    );
+    // Of another kind: the change of kind ends the first span, with no line of counts, and the next one is read
+    final other = await _run(
+      9,
+      (second) => (kind: second < 4 ? 'mp4' : 'mkv', handle: second < 4 ? 42 : 43, fine: true),
+      answers: [_start, _start, _counted(300, spanMs: 5000)],
+    );
+    expect(other.reads, [(1, 42), (4, 43), (9, 43)]);
+    expect(other.lines, hasLength(3));
+    expect(other.lines[0], startsWith('Frame times while a video plays, mp4: 180 frames in 3.0 s, build'));
+    expect(other.lines[1], startsWith('Frame times while a video plays, mkv: 360 frames in 5.0 s, build'));
+    expect(
+      other.lines[2],
+      startsWith('Video frames per Flutter frame, mkv: 300 Flutter frames in 5.0 s; the texture taken 300 times'),
+    );
+  });
+
+  test('the window hidden while the video plays on: the span ends at the first batch after it, frames of both ends '
+      'counted', () async {
+    // Flutter draws nothing from 3 s to 19 s (no batch); mpv goes on drawing into the texture, which nobody takes. The
+    // batch of 19 to 20 s ends the span on the clock: the plugin read at 1 s and 20 s, the Flutter frames of 1 to 3 s
+    // and of 19 to 20 s.
+    final run = await _run(
+      20,
+      (second) => (kind: 'mp4', handle: 42, fine: true),
+      drawn: (second) => second <= 3 || second == 20,
+      answers: [_start, _counted(180, spanMs: 19000, newFrames: 1140, dropped: 960)],
+    );
+    expect(run.reads, [(1, 42), (20, 42)]);
+    expect(run.lines, hasLength(2));
+    // The frame times keep every batch reported during the span, the one that started it included, as before
+    expect(run.lines.first, startsWith('Frame times while a video plays, mp4: 240 frames in 19.0 s, build'));
+    expect(
+      run.lines.last,
+      startsWith(
+        'Video frames per Flutter frame, mp4: 180 Flutter frames in 19.0 s; the texture taken 180 times: 180 with a '
+        'new video frame, 0 without one; 1140 new video frames drawn into it; 960 drawn over before Flutter took it',
+      ),
+    );
   });
 }
