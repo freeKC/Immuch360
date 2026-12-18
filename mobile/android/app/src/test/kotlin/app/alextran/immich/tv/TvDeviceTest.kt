@@ -55,4 +55,15 @@ class TvDeviceTest {
     assertNull("nothing written", glMaxTextureSize(value = 0, glError = GLES20.GL_NO_ERROR))
     assertNull("no context", glMaxTextureSize(value = 16384, glError = GLES20.GL_INVALID_OPERATION))
   }
+
+  @Test
+  fun aTelevisionWhoseTextureLimitCannotBeReadStaysATelevisionWithoutOne() {
+    assertEquals(8192L, tvMaxTextureSize(television = true, lowRam = false) { 8192 })
+    assertNull("not read", tvMaxTextureSize(television = true, lowRam = false) { null })
+    // A throw would reach readTvDeviceInfo, which would then take the TV for a device that is no TV
+    assertNull("threw", tvMaxTextureSize(television = true, lowRam = false) { throw IllegalStateException("EGL") })
+    // The phones, the Quest and the TVs low on memory never read it
+    assertNull("phone", tvMaxTextureSize(television = false, lowRam = false) { error("read on a phone") })
+    assertNull("low RAM TV", tvMaxTextureSize(television = true, lowRam = true) { error("read on a TV low on memory") })
+  }
 }
