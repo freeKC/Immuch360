@@ -100,6 +100,7 @@ import 'package:immich_mobile/desktop/ai/hardware_gate.dart';
 import 'package:immich_mobile/desktop/ai/memory_probe.dart';
 import 'package:immich_mobile/desktop/ai/settings/desktop_ai_settings.dart';
 import 'package:immich_mobile/desktop/ai/splat/splat_quality.dart';
+import 'package:immich_mobile/desktop/ai/splat/splat_scene_photo.dart';
 import 'package:immich_mobile/desktop/ai/video3d/video_engine.dart';
 import 'package:immich_mobile/desktop/ai/video3d/video_estimates.dart' show sphereJobMemoryBytes, videoPaceKey;
 import 'package:immich_mobile/desktop/ai/video3d/video_jobs.dart';
@@ -262,6 +263,7 @@ class ConversionTools {
     this.freeSpace,
     this.remoteVideoSource,
     this.unifiedMemory = false,
+    this.splatPhoto,
     DateTime Function()? now,
     String Function()? newDerivativeId,
     int Function()? newSeed,
@@ -337,6 +339,10 @@ class ConversionTools {
   /// Whether the graphics share the memory of the computer, which says no figure of its memory free: a Mac with an
   /// Apple chip (see the top of this file)
   final bool unifiedMemory;
+
+  /// Writes the photo of a splat scene beside its .spz, which shows the scene in the Photos grid
+  /// (splat_scene_photo.dart); null in the tests and builds that write none
+  final SplatScenePhotoMaker? splatPhoto;
 
   late final _sbs = ConversionEngine(
     engine: engine,
@@ -1367,9 +1373,17 @@ class ConversionQueueNotifier extends Notifier<ConversionQueueState> {
       String? companionMessage;
       final ply = companion;
       final copy = headsetCopy;
+      // The scene the headset opens: the .spz of Headset, or the copy for the headset beside the .spz of Detailed and
+      // Maximum once saved (the photo of the scene carries it)
+      String? headsetScene = copy == null ? saved.path : null;
       if (copy != null && saved.outcome != ConversionSaveOutcome.skipped && companions != null) {
         try {
-          await companions.finishCompanion(state.byId(id) ?? job, copy, versionPath: saved.path, original: original);
+          headsetScene = await companions.finishCompanion(
+            state.byId(id) ?? job,
+            copy,
+            versionPath: saved.path,
+            original: original,
+          );
           headsetCopy = null;
         } on ConversionException catch (error) {
           // The scene is there all the same: the job is done, the copy for the headset said missing
@@ -1393,6 +1407,9 @@ class ConversionQueueNotifier extends Notifier<ConversionQueueState> {
             details = details.withoutPly();
           }
         }
+      }
+      if (saved.outcome != ConversionSaveOutcome.skipped && companions != null && details is SplatResultDetails) {
+        await _writeScenePhoto(id, job, tools, companions, saved.path, headsetScene, original);
       }
       if (saved.outcome == ConversionSaveOutcome.skipped) {
         _set(
@@ -2112,6 +2129,56 @@ class ConversionQueueNotifier extends Notifier<ConversionQueueState> {
   }
 
   /// Takes in the times of the steps of a job that ended well, kept under [key] (ConversionKind.timingsKey)
+  /// Writes the photo of the splat scene of [job] saved at [spzPath] beside it, "moped_splat.jpg" beside
+  /// "moped_splat.spz", carrying [scene] (the .spz of Headset, the copy for the headset of Detailed and Maximum): the
+  /// scene shows in the Photos grid through it (splat_scene_photo.dart). Nothing when the tools write no photo or the
+  /// copy for the headset was not saved; a photo that cannot be made is dropped, the scene done all the same.
+  Future<void> _writeScenePhoto(
+    String id,
+    ConversionJob job,
+    ConversionTools tools,
+    ConversionCompanionOutput companions,
+    String spzPath,
+    String? scene,
+    ImmersiveSource original,
+  ) async {
+    final maker = tools.splatPhoto;
+    final details = job.splat;
+    final target = job.target;
+    if (maker == null || scene == null || details == null || target == null) {
+      return;
+    }
+    String? part;
+    try {
+      part = await companions.beginCompanion(state.byId(id) ?? job, splatScenePhotoNameOf(target.fileName));
+      await maker(
+        SplatScenePhotoRequest(
+          scene: File(scene),
+          sceneName: p.basename(scene),
+          out: File(part),
+          date: splatScenePhotoDateOf(details.members.map((member) => member.taken), tools.now()),
+          quality: details.settings.quality,
+          software: tools.software ?? tools.creatorTool,
+          creatorTool: tools.creatorTool,
+        ),
+      );
+      final written = await companions.finishCompanion(
+        state.byId(id) ?? job,
+        part,
+        versionPath: spzPath,
+        original: original,
+      );
+      part = null;
+      _log.info('The photo of the splat scene $id, for the Photos grid: $written');
+    } catch (error) {
+      _log.warning('The photo of the splat scene $id could not be saved: $error');
+      final left = part;
+      if (left != null) {
+        await tools.output.discard(left).catchError((Object _) {});
+      }
+    }
+  }
+
   Future<void> _keepTimings(
     ConversionTools tools,
     String key,

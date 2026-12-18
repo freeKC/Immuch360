@@ -76,6 +76,7 @@ import 'package:immich_mobile/desktop/ai/splat/brush_runner.dart';
 import 'package:immich_mobile/desktop/ai/splat/colmap_runner.dart';
 import 'package:immich_mobile/desktop/ai/splat/splat_engine.dart';
 import 'package:immich_mobile/desktop/ai/splat/splat_images.dart';
+import 'package:immich_mobile/desktop/ai/splat/splat_scene_photo.dart';
 import 'package:immich_mobile/desktop/ai/video3d/vda_window_loop.dart';
 import 'package:immich_mobile/desktop/ai/video3d/video_app_runtime.dart';
 import 'package:immich_mobile/desktop/ai/video3d/video_encoder_memory.dart';
@@ -88,7 +89,11 @@ import 'package:immich_mobile/domain/models/ai_immersive/ai_components_manifest.
 import 'package:immich_mobile/domain/models/ai_immersive/ai_gpu_runtime_manifest.dart';
 import 'package:immich_mobile/domain/models/ai_immersive/immersive_format.dart';
 import 'package:immich_mobile/domain/models/ai_immersive/immersive_xmp.dart';
+import 'package:immich_mobile/generated/translations.g.dart';
+import 'package:immich_mobile/presentation/widgets/splat/splat_tile.widget.dart';
 import 'package:immich_mobile/providers/ai_immersive/ai_components.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/settings.provider.dart';
+import 'package:intl/intl.dart';
 import 'package:logging/logging.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path/path.dart' as p;
@@ -1189,6 +1194,18 @@ ConversionTools desktopConversionTools(Ref ref) {
     releaseGraphics: releaseDesktopGraphics,
     // A Mac with an Apple chip: its GPU shares the memory of the computer (Enhance (AI), release 53)
     unifiedMemory: Abi.current() == Abi.macosArm64,
+    // The photo of a splat scene beside its .spz, which shows it in the Photos grid: the caption and the card in the
+    // language of the app, the 3D mark as the splat photos saved to Immich have it
+    splatPhoto: (request) async {
+      final t = StaticTranslations.instance;
+      final locale = Intl.getCurrentLocale();
+      await writeSplatScenePhoto(
+        request,
+        caption: (count) => t.splat_photo_description(count: splatCountText(count, locale)),
+        cardLine: (count) => t.splat_count(count: splatCountText(count, locale)),
+        mark: ref.read(appConfigProvider).viewer.markSplatPhotos,
+      );
+    },
   );
 }
 
