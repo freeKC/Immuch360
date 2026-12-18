@@ -3,7 +3,8 @@
 // every user between two upstream syncs; an older server stays "server out of date" for an admin who knows the latest
 // release, as upstream has it. "Server update available" never comes from a patch gap between the app and the server:
 // Immuch360's version is the fork's own number and can be a patch ahead of the newest Immich server (issue 16, app
-// 3.4.2 on a 3.4.1 server whose latest release is 3.4.1).
+// 3.4.2 on a 3.4.1 server whose latest release is 3.4.1). A server of the newest major the app is proven against
+// (Immich 4, lot IMMICH-4-READY) asks for no update either: the stores have no newer app.
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -93,14 +94,34 @@ void main() {
       expect(warningFor(admin), isTrue);
     });
 
-    test('on a 4.0.0 server, a major ahead: "App update available" for everyone', () async {
-      expect(await statusOn(server(4, 0, 0)), VersionStatus.clientOutOfDate);
+    // The app is proven against Immich 4 (lot IMMICH-4-READY): its stores have no newer app to offer
+    test('on a 4.0.0 server, a major ahead that the app is proven against: up to date', () async {
+      expect(await statusOn(server(4, 0, 0)), VersionStatus.upToDate);
+      expect(warningFor(user), isFalse);
+      expect(warningFor(admin), isFalse);
+    });
+
+    test('on a 4.0.0-rc.3 server and a later 4.2.1: up to date', () async {
+      expect(await statusOn(server(4, 0, 0, 3)), VersionStatus.upToDate);
+      expect(warningFor(user), isFalse);
+      expect(await statusOn(server(4, 2, 1)), VersionStatus.upToDate);
+      expect(warningFor(user), isFalse);
+    });
+
+    test('on a 4.0.0 server whose latest release is 4.1.0: "server out of date" for an admin', () async {
+      expect(await statusOn(server(4, 0, 0), latest: server(4, 1, 0)), VersionStatus.serverOutOfDate);
+      expect(warningFor(user), isFalse);
+      expect(warningFor(admin), isTrue);
+    });
+
+    test('on a 5.0.0 server, a major the app does not know: "App update available" for everyone', () async {
+      expect(await statusOn(server(5, 0, 0)), VersionStatus.clientOutOfDate);
       expect(warningFor(user), isTrue);
       expect(warningFor(admin), isTrue);
     });
 
-    test('on a 4.0.0-rc.1 server, a major ahead too: "App update available"', () async {
-      expect(await statusOn(server(4, 0, 0, 1)), VersionStatus.clientOutOfDate);
+    test('on a 5.0.0-rc.1 server, that major too: "App update available"', () async {
+      expect(await statusOn(server(5, 0, 0, 1)), VersionStatus.clientOutOfDate);
       expect(warningFor(user), isTrue);
     });
   });
