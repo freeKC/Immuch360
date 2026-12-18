@@ -3,8 +3,9 @@
 // block of its month focused, then to the years, the cell of its month focused; channel up comes back the same way,
 // to the very tile it left. OK on a month or on a cell of a year opens the grid at that month, its first tile focused.
 // Back in the months returns to the grid with the focus on the month that had it. A held channel key moves one level,
-// page down still scrolls the grid, and the tiles per row of the setting are never written. On a phone nothing of it
-// shows: no chips, the channel keys do nothing, the cells of a year take no focus.
+// page down still scrolls the grid, and the tiles per row of the setting are never written. Two level keys one frame
+// apart keep the focus on the month, and Right at the end of a short row never lands on a chip far above. On a phone
+// nothing of it shows: no chips, the channel keys do nothing, the cells of a year take no focus.
 
 import 'dart:math' as math;
 
@@ -65,8 +66,13 @@ void main() {
   tearDown(() => context.dispose());
 
   /// The timeline on a Google TV at 1920 x 1080 and 320 dpi (960 x 540 dp) in the remote control layout, or on a phone
-  /// [tilesPerRow]: the setting, 4 by default
-  Future<void> pumpTimeline(WidgetTester tester, {bool tvMode = true, int tilesPerRow = 4}) async {
+  /// [tilesPerRow]: the setting, 4 by default; [buckets]: three years of two days a month by default
+  Future<void> pumpTimeline(
+    WidgetTester tester, {
+    bool tvMode = true,
+    int tilesPerRow = 4,
+    List<Bucket>? buckets,
+  }) async {
     if (tvMode) {
       tester.view
         ..physicalSize = const Size(1920, 1080)
@@ -78,12 +84,12 @@ void main() {
     }
     addTearDown(tester.view.reset);
 
-    final buckets = _threeYears();
-    final total = buckets.fold<int>(0, (sum, bucket) => sum + bucket.assetCount);
+    final shown = buckets ?? _threeYears();
+    final total = shown.fold<int>(0, (sum, bucket) => sum + bucket.assetCount);
     final assets = List<BaseAsset>.generate(total, (i) => LocalAssetStub.image1.copyWith(id: 'a$i'));
     final service = TimelineService((
       assetSource: (i, n) async => assets.sublist(math.min(i, assets.length), math.min(i + n, assets.length)),
-      bucketSource: () => Stream.value(buckets),
+      bucketSource: () => Stream.value(shown),
       origin: TimelineOrigin.main,
     ));
     addTearDown(service.dispose);
@@ -407,6 +413,79 @@ void main() {
       await tester.sendKeyUpEvent(LogicalKeyboardKey.channelDown);
       await settle(tester);
       expect(monthBlocks(), findsWidgets, reason: 'the months, not the years');
+    });
+
+    testWidgets('two channel keys one frame apart: the years on the month of the tile, then back to that tile', (
+      tester,
+    ) async {
+      // The second key came while the focus waited on the holder for the block of the month: the wait was dropped and
+      // nothing took the focus again
+      await pumpTimeline(tester);
+      await toSecondTileOfNovember(tester);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.channelDown);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.channelDown);
+      await tester.pump();
+      await settle(tester);
+      expect(yearBlocks(), findsWidgets, reason: 'channel down twice: the years');
+      expect(focusIn(yearCell(2026, 'Nov')), isTrue, reason: 'the cell of the month of the tile');
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.channelUp);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.channelUp);
+      await tester.pump();
+      await settle(tester);
+      expect(tiles(), findsWidgets, reason: 'channel up twice: the grid');
+      expect(focusedAsset(tester), 'a7', reason: 'the very tile the remote left');
+    });
+
+    testWidgets('OK on a month, then channel down a frame later: the months, the focus on that month', (tester) async {
+      await pumpTimeline(tester);
+      await focusTile(tester, 'a0');
+      await press(tester, LogicalKeyboardKey.channelDown);
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      expect(focusIn(monthBlock('November 2026')), isTrue);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.sendKeyEvent(LogicalKeyboardKey.channelDown);
+      await settle(tester);
+      expect(monthBlocks(), findsWidgets);
+      expect(focusIn(monthBlock('November 2026')), isTrue, reason: 'the month OK opened');
+    });
+
+    testWidgets('Right from a tile alone at the end of its row keeps the focus and the list where they are', (
+      tester,
+    ) async {
+      // One photo a day, one tile in each row: nothing to its right. The pinned bar of the page has nothing at its right
+      // either, and Right went to a chip of the levels far above, the list back to its top.
+      await pumpTimeline(
+        tester,
+        buckets: [
+          for (var year = 2026; year >= 2025; year--)
+            for (var month = 12; month >= 1; month--) ...[
+              TimeBucket(date: DateTime(year, month, 20), assetCount: 1),
+              TimeBucket(date: DateTime(year, month, 5), assetCount: 1),
+            ],
+        ],
+      );
+      await focusTile(tester, 'a0');
+      for (var press = 0; press < 20; press++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pump(const Duration(milliseconds: 150));
+      }
+      await settle(tester);
+      expect(focusedAsset(tester), 'a20');
+      final scrollable = tester.state<ScrollableState>(
+        find.descendant(of: find.byType(Timeline), matching: find.byType(Scrollable)).first,
+      );
+      final offset = scrollable.position.pixels;
+      expect(offset, greaterThan(0));
+
+      await press(tester, LogicalKeyboardKey.arrowRight);
+      expect(focusedAsset(tester), 'a20', reason: 'nothing to the right of the tile');
+      expect(scrollable.position.pixels, offset, reason: 'the list stays where it is');
     });
   });
 
