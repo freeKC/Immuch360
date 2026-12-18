@@ -317,6 +317,29 @@ void main() {
     expect((json['saves'] as List).length, 1);
   });
 
+  test('changes of the records asked at once all land: the album switch, the album of a server and a save', () async {
+    // The album switch of a Save, the album its job made and the record of the save: each change reads the file and
+    // writes it whole, so two at once lost one of them (Desktop CI 50344630243 and 50327388053: the album or the
+    // switch missing after a save)
+    await Future.wait([
+      records.setAlbumOn(false),
+      records.setAlbum('https://a/api', 'album-a'),
+      records.add(
+        SplatSaveRecord(
+          server: 'https://a/api',
+          splatSha256: 'sum',
+          assetId: 'asset-1',
+          carrierSha1: 'c1',
+          savedAt: DateTime.utc(2026, 11, 3),
+        ),
+      ),
+    ]);
+    expect(await records.albumOn(), isFalse);
+    expect(await records.album('https://a/api'), 'album-a');
+    expect((await records.find('https://a/api', 'sum'))?.assetId, 'asset-1');
+    expect(File('${dir.path}/support/splat_saves.json.part').existsSync(), isFalse);
+  });
+
   test('the most bytes of the SPZ of a PLY, known from its head before its conversion, is never passed', () {
     Uint8List bytesOf(String name) => File('test/fixtures/splat/$name').readAsBytesSync();
     for (final name in ['sh3.ply', 'edges_sh3.ply', 'scene_sh3.ply', 'brush_sh3.ply', 'axes.ply']) {

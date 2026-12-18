@@ -200,6 +200,9 @@ Future<SplatSaveStatus?> runSplatSave(
   }
   // Before anything is awaited: see forget
   jobs.forget(scene.key);
+  // The album switch remembered before the save goes on, so that a switch turned off right before Save is the one the
+  // next sheet or panel shows
+  await container.read(splatSaveRecordsProvider).setAlbumOn(album).catchError((_) {});
   final software = await container.read(splatSaveSoftwareProvider.future).catchError((_) => ('Immuch360', 'Immuch360'));
   File? file;
   try {
@@ -345,7 +348,6 @@ class SplatViewerSaveSession implements SplatViewerSaving {
     }
     // What the page reads until the job tells more, never the end of a save before ("Save another copy")
     _last = const SplatSaveStatus(SplatSaveState.checking);
-    unawaited(_container.read(splatSaveRecordsProvider).setAlbumOn(album).catchError((_) {}));
     final status = await runSplatSave(
       _container,
       t,
@@ -586,7 +588,6 @@ class _SplatSaveSheetState extends ConsumerState<_SplatSaveSheet> {
       _saving = true;
       _result = null;
     });
-    unawaited(ref.read(splatSaveRecordsProvider).setAlbumOn(_album).catchError((_) {}));
     final status = await runSplatSave(
       container,
       t,

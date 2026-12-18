@@ -316,6 +316,25 @@ class SplatSaveRecords {
     await part.rename(file.path);
   }
 
+  /// The last change of the file asked, null before the first
+  Future<void>? _changes;
+
+  /// Reads the file, gives it to [change] and writes it whole, once the changes asked before are written: two at once
+  /// would each read the file before the other wrote it, and the second write would lose the first change (or both
+  /// would meet at the .part file)
+  Future<void> _change(void Function(Map<String, Object?> json) change) {
+    Future<void> write() async {
+      final json = await _read();
+      change(json);
+      await _write(json);
+    }
+
+    final before = _changes;
+    final done = before == null ? write() : before.then((_) => write());
+    _changes = done.then<void>((_) {}, onError: (Object _) {});
+    return done;
+  }
+
   List<SplatSaveRecord> _saves(Map<String, Object?> json) => [
     for (final item in (json['saves'] as List?) ?? const []) ?SplatSaveRecord.fromJson(item),
   ];
@@ -324,14 +343,12 @@ class SplatSaveRecords {
   Future<SplatSaveRecord?> find(String server, String splatSha256) async =>
       _saves(await _read()).where((r) => r.server == server && r.splatSha256 == splatSha256).lastOrNull;
 
-  Future<void> add(SplatSaveRecord record) async {
-    final json = await _read();
+  Future<void> add(SplatSaveRecord record) => _change((json) {
     final saves = _saves(json)
       ..removeWhere((r) => r.server == record.server && r.splatSha256 == record.splatSha256)
       ..add(record);
     json['saves'] = [for (final r in saves.skip(math.max(0, saves.length - most))) r.toJson()];
-    await _write(json);
-  }
+  });
 
   /// The album of the splat scenes on [server]
   Future<String?> album(String server) async {
@@ -342,19 +359,13 @@ class SplatSaveRecords {
   /// The album switch of the save panel and sheet, remembered: on until the user turns it off
   Future<bool> albumOn() async => (await _read())['albumOn'] != false;
 
-  Future<void> setAlbumOn(bool on) async {
-    final json = await _read();
-    json['albumOn'] = on;
-    await _write(json);
-  }
+  Future<void> setAlbumOn(bool on) => _change((json) => json['albumOn'] = on);
 
-  Future<void> setAlbum(String server, String id) async {
-    final json = await _read();
+  Future<void> setAlbum(String server, String id) => _change((json) {
     final albums = Map<String, Object?>.from((json['albums'] as Map?) ?? const {});
     albums[server] = id;
     json['albums'] = albums;
-    await _write(json);
-  }
+  });
 }
 
 /// The job was cancelled
