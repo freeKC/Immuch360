@@ -155,6 +155,8 @@ Future<void> openPanoramaVideo(BuildContext context, WidgetRef ref, BaseAsset as
     ...sphereMotionLabels(context.t),
   };
 
+  // The frame the viewer showed, until it is posted for the 360° player (who disposes it from then on)
+  ui.Image? still;
   try {
     // The native player reads file:// URIs too, and ignores the headers for them
     final localFile = localId != null ? await storage.getFileForAsset(localId) : null;
@@ -206,7 +208,7 @@ Future<void> openPanoramaVideo(BuildContext context, WidgetRef ref, BaseAsset as
           );
     session.start(asset: asset, coverage: view.coverage, coverageGuess: view.coverageGuess);
     // On a computer, the frame the viewer shows, taken before its player stops (none on the phones)
-    final still = await DesktopVideoStills.instance.grab(player);
+    still = await DesktopVideoStills.instance.grab(player);
     // Stopped before the viewer goes to the background: it neither plays nor buffers behind the 360° player.
     // The viewer lifts this when the app resumes, which closing the player brings about on iOS as well: its full
     // screen presentation hides the Flutter view, and the app lifecycle follows.
@@ -222,6 +224,7 @@ Future<void> openPanoramaVideo(BuildContext context, WidgetRef ref, BaseAsset as
     final url = plan?.url ?? source.url;
     SphericalStarts.instance.post(url, startAt);
     SphericalStarts.instance.postStill(url, still);
+    still = null;
     await openStabilizedSphericalVideo(
       api: api,
       session: session,
@@ -246,6 +249,8 @@ Future<void> openPanoramaVideo(BuildContext context, WidgetRef ref, BaseAsset as
     );
   } catch (error, stackTrace) {
     _log.severe('Cannot open the 360° video player for ${asset.name}', error, stackTrace);
+    // Taken but not posted yet (the suspend or the warning about two raw streams threw), or posted and not taken
+    still?.dispose();
     SphericalStarts.instance.dropStill();
     session.cancel();
     // Nothing else would bring the viewer's player back
