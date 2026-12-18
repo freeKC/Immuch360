@@ -45,6 +45,7 @@ import 'package:immich_mobile/domain/services/player_events_hub.dart';
 import 'package:immich_mobile/generated/codegen_loader.g.dart';
 import 'package:immich_mobile/platform/spherical_video_api.g.dart' show SphericalVideoEvents;
 import 'package:immuch_desktop_video/immuch_desktop_video.dart';
+import 'package:logging/logging.dart';
 import 'package:media_kit_video/sphere.dart';
 
 import '../window/full_screen_fakes.dart';
@@ -405,6 +406,96 @@ void main() {
     final engine = players.made.single;
     expect(engine.calls, contains('open /videos/sphere.mp4 at 7000'));
     expect(engine.calls.last, 'play');
+    await close(tester);
+  });
+
+  // The Windows session of 1 Dec 2026 (release-57/video-viewer.md item 2): about a second of black while this player
+  // opened the file. The viewer's last frame shows meanwhile, under the controls, until the first frame of this player
+  // reached the window; then it gives way and is disposed.
+  testWidgets("the viewer's last frame shows until the first frame of the 360° view, then gives way", (tester) async {
+    final still = (await tester.runAsync(() => createTestImage(width: 160, height: 90, cache: false)))!;
+    await pumpLauncher(
+      tester,
+      SphericalPlayerArgs(
+        url: '/videos/sphere.mp4',
+        title: 'sphere.mp4',
+        startAt: const Duration(seconds: 7),
+        still: still,
+      ),
+      silent: true,
+    );
+    final shown = find.byKey(const Key('spherical_still'));
+    expect(shown, findsOneWidget);
+    expect(tester.widget<RawImage>(shown).image, same(still));
+    expect(tester.widget<RawImage>(shown).fit, BoxFit.contain, reason: 'as the viewer showed it');
+    await tester.pump(const Duration(seconds: 2));
+    expect(shown, findsOneWidget, reason: 'no frame of this player yet: never the black of a player that opens');
+
+    players.made.single.load(const Duration(seconds: 60));
+    await tester.pump();
+    expect(shown, findsOneWidget, reason: 'the frame mpv drew still has to reach the window');
+    await tester.pump(DesktopSphericalPlayerPageState.stillAfterFirstFrame);
+    await tester.pump();
+    expect(shown, findsNothing);
+    expect(page(tester).still, isNull);
+    expect(still.debugDisposed, isTrue);
+    await close(tester);
+  });
+
+  testWidgets('without a frame of the viewer the page is as before, and a failure hides the frame it showed', (
+    tester,
+  ) async {
+    await pumpLauncher(tester, const SphericalPlayerArgs(url: '/videos/sphere.mp4', title: 'sphere.mp4'));
+    expect(find.byKey(const Key('spherical_still')), findsNothing);
+    await close(tester);
+
+    final still = (await tester.runAsync(() => createTestImage(width: 160, height: 90, cache: false)))!;
+    await pumpLauncher(
+      tester,
+      SphericalPlayerArgs(url: '/videos/broken.mp4', title: 'broken.mp4', still: still),
+      silent: true,
+    );
+    expect(find.byKey(const Key('spherical_still')), findsOneWidget);
+    players.made.single.emit(PlayerEventKind.failed, 'no decoder');
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(const Key('spherical_still')), findsNothing, reason: 'the error shows over black');
+    expect(find.text('Unable to play video'), findsOneWidget);
+    await close(tester);
+    expect(still.debugDisposed, isTrue, reason: 'disposed with the page');
+  });
+
+  testWidgets('the times from the open to the first frame, in the log at the fine level', (tester) async {
+    final level = Logger.root.level;
+    Logger.root.level = Level.ALL;
+    addTearDown(() => Logger.root.level = level);
+    final lines = <String>[];
+    final subscription = Logger.root.onRecord
+        .where((record) => record.loggerName == 'SphericalPlayer' && record.level == Level.FINE)
+        .listen((record) => lines.add(record.message));
+    addTearDown(subscription.cancel);
+    final still = (await tester.runAsync(() => createTestImage(width: 160, height: 90, cache: false)))!;
+    await pumpLauncher(
+      tester,
+      SphericalPlayerArgs(
+        url: '/videos/sphere.mp4',
+        title: 'sphere.mp4',
+        startAt: const Duration(seconds: 7),
+        still: still,
+      ),
+      silent: true,
+    );
+    players.made.single.load(const Duration(seconds: 60));
+    await tester.pump();
+    await tester.pump(DesktopSphericalPlayerPageState.stillAfterFirstFrame);
+    await tester.pump();
+    expect(lines, [
+      'The 360° view opens at 7000 ms, the flat frame shown until its first frame',
+      matches(RegExp(r'^A player for the 360° view \d+ ms after the open$')),
+      matches(RegExp(r'^Renderer C attached at w2880 \d+ ms after the open$')),
+      matches(RegExp(r'^The first frame of the 360° view \d+ ms after the open, renderer C at w2880$')),
+      matches(RegExp(r'^The flat frame gave way to the 360° view \d+ ms after the open \(its first frame\)$')),
+    ]);
     await close(tester);
   });
 
