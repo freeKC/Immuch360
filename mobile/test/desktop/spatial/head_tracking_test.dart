@@ -103,7 +103,7 @@ void main() {
       await settle();
       expect(tracking.faceLost, isTrue);
       expect(tracking.lostTooLong, isFalse);
-      await Future<void>.delayed(const Duration(milliseconds: 40));
+      await until(() => tracking.lostTooLong);
       expect(tracking.lostTooLong, isTrue);
       webcam.push(sample(3, faceX: 0.5));
       await settle();
@@ -140,12 +140,13 @@ void main() {
       };
       for (final MapEntry(key: status, value: problem) in cases.entries) {
         await tracking.start();
+        final opened = source.sessions.length;
         source.last.fail(status);
         await settle();
         if (status == HeadTrackerStatus.deviceLost) {
           // Gone at once: a transient failure, tried again once; gone again, it is the problem
           expect(tracking.problem, isNull);
-          await Future<void>.delayed(const Duration(milliseconds: 30));
+          await until(() => source.sessions.length == opened + 1);
           source.last.fail(status);
           await settle();
         }
@@ -302,8 +303,7 @@ void main() {
         expect(source.sessions, hasLength(1), reason: 'the capture thread still holds the webcam: nothing opens');
         source.holdRelease!.complete();
         await tracking.released;
-        await settle();
-        await settle();
+        await until(() => source.sessions.length == 2 && tracking.state == SpatialTrackingState.running);
         expect(source.sessions, hasLength(2));
         expect(source.busy, 0, reason: 'never two readers');
         expect(source.last.camera, fakeWebcam);
@@ -317,10 +317,10 @@ void main() {
       test('failing again is the problem: the webcam released, the slider, and no third try', () async {
         await tracking.start();
         source.last.fail(HeadTrackerStatus.failed, hresult: rpcCallFailed);
-        await Future<void>.delayed(pause);
+        await until(() => source.sessions.length == 2);
         expect(source.sessions, hasLength(2));
         source.last.fail(HeadTrackerStatus.failed, hresult: rpcCallFailed);
-        await settle();
+        await until(() => tracking.problem != null);
         expect(tracking.problem, SpatialTrackingProblem.failed);
         expect(tracking.state, SpatialTrackingState.failed);
         expect(tracking.cameraOpen, isFalse);
@@ -332,7 +332,7 @@ void main() {
         await tracking.start();
         expect(source.sessions, hasLength(3));
         source.last.fail(HeadTrackerStatus.failed, hresult: rpcCallFailed);
-        await Future<void>.delayed(pause);
+        await until(() => source.sessions.length == 4);
         expect(source.sessions, hasLength(4));
       });
 
@@ -355,7 +355,7 @@ void main() {
         await tracking.start();
         source.last.fail(HeadTrackerStatus.failed, hresult: rpcCallFailed);
         allowed = false;
-        await Future<void>.delayed(pause);
+        await until(() => tracking.state == SpatialTrackingState.off);
         expect(source.sessions, hasLength(1));
         expect(tracking.state, SpatialTrackingState.off);
       });
@@ -363,7 +363,7 @@ void main() {
       test('the new try opens the webcam the page asked for', () async {
         await tracking.start(cameraId: fakeExternal.id);
         source.last.fail(HeadTrackerStatus.failed, hresult: rpcCallFailed);
-        await Future<void>.delayed(pause);
+        await until(() => source.sessions.length == 2);
         expect(source.sessions.map((session) => session.camera), [fakeExternal, fakeExternal]);
       });
 
@@ -373,7 +373,7 @@ void main() {
         source.last.push(sample(1, faceX: 0.5, timeUs: 1000000));
         source.list = const [fakeInfrared, fakeWebcam];
         source.last.fail(HeadTrackerStatus.deviceLost);
-        await Future<void>.delayed(pause);
+        await until(() => tracking.problem != null);
         expect(source.sessions.map((session) => session.camera), [fakeExternal]);
         expect(tracking.problem, SpatialTrackingProblem.cameraLost, reason: 'the message, and the mouse');
         expect(tracking.state, SpatialTrackingState.failed);
@@ -384,7 +384,7 @@ void main() {
         expect(source.last.camera, fakeWebcam);
         source.list = const [fakeInfrared, fakeExternal];
         source.last.fail(HeadTrackerStatus.deviceLost);
-        await Future<void>.delayed(pause);
+        await until(() => tracking.problem != null);
         expect(source.sessions.map((session) => session.camera), [fakeExternal, fakeWebcam]);
         expect(tracking.problem, SpatialTrackingProblem.cameraLost);
         // The user's own start takes the default one
@@ -395,7 +395,7 @@ void main() {
       test('the new try of a webcam taken by default opens it as colour only again', () async {
         await tracking.start();
         source.last.fail(HeadTrackerStatus.failed, hresult: rpcCallFailed);
-        await Future<void>.delayed(pause);
+        await until(() => source.sessions.length == 2);
         expect(source.sessions.map((session) => (session.camera, session.colourOnly)), [
           (fakeWebcam, true),
           (fakeWebcam, true),
@@ -405,11 +405,11 @@ void main() {
       test('three new tries at most per start, even when each session ran well before it failed', () async {
         await tracking.start();
         source.last.fail(HeadTrackerStatus.failed, hresult: rpcCallFailed);
-        await Future<void>.delayed(pause);
+        await until(() => source.sessions.length == 2);
         for (var i = 0; i < 3; i++) {
           source.last.push(sample(1, faceX: 0.5, timeUs: 11000000));
           source.last.fail(HeadTrackerStatus.failed, hresult: rpcCallFailed);
-          await Future<void>.delayed(pause);
+          await until(() => source.sessions.length == 3 + i || tracking.problem != null);
         }
         expect(source.sessions, hasLength(4), reason: 'the start and its three new tries');
         expect(tracking.problem, SpatialTrackingProblem.failed);
@@ -418,7 +418,7 @@ void main() {
         // The user asks again: three new tries of its own
         await tracking.start();
         source.last.fail(HeadTrackerStatus.failed, hresult: rpcCallFailed);
-        await Future<void>.delayed(pause);
+        await until(() => source.sessions.length == 6 && tracking.state == SpatialTrackingState.running);
         expect(source.sessions, hasLength(6));
         expect(tracking.state, SpatialTrackingState.running);
       });
@@ -427,13 +427,13 @@ void main() {
         await tracking.start();
         source.last.push(sample(1, faceX: 0.5, timeUs: 2000000));
         source.last.fail(HeadTrackerStatus.deviceLost);
-        await Future<void>.delayed(pause);
+        await until(() => source.sessions.length == 2 && tracking.state == SpatialTrackingState.running);
         expect(source.sessions, hasLength(2), reason: 'gone after 2 s: tried again');
         expect(tracking.state, SpatialTrackingState.running);
         // After 11 s: unplugged, not a hiccup
         source.last.push(sample(1, faceX: 0.5, timeUs: 11000000));
         source.last.fail(HeadTrackerStatus.deviceLost);
-        await Future<void>.delayed(pause);
+        await until(() => tracking.problem != null);
         expect(source.sessions, hasLength(2));
         expect(tracking.problem, SpatialTrackingProblem.cameraLost);
       });
@@ -441,11 +441,11 @@ void main() {
       test('a new try that ran well has a new try of its own for a later failure', () async {
         await tracking.start();
         source.last.fail(HeadTrackerStatus.failed, hresult: rpcCallFailed);
-        await Future<void>.delayed(pause);
+        await until(() => source.sessions.length == 2 && tracking.state == SpatialTrackingState.running);
         expect(source.sessions, hasLength(2));
         source.last.push(sample(1, faceX: 0.5, timeUs: 60000000));
         source.last.fail(HeadTrackerStatus.failed, hresult: rpcCallFailed);
-        await Future<void>.delayed(pause);
+        await until(() => source.sessions.length == 3 && tracking.state == SpatialTrackingState.running);
         expect(source.sessions, hasLength(3));
         expect(tracking.state, SpatialTrackingState.running);
       });

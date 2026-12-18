@@ -141,3 +141,14 @@ class FakeHeadSource implements SpatialHeadSource {
 }
 
 Future<void> settle() => Future<void>.delayed(Duration.zero);
+
+/// Until [done] holds, 5 s of the wall clock at most: what the tracking does once a timer of its own ended (the pause
+/// before a new try, the time a face may be lost). A fixed wait a few milliseconds longer than the timer was too short
+/// on a loaded host, where the timer could start later than the wait of the test (the build host, load 20 to 28: 3
+/// failures in 200 runs of head_tracking_test.dart)
+Future<void> until(bool Function() done) async {
+  final watch = Stopwatch()..start();
+  while (!done() && watch.elapsed < const Duration(seconds: 5)) {
+    await Future<void>.delayed(const Duration(milliseconds: 1));
+  }
+}
