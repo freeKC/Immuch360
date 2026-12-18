@@ -2,14 +2,25 @@ import 'package:flutter/foundation.dart';
 import 'package:openapi/api.dart';
 
 abstract interface class _Dynamic {
-  Object? resolve();
+  /// The default of a field of [value], the answer being upgraded
+  Object? resolve(Map value);
 }
 
 class _CurrentTimestamp implements _Dynamic {
   const _CurrentTimestamp();
 
   @override
-  Object? resolve() => DateTime.now().toIso8601String();
+  Object? resolve(Map value) => DateTime.now().toIso8601String();
+}
+
+/// The value of the field [key] of the same answer
+class _SameAs implements _Dynamic {
+  const _SameAs(this.key);
+
+  final String key;
+
+  @override
+  Object? resolve(Map value) => value[key];
 }
 
 const _now = _CurrentTimestamp();
@@ -49,7 +60,12 @@ final Map<String, Map<String, Object?>> openApiPatches = {
   'SyncUserV1': {'profileChangedAt': _now, 'hasProfileImage': false},
   'SyncAssetV1': {'isEdited': false},
   'ServerFeaturesDto': {'ocr': false, 'realtimeTranscoding': false, 'backups': false},
-  'SearchAssetResponseDto': {'nextCursor': null},
+  // Immich 4.0 answers a search without its albums, its facets and its total (upstream pull request 33988), which the
+  // client of the 3.4.3 spec requires: a 3.4 server answered no album and counted the items of the page as the total
+  'SearchAssetResponseDto': {'nextCursor': null, 'total': const _SameAs('count'), 'facets': const []},
+  'SearchResponseDto': {
+    'albums': {'total': 0, 'count': 0, 'items': const [], 'facets': const []},
+  },
   'MemoriesResponse': {'duration': 5, 'sidebarWeb': false},
   'PeopleResponse': {'updateStrategy': 'everyone'},
   'PersonResponseDto': {'otherPeople': const [], 'sharedBy': const [], 'sharedWith': const []},
@@ -74,7 +90,7 @@ void upgradeDto(dynamic value, String targetType) {
     return;
   }
   fields.forEach((key, defaultValue) {
-    addDefault(value, key, defaultValue is _Dynamic ? defaultValue.resolve() : defaultValue);
+    addDefault(value, key, defaultValue is _Dynamic ? defaultValue.resolve(value) : defaultValue);
   });
 }
 
