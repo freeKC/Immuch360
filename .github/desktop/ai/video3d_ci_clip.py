@@ -28,6 +28,11 @@
                                            the dca decoder reads "dts"), so no track is accepted that only the final
                                            mux would find unreadable
 
+Every program it starts (ffmpeg, ffprobe) has a time limit, IMMUCH360_CLIP_TIMEOUT seconds (120 by default, each
+call takes a few seconds on the runners): one that does not end in it is stopped and the check fails at once with its
+command line (an ffmpeg of the drift check never ended on the Intel Mac runner, 61 minutes until the job's own limit,
+Desktop run 50355991029). The drift check says which segment it makes as it goes.
+
 Pure Python 3, no package.
 """
 import json
@@ -38,6 +43,23 @@ import sys
 import tempfile
 
 WIDTH, HEIGHT, RATE, FRAMES, CUT = 160, 90, 25, 100, 50
+
+# The time limit of each program started, in seconds
+TIMEOUT = float(os.environ.get('IMMUCH360_CLIP_TIMEOUT') or 120)
+
+
+def run(command: list, **options) -> subprocess.CompletedProcess:
+    """subprocess.run with check=True and the time limit; a program stopped at the limit ends the check"""
+    try:
+        return subprocess.run(command, check=True, timeout=TIMEOUT, **options)
+    except subprocess.TimeoutExpired as stopped:
+        said = stopped.stderr or b''
+        said = said.decode('utf-8', 'replace') if isinstance(said, bytes) else said
+        print(f'::error::{pathlib.Path(command[0]).name} did not end within {TIMEOUT:g} s and was stopped: '
+              f'{" ".join(str(part) for part in command)}', flush=True)
+        if said.strip():
+            print(f'what it said last: {said.strip()[-2000:]}', flush=True)
+        sys.exit(1)
 
 
 def frame(index: int) -> bytes:
@@ -55,10 +77,10 @@ def make(ffmpeg: str, target: str) -> None:
     with tempfile.TemporaryDirectory() as work:
         video = pathlib.Path(work, 'video.rgb')
         video.write_bytes(b''.join(frame(i) for i in range(FRAMES)))
-        subprocess.run([ffmpeg, '-nostdin', '-hide_banner', '-v', 'error', '-y',
-                        '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{WIDTH}x{HEIGHT}', '-framerate', str(RATE),
-                        '-i', str(video), '-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p',
-                        '-c:v', 'libsvtav1', '-preset', '12', '-crf', '20', target], check=True)
+        run([ffmpeg, '-nostdin', '-hide_banner', '-v', 'error', '-y',
+             '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{WIDTH}x{HEIGHT}', '-framerate', str(RATE),
+             '-i', str(video), '-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p',
+             '-c:v', 'libsvtav1', '-preset', '12', '-crf', '20', target])
     print(f'{target}: {os.path.getsize(target)} bytes')
 
 
@@ -122,11 +144,11 @@ def make360(ffmpeg: str, target: str) -> None:
     with tempfile.TemporaryDirectory() as work:
         video = pathlib.Path(work, 'sphere.rgb')
         video.write_bytes(b''.join(sphere_frame(i) for i in range(SPHERE_FRAMES)))
-        subprocess.run([ffmpeg, '-nostdin', '-hide_banner', '-v', 'error', '-y',
-                        '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{SPHERE_WIDTH}x{SPHERE_HEIGHT}',
-                        '-framerate', str(RATE), '-i', str(video),
-                        '-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p',
-                        '-c:v', 'libsvtav1', '-preset', '12', '-crf', '20', target], check=True)
+        run([ffmpeg, '-nostdin', '-hide_banner', '-v', 'error', '-y',
+             '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{SPHERE_WIDTH}x{SPHERE_HEIGHT}',
+             '-framerate', str(RATE), '-i', str(video),
+             '-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p',
+             '-c:v', 'libsvtav1', '-preset', '12', '-crf', '20', target])
     print(f'{target}: {os.path.getsize(target)} bytes')
 
 
@@ -203,8 +225,8 @@ def concat_list(names: list, durations: bool) -> str:
 
 def last_pts(ffmpeg: str, path: pathlib.Path) -> float:
     probe = pathlib.Path(ffmpeg).with_name('ffprobe' + pathlib.Path(ffmpeg).suffix)
-    out = subprocess.run([str(probe), '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'packet=pts_time',
-                          '-of', 'csv=p=0', str(path)], check=True, capture_output=True, text=True).stdout
+    out = run([str(probe), '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'packet=pts_time',
+               '-of', 'csv=p=0', str(path)], capture_output=True, text=True).stdout
     return max(float(value) for value in out.split())
 
 
@@ -214,11 +236,12 @@ def drift(ffmpeg: str, folder: str) -> int:
     names = []
     for index in range(SEGMENTS):
         name = f'seg-{index + 1:04d}.seg'
-        subprocess.run([ffmpeg, '-nostdin', '-hide_banner', '-v', 'error', '-y', '-f', 'lavfi', '-i',
-                        f'color=c=gray:s=64x64:r={NUM}/{DEN}', '-frames:v', str(SEGMENT_FRAMES), '-vf',
-                        'format=yuv420p', '-c:v', 'libsvtav1', '-preset', '12', '-svtav1-params', 'lp=2',
-                        '-metadata:s:v:0', 'stereo_mode=left_right', '-f', 'matroska', str(work / name)],
-                       check=True, capture_output=True)
+        print(f'drift: segment {index + 1} of {SEGMENTS}', flush=True)
+        run([ffmpeg, '-nostdin', '-hide_banner', '-v', 'error', '-y', '-f', 'lavfi', '-i',
+             f'color=c=gray:s=64x64:r={NUM}/{DEN}', '-frames:v', str(SEGMENT_FRAMES), '-vf',
+             'format=yuv420p', '-c:v', 'libsvtav1', '-preset', '12', '-svtav1-params', 'lp=2',
+             '-metadata:s:v:0', 'stereo_mode=left_right', '-f', 'matroska', str(work / name)],
+            capture_output=True)
         names.append(name)
     expected = (SEGMENTS * SEGMENT_FRAMES - 1) * DEN / NUM
     found = {}
@@ -226,8 +249,8 @@ def drift(ffmpeg: str, folder: str) -> int:
         listing = work / f'segments-{"durations" if durations else "plain"}.txt'
         listing.write_text(concat_list(names, durations), encoding='utf-8')
         output = work / f'joined-{"durations" if durations else "plain"}.mp4'
-        subprocess.run([ffmpeg, '-nostdin', '-hide_banner', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i',
-                        str(listing), '-map', '0:v', '-c:v', 'copy', '-f', 'mp4', str(output)], check=True)
+        run([ffmpeg, '-nostdin', '-hide_banner', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i',
+             str(listing), '-map', '0:v', '-c:v', 'copy', '-f', 'mp4', str(output)])
         found[durations] = last_pts(ffmpeg, output)
         print(f'{"with" if durations else "without"} the durations: last frame at {found[durations]:.6f} s, '
               f'{1000 * (found[durations] - expected):+.3f} ms')
@@ -243,8 +266,7 @@ DECODER_CODECS = {'dca': 'dts'}
 
 def decoders(ffmpeg: str, dart: str) -> int:
     import re
-    printed = subprocess.run([ffmpeg, '-hide_banner', '-decoders'], check=True, capture_output=True,
-                             text=True).stdout
+    printed = run([ffmpeg, '-hide_banner', '-decoders'], capture_output=True, text=True).stdout
     program = set()
     for line in printed.splitlines():
         found = re.match(r'^ (A)[A-Z.]{5} (\w+) ', line)
