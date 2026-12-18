@@ -253,4 +253,37 @@ void main() {
 
     expect(thumbnails.where((thumbnail) => PaintingBinding.instance.imageCache.statusForKey(thumbnail).live), isEmpty);
   });
+
+  testWidgets('a big splat photo opened after its preload shows its thumbnail then the preloaded preview', (
+    tester,
+  ) async {
+    final splat = RemoteAssetFactory.create().copyWith(width: 8742, height: 11656, name: 'salon_splat.jpg');
+    await preloadNeighbors(tester, local, splat);
+    expect(count(splat, 'preview'), 1);
+    expect(hasPreviewEntry(splat), isTrue);
+    requests.clear();
+
+    final widths = <int>[];
+    final hide = show(splat, widths);
+    await settle(tester);
+    hide();
+
+    expect(requests.where((request) => request.$1 == splat.id), isEmpty);
+    expect(widths, [stageWidths['thumbnail'], stageWidths['preview']]);
+  });
+
+  testWidgets('with load original off opening a preloaded big splat photo loads nothing new', (tester) async {
+    await SettingsRepository.instance.write(SettingsKey.imageLoadOriginal, false);
+    final splat = RemoteAssetFactory.create().copyWith(width: 8742, height: 11656, name: 'salon_splat.jpg');
+    await preloadNeighbors(tester, local, splat);
+    requests.clear();
+
+    final widths = <int>[];
+    final hide = show(splat, widths);
+    await settle(tester);
+    hide();
+
+    expect(requests.where((request) => request.$1 == splat.id), isEmpty);
+    expect(widths.last, stageWidths['preview']);
+  });
 }
