@@ -68,6 +68,7 @@ import 'package:immich_mobile/utils/mpv_android_licenses.dart';
 import 'package:immich_mobile/utils/pairing_licenses.dart';
 import 'package:immich_mobile/utils/play_review_licenses.dart';
 import 'package:immich_mobile/utils/splat_viewer_licenses.dart';
+import 'package:immich_mobile/utils/vorqalux_sender_licenses.dart';
 import 'package:immich_mobile/utils/zstd_licenses.dart';
 import 'package:immich_mobile/wm_executor.dart';
 import 'package:immich_ui/immich_ui.dart';
@@ -213,6 +214,8 @@ Future<void> initApp() async {
   // builds, IMMUCH360_LIGHT_LINK): elsewhere the compiler leaves the entry out (packages/immuch_vorqalux)
   if (lightLinkBuilt) {
     LicenseRegistry.addLicense(vorqaluxLicenseEntries);
+    // VORQALUX's web sender of Send by light, its released notice as it is (lib/utils/vorqalux_sender_licenses.dart)
+    LicenseRegistry.addLicense(vorqaluxSenderLicenses);
   }
 }
 

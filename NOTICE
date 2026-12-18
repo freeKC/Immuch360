@@ -12,8 +12,9 @@ Immuch360 reads Jellyfin and Emby servers through their HTTP API. Emby is a trad
 affiliated with or endorsed by Emby LLC or the Jellyfin project.
 
 The builds of Immuch360 published on GitHub carry VORQALUX (https://github.com/freeKC/VORQALUX), whose receiving
-library is built from its sources in mobile/packages/immuch_vorqalux/third_party/vorqalux, under the Apache License
-2.0, with its NOTICE:
+library is built from its sources in mobile/packages/immuch_vorqalux/third_party/vorqalux, and whose web sender
+(release web-v0.3.0, with its notice of the components it links) is in mobile/assets/vorqalux_sender/ as released,
+under the Apache License 2.0, with its NOTICE:
 
   VORQALUX
   Copyright 2026 APROGSYS
