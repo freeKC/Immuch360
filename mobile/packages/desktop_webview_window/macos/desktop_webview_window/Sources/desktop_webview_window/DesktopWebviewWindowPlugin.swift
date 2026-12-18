@@ -287,6 +287,9 @@ public class DesktopWebviewWindowPlugin: NSObject, FlutterPlugin {
       }
       wc.webViewController.getAllCookies(completer: result)
       break
+    case "displayScale":
+      // Immuch360 (patch 14): the scale of the display, for the light transfer (DisplayScale.swift)
+      result(DisplayScale.reading())
     default:
       result(FlutterMethodNotImplemented)
     }

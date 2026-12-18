@@ -17,6 +17,11 @@ if (NOT LibSoup_FOUND)
   pkg_check_modules(LibSoup REQUIRED IMPORTED_TARGET libsoup-2.4)
 endif()
 
+# Immuch360 (patch 14): the display scale for the light transfer (display_scale.cc); both libraries come with GTK 3,
+# and without one of them the plugin builds and answers without what it would read
+pkg_check_modules(WaylandClient IMPORTED_TARGET wayland-client)
+pkg_check_modules(Xrandr IMPORTED_TARGET xrandr)
+
 
 add_library(${PLUGIN_NAME} SHARED
         "desktop_webview_window_plugin.cc"
@@ -24,6 +29,8 @@ add_library(${PLUGIN_NAME} SHARED
         webview_window.h
         message_channel_plugin.h
         message_channel_plugin.cc
+        display_scale.h
+        display_scale.cc
         )
 apply_standard_settings(${PLUGIN_NAME})
 set_target_properties(${PLUGIN_NAME} PROPERTIES
@@ -34,6 +41,14 @@ target_include_directories(${PLUGIN_NAME} INTERFACE
 target_link_libraries(${PLUGIN_NAME} PRIVATE flutter)
 target_link_libraries(${PLUGIN_NAME} PRIVATE PkgConfig::GTK)
 target_link_libraries(${PLUGIN_NAME} PRIVATE PkgConfig::WebKit)
+if (WaylandClient_FOUND)
+  target_compile_definitions(${PLUGIN_NAME} PRIVATE HAVE_WAYLAND_CLIENT)
+  target_link_libraries(${PLUGIN_NAME} PRIVATE PkgConfig::WaylandClient)
+endif ()
+if (Xrandr_FOUND)
+  target_compile_definitions(${PLUGIN_NAME} PRIVATE HAVE_XRANDR)
+  target_link_libraries(${PLUGIN_NAME} PRIVATE PkgConfig::Xrandr)
+endif ()
 
 # List of absolute paths to libraries that should be bundled with the plugin
 set(desktop_webview_window_bundled_libraries

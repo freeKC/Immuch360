@@ -96,10 +96,11 @@ package_of() {
         set -- "$1" mpv mpv-libs libmpv2 libmpv2
       fi
       ;;
-    # GTK 3 brings GDK, Pango, Cairo, GdkPixbuf, ATK, HarfBuzz and GLib with it, and the libraries they link
+    # GTK 3 brings GDK, Pango, Cairo, GdkPixbuf, ATK, HarfBuzz and GLib with it, and the libraries they link (libXrandr:
+    # the display scale check of desktop_webview_window, patch 14, links it as GDK does)
     libgtk-3* | libgdk-3* | libgdk_pixbuf* | libpango* | libcairo* | libatk* | libharfbuzz* | libglib-2.0* | \
-      libgobject-2.0* | libgio-2.0* | libgmodule-2.0* | libfontconfig* | libfreetype* | libX11* | libxkbcommon* | \
-      libpng16* | libexpat* | libxcb* | libwayland-client* | libwayland-cursor* | libwayland-egl*)
+      libgobject-2.0* | libgio-2.0* | libgmodule-2.0* | libfontconfig* | libfreetype* | libX11* | libXrandr* | \
+      libxkbcommon* | libpng16* | libexpat* | libxcb* | libwayland-client* | libwayland-cursor* | libwayland-egl*)
       set -- "$1" gtk3 gtk3 libgtk-3-0 libgtk-3-0 ;;
     *) echo ""; return ;;
   esac

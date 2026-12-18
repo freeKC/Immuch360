@@ -186,6 +186,12 @@ void WebviewWindowPlugin::HandleMethodCall(
     result->Success();
   } else if (method_call.method_name() == "isWebviewAvailable") {
     result->Success(flutter::EncodableValue(IsWebViewRuntimeAvailable()));
+  } else if (method_call.method_name() == "displayScale") {
+    // Immuch360 (patch 14): WebView2 is Chromium, which gives the page its size in device pixels itself
+    // (devicePixelContentBoxSize): nothing to read for the light transfer
+    flutter::EncodableMap answer;
+    answer[flutter::EncodableValue("system")] = flutter::EncodableValue("windows");
+    result->Success(flutter::EncodableValue(answer));
   } else if (method_call.method_name() == "back") {
     auto *arguments =
         std::get_if<flutter::EncodableMap>(method_call.arguments());

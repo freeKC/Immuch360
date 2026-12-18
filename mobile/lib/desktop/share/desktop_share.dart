@@ -5,6 +5,8 @@
 // - Save to a folder…: a copy of the files in a folder the user picks (lib/desktop/files/save_to_folder.dart);
 // - Share with Windows… / Share with macOS…: the share window of the system (system_share_sheet.dart), shown only
 //   where the system says it has one; Linux has none;
+// - Send by light: the file shown on the screen as light, for a phone with the VORQALUX app to film (lot VQ1,
+//   light_send_flow.dart), one photo or video at a time, in the builds that carry the light transfer;
 // - Create a share link: the link page of the Immich server, for items of the server, as its own action;
 // - Select quality: original or preview for the files of Save and of the share window, as its line says; Copy always
 //   takes the originals (the long press of the button asks it too, as on a phone).
@@ -26,6 +28,7 @@ import 'package:immich_mobile/desktop/share/system_share_sheet.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/infrastructure/repositories/storage.repository.dart';
+import 'package:immich_mobile/presentation/widgets/light_send/light_send_flow.dart';
 import 'package:immich_mobile/providers/infrastructure/storage.provider.dart';
 import 'package:immich_mobile/repositories/asset_media.repository.dart';
 import 'package:immich_ui/immich_ui.dart';
@@ -35,21 +38,23 @@ import 'package:path/path.dart' as p;
 final _log = Logger('DesktopShare');
 
 /// The ways of the Share menu, in its order
-enum DesktopShareWay { copy, saveToFolder, systemSheet, shareLink, quality }
+enum DesktopShareWay { copy, saveToFolder, systemSheet, sendByLight, shareLink, quality }
 
 /// The ways the Share menu of [platform] offers: Copy and Save first, the share window of the system where it has one
-/// ([systemSheet], never on Linux), a share link for items of the server ([shareLink]), the quality for photos
-/// ([quality])
+/// ([systemSheet], never on Linux), Send by light where this build carries it ([sendByLight]), a share link for items
+/// of the server ([shareLink]), the quality for photos ([quality])
 List<DesktopShareWay> desktopShareWays({
   required TargetPlatform platform,
   required bool systemSheet,
   required bool shareLink,
   required bool quality,
+  bool sendByLight = false,
 }) => [
   DesktopShareWay.copy,
   DesktopShareWay.saveToFolder,
   if (systemSheet && (platform == TargetPlatform.windows || platform == TargetPlatform.macOS))
     DesktopShareWay.systemSheet,
+  if (sendByLight) DesktopShareWay.sendByLight,
   if (shareLink) DesktopShareWay.shareLink,
   if (quality) DesktopShareWay.quality,
 ];
@@ -101,13 +106,14 @@ Offset _menuPoint(BuildContext context, Size screen) {
   return screen.center(Offset.zero);
 }
 
-/// The text of [way] on [platform]: its name, and the line saying what it does
+/// The text of [way] on [platform]: its name, and the line saying what it does ([count] items: Send by light takes one)
 ({String title, String line}) desktopShareWayText(
   DesktopShareWay way,
   TargetPlatform platform,
   ShareAssetType fileType,
-  Translations t,
-) => switch (way) {
+  Translations t, {
+  int count = 1,
+}) => switch (way) {
   DesktopShareWay.copy => (title: t.desktop_copy, line: t.desktop_share_copy_line),
   DesktopShareWay.saveToFolder => (title: t.desktop_share_save, line: t.desktop_share_save_line),
   DesktopShareWay.systemSheet when platform == TargetPlatform.macOS => (
@@ -115,6 +121,10 @@ Offset _menuPoint(BuildContext context, Size screen) {
     line: t.desktop_share_macos_line,
   ),
   DesktopShareWay.systemSheet => (title: t.desktop_share_windows, line: t.desktop_share_windows_line),
+  DesktopShareWay.sendByLight => (
+    title: t.light_send_title,
+    line: count == 1 ? t.light_send_line : t.light_send_one_at_a_time,
+  ),
   DesktopShareWay.shareLink => (title: t.desktop_share_link, line: t.desktop_share_link_line),
   DesktopShareWay.quality => (
     title: t.select_quality,
@@ -128,6 +138,7 @@ IconData _iconOf(DesktopShareWay way) => switch (way) {
   DesktopShareWay.copy => Icons.content_copy_rounded,
   DesktopShareWay.saveToFolder => Icons.save_alt_rounded,
   DesktopShareWay.systemSheet => Icons.ios_share_rounded,
+  DesktopShareWay.sendByLight => Icons.flare_rounded,
   DesktopShareWay.shareLink => Icons.link_rounded,
   DesktopShareWay.quality => Icons.high_quality_rounded,
 };
@@ -141,6 +152,7 @@ class DesktopShareServices {
     required this.media,
     required this.sheet,
     this.clipboardRoot = clipboardCopiesRoot,
+    this.light,
   });
 
   factory DesktopShareServices.of(WidgetRef ref) => DesktopShareServices(
@@ -148,6 +160,7 @@ class DesktopShareServices {
     storage: ref.read(storageRepositoryProvider),
     media: ref.read(assetMediaRepositoryProvider),
     sheet: ref.read(systemShareSheetProvider),
+    light: LightSendFlow.of(ref),
   );
 
   final ClipboardCopier copier;
@@ -157,6 +170,9 @@ class DesktopShareServices {
 
   /// The folder of the copies of the clipboard, where the files of a share window are kept
   final Future<Directory> Function() clipboardRoot;
+
+  /// Send by light, null where this build or this computer does not offer it
+  final LightSendFlow? light;
 }
 
 /// Opens the Share menu over [context] for [assets], then does what is picked. [fileType] is the quality of Save and
@@ -180,6 +196,7 @@ Future<void> openDesktopShareMenu(
     systemSheet: systemSheet,
     shareLink: shareLink != null,
     quality: assets.any((asset) => !asset.isVideo),
+    sendByLight: services.light != null,
   );
   if (!navigator.mounted) {
     return;
@@ -194,7 +211,12 @@ Future<void> openDesktopShareMenu(
         PopupMenuItem<DesktopShareWay>(
           key: Key('desktop_share_${way.name}'),
           value: way,
-          child: _DesktopShareEntry(icon: _iconOf(way), text: desktopShareWayText(way, target, fileType, t)),
+          // Send by light takes one photo or video at a time: greyed, its line says so, for a selection of several
+          enabled: way != DesktopShareWay.sendByLight || assets.length == 1,
+          child: _DesktopShareEntry(
+            icon: _iconOf(way),
+            text: desktopShareWayText(way, target, fileType, t, count: assets.length),
+          ),
         ),
     ],
   );
@@ -214,6 +236,8 @@ Future<void> openDesktopShareMenu(
       await _shareFiles(navigator, services, assets, fileType, toFolder: true, origin: origin);
     case DesktopShareWay.systemSheet:
       await _shareFiles(navigator, services, assets, fileType, toFolder: false, origin: origin);
+    case DesktopShareWay.sendByLight:
+      await services.light?.send(navigator.context, assets.single, fileType: fileType);
     case DesktopShareWay.shareLink:
       await shareLink?.call();
     case DesktopShareWay.quality:

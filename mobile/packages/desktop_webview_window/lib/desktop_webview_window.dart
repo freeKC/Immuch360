@@ -59,6 +59,20 @@ class WebviewWindow {
     return true;
   }
 
+  /// Immuch360 (patch 14): what the system says of the display the app's window is on, so that the app can tell whether
+  /// the compositor resamples a window (a fractional scale under Wayland, a scaled "looks like" mode on macOS): the
+  /// light transfer needs the page drawn pixel for pixel. Windows answers `{system: windows}` (Chromium gives the page
+  /// its device pixel size itself); macOS the pixel size of the current mode and of the panel's native mode; Linux the
+  /// session, the monitor's logical size and integer scale, and the output's current mode (Wayland) or whether its CRTC
+  /// has a transform (X11). Null when the plugin does not know the method.
+  static Future<Map<Object?, Object?>?> displayScale() async {
+    try {
+      return await _channel.invokeMethod<Map<Object?, Object?>>('displayScale');
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
   static Future<Webview> create({
     CreateConfiguration? configuration,
   }) async {

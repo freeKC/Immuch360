@@ -63,3 +63,15 @@ Patches, to apply again when a newer version is copied here (each marked "Immuch
     viewing never ended; elsewhere it may crash. Upstream's fix #513 (0.4.0) as it is: the callback moved into a local
     first, `onWindowClose` sent, the callback called last. Test: the close by Esc of
     `.github/desktop/packaging/linux/splat_smoke.sh` (the `linux` job and the five package containers).
+14. The three systems and Dart: `WebviewWindow.displayScale()`, the method `displayScale` of the plugin's channel, for
+    the light transfer of the app (lot VQ1, `lib/domain/services/light_send/light_send_rules.dart` `lightScaleOf`),
+    whose page must be drawn pixel for pixel. Windows answers `{system: windows}` (WebView2 is Chromium, which gives the
+    page its device pixel size). macOS (`DisplayScale.swift`): the pixel size of the current mode of the app's screen
+    (CGDisplayModeGetPixelWidth, its backing size) and of the mode flagged native among
+    `CGDisplayCopyAllDisplayModes` with `kCGDisplayShowDuplicateLowResolutionModes` (IOKit's kDisplayModeNativeFlag),
+    never run on a Mac. Linux (`display_scale.cc`): the GDK monitor of the app's window, its logical size and integer
+    scale; under Wayland the current mode of its `wl_output`, bound on a queue of the plugin's own (GDK keeps its
+    listener on its proxies) and matched by position, then by make and model; under X11 whether its CRTC has a
+    transform that is not the identity. wayland-client and Xrandr are linked when pkg-config finds them (both come
+    with GTK 3); without one the plugin answers without what it would read. Additive: nothing else changes for the
+    splat viewer.

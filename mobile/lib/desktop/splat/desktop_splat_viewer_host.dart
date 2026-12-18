@@ -13,6 +13,7 @@ import 'package:desktop_webview_window/desktop_webview_window.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:immich_mobile/desktop/platform/linux_launch_hints.dart';
+import 'package:immich_mobile/domain/services/light_send/light_send_service.dart';
 import 'package:immich_mobile/domain/services/splat_viewer_host.dart';
 import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
@@ -49,8 +50,9 @@ typedef SplatWindowFactory =
       required String browserArguments,
     });
 
-/// See the top of this file
-class DesktopSplatViewerHost implements SplatViewerHost {
+/// See the top of this file. The same window host shows the page of a sending by light (openLight), one window at a
+/// time for both.
+class DesktopSplatViewerHost implements SplatViewerHost, LightSendHost {
   DesktopSplatViewerHost({
     SplatWindowFactory? createWindow,
     Future<bool> Function()? isAvailable,
@@ -58,7 +60,9 @@ class DesktopSplatViewerHost implements SplatViewerHost {
     Future<Directory> Function()? supportFolder,
     bool Function()? highPerformanceGpu,
     Future<void> Function()? beforeFirstWindow,
+    Future<Map<Object?, Object?>?> Function()? displayScale,
   }) : _createWindow = createWindow ?? _createPluginWindow,
+       _readDisplayScale = displayScale ?? WebviewWindow.displayScale,
        _beforeFirstWindow = beforeFirstWindow ?? applyWebkitDmabufHint,
        _isAvailable = isAvailable ?? WebviewWindow.isWebviewAvailable,
        _place = place ?? appWindowPlace,
@@ -70,6 +74,7 @@ class DesktopSplatViewerHost implements SplatViewerHost {
   final Future<SplatWindowPlace> Function() _place;
   final Future<Directory> Function() _supportFolder;
   final bool Function() _highPerformanceGpu;
+  final Future<Map<Object?, Object?>?> Function() _readDisplayScale;
 
   /// What is set before the first web view of the session: on Linux with an NVIDIA card, the variable of WebKitGTK's
   /// DMABUF renderer (linux_launch_hints.dart)
@@ -87,19 +92,47 @@ class DesktopSplatViewerHost implements SplatViewerHost {
   }
 
   @override
-  Future<SplatHostClosed> open(Uri pageUrl, {required String title}) async {
+  Future<SplatHostClosed> open(Uri pageUrl, {required String title}) =>
+      _show(pageUrl, title: title, highPerformance: _highPerformanceGpu, maximized: false);
+
+  /// The page of a sending by light (light_send_service.dart): the same window, maximized over the app, without the
+  /// high performance graphics card (the page draws flat frames); one window at a time, a splat viewer open is closed
+  /// first. The display scale is checked before (displayScale), when the sheet is shown.
+  @override
+  Future<SplatHostClosed> openLight(Uri pageUrl, {required String title, required bool raiseBrightness}) =>
+      _show(pageUrl, title: title, highPerformance: () => false, maximized: true);
+
+  /// What desktop_webview_window reads of the display the app's window is on (D19 of the light transfer plan), null
+  /// when it cannot say
+  @override
+  Future<Map<Object?, Object?>?> displayScale() async {
+    try {
+      return await _readDisplayScale();
+    } catch (error) {
+      _log.warning('The display scale could not be read: $error');
+      return null;
+    }
+  }
+
+  Future<SplatHostClosed> _show(
+    Uri pageUrl, {
+    required String title,
+    required bool Function() highPerformance,
+    required bool maximized,
+  }) async {
     await close();
     await _beforeFirstWindow();
     if (!await _isAvailable()) {
       _log.warning('No web view on this computer: the splat viewer cannot open');
       return SplatHostClosed.noWebView;
     }
-    final arguments = Platform.isWindows && _highPerformanceGpu() ? splatHighPerformanceGpuArgument : '';
+    final arguments = Platform.isWindows && highPerformance() ? splatHighPerformanceGpuArgument : '';
     final SplatWindow window;
     try {
+      final place = await _place();
       window = await _createWindow(
         title: title,
-        place: await _place(),
+        place: maximized ? (x: place.x, y: place.y, width: place.width, height: place.height, maximized: true) : place,
         userDataFolder: await userDataFolder(arguments),
         browserArguments: arguments,
       );

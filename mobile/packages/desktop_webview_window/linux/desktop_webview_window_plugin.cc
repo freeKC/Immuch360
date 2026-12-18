@@ -8,6 +8,7 @@
 #include <map>
 #include <memory>
 
+#include "display_scale.h"
 #include "message_channel_plugin.h"
 #include "webview_window.h"
 
@@ -298,6 +299,10 @@ static void webview_window_plugin_handle_method_call(
     }
     self->windows->at(window_id)->UnregisterJavaScriptChannel(channel_name);
     fl_method_call_respond_success(method_call, nullptr, nullptr);
+  } else if (strcmp(method, "displayScale") == 0) {
+    // Immuch360 (patch 14): the scale of the display, for the light transfer (display_scale.cc)
+    g_autoptr(FlValue) answer = display_scale_reading();
+    fl_method_call_respond_success(method_call, answer, nullptr);
   } else {
     fl_method_call_respond_not_implemented(method_call, nullptr);
   }
