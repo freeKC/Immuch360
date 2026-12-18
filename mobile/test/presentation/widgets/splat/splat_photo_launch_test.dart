@@ -162,6 +162,24 @@ void main() {
     ),
   );
 
+  /// Lets the opening go on with the real files and the fake server, a frame at a time, until [done] holds: 20 s of the
+  /// wall clock at most. A fixed 300 ms was too short for the first test of the file on a loaded host (the build host
+  /// at load 20 to 28: the scene not shown yet, and the opening then closed its dialog after the end of the test)
+  Future<void> until(WidgetTester tester, bool Function() done) async {
+    final watch = Stopwatch()..start();
+    while (!done() && watch.elapsed < const Duration(seconds: 20)) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+      await tester.pump();
+    }
+  }
+
+  /// A tap on the button, the opening in real time, until [done] holds
+  Future<void> open(WidgetTester tester, bool Function() done) async {
+    await tester.runAsync(() => tester.tap(find.text('open')));
+    await until(tester, done);
+    await tester.pumpAndSettle();
+  }
+
   GaussianSplatRequest requestOf(SplatPhotoXmp xmp, {int cap = 150000}) => GaussianSplatRequest(
     format: 'spz',
     formatVersion: xmp.splatVersion!,
@@ -177,11 +195,7 @@ void main() {
     final xmp = SplatPhotoXmp.findIn(served)!;
     await tester.pumpConsumerWidget(opener(asset, xmp, requestOf(xmp)), overrides: overrides());
 
-    await tester.runAsync(() async {
-      await tester.tap(find.text('open'));
-      await Future<void>.delayed(const Duration(milliseconds: 300));
-    });
-    await tester.pumpAndSettle();
+    await open(tester, () => viewings.shown.isNotEmpty);
 
     expect(requests, hasLength(1));
     expect(requests.single.url.toString(), 'https://media.example/api/assets/${asset.id}/original');
@@ -196,11 +210,7 @@ void main() {
     expect(shown.cap, 150000);
 
     // The second opening reads nothing of the server
-    await tester.runAsync(() async {
-      await tester.tap(find.text('open'));
-      await Future<void>.delayed(const Duration(milliseconds: 300));
-    });
-    await tester.pumpAndSettle();
+    await open(tester, () => viewings.shown.length == 2);
     expect(requests, hasLength(1));
     expect(viewings.shown, hasLength(2));
     expect(viewings.shown.last.source.path, shown.source.path);
@@ -212,11 +222,7 @@ void main() {
     final xmp = SplatPhotoXmp.findIn(served)!;
     await tester.pumpConsumerWidget(opener(asset, xmp, requestOf(xmp)), overrides: overrides());
 
-    await tester.runAsync(() async {
-      await tester.tap(find.text('open'));
-      await Future<void>.delayed(const Duration(milliseconds: 300));
-    });
-    await tester.pumpAndSettle();
+    await open(tester, () => viewings.shown.isNotEmpty);
     expect(viewings.shown.single.source.up, 'yUp');
     expect(viewings.shown.single.source.name, 'axes_v4.spz');
   });
@@ -232,11 +238,7 @@ void main() {
       overrides: overrides(device: SplatDeviceClass.quest),
     );
 
-    await tester.runAsync(() async {
-      await tester.tap(find.text('open'));
-      await Future<void>.delayed(const Duration(milliseconds: 300));
-    });
-    await tester.pumpAndSettle();
+    await open(tester, () => immersiveApi.opened.isNotEmpty);
 
     expect(viewings.shown, isEmpty);
     final opened = immersiveApi.opened.single;
@@ -273,11 +275,7 @@ void main() {
     await tester.pumpConsumerWidget(opener(asset, xmp, requestOf(xmp)), overrides: overrides());
 
     // The kept scenes are looked for on the disk first: real time for it
-    await tester.runAsync(() async {
-      await tester.tap(find.text('open'));
-      await Future<void>.delayed(const Duration(milliseconds: 200));
-    });
-    await tester.pumpAndSettle();
+    await open(tester, () => find.text('Download 19.1 MiB over mobile data?').evaluate().isNotEmpty);
     expect(find.text('Download 19.1 MiB over mobile data?'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
@@ -294,11 +292,7 @@ void main() {
     final xmp = SplatPhotoXmp.findIn(served)!;
     await tester.pumpConsumerWidget(opener(asset, xmp, requestOf(xmp)), overrides: overrides());
 
-    await tester.runAsync(() async {
-      await tester.tap(find.text('open'));
-      await Future<void>.delayed(const Duration(milliseconds: 300));
-    });
-    await tester.pumpAndSettle();
+    await open(tester, () => viewings.shown.isNotEmpty);
     expect(requests, hasLength(1), reason: 'the server, once the copy failed');
     expect(File(viewings.shown.single.source.path).readAsBytesSync(), splatFixture('axes_v2.spz'));
   });
@@ -340,10 +334,8 @@ void main() {
       expect(find.byKey(splatComputerReadingKey), findsOneWidget);
       expect(viewings.shown, isEmpty);
 
-      await tester.runAsync(() async {
-        reading!.complete(rtx);
-        await Future<void>.delayed(const Duration(milliseconds: 300));
-      });
+      await tester.runAsync(() async => reading!.complete(rtx));
+      await until(tester, () => viewings.shown.isNotEmpty);
       await tester.pumpAndSettle();
       expect(find.byKey(splatComputerReadingKey), findsNothing);
       expect(viewings.shown.single.source.name, 'axes_v2.spz');
@@ -361,16 +353,15 @@ void main() {
       final xmp = SplatPhotoXmp.findIn(served)!;
       await tester.pumpConsumerWidget(opener(asset, xmp, requestOf(xmp)), overrides: computer(() async => rtx));
 
-      await tester.runAsync(() async {
-        await tester.tap(find.text('open'));
-        await Future<void>.delayed(const Duration(milliseconds: 300));
-      });
-      await tester.pumpAndSettle();
+      await open(
+        tester,
+        () => find.text('This splat needed more memory than this device gives it').evaluate().isNotEmpty,
+      );
       expect(viewings.shown, isEmpty, reason: 'the offer comes first');
       expect(find.text('This splat needed more memory than this device gives it'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('splat_died_reduce')));
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+      await until(tester, () => viewings.shown.isNotEmpty);
       await tester.pumpAndSettle();
       expect(viewings.shown.map((viewing) => (viewing.cap, viewing.watch)), [(300, false)]);
       expect(await tester.runAsync(() => answers.answer('axes_v2.spz', 913)), const SplatFrameAnswer.reduce(300));
