@@ -192,10 +192,10 @@ jobs:
         run: |
           cd mobile/build/app/outputs/flutter-apk
           # Flutter names the flavour builds app-phone-release.apk (universal) and app-<abi>-phone-release.apk (split)
-          mv app-phone-release.apk "Immuch360-${GITHUB_REF_NAME}-release.apk"
-          for f in app-*-phone-release.apk; do abi="${f#app-}"; abi="${abi%-phone-release.apk}"; mv "$f" "Immuch360-${GITHUB_REF_NAME}-${abi}-release.apk"; done
-          mv app-quest-release.apk "Immuch360-${GITHUB_REF_NAME}-quest-release.apk"
-          mv ../bundle/phoneRelease/app-phone-release.aab "Immuch360-${GITHUB_REF_NAME}.aab"
+          mv app-phone-release.apk "Immuch360-${GITHUB_REF_NAME//\//-}-release.apk"
+          for f in app-*-phone-release.apk; do abi="${f#app-}"; abi="${abi%-phone-release.apk}"; mv "$f" "Immuch360-${GITHUB_REF_NAME//\//-}-${abi}-release.apk"; done
+          mv app-quest-release.apk "Immuch360-${GITHUB_REF_NAME//\//-}-quest-release.apk"
+          mv ../bundle/phoneRelease/app-phone-release.aab "Immuch360-${GITHUB_REF_NAME//\//-}.aab"
           ls -la
 
       # libsmb2 (dart_smb2, LGPL-2.1-or-later) must travel with its notice, its licence texts and its corresponding
@@ -231,8 +231,8 @@ jobs:
         run: |
           apks=mobile/build/app/outputs/flutter-apk
           python3 .github/desktop/keep_android_symbols.py keep --out symbols --mappings "$RUNNER_TEMP/mappings" \
-            --bundle "$apks/Immuch360-${GITHUB_REF_NAME}.aab" \
-            --quest-apk "$apks/Immuch360-${GITHUB_REF_NAME}-quest-release.apk" \
+            --bundle "$apks/Immuch360-${GITHUB_REF_NAME//\//-}.aab" \
+            --quest-apk "$apks/Immuch360-${GITHUB_REF_NAME//\//-}-quest-release.apk" \
             --quest-symbols mobile/build/app/outputs/native-debug-symbols/questRelease/native-debug-symbols.zip \
             --intermediates mobile/build/app/intermediates --label "$GITHUB_REF_NAME" --commit "$GITHUB_SHA"
           du -sh symbols symbols/*
