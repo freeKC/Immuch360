@@ -366,11 +366,12 @@ void main() {
       (second) => (kind: second < 4 ? 'mp4' : 'mkv', handle: 42, fine: true),
       answers: [_start, _counted(180, spanMs: 3000), _start, _counted(300, spanMs: 5000)],
     );
-    expect(
-      run.reads,
-      [(1, 42), (4, 42), (4, 42), (9, 42)],
-      reason: 'the end read of the first span, then the start read of the next',
-    );
+    expect(run.reads, [
+      (1, 42),
+      (4, 42),
+      (4, 42),
+      (9, 42),
+    ], reason: 'the end read of the first span, then the start read of the next');
     expect(run.lines, hasLength(4));
     expect(run.lines[0], startsWith('Frame times while a video plays, mp4: 180 frames in 3.0 s, build'));
     expect(
