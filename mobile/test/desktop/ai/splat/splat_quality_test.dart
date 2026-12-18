@@ -13,6 +13,7 @@ import 'package:immich_mobile/desktop/ai/splat/video_frames.dart';
 import 'package:immich_mobile/desktop/ai/ui/splat_plan.dart';
 import 'package:immich_mobile/domain/models/ai_immersive/immersive_format.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
+import 'package:immich_mobile/utils/bytes_units.dart';
 
 const _gib = 1024 * 1024 * 1024;
 
@@ -231,15 +232,50 @@ void main() {
       expect(splatHeadsetCopyBytes, 7200000);
     });
 
+    test('once this computer made a scene, its size is told from the gaussians the scenes of that line kept', () {
+      // FreeKC's moped: 96 783 gaussians kept in the .spz by the crop, the whole scene 150 000
+      final moped = SplatSizes.merged(
+        const {},
+        SplatQuality.headset,
+        SplatSubject.object,
+        spz: 96783,
+        scene: 150000,
+      );
+      expect(moped, {
+        'headset.object': {'spz': 96783, 'scene': 150000},
+      });
+      final sizes = SplatSizes(moped);
+      expect(sizes.spzGaussiansOf(SplatQuality.headset, SplatSubject.object), 96783);
+      expect(splatSpzBytesOf(SplatQuality.headset, SplatSubject.object, sizes), 96783 * 24);
+      expect(formatBytes(splatSpzBytesOf(SplatQuality.headset, SplatSubject.object, sizes)), '2.2 MiB');
+      expect(splatPlyBytesOf(SplatQuality.headset, SplatSubject.object, sizes), 150000 * 236);
+      // The other lines keep their defaults until a scene of theirs is made
+      expect(splatSpzBytesOf(SplatQuality.headset, SplatSubject.place, sizes), 150000 * 24);
+      expect(splatSpzBytesOf(SplatQuality.detailed, SplatSubject.object, sizes), 150000 * 24);
+
+      // A second scene of the same line: the mean, as the times of the steps are kept
+      final second = SplatSizes.merged(moped, SplatQuality.headset, SplatSubject.object, spz: 40365, scene: 131285);
+      expect(second['headset.object'], {'spz': 68574, 'scene': 140643});
+      final detailed = SplatSizes.merged(second, SplatQuality.detailed, SplatSubject.place, spz: 754752, scene: 754752);
+      expect(detailed['headset.object'], second['headset.object']);
+      expect(SplatSizes(detailed).spzGaussiansOf(SplatQuality.detailed, SplatSubject.place), 754752);
+      // Nothing kept for a count that does not read
+      expect(SplatSizes.merged(const {}, SplatQuality.headset, SplatSubject.place, spz: 0, scene: -1), isEmpty);
+    });
+
     test('what the headset gets: the Headset scene, trained to 150 000, or the copy of 300 000 of the others', () {
       expect(splatHeadsetGaussiansOf(SplatQuality.headset), 150000);
       expect(splatHeadsetGaussiansOf(SplatQuality.detailed), 300000);
       expect(splatHeadsetGaussiansOf(SplatQuality.maximum), 300000);
     });
 
-    test('the .spz of Headset for an object: the copy cropped to it, about 1.1 MiB; the .ply whole', () {
-      expect(splatPlannedGaussiansOf(SplatQuality.headset, SplatSubject.object), 48000);
-      expect(splatSpzBytesOf(SplatQuality.headset, SplatSubject.object) / 1e6, inInclusiveRange(1.0, 1.2));
+    test('the .spz of Headset for an object: the copy cropped to it, between the two crops measured; the .ply whole', () {
+      // The crop kept 40 365 of 131 285 gaussians of the object of the measure of 5 November (1.0 MB) and 96 783 of
+      // 150 000 of FreeKC's moped on 2 December (2 216 396 bytes, told 1.1 MiB before its scene was made)
+      expect(splatPlannedGaussiansOf(SplatQuality.headset, SplatSubject.object), 68000);
+      expect(splatSpzBytesOf(SplatQuality.headset, SplatSubject.object) / 1e6, inInclusiveRange(1.5, 1.7));
+      expect(splatSpzBytesOf(SplatQuality.headset, SplatSubject.object), greaterThan(40365 * 24));
+      expect(splatSpzBytesOf(SplatQuality.headset, SplatSubject.object), lessThan(2216396));
       expect(splatPlannedGaussiansOf(SplatQuality.headset, SplatSubject.place), 150000);
       // Detailed and Maximum: the .spz holds the whole scene, an object too
       expect(splatPlannedGaussiansOf(SplatQuality.detailed, SplatSubject.object), 150000);

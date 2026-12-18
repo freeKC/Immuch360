@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/desktop/ai/settings/desktop_ai_settings.dart';
+import 'package:immich_mobile/desktop/ai/splat/splat_quality.dart';
+import 'package:immich_mobile/desktop/ai/splat/splat_time.dart';
 import 'package:immich_mobile/domain/models/ai_immersive/immersive_format.dart';
 import 'package:immich_mobile/domain/models/ai_immersive/relief_strength.dart';
 import 'package:path/path.dart' as p;
@@ -277,6 +279,80 @@ void main() {
 
       expect(AiTimings((await store.read()).timings).of('sceneFromPhoto', 'geometry'), 2500);
     });
+
+    test('a file of desktop build 41 or before: the matching of a video it kept is dropped once, the rest kept', () async {
+      // Build 38 matched every pair of a video (11 175 for 150 frames, 630 s on the RTX 4060 Laptop of take B4) and
+      // kept that time, which builds 39 to 41 read as the time of the 2 887 pairs of its list: a first video scene
+      // told some 22 min for 14
+      file().writeAsStringSync(
+        jsonEncode({
+          'timings': {
+            'splatSceneVideo': {'features': 21000, 'matching': 630000, 'mapping': 270000, 'training': 320000},
+            'splatScene': {'matching': 195000},
+            'sbsFromPhoto': {'depth': 900},
+          },
+          'splatSubject': 'object',
+        }),
+      );
+
+      final read = await store.read();
+      expect(read.timings['splatSceneVideo'], {'features': 21000, 'mapping': 270000, 'training': 320000});
+      expect(read.timings['splatScene'], {'matching': 195000}, reason: 'photos are matched pair by pair, as before');
+      expect(read.timings['sbsFromPhoto'], {'depth': 900});
+      expect(AiTimings(read.timings).of('splatSceneVideo', 'matching'), splatSceneVideoDefaultTimings['matching']);
+
+      // The next write marks the file: a matching measured from then on is the list's and stays
+      await store.update(
+        (settings) => settings.copyWith(
+          timings: AiTimings.merged(settings.timings, 'splatSceneVideo', {'matching': 104000}),
+        ),
+      );
+      final kept = jsonDecode(file().readAsStringSync()) as Map<String, dynamic>;
+      expect(kept['timingsVersion'], aiTimingsVersion);
+      expect((await store.read()).timings['splatSceneVideo']!['matching'], 104000);
+      expect(DesktopAiSettings.fromJson(kept).timings['splatSceneVideo']!['matching'], 104000);
+    });
+
+    test('a file already marked keeps the matching of a video as it is', () {
+      final marked = DesktopAiSettings.fromJson({
+        'timingsVersion': aiTimingsVersion,
+        'timings': {
+          'splatSceneVideo': {'matching': 112000},
+        },
+      });
+      expect(marked.timings['splatSceneVideo'], {'matching': 112000});
+      expect(const DesktopAiSettings().toJson()['timingsVersion'], aiTimingsVersion);
+    });
+  });
+
+  test('the gaussians the splat scenes kept, by quality and subject: none at first, kept and read back', () async {
+    expect(const DesktopAiSettings().splatGaussians, isEmpty);
+    await store.update(
+      (settings) => settings.copyWith(
+        splatGaussians: SplatSizes.merged(
+          settings.splatGaussians,
+          SplatQuality.headset,
+          SplatSubject.object,
+          spz: 96783,
+          scene: 150000,
+        ),
+      ),
+    );
+
+    final read = await store.read();
+    expect(read.splatGaussians, {
+      'headset.object': {'spz': 96783, 'scene': 150000},
+    });
+    expect(read, isNot(const DesktopAiSettings()));
+    expect(
+      DesktopAiSettings.fromJson({
+        'splatGaussians': {
+          'headset.object': {'spz': 'many', 'scene': -4},
+          'detailed.place': 7,
+        },
+      }).splatGaussians,
+      {'headset.object': <String, int>{}},
+    );
   });
 
   test('the depth device of the 3D videos: automatic by default, kept, an unknown value reads automatic', () {

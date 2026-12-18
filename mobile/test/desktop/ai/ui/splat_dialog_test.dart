@@ -744,9 +744,31 @@ void main() {
       await tapIn(tester, find.byKey(const Key('ai_splat_subject_object')));
       await tester.pump();
 
-      expect(estimateOf(tester, SplatQuality.headset), endsWith('a file of about 1.1 MiB'));
+      expect(estimateOf(tester, SplatQuality.headset), endsWith('a file of about 1.6 MiB'));
       expect(estimateOf(tester, SplatQuality.detailed), endsWith('a file of about 3.4 MiB'));
       expect(find.text('The same gaussians, about 33.8 MiB'), findsOneWidget);
+    });
+
+    testWidgets('after a scene of an object on this computer: the size of the gaussians it kept, the .ply as its whole '
+        'scene', (tester) async {
+      // FreeKC's moped of 2 December: 96 783 gaussians kept by the crop, 2.1 MiB written where 1.1 MiB was told
+      await tester.runAsync(
+        () => store.write(
+          const DesktopAiSettings(
+            splatGaussians: {
+              'headset.object': {'spz': 96783, 'scene': 140000},
+            },
+          ),
+        ),
+      );
+      await openDialog(tester, salon(150));
+      await tapIn(tester, find.byKey(const Key('ai_splat_subject_object')));
+      await tester.pump();
+
+      expect(estimateOf(tester, SplatQuality.headset), endsWith('a file of about 2.2 MiB'));
+      expect(find.text('The same gaussians, about 31.5 MiB'), findsOneWidget);
+      // A line this computer made no scene of keeps its default
+      expect(estimateOf(tester, SplatQuality.detailed), endsWith('a file of about 3.4 MiB'));
     });
 
     testWidgets('Detailed: the time of the box, the size of the .ply follow; handed to the queue with its settings, '
