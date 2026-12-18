@@ -145,6 +145,7 @@ void main() {
       String Function(String path)? asciiPath,
       MemoryProbe memory = const _Memory(8 << 30),
       Duration retryWait = Duration.zero,
+      Duration memoryPoll = rebuildMemoryPoll,
     }) => SdCppRebuildBackend(
       runner: runner,
       settings: settings(),
@@ -154,6 +155,7 @@ void main() {
       asciiPath: asciiPath,
       memory: memory,
       retryWait: retryWait,
+      memoryPoll: memoryPoll,
     );
 
     setUp(SdCppDevice.forgetLearned);
@@ -386,13 +388,16 @@ void main() {
 
       test('Cancel pressed while it waits for the memory before its one try again: cancelled, not failed', () async {
         final cancel = NativeCancelFlag();
-        // Read 1 at the start, 2 at the refusal, 3 as the wait begins: Cancel pressed there
+        // Read 1 at the start, 2 at the refusal, 3 as the wait begins: Cancel pressed there. The reads every 2 s of
+        // the wall clock while sd-cli runs are left out: on a slow host one came while the first run wrote its 30
+        // tiles, and Cancel was pressed before the refusal (the build host, every run)
         final memory = _CancelWhileShort(cancel, cancelAt: 3);
         await expectLater(
           backendWith(
             _ScriptRunner(refuseRuns: {2}),
             memory: memory,
             retryWait: const Duration(seconds: 15),
+            memoryPoll: const Duration(days: 1),
           ).enhance(picture, workFolder: temp.path, seed: 42, cancel: cancel, onStep: (_, _) {}),
           throwsA(isA<BackendException>().having((error) => error.code, 'code', ImmersiveErrorCode.cancelled)),
         );
