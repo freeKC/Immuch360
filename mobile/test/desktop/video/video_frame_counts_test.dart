@@ -9,13 +9,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/desktop/video/video_frame_counts.dart';
 import 'package:immich_mobile/desktop/video/video_frame_timings.dart';
 
-FrameTiming _frame() => FrameTiming(
+/// A frame whose raster finished at [wall], in microseconds on the wall clock (FramePhase.rasterFinishWallTime)
+FrameTiming _frame({int wall = 3200}) => FrameTiming(
   vsyncStart: 0,
   buildStart: 100,
   buildFinish: 1100,
   rasterStart: 1200,
   rasterFinish: 3200,
-  rasterFinishWallTime: 3200,
+  rasterFinishWallTime: wall,
 );
 
 class _FakeClock implements Stopwatch {
@@ -115,6 +116,7 @@ void main() {
     final reads = <int>[];
     String? playing;
     final clock = _FakeClock();
+    var wall = 3000;
     final watch = VideoFrameTimingsWatch(
       playing: () => playing,
       enabled: () => true,
@@ -126,23 +128,72 @@ void main() {
           reads.add(handle);
           return PluginFrameCounts.fromMap(reads.length == 1 ? const {'armed': false} : _span);
         },
+        wallClock: () => wall,
       ),
     );
     playing = 'mp4';
-    watch.onTimings([_frame(), _frame()]);
+    // The batch that starts the span holds two frames drawn before the start read: the plugin did not count them
+    watch.onTimings([_frame(wall: 1000), _frame(wall: 2000)]);
     await pumpEventQueue();
     expect(reads, [42], reason: 'the span starts: the plugin counts from now');
     clock.now += const Duration(seconds: 5);
-    watch.onTimings([_frame()]);
+    wall = 5003000;
+    watch.onTimings([_frame(wall: 4000000), _frame(wall: 5000000)]);
     await pumpEventQueue();
     expect(reads, [42, 42]);
     expect(lines, hasLength(2));
-    expect(lines.first, startsWith('Frame times while a video plays, mp4: 3 frames in 5.0 s'));
+    expect(lines.first, startsWith('Frame times while a video plays, mp4: 4 frames in 5.0 s'));
     expect(
       lines.last,
       startsWith(
-        'Video frames per Flutter frame, mp4: 3 Flutter frames in 5.0 s; the texture taken 290 times: 148 with a new '
+        'Video frames per Flutter frame, mp4: 2 Flutter frames in 5.0 s; the texture taken 290 times: 148 with a new '
         'video frame, 142 without one;',
+      ),
+    );
+  });
+
+  test('the Flutter frames of a span are the ones drawn between its two reads of the plugin', () async {
+    // A release build hands the timings over about once a second: the batch that starts a span holds the frames of
+    // the second before the start read, which the plugin did not count. 60 Flutter frames a second, each with a new
+    // video frame, the plugin read at 1 s and at 6 s: 300 Flutter frames between the reads, not 360.
+    final lines = <String>[];
+    final readsAt = <int>[];
+    final clock = _FakeClock();
+    const origin = 1800000000000000;
+    var wall = origin;
+    final watch = VideoFrameTimingsWatch(
+      playing: () => 'mp4',
+      enabled: () => true,
+      write: lines.add,
+      clock: clock,
+      counts: VideoFrameCountsReader(
+        handle: () async => 42,
+        read: (handle) async {
+          readsAt.add(wall);
+          return PluginFrameCounts.fromMap(
+            readsAt.length == 1
+                ? const {'armed': false}
+                : const {'armed': true, 'spanMs': 5000.0, 'takes': 300, 'newFrames': 300, 'shown': 300},
+          );
+        },
+        wallClock: () => wall,
+      ),
+    );
+    for (var second = 1; second <= 6; second++) {
+      clock.now = Duration(seconds: second);
+      wall = origin + second * 1000000;
+      watch.onTimings([
+        for (var frame = 1; frame <= 60; frame++) _frame(wall: origin + (second - 1) * 1000000 + frame * 1000000 ~/ 60),
+      ]);
+      await pumpEventQueue();
+    }
+    expect(readsAt, [origin + 1000000, origin + 6000000], reason: 'the plugin read when the span starts and ends');
+    expect(lines, hasLength(2));
+    expect(
+      lines.last,
+      startsWith(
+        'Video frames per Flutter frame, mp4: 300 Flutter frames in 5.0 s; the texture taken 300 times: 300 with a '
+        'new video frame, 0 without one;',
       ),
     );
   });
@@ -186,13 +237,14 @@ void main() {
       handle: () async => handle,
       read: (handle) async => PluginFrameCounts.fromMap(_span),
     );
+    int frames(int from, int to) => 10;
     await reader.start();
-    expect(await reader.line(10), isNull, reason: 'no player');
+    expect(await reader.line(frames), isNull, reason: 'no player');
     handle = 1;
     await reader.start();
     handle = 2;
-    expect(await reader.line(10), isNull, reason: 'another player since the start');
+    expect(await reader.line(frames), isNull, reason: 'another player since the start');
     await reader.start();
-    expect(await reader.line(10), startsWith('10 Flutter frames in 5.0 s'));
+    expect(await reader.line(frames), startsWith('10 Flutter frames in 5.0 s'));
   });
 }
