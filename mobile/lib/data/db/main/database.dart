@@ -411,7 +411,7 @@ class Drift extends $Drift {
                 await m.createIndex(v35.idxLocalAssetGroup);
               },
               from35To36: (m, v36) async {
-                await m.addColumn(v36.localAssetEntity, v36.localAssetEntity.unsupported);
+                await _addColumnIfMissing(m, v36.localAssetEntity, v36.localAssetEntity.unsupported);
               },
             ),
           );

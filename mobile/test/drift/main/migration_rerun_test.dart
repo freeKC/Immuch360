@@ -25,6 +25,14 @@ class _BuildAtV34 extends Drift {
   int get schemaVersion => 34;
 }
 
+/// The same app at schema 35, as desktop build 41 and the phone builds 3.4.8 and 3.4.9 are
+class _BuildAtV35 extends Drift {
+  _BuildAtV35(super.executor);
+
+  @override
+  int get schemaVersion => 35;
+}
+
 const _fixture = 'test/drift/main/fixtures/desktop_v35_at_user_version_34.sql';
 
 List<String> _columns(CommonDatabase db, String table) => [
@@ -107,6 +115,34 @@ void main() {
       await verifier.migrateAndValidate(db, 35);
       await db.close();
       _expectV35(schema.rawDatabase);
+    });
+  });
+
+  group('step 35 to 36 on a database that already has unsupported', () {
+    test('a build at 35 on a database at 36 writes 35 and keeps the column, the build at 36 then opens it', () async {
+      final schema = await verifier.schemaAt(36);
+      final older = _BuildAtV35(schema.newConnection());
+      await older.customSelect('SELECT 1').get();
+      await older.close();
+      expect(schema.rawDatabase.userVersion, 35);
+      expect(_columns(schema.rawDatabase, 'local_asset_entity'), contains('unsupported'));
+
+      final db = Drift(schema.newConnection());
+      await verifier.migrateAndValidate(db, 36);
+      await db.close();
+      expect(schema.rawDatabase.userVersion, 36);
+      expect(_columns(schema.rawDatabase, 'local_asset_entity').where((name) => name == 'unsupported'), hasLength(1));
+    });
+
+    test('a database at 35 gets the column once', () async {
+      final schema = await verifier.schemaAt(35);
+      expect(_columns(schema.rawDatabase, 'local_asset_entity'), isNot(contains('unsupported')));
+
+      final db = Drift(schema.newConnection());
+      await verifier.migrateAndValidate(db, 36);
+      await db.close();
+      expect(schema.rawDatabase.userVersion, 36);
+      expect(_columns(schema.rawDatabase, 'local_asset_entity').where((name) => name == 'unsupported'), hasLength(1));
     });
   });
 
