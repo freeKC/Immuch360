@@ -68,3 +68,10 @@ internal fun readGlMaxTextureSize(): Int? {
 /** Pure part, unit tested: [value] as glGetIntegerv wrote it, null when the call failed ([glError]) or wrote nothing */
 internal fun glMaxTextureSize(value: Int, glError: Int): Int? =
   if (glError == GLES20.GL_NO_ERROR && value > 0) value else null
+
+/**
+ * The GL texture limit [TvApiImpl.deviceInfo] gives: read by [read] on a TV that is not low on memory only, null on
+ * the other devices, which never open a GL context for it
+ */
+internal fun tvMaxTextureSize(television: Boolean, lowRam: Boolean, read: () -> Int?): Long? =
+  if (television && !lowRam) read()?.toLong() else null

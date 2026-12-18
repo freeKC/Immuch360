@@ -24,7 +24,7 @@ class TvApiImpl(private val activity: Activity) : TvApi {
     return TvDeviceInfo(
       isTelevision = television,
       isLowRamDevice = lowRam,
-      maxTextureSize = if (television && !lowRam) readGlMaxTextureSize()?.toLong() else null,
+      maxTextureSize = tvMaxTextureSize(television, lowRam, ::readGlMaxTextureSize),
     )
   }
 
