@@ -41,6 +41,7 @@ import 'package:immich_mobile/domain/services/tiff_photos.dart';
 import 'package:immich_mobile/extensions/platform_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/infrastructure/network/play_on_screen/relay_file_system.dart';
+import 'package:immich_mobile/platform/tv_api.g.dart' show TvDeviceInfo;
 import 'package:immich_mobile/presentation/pages/network/network_browser.page.dart';
 import 'package:immich_mobile/presentation/pages/network/share_flat_screen_navigator.dart';
 import 'package:immich_mobile/presentation/widgets/ai_immersive/relief_button.dart';
@@ -103,13 +104,15 @@ ImageProvider networkPhotoImage(Uri url, {String? mimeType, int? size, int maxSi
 /// (local_image_request.dart): its pixels one to one, up to the largest texture
 const desktopZoomedFlatSize = 16384;
 
-/// The image of a photo of a share for the 360° viewer, through the media bridge at [url]: at most 8192 x 4096 pixels,
-/// the largest texture most phones take (see textureDecodeSize), or 4096 x 2048 on a TV that Android calls a low RAM
-/// device ([lowRam]: 32 MB instead of 128). A TIFF on a device without TIFF decoder is decoded in Dart, its long side
-/// at most the width of that texture and what the device decodes (see TiffBudget).
-ImageProvider networkPanoramaImage(Uri url, {bool lowRam = false, String? mimeType, int? size}) {
-  final width = (lowRam ? lowRamTextureSize.width : 8192).toInt() - 1;
-  final height = (lowRam ? lowRamTextureSize.height : 4096).toInt() - 1;
+/// The image of a photo of a share for the 360° viewer, through the media bridge at [url]: within the texture of the
+/// sphere on [device] (see SphereTexture.of; a device that is no TV when null): one pixel under 8192 x 4096, the
+/// largest texture most phones take (see textureDecodeSize), or under 4096 x 2048 on a TV that Android calls a low
+/// RAM device (32 MB instead of 128). A TIFF on a device without TIFF decoder is decoded in Dart, its long side at most
+/// the width of that texture and what the device decodes (see TiffBudget).
+ImageProvider networkPanoramaImage(Uri url, {TvDeviceInfo? device, String? mimeType, int? size}) {
+  final texture = device == null ? SphereTexture.standard : SphereTexture.of(device);
+  final width = texture.maxDecodeWidth;
+  final height = texture.maxDecodeHeight;
   if (isDartTiffUrl(url, mimeType: mimeType)) {
     return NetworkTiffImage(url, maxSide: math.min(width, TiffBudget.current.maxViewerSide), size: size);
   }
@@ -649,7 +652,7 @@ class _NetworkPhotoPageState extends ConsumerState<NetworkPhotoPage> {
     final PanoramaSource source = (
       image: networkPanoramaImage(
         photo.url,
-        lowRam: device.isTelevision && device.isLowRamDevice,
+        device: device,
         mimeType: photo.entry.mimeType,
         size: photo.entry.size,
       ),

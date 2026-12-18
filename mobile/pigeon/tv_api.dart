@@ -14,12 +14,14 @@ import 'package:pigeon/pigeon.dart';
 )
 /// [isTelevision]: Android TV or Google TV (the leanback feature, or the television UI mode of boxes that do not
 /// declare it), never a Meta Quest. [isLowRamDevice]: what ActivityManager.isLowRamDevice tells, or 3 GB of memory or
-/// less, as most TVs have without that flag.
+/// less, as most TVs have without that flag. [maxTextureSize]: the largest texture side the GL of a TV that is not low
+/// on memory takes (GL_MAX_TEXTURE_SIZE), for the 360° viewer; null on the other devices and when it was not read.
 class TvDeviceInfo {
-  const TvDeviceInfo({required this.isTelevision, required this.isLowRamDevice});
+  const TvDeviceInfo({required this.isTelevision, required this.isLowRamDevice, this.maxTextureSize});
 
   final bool isTelevision;
   final bool isLowRamDevice;
+  final int? maxTextureSize;
 }
 
 /// What a text field takes, for the keyboard of the native dialog

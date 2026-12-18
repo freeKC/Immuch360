@@ -151,9 +151,24 @@ class TiffBudget {
     maxViewerSide: 4096,
   );
 
+  /// A TV that is not low on memory and whose GL takes textures of 8192 pixels: the small budget, but the viewers
+  /// decode up to 8192 pixels, the texture of a sharp 360° photo
+  static const television = TiffBudget(
+    maxFileBytes: 128 << 20,
+    maxDecodedBytes: 96 << 20,
+    maxConcurrentDecodes: 1,
+    maxViewerSide: 8192,
+  );
+
   /// For a device of [totalMemoryBytes] (null when unknown), a TV ([isTelevision]) or not, low on memory
-  /// ([isLowRamDevice], as Android says) or not
-  factory TiffBudget.forDevice({required bool isTelevision, required bool isLowRamDevice, int? totalMemoryBytes}) {
+  /// ([isLowRamDevice], as Android says) or not, whose GL takes textures of [maxTextureSize] pixels at most (read on a
+  /// TV that is not low on memory only, null elsewhere)
+  factory TiffBudget.forDevice({
+    required bool isTelevision,
+    required bool isLowRamDevice,
+    int? totalMemoryBytes,
+    int? maxTextureSize,
+  }) {
     const gigabyte = 1 << 30;
     if (isTelevision || isLowRamDevice || (totalMemoryBytes != null && totalMemoryBytes < 3 * gigabyte)) {
       return small;

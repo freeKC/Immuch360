@@ -27,6 +27,7 @@ import 'package:immich_mobile/domain/services/tiff_photos.dart';
 import 'package:immich_mobile/domain/services/upload_record_store.dart';
 import 'package:immich_mobile/infrastructure/repositories/store.repository.dart';
 import 'package:immich_mobile/platform/native_image_decode_api.g.dart';
+import 'package:immich_mobile/platform/tv_api.g.dart';
 import 'package:immich_mobile/presentation/pages/network/network_browser.page.dart';
 import 'package:immich_mobile/presentation/pages/network/network_photo.page.dart';
 import 'package:immich_mobile/presentation/widgets/images/guarded_image.dart';
@@ -214,7 +215,12 @@ void main() {
     }
 
     expect(await resolve(networkPanoramaImage(server.urlOf('/pano.heic'))), isA<int>());
-    expect(await resolve(networkPanoramaImage(server.urlOf('/pano.heic'), lowRam: true)), isA<int>());
+    expect(
+      await resolve(
+        networkPanoramaImage(server.urlOf('/pano.heic'), device: TvDeviceInfo(isTelevision: true, isLowRamDevice: true)),
+      ),
+      isA<int>(),
+    );
 
     expect(native.calls.map((call) => (call.maxWidth, call.maxHeight)), [(8191, 4095), (4095, 2047)]);
 

@@ -50,6 +50,7 @@ import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/infrastructure/loaders/image_request.dart';
 import 'package:immich_mobile/infrastructure/repositories/network.repository.dart';
 import 'package:immich_mobile/platform/spherical_video_api.g.dart' show SphericalVideoApi;
+import 'package:immich_mobile/platform/tv_api.g.dart' show TvDeviceInfo;
 import 'package:immich_mobile/platform/video_decoder_api.g.dart';
 import 'package:immich_mobile/presentation/widgets/asset_viewer/video_failure_panel.widget.dart';
 import 'package:immich_mobile/presentation/widgets/drone/dji_live_transient.dart';
@@ -699,6 +700,45 @@ const _maxTextureSize = Size(8192, 4096);
 /// Largest texture on a TV that Android calls a low RAM device (1 or 2 GB boxes): 32 MB
 const lowRamTextureSize = Size(4096, 2048);
 
+/// The texture of the 360° sphere on a device (see [SphereTexture.of]): its largest size, and whether a photo is
+/// decoded at that size exactly ([exact]) or one pixel under it
+@immutable
+class SphereTexture {
+  const SphereTexture(this.width, this.height, {required this.exact});
+
+  /// A phone, a headset or a computer: 8192 x 4096 pixels, decoded one pixel under (see [textureDecodeSize])
+  static final standard = SphereTexture(_maxTextureSize.width.toInt(), _maxTextureSize.height.toInt(), exact: false);
+
+  /// A TV that Android calls a low RAM device: 4096 x 2048 pixels, decoded one pixel under
+  static final lowRamTelevision = SphereTexture(
+    lowRamTextureSize.width.toInt(),
+    lowRamTextureSize.height.toInt(),
+    exact: false,
+  );
+
+  /// The texture of [device]
+  factory SphereTexture.of(TvDeviceInfo device) =>
+      device.isTelevision && device.isLowRamDevice ? lowRamTelevision : standard;
+
+  final int width;
+  final int height;
+  final bool exact;
+
+  /// The bounds a photo is fitted in, whole pixels: the texture itself where [exact], else one pixel under it
+  int get maxDecodeWidth => exact ? width : width - 1;
+  int get maxDecodeHeight => exact ? height : height - 1;
+
+  @override
+  bool operator ==(Object other) =>
+      other is SphereTexture && other.width == width && other.height == height && other.exact == exact;
+
+  @override
+  int get hashCode => Object.hash(width, height, exact);
+
+  @override
+  String toString() => 'SphereTexture($width x $height${exact ? ', exact' : ''})';
+}
+
 /// Asset key of the shader that draws the sphere on the computers, as pubspec.yaml lists it
 const panoramaSphereShaderAsset = 'shaders/panorama_sphere.frag';
 
@@ -761,18 +801,26 @@ abstract interface class PanoramaViewProbe {
   ({double longitude, double latitude, double fov}) get view;
 }
 
-/// The decode size to ask for, for an image of [aspectRatio] (width / height) to fit in 8192 x 4096 pixels.
+/// The decode size to ask for, for an image of [aspectRatio] (width / height) to fit in the [texture] of the device,
+/// 8192 x 4096 pixels by default.
 ///
 /// The decoders (native on Android and iOS, and the Dart fallback) scale an image down to the smallest size that
 /// covers the size asked for, never up. A side of 1 is always covered, so asking for a width and a height of 1 caps
-/// the width, and the other way round. One pixel under the cap absorbs the rounding of the scaled sides.
+/// the width, and the other way round. One pixel under the cap absorbs the rounding of the scaled sides. Where the
+/// texture is [SphereTexture.exact], a photo whose capped side ([fullWidth], [fullHeight], when known) is no larger
+/// than the texture asks for the whole texture, so that it decodes at its own size: one pixel under it would resample
+/// the whole photo, half a pixel off in its middle.
 ///
 /// The aspect ratio comes from the preview or the thumbnail, which may be off by a rounding: around 2:1, the width
 /// is capped, so the long side stays under the GPU limit and the height at most goes 1% over 4096.
 @visibleForTesting
-Size textureDecodeSize(double aspectRatio) => aspectRatio >= _maxTextureSize.aspectRatio * 0.99
-    ? Size(_maxTextureSize.width - 1, 1)
-    : Size(1, _maxTextureSize.height - 1);
+Size textureDecodeSize(double aspectRatio, {SphereTexture? texture, int? fullWidth, int? fullHeight}) {
+  final sphere = texture ?? SphereTexture.standard;
+  int side(int cap, int? full) => sphere.exact && full != null && full <= cap ? cap : cap - 1;
+  return aspectRatio >= sphere.width / sphere.height * 0.99
+      ? Size(side(sphere.width, fullWidth).toDouble(), 1)
+      : Size(1, side(sphere.height, fullHeight).toDouble());
+}
 
 /// URL of the sharp image of the photo [remoteId] on the server that the viewers load, not edited: panoramas cannot be
 /// edited, and the calibration of a raw photo places the lenses in the frame as the camera wrote it.
@@ -1027,6 +1075,9 @@ class _PanoramaViewerPageState extends ConsumerState<PanoramaViewerPage>
     final device = ref.read(tvDeviceProvider);
     return device.isTelevision && device.isLowRamDevice;
   }
+
+  /// The texture of the sphere on this device (see [SphereTexture.of])
+  SphereTexture get _sphereTexture => SphereTexture.of(ref.read(tvDeviceProvider));
 
   @override
   void didChangeDependencies() {
@@ -1403,9 +1454,15 @@ class _PanoramaViewerPageState extends ConsumerState<PanoramaViewerPage>
       return;
     }
     _highResolutionRequested = true;
+    final asset = widget.asset;
     final request = _highResolutionRequest = RemoteImageRequest(
       uri: sharpPanoramaUrl(remoteId, isRawDualFisheye: _isRaw ?? false),
-      decodeSize: textureDecodeSize(frame.width / frame.height),
+      decodeSize: textureDecodeSize(
+        frame.width / frame.height,
+        texture: _sphereTexture,
+        fullWidth: asset?.width,
+        fullHeight: asset?.height,
+      ),
     );
     unawaited(_loadHighResolution(request));
   }

@@ -115,6 +115,7 @@ Future<void> runImmich({Future<void> Function()? beforeStart}) async {
       isTelevision: tvDevice.isTelevision,
       isLowRamDevice: tvDevice.isLowRamDevice,
       totalMemoryBytes: await readTotalMemoryBytes(),
+      maxTextureSize: tvDevice.maxTextureSize,
     );
     final imageCache = PaintingBinding.instance.imageCache;
     if (tvDevice.isTelevision && imageCache is CustomImageCache) {
