@@ -80,7 +80,11 @@ void main() {
         inner = http.Client();
         client = _SignedInClient(inner);
         NetworkRepository.client = client;
-        api = ApiService()..setEndpoint('$url/api');
+        api = ApiService();
+        // The address typed on the sign in page: /.well-known/immich, then the ping of the API
+        final endpoint = await api.resolveEndpoint(url);
+        expect(endpoint, '$url/api');
+        api.setEndpoint(endpoint);
         db = Drift(DatabaseConnection(NativeDatabase.memory(), closeStreamsSynchronously: true));
 
         final login = await AuthApiRepository(api).login(env['IMMUCH_COMPAT_EMAIL']!, env['IMMUCH_COMPAT_PASSWORD']!);
