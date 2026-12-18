@@ -19,7 +19,9 @@ const _gitForWindowsOpenssl = [
 ];
 
 /// The extensions of the test authority, written here rather than taken from the system's openssl.cnf, which Git for
-/// Windows' openssl does not find when a Windows process starts it
+/// Windows' openssl does not find when a Windows process starts it. Its basicConstraints is not given again with
+/// -addext: OpenSSL 1.1 and LibreSSL (the openssl of a Mac) would write it twice, which macOS refuses (see
+/// tls_contract_test.dart)
 const _opensslConfig = '''
 [req]
 distinguished_name = dn
@@ -80,7 +82,6 @@ class TestCertificates {
         await run([
           'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', 'ca.key', '-out', 'ca.pem', '-days', '2', //
           '-subj', '/CN=Immuch360 Test Authority',
-          '-addext', 'basicConstraints=critical,CA:TRUE',
           '-addext', 'keyUsage=critical,keyCertSign,cRLSign',
         ]) &&
         await run([

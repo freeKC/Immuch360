@@ -28,7 +28,11 @@ const _gitForWindowsOpenssl = [
 ];
 
 /// The configuration openssl runs with: the extensions of a self signed certificate written here rather than taken
-/// from the system's openssl.cnf, which Git for Windows' openssl does not find when a Windows process starts it
+/// from the system's openssl.cnf, which Git for Windows' openssl does not find when a Windows process starts it. Its
+/// basicConstraints is the only one of the test authority: OpenSSL 1.1 and LibreSSL (the openssl of a Mac) add an
+/// extension given with -addext a second time rather than replace it, as OpenSSL 3 does, and macOS refuses a
+/// certificate that carries an extension twice (RFC 5280, 4.2): every TLS test failed there with "application
+/// verification failure" until 18 December 2026
 const _opensslConfig = '''
 [req]
 distinguished_name = dn
@@ -110,7 +114,6 @@ class _Certificates {
         await _run([
           'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', 'ca.key', '-out', 'ca.pem', '-days', '2', //
           '-subj', '/CN=Immuch360 Test Authority',
-          '-addext', 'basicConstraints=critical,CA:TRUE',
           '-addext', 'keyUsage=critical,keyCertSign,cRLSign',
         ]) &&
         await _run(['x509', '-in', 'ca.pem', '-outform', 'der', '-out', 'ca.cer']) &&
@@ -130,9 +133,17 @@ class _Certificates {
           'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', 'self.key', '-out', 'self.pem', '-days', '2', //
           '-subj', '/O=Immuch360 Self Signed', '-addext', 'subjectAltName=IP:127.0.0.1',
         ]) &&
+        // A self signed certificate that names its use for servers (extended key usage serverAuth), which macOS asks of
+        // every TLS server certificate, a trusted self signed one too
+        await _run([
+          'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', 'selfserver.key', '-out', 'selfserver.pem', //
+          '-days', '2', '-subj', '/O=Immuch360 Self Signed Server', '-addext', 'subjectAltName=IP:127.0.0.1',
+          '-addext', 'extendedKeyUsage=serverAuth',
+        ]) &&
         await _run([
           'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', 'elsewhere.key', '-out', 'elsewhere.pem', //
           '-days', '2', '-subj', '/CN=elsewhere.test', '-addext', 'subjectAltName=DNS:elsewhere.test',
+          '-addext', 'extendedKeyUsage=serverAuth',
         ]) &&
         // The PKCS #12 of OpenSSL 3 (AES-256, PBKDF2, SHA-256), and the one Windows and older tools export
         await _run([
@@ -288,16 +299,28 @@ void main() {
         return;
       }
       final selfSigned = await _TlsServer.start(certificates.serverContext('self'));
+      final selfServer = await _TlsServer.start(certificates.serverContext('selfserver'));
       final elsewhere = await _TlsServer.start(certificates.serverContext('elsewhere'));
       addTearDown(selfSigned.close);
+      addTearDown(selfServer.close);
       addTearDown(elsewhere.close);
       final trusted = trustedIn('self-signed');
       final stack = makeStack(trusted);
       await stack.init();
 
       await trusted.add(certificates.bytes('self.pem'));
-      expect((await stack.client.get(selfSigned.url)).statusCode, 200);
       expect(trusted.certificates.single.subject, 'Immuch360 Self Signed');
+      if (Platform.isMacOS) {
+        // macOS asks every TLS server certificate to name its use for servers (extended key usage serverAuth), a
+        // trusted self signed one too, as Safari does: one made without it is refused on a Mac
+        await expectLater(stack.client.get(selfSigned.url), throwsA(isA<HandshakeException>()));
+      } else {
+        expect((await stack.client.get(selfSigned.url)).statusCode, 200);
+      }
+
+      // One that names that use is trusted on every system
+      await trusted.add(certificates.bytes('selfserver.pem'));
+      expect((await stack.client.get(selfServer.url)).statusCode, 200);
 
       // Trusted, but made for another name than the address: refused, nothing accepts a certificate unchecked
       await trusted.add(certificates.bytes('elsewhere.pem'));
