@@ -11,7 +11,9 @@
 # share served inside the app); and at the end
 # logcat read by check_logcat.py, whose verdict is the result of the step: a crash, an ANR or a death of the app in any
 # scenario fails it, and so does a "Not decoded" line of the app in a jxl scenario. Never on a device of the owner,
-# never on a real Plex server.
+# never on a real Plex server. A test file in which no test began five minutes after the install of the app
+# (first_test_watch.py) is stopped, the activities and the event log of the emulator are kept beside logcat, and the
+# lab ends there, so the job fails in minutes with its record rather than at its 60 minute limit.
 set -uo pipefail
 
 serial=emulator-5554
@@ -57,15 +59,26 @@ stop_server() {
 
 start_server jpeg "$out" "$out/server.txt"
 
-# One test file: its output kept, its exit status written as name=status
+stalled=
+# One test file: its output kept, its exit status written as name=status; none once a test file stalled
 run() {
   local name=$1 file=$2 status=0 started=$SECONDS
+  if [ -n "$stalled" ]; then
+    echo "$name: not run, $stalled stalled"
+    return
+  fi
   echo "::group::$name ($file)"
-  (cd mobile && mise exec -- flutter test "$file" -d "$serial" --flavor phone --reporter expanded) 2>&1 \
-    | tee "$out/$name.txt" || status=$?
+  python3 .github/android-lab/first_test_watch.py --limit 300 --log "$out/$name.txt" --cwd mobile -- \
+    mise exec -- flutter test "$file" -d "$serial" --flavor phone --reporter expanded || status=$?
   echo "::endgroup::"
   echo "$name: exit status $status, $((SECONDS - started)) s"
   echo "$name=$status" >> "$out/results.txt"
+  if [ "$status" = 124 ]; then
+    stalled=$name
+    "$adb" -s "$serial" shell dumpsys activity activities > "$out/$name-stalled-activities.txt" 2>&1 || true
+    "$adb" -s "$serial" logcat -b events -d -v threadtime > "$out/$name-stalled-events.txt" 2>&1 || true
+    echo "::error::$name: no test began five minutes after the install; the activities and the event log of the emulator are in the android-lab artifact"
+  fi
 }
 
 run stress integration_test/ok_http_receiver_stress_test.dart
