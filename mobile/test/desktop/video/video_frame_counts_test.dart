@@ -233,11 +233,18 @@ void main() {
 
   test('no line when no player plays, or when the player changed during the span', () async {
     int? handle;
+    var wall = 0;
+    final bounds = <(int, int)>[];
     final reader = VideoFrameCountsReader(
       handle: () async => handle,
       read: (handle) async => PluginFrameCounts.fromMap(_span),
+      wallClock: () => wall += 1000,
     );
-    int frames(int from, int to) => 10;
+    int frames(int from, int to) {
+      bounds.add((from, to));
+      return 10;
+    }
+
     await reader.start();
     expect(await reader.line(frames), isNull, reason: 'no player');
     handle = 1;
@@ -246,5 +253,6 @@ void main() {
     expect(await reader.line(frames), isNull, reason: 'another player since the start');
     await reader.start();
     expect(await reader.line(frames), startsWith('10 Flutter frames in 5.0 s'));
+    expect(bounds, [(wall - 1000, wall)], reason: 'the wall clock at the start read and at this one');
   });
 }
