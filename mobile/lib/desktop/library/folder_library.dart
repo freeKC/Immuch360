@@ -112,14 +112,20 @@ class FolderLibrary {
 
   /// The volume of the folder [absolutePath] as the roots know it: on macOS, while a root added by a build before the
   /// volume UUID is on the same volume, the name that build gave it (VolumeIdentity.former), so that a folder inside or
-  /// around that root, and the files of the folder, keep the ids its scan gives them
+  /// around that root, and the files of the folder, keep the ids its scan gives them; but a folder that a root named by
+  /// the UUID holds, or that holds one, keeps the UUID (the drive renamed back to the name of the old root)
   VolumeIdentity? _identify(String absolutePath) {
     final identity = _volumes.identify(absolutePath);
     final former = identity?.former;
-    if (former == null) {
+    if (identity == null || former == null) {
       return identity;
     }
-    return index.roots(withCounts: false).any((root) => root.volumeKey == former.volumeKey) ? former : identity;
+    final roots = index.roots(withCounts: false);
+    final id = identity.rootId(caseFold: rules.caseFold);
+    if (roots.any((root) => root.id == id || rootContains(root.id, id) || rootContains(id, root.id))) {
+      return identity;
+    }
+    return roots.any((root) => root.volumeKey == former.volumeKey) ? former : identity;
   }
 
   void close() {
