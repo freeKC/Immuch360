@@ -966,11 +966,14 @@ def _download(url: str) -> bytes:
 
 def _download_from(bases: tuple, path: str) -> bytes:
     """[path] from the first of [bases] that gives it, in [UBUNTU_ROUNDS] rounds over them: a base that fails or is
-    slow is left at once for the next one, and comes last for the next files. A 404 of every base in a round is a file
-    they do not have (HTTPError 404)"""
+    slow is left at once for the next one, and comes last for the next files. A base that says 404 is not asked again
+    for [path]; a 404 of every base is a file they do not have (HTTPError 404). When some said 404 and the others
+    failed in every round, the file may be on the ones that failed: Problem, as when all of them failed"""
+    missing = set()
     for attempt in range(1, UBUNTU_ROUNDS + 1):
-        missing = 0
         for base in sorted(bases, key=lambda base: base in _failed_pools):
+            if base in missing:
+                continue
             url = f'{base}/{path}'
             try:
                 data = _download(url)
@@ -978,14 +981,14 @@ def _download_from(bases: tuple, path: str) -> bytes:
                 return data
             except urllib.error.HTTPError as error:
                 if error.code == 404:
-                    missing += 1
+                    missing.add(base)
                     continue
                 _failed_pools.add(base)
                 print(f'{url}: round {attempt} of {UBUNTU_ROUNDS} failed ({error})')
             except (OSError, TimeoutError) as error:
                 _failed_pools.add(base)
                 print(f'{url}: round {attempt} of {UBUNTU_ROUNDS} failed ({error})')
-        if missing == len(bases):
+        if len(missing) == len(bases):
             raise urllib.error.HTTPError(f'{bases[0]}/{path}', 404, 'Not Found', None, None)
     raise Problem(f'{path}: not downloaded from {", ".join(bases)}')
 
@@ -1013,11 +1016,18 @@ def ubuntu_source(source: str, version: str, folder: pathlib.Path) -> list:
             names.append(name)
         return names
 
+    # A pool that failed may have had the .dsc where the others said 404: the next component and Launchpad are asked
+    # all the same (a package of universe asked under main, the first pool 404 and the second one down: Desktop run
+    # 50274409885, libsoup3), and the failure is told only when none of them gave it
+    failed = None
     for component in ('main', 'universe'):
         under = f'{component}/{prefix}/{source}'
         try:
             dsc = _download_from(UBUNTU_POOLS, f'{under}/{dsc_name}')
         except urllib.error.HTTPError:
+            continue
+        except Problem as error:
+            failed = error
             continue
         return save(dsc, UBUNTU_POOLS, under)
     # Launchpad keeps the files of every version it published, a superseded one too
@@ -1027,7 +1037,12 @@ def ubuntu_source(source: str, version: str, folder: pathlib.Path) -> list:
             dsc = _download_from((base,), dsc_name)
         except urllib.error.HTTPError:
             continue
+        except Problem as error:
+            failed = error
+            continue
         return save(dsc, (base,), '')
+    if failed:
+        raise failed
     raise Problem(f'{dsc_name}: in no pool of the Ubuntu archive (main, universe) and not on Launchpad')
 
 

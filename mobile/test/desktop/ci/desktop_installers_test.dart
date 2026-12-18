@@ -477,17 +477,18 @@ void main() {
       servers.clear();
     });
 
-    /// A pool that gives the files of libfoo; the paths asked of it in [asked]
-    Future<String> goodPool(List<String> asked) async {
+    /// A pool that gives the files of libfoo under [component]; the paths asked of it in [asked]
+    Future<String> goodPool(List<String> asked, {String component = 'main'}) async {
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       servers.add(server);
       server.listen((request) async {
         asked.add(request.uri.path);
-        final body = switch (request.uri.path) {
-          '/ubuntu/pool/main/libf/libfoo/libfoo_1.0-1.dsc' => dsc,
-          '/ubuntu/pool/main/libf/libfoo/libfoo_1.0.orig.tar.xz' => orig,
-          _ => null,
-        };
+        final path = request.uri.path;
+        final body = path == '/ubuntu/pool/$component/libf/libfoo/libfoo_1.0-1.dsc'
+            ? dsc
+            : path == '/ubuntu/pool/$component/libf/libfoo/libfoo_1.0.orig.tar.xz'
+            ? orig
+            : null;
         request.response.statusCode = body == null ? HttpStatus.notFound : HttpStatus.ok;
         if (body != null) {
           request.response.add(body);
@@ -556,6 +557,21 @@ void main() {
       expect(asked, hasLength(2));
       expect('round 1 of 3 failed'.allMatches(run.output), hasLength(1), reason: 'tried last for the next file');
       expect(watch.elapsed, lessThan(const Duration(seconds: 20)), reason: 'one attempt of 2 s on the silent one');
+    });
+
+    test('a package of universe while the second pool is down: universe is asked on the first one', () async {
+      // libsoup3 is in universe: under main the first pool says 404, and the second one, which might have had it
+      // there, does not answer
+      final root = appDir();
+      final asked = <String>[];
+      final run = await sources(root, [await goodPool(asked, component: 'universe'), await closedPool()]);
+      expectArchive(root, run);
+      expect(asked, [
+        '/ubuntu/pool/main/libf/libfoo/libfoo_1.0-1.dsc',
+        '/ubuntu/pool/universe/libf/libfoo/libfoo_1.0-1.dsc',
+        '/ubuntu/pool/universe/libf/libfoo/libfoo_1.0.orig.tar.xz',
+      ], reason: 'a pool that said 404 is not asked again for the same file');
+      expect('round 3 of 3 failed'.allMatches(run.output), hasLength(1), reason: 'the down pool, under main only');
     });
     // The archive is made by the Linux build of the workflow, with GNU tar (--sort=name, which the tar of Windows and
     // macOS lack)
