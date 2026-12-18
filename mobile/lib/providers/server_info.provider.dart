@@ -9,6 +9,7 @@ import 'package:immich_mobile/models/server_info/server_info.model.dart';
 import 'package:immich_mobile/models/server_info/server_version.model.dart';
 import 'package:immich_mobile/services/server_info.service.dart';
 import 'package:immich_mobile/utils/semver.dart';
+import 'package:immich_mobile/utils/version_compatibility.dart';
 import 'package:logging/logging.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
@@ -84,8 +85,8 @@ class ServerInfoNotifier extends StateNotifier<ServerInfo> {
     // "App update available" only when the server is a major release ahead: Immuch360 follows upstream at its own
     // pace, so a newer minor (a 3.5.0 server for app 3.4.0) or a prerelease of the same release (app 3.4.0-rc.0 on a
     // 3.4.0 server) would ask everyone for an update the stores do not have yet, and the API stays compatible within a
-    // major
-    if (clientVersion < serverVersion && clientVersion.differenceType(serverVersion) == SemVerType.major) {
+    // major. Nor for the newer majors the app is proven against (Immich 4 for the 3.4 line, version_compatibility.dart)
+    if (serverVersion.major > provenAppMajor(clientVersion)) {
       state = state.copyWith(versionStatus: VersionStatus.clientOutOfDate);
       return;
     }
