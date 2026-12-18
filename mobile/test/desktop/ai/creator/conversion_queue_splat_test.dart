@@ -29,6 +29,7 @@ import 'package:immich_mobile/desktop/ai/splat/brush_runner.dart';
 import 'package:immich_mobile/desktop/ai/splat/colmap_runner.dart';
 import 'package:immich_mobile/desktop/ai/splat/splat_engine.dart';
 import 'package:immich_mobile/desktop/ai/splat/splat_images.dart';
+import 'package:immich_mobile/desktop/ai/splat/splat_scene_photo.dart';
 import 'package:immich_mobile/desktop/ai/splat/splat_time.dart';
 import 'package:immich_mobile/desktop/ai/splat/splat_work_folder.dart';
 import 'package:immich_mobile/desktop/ai/splat/video_frames.dart';
@@ -243,6 +244,7 @@ void main() {
     DesktopAiSettingsStore? settings,
     FakePanoramaEngine? panorama,
     int? processors,
+    SplatScenePhotoMaker? splatPhoto,
   }) {
     final made = ProviderContainer(
       overrides: [
@@ -267,6 +269,7 @@ void main() {
             gpuRecheck: const Duration(milliseconds: 30),
             settings: settings,
             processors: processors,
+            splatPhoto: splatPhoto,
           ),
         ),
       ],
@@ -442,6 +445,86 @@ void main() {
         expect(output.discarded, hasLength(1), reason: 'the .part of the copy');
       },
     );
+
+    group('the photo of the scene beside its .spz, which shows it in the Photos grid', () {
+      late List<SplatScenePhotoRequest> asked;
+
+      Future<void> photo(SplatScenePhotoRequest request) async {
+        asked.add(request);
+        request.out.writeAsBytesSync([0xFF, 0xD8, ...request.scene.readAsBytesSync(), 0xFF, 0xD9]);
+      }
+
+      setUp(() => asked = []);
+
+      test('Headset: "salon_splat.jpg" carries the .spz, dated as the first photo, after the scene is saved', () async {
+        container = containerWith(_ScriptedSplat(), splatPhoto: photo);
+        final paths = photos(3);
+        final folder = p.dirname(paths.first);
+        final id = addSplat(paths, settings: const SplatSettings(subject: SplatSubject.object));
+        await until((state) => job(id).state.isEnded);
+
+        expect(job(id).state, ConversionState.done, reason: '${job(id).error} ${job(id).message}');
+        final request = asked.single;
+        expect(request.scene.path, p.join(folder, 'salon_splat.spz'));
+        expect(request.sceneName, 'salon_splat.spz');
+        expect(request.date, DateTime.utc(2026, 11, 1, 10));
+        expect((request.quality, request.creatorTool), (SplatQuality.headset, 'Immuch360 Desktop 3.3.0 (windows)'));
+        expect(File(p.join(folder, 'salon_splat.jpg')).readAsBytesSync(), [0xFF, 0xD8, 1, 2, 3, 0xFF, 0xD9]);
+        expect(output.companions.values, contains('salon_splat.jpg'));
+        expect(output.discarded, isEmpty);
+        expect(job(id).message, isNull);
+      });
+
+      test('Detailed: the photo carries the copy for the headset, the scene of the headset and the phones', () async {
+        container = containerWith(_ScriptedSplat(), splatPhoto: photo);
+        final paths = photos(3);
+        final folder = p.dirname(paths.first);
+        File(p.join(folder, 'salon_splat.spz')).writeAsBytesSync([9]);
+        final id = addSplat(paths, settings: SplatSettings.of(SplatQuality.detailed));
+        await until((state) => job(id).state.isEnded);
+
+        expect(job(id).writtenPath, p.join(folder, 'salon_splat (1).spz'));
+        expect(asked.single.scene.path, p.join(folder, 'salon_splat (1).headset.spz'));
+        expect(asked.single.sceneName, 'salon_splat (1).headset.spz');
+        expect(asked.single.quality, SplatQuality.detailed);
+        expect(File(p.join(folder, 'salon_splat (1).jpg')).readAsBytesSync(), [0xFF, 0xD8, 6, 7, 8, 9, 0xFF, 0xD9]);
+      });
+
+      test('a photo that cannot be made: the scene done all the same, its .part dropped, nothing said', () async {
+        container = containerWith(
+          _ScriptedSplat(),
+          splatPhoto: (request) async {
+            request.out.writeAsBytesSync([1]);
+            throw const FileSystemException('No room left');
+          },
+        );
+        final paths = photos(3);
+        final id = addSplat(paths);
+        await until((state) => job(id).state.isEnded);
+
+        expect(job(id).state, ConversionState.done);
+        expect(job(id).message, isNull);
+        expect(File(p.join(p.dirname(paths.first), 'salon_splat.jpg')).existsSync(), isFalse);
+        expect(output.discarded, hasLength(1), reason: 'the .part of the photo');
+      });
+
+      test('no copy for the headset saved: no photo, which would carry a scene the headset cannot open', () async {
+        container = containerWith(_ScriptedSplat(), splatPhoto: photo);
+        output.failCompanion = ImmersiveErrorCode.diskFull;
+        final id = addSplat(photos(3), settings: SplatSettings.of(SplatQuality.detailed));
+        await until((state) => job(id).state.isEnded);
+
+        expect(job(id).state, ConversionState.done);
+        expect(asked, isEmpty);
+      });
+
+      test('the date of a scene: the first member taken, else now', () {
+        final now = DateTime.utc(2026, 12, 18);
+        expect(splatScenePhotoDateOf([DateTime.utc(2026, 12, 2, 19), null, DateTime.utc(2026, 12, 2, 18)], now), DateTime.utc(2026, 12, 2, 18));
+        expect(splatScenePhotoDateOf([null], now), now);
+        expect(splatScenePhotoNameOf('moped_splat (1).spz'), 'moped_splat (1).jpg');
+      });
+    });
 
     test('the name of a companion beside the version saved', () {
       expect(
