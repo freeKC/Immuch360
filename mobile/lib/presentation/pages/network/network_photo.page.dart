@@ -106,8 +106,8 @@ const desktopZoomedFlatSize = 16384;
 
 /// The image of a photo of a share for the 360° viewer, through the media bridge at [url]: within the texture of the
 /// sphere on [device] (see SphereTexture.of; a device that is no TV when null): one pixel under 8192 x 4096, the
-/// largest texture most phones take (see textureDecodeSize), or under 4096 x 2048 on a TV that Android calls a low
-/// RAM device (32 MB instead of 128). A TIFF on a device without TIFF decoder is decoded in Dart, its long side at most
+/// largest texture most phones take (see textureDecodeSize), or 4096 x 2048 on a TV that Android calls a low RAM
+/// device (32 MB instead of 128). A TIFF on a device without TIFF decoder is decoded in Dart, its long side at most
 /// the width of that texture and what the device decodes (see TiffBudget).
 ImageProvider networkPanoramaImage(Uri url, {TvDeviceInfo? device, String? mimeType, int? size}) {
   final texture = device == null ? SphereTexture.standard : SphereTexture.of(device);

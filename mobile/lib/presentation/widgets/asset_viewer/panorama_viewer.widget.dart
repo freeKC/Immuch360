@@ -709,17 +709,19 @@ class SphereTexture {
   /// A phone, a headset or a computer: 8192 x 4096 pixels, decoded one pixel under (see [textureDecodeSize])
   static final standard = SphereTexture(_maxTextureSize.width.toInt(), _maxTextureSize.height.toInt(), exact: false);
 
-  /// A TV that Android calls a low RAM device: 4096 x 2048 pixels, decoded one pixel under
+  /// A TV that Android calls a low RAM device: 4096 x 2048 pixels, decoded at that size exactly, in the same memory as
+  /// one pixel under it
   static final lowRamTelevision = SphereTexture(
     lowRamTextureSize.width.toInt(),
     lowRamTextureSize.height.toInt(),
-    exact: false,
+    exact: true,
   );
 
-  /// The texture of [device]: [standard] on a device that is no TV, [lowRamTelevision] on a TV low on memory, as
-  /// before. Another TV gets 8192 x 4096 where its GL takes it ([TvDeviceInfo.maxTextureSize]), else 4096 x 2048 (a
-  /// GL that takes less, or that was not read), decoded at that size exactly: one pixel under it resampled a photo of
-  /// that size, half a pixel off in its middle, which made the default view softer than its texture.
+  /// The texture of [device]: [standard] on a device that is no TV, [lowRamTelevision] on a TV low on memory,
+  /// whatever its GL takes. Another TV gets 8192 x 4096 where its GL takes it ([TvDeviceInfo.maxTextureSize]), else
+  /// 4096 x 2048 (a GL that takes less, or that was not read). A TV decodes at that size exactly: one pixel under it
+  /// resampled a photo of that size, half a pixel off in its middle, which made the default view softer than its
+  /// texture.
   factory SphereTexture.of(TvDeviceInfo device) {
     if (!device.isTelevision) {
       return standard;
