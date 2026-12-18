@@ -8,7 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// Lets the real files be read and written: each step waits for the real event loop, then a frame. Goes on until what
 /// the screen shows (its texts, which buttons are enabled) and [watched], when given, have not changed for 50 steps,
-/// and [until] holds: 30 steps at least, some 15 s at most.
+/// and [until] holds: 30 steps at least, some 15 s at most. The test fails when [until] still does not hold then: the
+/// state it waited for never came, which a later expectation would only report as something missing.
 Future<void> settleStill(WidgetTester tester, {Object? Function()? watched, bool Function()? until}) async {
   String? last;
   var still = 0;
@@ -21,6 +22,9 @@ Future<void> settleStill(WidgetTester tester, {Object? Function()? watched, bool
     if (step >= 29 && still >= 50 && (until?.call() ?? true)) {
       return;
     }
+  }
+  if (until != null && !until()) {
+    fail('settleStill: what the test waited for did not come in 1500 steps (some 15 s)');
   }
 }
 

@@ -250,6 +250,9 @@ void main() {
   /// The FFmpeg program does not start although its components are there: 'null' for no probe, 'throw' for a failure
   late String? probeBroken;
 
+  /// The download folder of the destination session, as the disk gives it
+  late Future<String> Function() downloadFolder;
+
   final videoComponents = aiComponentsFor(AiPlatform.linuxX64, feature: AiFeature.stereoVideo);
   // The 3D photos and the 3D videos
   final linux = {...aiComponentsFor(AiPlatform.linuxX64), ...videoComponents};
@@ -280,6 +283,7 @@ void main() {
     photos = FakeImmersiveEngine();
     probeBroken = null;
     marked360 = {};
+    downloadFolder = () async => p.join(root.path, 'Downloads');
   });
 
   tearDown(() {
@@ -346,7 +350,7 @@ void main() {
           store: settings,
           writer: writer,
           volumes: _LocalVolumes(),
-          downloadFolder: () async => p.join(root.path, 'Downloads'),
+          downloadFolder: () => downloadFolder(),
           rules: rules,
         ),
       ),
@@ -375,10 +379,19 @@ void main() {
     ];
   }
 
-  /// Until the screen is still and [until] holds, then still again: the change [until] waited for is drawn
+  /// No gesture of the destination session runs: the choices of the dialog are on again (`enabled: !busy` of
+  /// conversion_dialog.dart); true on a screen without them
+  bool idle(WidgetTester tester) {
+    final tiles = tester.widgetList<RadioListTile>(find.byWidgetPredicate((widget) => widget is RadioListTile));
+    return tiles.isEmpty || tiles.any((tile) => tile.enabled ?? true);
+  }
+
+  /// Until the screen is still, [until] holds and no gesture of the dialog runs (the folders checked again after an
+  /// answer take real time, as the first check: Convert waits for them), then still again: the change [until] waited
+  /// for is drawn
   Future<void> settle(WidgetTester tester, {bool Function()? until}) async {
     Object? watched() => '${files.calls.length} ${probe.read_.length}';
-    await settleStill(tester, watched: watched, until: until);
+    await settleStill(tester, watched: watched, until: () => (until?.call() ?? true) && idle(tester));
     if (until != null) {
       await settleStill(tester, watched: watched);
     }
@@ -398,6 +411,23 @@ void main() {
     await tester.ensureVisible(finder);
     await tester.pump();
     await tester.tap(finder);
+  }
+
+  /// Taps [finder], an answer, a size, a quality or a strength of the dialog, once the dialog takes it: they are off
+  /// while a gesture of the destination session runs (`busy` of conversion_dialog.dart: the folders checked as the
+  /// dialog opens), and a tap then is lost (Desktop CI 50212075390 and 50355991029: the answer 360° never taken)
+  Future<void> tapEnabled(WidgetTester tester, Finder finder) async {
+    bool enabled() {
+      final widget = tester.widget(finder);
+      if (widget is RadioListTile) {
+        return widget.enabled ?? true;
+      }
+      final segments = find.ancestor(of: finder, matching: find.byType(SegmentedButton<ReliefStrength>));
+      return tester.widget<SegmentedButton<ReliefStrength>>(segments.first).onSelectionChanged != null;
+    }
+
+    await settle(tester, until: enabled);
+    await tapIn(tester, finder);
   }
 
   Future<ProviderContainer> openDialog(WidgetTester tester, List<BaseAsset> assets) async {
@@ -560,9 +590,9 @@ void main() {
       expect(convertEnabled(tester), isTrue);
 
       // Strong, Fast and Half chosen: the name follows
-      await tapIn(tester, find.byKey(reliefStrengthSegmentKey(ReliefStrength.strong)));
-      await tapIn(tester, find.byKey(const Key('ai_conversion_video_quality_fast')));
-      await tapIn(tester, find.byKey(const Key('ai_conversion_video_packing_half')));
+      await tapEnabled(tester, find.byKey(reliefStrengthSegmentKey(ReliefStrength.strong)));
+      await tapEnabled(tester, find.byKey(const Key('ai_conversion_video_quality_fast')));
+      await tapEnabled(tester, find.byKey(const Key('ai_conversion_video_packing_half')));
       await settle(tester);
       expect(find.text('Saved as IMG_1234_3D_LRF_Half_SBS.mp4'), findsOneWidget);
       expect(find.text('Uses about 2.4 GiB of memory while it runs'), findsOneWidget);
@@ -607,7 +637,7 @@ void main() {
       expect(convertEnabled(tester), isTrue);
 
       // At 2048 nothing stopped
-      await tester.tap(find.byKey(const Key('ai_conversion_video_sphere_2048')));
+      await tapEnabled(tester, find.byKey(const Key('ai_conversion_video_sphere_2048')));
       await settle(tester);
       expect(find.text('H.264 at 2048 x 2048, by the encoder of this computer'), findsOneWidget);
       expect(find.byKey(const Key('ai_conversion_video_sphere_encoder_stopped')), findsNothing);
@@ -654,12 +684,12 @@ void main() {
       expect(convertEnabled(tester), isTrue);
 
       // A larger frame: the encoder tested again at that size, Convert waits for it
-      await tapIn(tester, find.byKey(const Key('ai_conversion_video_sphere_4096')));
+      await tapEnabled(tester, find.byKey(const Key('ai_conversion_video_sphere_4096')));
       await settle(tester, until: () => probe.tested.length == 2);
       expect(probe.tested.last, (4096, 4096));
       // An encoder of this computer that cannot write it: said, Convert off until a smaller size
       probe.encoderFound = null;
-      await tapIn(tester, find.byKey(const Key('ai_conversion_video_sphere_2048')));
+      await tapEnabled(tester, find.byKey(const Key('ai_conversion_video_sphere_2048')));
       await settle(tester, until: () => probe.tested.length == 3);
       expect(
         find.text('No video encoder of this computer passed its test at 2048 x 2048: choose a smaller size'),
@@ -667,7 +697,7 @@ void main() {
       );
       expect(convertEnabled(tester), isFalse);
       probe.encoderFound = VideoEncoder.h264VaapiFull;
-      await tapIn(tester, find.byKey(const Key('ai_conversion_video_sphere_3072')));
+      await tapEnabled(tester, find.byKey(const Key('ai_conversion_video_sphere_3072')));
       await settle(tester);
       expect(convertEnabled(tester), isTrue);
 
@@ -705,19 +735,19 @@ void main() {
       );
       expect(convertEnabled(tester), isFalse);
 
-      await tapIn(tester, find.byKey(const Key('ai_conversion_video_as_360')));
+      await tapEnabled(tester, find.byKey(const Key('ai_conversion_video_as_360')));
       await settle(tester, until: () => probe.tested.contains((3072, 3072)));
       expect(find.text('360° 3D video'), findsOneWidget);
       expect(find.text('Saved as ride_360_3D.mp4'), findsOneWidget);
       expect(convertEnabled(tester), isTrue);
 
-      await tapIn(tester, find.byKey(const Key('ai_conversion_video_as_flat')));
+      await tapEnabled(tester, find.byKey(const Key('ai_conversion_video_as_flat')));
       await settle(tester);
       expect(find.text('360° 3D video'), findsNothing);
       expect(find.text('Saved as ride_3D_LRF_Full_SBS.mp4'), findsOneWidget);
       expect(convertEnabled(tester), isTrue);
 
-      await tapIn(tester, find.byKey(const Key('ai_conversion_video_as_360')));
+      await tapEnabled(tester, find.byKey(const Key('ai_conversion_video_as_360')));
       await settle(tester);
       await tapIn(tester, convert());
       await settle(tester, until: () => container.read(conversionQueueProvider).jobs.isNotEmpty);
@@ -765,7 +795,25 @@ void main() {
         'ride.mp4 may be a 360° video (its file is read after the download): is it one?',
       );
       expect(convertEnabled(tester), isFalse);
-      await tapIn(tester, find.byKey(const Key('ai_conversion_video_as_360')));
+      await tapEnabled(tester, find.byKey(const Key('ai_conversion_video_as_360')));
+      await settle(tester, until: () => probe.tested.isNotEmpty);
+      expect(find.text('Saved as ride_360_3D.mp4'), findsOneWidget);
+      expect(convertEnabled(tester), isTrue);
+    });
+
+    testWidgets('a video of the server on a slow disk: the answer 360° is taken once the folders are checked', (
+      tester,
+    ) async {
+      // The download folder known after 3 s of the wall clock, as a slow disk of a loaded runner may answer: the
+      // answers are off while the dialog checks its folders, and the screen is still meanwhile
+      downloadFolder = () async {
+        await Zone.root.run(() => Future<void>.delayed(const Duration(seconds: 3)));
+        return p.join(root.path, 'Downloads');
+      };
+      originals.remote['ride.mp4'] = FakeDownloadableOriginal('ride.mp4', List.filled(400, 7));
+      await openDialog(tester, [_asset('ride.mp4', width: 3840, height: 1920)]);
+      expect(convertEnabled(tester), isFalse);
+      await tapEnabled(tester, find.byKey(const Key('ai_conversion_video_as_360')));
       await settle(tester, until: () => probe.tested.isNotEmpty);
       expect(find.text('Saved as ride_360_3D.mp4'), findsOneWidget);
       expect(convertEnabled(tester), isTrue);
@@ -778,7 +826,7 @@ void main() {
       await openDialog(tester, [_asset('clip.mp4', width: 0, height: 0)]);
       expect(find.byKey(const Key('ai_conversion_video_looks_360')), findsOneWidget);
       expect(convertEnabled(tester), isFalse);
-      await tapIn(tester, find.byKey(const Key('ai_conversion_video_as_flat')));
+      await tapEnabled(tester, find.byKey(const Key('ai_conversion_video_as_flat')));
       await settle(tester);
       expect(find.text('360° 3D video'), findsNothing);
       expect(convertEnabled(tester), isTrue);
@@ -818,7 +866,7 @@ void main() {
       );
       // AV1 at 2048 too: nothing to suggest
       probe.encoderAt = (width) => VideoEncoder.svtAv1;
-      await tapIn(tester, find.byKey(const Key('ai_conversion_video_sphere_2048')));
+      await tapEnabled(tester, find.byKey(const Key('ai_conversion_video_sphere_2048')));
       await settle(tester, until: () => probe.tested.length == 3);
       expect(find.byKey(const Key('ai_conversion_video_sphere_smaller_h264')), findsNothing);
     });
