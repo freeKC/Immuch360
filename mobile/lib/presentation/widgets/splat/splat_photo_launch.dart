@@ -127,7 +127,7 @@ Future<List<SplatTailSource>> splatPhotoSourcesOf(WidgetRef ref, BaseAsset asset
 }
 
 /// The key of the scene of [asset] in the cache: its id on the server, else on the device. The kept file is named
-/// server-<key>-<sum>.spz for a photo of the device too (SplatPhotoScenes.nameOf), so that the scenes kept by earlier
+/// `server-<key>-<sum>.spz` for a photo of the device too (SplatPhotoScenes.nameOf), so that the scenes kept by earlier
 /// builds are found: where the photo is comes from the asset, never from that name
 String splatPhotoSceneKeyOf(BaseAsset asset) =>
     asset.remoteId ?? (asset.localId == null ? asset.id : 'local-${asset.localId}');

@@ -119,8 +119,7 @@ Future<void> showSplatPhotoAsset(
 
 /// Where a scene to save is: a file of this device, or of a share (copied into the cache before the save)
 final class SplatSaveScene {
-  const SplatSaveScene({required this.path, required this.length, this.sourceId, this.modified, String? name})
-    : _name = name;
+  const SplatSaveScene({required this.path, required this.length, this.sourceId, this.modified, this._name});
 
   final String? sourceId;
   final String path;
