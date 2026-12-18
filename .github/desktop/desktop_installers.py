@@ -939,7 +939,55 @@ def bundle_libraries(appdir: pathlib.Path, config: dict, upgrade: bool = False) 
     return rows
 
 
-UBUNTU_POOLS = ('https://mirrors.edge.kernel.org/ubuntu/pool', 'http://archive.ubuntu.com/ubuntu/pool')
+# The pools of the Ubuntu archive, the first one tried first (IMMUCH360_UBUNTU_POOLS, separated by spaces, for the
+# tests). A pool that fails or is slow costs one attempt of [UBUNTU_TIMEOUT] at most, and the next pool is tried at
+# once: with 300 s per attempt and three attempts on the first pool, a slow mirror took the 15 minutes of the step
+# (Desktop run 50204670940, mirrors.edge.kernel.org: "Network is unreachable", "Connection reset by peer")
+UBUNTU_POOLS = tuple(os.environ.get('IMMUCH360_UBUNTU_POOLS', '').split()) or (
+    'https://mirrors.edge.kernel.org/ubuntu/pool', 'http://archive.ubuntu.com/ubuntu/pool')
+
+# How long one attempt waits for its connection, and then for each read of its answer (IMMUCH360_UBUNTU_TIMEOUT, in
+# seconds, for the tests): the largest source archive comes in a minute on a good day, never with 20 s of silence
+UBUNTU_TIMEOUT = float(os.environ.get('IMMUCH360_UBUNTU_TIMEOUT') or 20)
+
+# Rounds over the pools before a file counts as not downloaded
+UBUNTU_ROUNDS = 3
+
+# The pools that failed an attempt in this run, tried after the others for the next files
+_failed_pools: set = set()
+
+
+def _download(url: str) -> bytes:
+    """One attempt at [url], with the time limit of one attempt"""
+    request = urllib.request.Request(url, headers={'User-Agent': 'immuch360-desktop-installers'})
+    with urllib.request.urlopen(request, timeout=UBUNTU_TIMEOUT) as response:
+        return response.read()
+
+
+def _download_from(bases: tuple, path: str) -> bytes:
+    """[path] from the first of [bases] that gives it, in [UBUNTU_ROUNDS] rounds over them: a base that fails or is
+    slow is left at once for the next one, and comes last for the next files. A 404 of every base in a round is a file
+    they do not have (HTTPError 404)"""
+    for attempt in range(1, UBUNTU_ROUNDS + 1):
+        missing = 0
+        for base in sorted(bases, key=lambda base: base in _failed_pools):
+            url = f'{base}/{path}'
+            try:
+                data = _download(url)
+                _failed_pools.discard(base)
+                return data
+            except urllib.error.HTTPError as error:
+                if error.code == 404:
+                    missing += 1
+                    continue
+                _failed_pools.add(base)
+                print(f'{url}: round {attempt} of {UBUNTU_ROUNDS} failed ({error})')
+            except (OSError, TimeoutError) as error:
+                _failed_pools.add(base)
+                print(f'{url}: round {attempt} of {UBUNTU_ROUNDS} failed ({error})')
+        if missing == len(bases):
+            raise urllib.error.HTTPError(f'{bases[0]}/{path}', 404, 'Not Found', None, None)
+    raise Problem(f'{path}: not downloaded from {", ".join(bases)}')
 
 
 def ubuntu_source(source: str, version: str, folder: pathlib.Path) -> list:
@@ -949,21 +997,7 @@ def ubuntu_source(source: str, version: str, folder: pathlib.Path) -> list:
     bare = version.split(':', 1)[-1]
     dsc_name = f'{source}_{bare}.dsc'
 
-    def fetch(url: str) -> bytes:
-        for attempt in range(1, 4):
-            try:
-                request = urllib.request.Request(url, headers={'User-Agent': 'immuch360-desktop-installers'})
-                with urllib.request.urlopen(request, timeout=300) as response:
-                    return response.read()
-            except urllib.error.HTTPError as error:
-                if error.code == 404:
-                    raise
-                print(f'{url}: attempt {attempt} of 3 failed ({error})')
-            except OSError as error:
-                print(f'{url}: attempt {attempt} of 3 failed ({error})')
-        raise Problem(f'{url}: not downloaded')
-
-    def save(dsc: bytes, base: str) -> list:
+    def save(dsc: bytes, bases: tuple, under: str) -> list:
         text = dsc.decode('utf-8', 'replace')
         listed = re.search(r'^Checksums-Sha256:\n((?: .+\n)+)', text, re.MULTILINE)
         if not listed:
@@ -971,29 +1005,29 @@ def ubuntu_source(source: str, version: str, folder: pathlib.Path) -> list:
         (folder / dsc_name).write_bytes(dsc)
         names = [dsc_name]
         for digest, _, name in (line.split() for line in listed.group(1).splitlines()):
-            data = fetch(f'{base}/{name}')
+            # From any pool: the SHA-256 of the .dsc checks it
+            data = _download_from(bases, f'{under}/{name}' if under else name)
             if hashlib.sha256(data).hexdigest() != digest:
                 raise Problem(f'{name}: not the SHA-256 its .dsc gives')
             (folder / name).write_bytes(data)
             names.append(name)
         return names
 
-    for pool in UBUNTU_POOLS:
-        for component in ('main', 'universe'):
-            base = f'{pool}/{component}/{prefix}/{source}'
-            try:
-                dsc = fetch(f'{base}/{dsc_name}')
-            except urllib.error.HTTPError:
-                continue
-            return save(dsc, base)
+    for component in ('main', 'universe'):
+        under = f'{component}/{prefix}/{source}'
+        try:
+            dsc = _download_from(UBUNTU_POOLS, f'{under}/{dsc_name}')
+        except urllib.error.HTTPError:
+            continue
+        return save(dsc, UBUNTU_POOLS, under)
     # Launchpad keeps the files of every version it published, a superseded one too
     for name_version in dict.fromkeys((version, bare)):
         base = f'https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/{source}/{name_version}'
         try:
-            dsc = fetch(f'{base}/{dsc_name}')
+            dsc = _download_from((base,), dsc_name)
         except urllib.error.HTTPError:
             continue
-        return save(dsc, base)
+        return save(dsc, (base,), '')
     raise Problem(f'{dsc_name}: in no pool of the Ubuntu archive (main, universe) and not on Launchpad')
 
 

@@ -455,4 +455,109 @@ void main() {
       }
     });
   }, skip: skipCiScripts);
+
+  group('desktop_installers.py appimage-sources, from the pools of the Ubuntu archive', () {
+    // A source package of one archive, as a pool serves it: pool/main/libf/libfoo/
+    final orig = utf8.encode('the original archive of libfoo');
+    final dsc = utf8.encode(
+      'Format: 3.0 (quilt)\nSource: libfoo\nChecksums-Sha256:\n'
+      ' ${sha256.convert(orig)} ${orig.length} libfoo_1.0.orig.tar.xz\n',
+    );
+    final servers = <Object>[];
+
+    tearDown(() async {
+      for (final server in servers) {
+        switch (server) {
+          case HttpServer():
+            await server.close(force: true);
+          case ServerSocket():
+            await server.close();
+        }
+      }
+      servers.clear();
+    });
+
+    /// A pool that gives the files of libfoo; the paths asked of it in [asked]
+    Future<String> goodPool(List<String> asked) async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      servers.add(server);
+      server.listen((request) async {
+        asked.add(request.uri.path);
+        final body = switch (request.uri.path) {
+          '/ubuntu/pool/main/libf/libfoo/libfoo_1.0-1.dsc' => dsc,
+          '/ubuntu/pool/main/libf/libfoo/libfoo_1.0.orig.tar.xz' => orig,
+          _ => null,
+        };
+        request.response.statusCode = body == null ? HttpStatus.notFound : HttpStatus.ok;
+        if (body != null) {
+          request.response.add(body);
+        }
+        await request.response.close();
+      });
+      return 'http://127.0.0.1:${server.port}/ubuntu/pool';
+    }
+
+    /// A mirror that takes the connection and never answers, as a stalled one does
+    Future<String> silentPool() async {
+      final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      servers.add(server);
+      server.listen((socket) => socket.listen((_) {}));
+      return 'http://127.0.0.1:${server.port}/ubuntu/pool';
+    }
+
+    /// A mirror that is not there: nothing listens on its port
+    Future<String> closedPool() async {
+      final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final port = socket.port;
+      await socket.close();
+      return 'http://127.0.0.1:$port/ubuntu/pool';
+    }
+
+    Future<ScriptRun> sources(Directory root, List<String> pools) => runCiScriptAsync(
+      'desktop_installers.py',
+      ['appimage-sources', '--appdir', p.join(root.path, 'AppDir'), '--label', '3.4.9-42', '--out', root.path],
+      environment: {'IMMUCH360_UBUNTU_POOLS': pools.join(' '), 'IMMUCH360_UBUNTU_TIMEOUT': '2'},
+    );
+
+    Directory appDir() => tree({
+      'AppDir/usr/share/doc/immuch360/bundled/libraries.json': jsonEncode([
+        {'library': 'libfoo.so.1', 'source': 'libfoo', 'source_version': '1.0-1', 'source_with_release': true},
+      ]),
+    });
+
+    void expectArchive(Directory root, ScriptRun run) {
+      expect(run.exitCode, 0, reason: '$run');
+      expect(run.output, contains('libfoo 1.0-1: libfoo_1.0-1.dsc, libfoo_1.0.orig.tar.xz'));
+      expect(
+        File(p.join(root.path, 'appimage-sources', 'libfoo_1.0-1', 'libfoo_1.0.orig.tar.xz')).readAsBytesSync(),
+        orig,
+      );
+      expect(File(p.join(root.path, 'Immuch360-Desktop-3.4.9-42-appimage-sources.tar')).existsSync(), isTrue);
+    }
+
+    test('a mirror that is not there: the next pool at once', () async {
+      final root = appDir();
+      final asked = <String>[];
+      final run = await sources(root, [await closedPool(), await goodPool(asked)]);
+      expectArchive(root, run);
+      expect(asked, [
+        '/ubuntu/pool/main/libf/libfoo/libfoo_1.0-1.dsc',
+        '/ubuntu/pool/main/libf/libfoo/libfoo_1.0.orig.tar.xz',
+      ]);
+      expect('round 1 of 3 failed'.allMatches(run.output), hasLength(1), reason: 'tried last for the next file');
+    });
+
+    test('a mirror that takes the connection and stays silent costs one short attempt, never minutes', () async {
+      final root = appDir();
+      final asked = <String>[];
+      final watch = Stopwatch()..start();
+      final run = await sources(root, [await silentPool(), await goodPool(asked)]);
+      expectArchive(root, run);
+      expect(asked, hasLength(2));
+      expect('round 1 of 3 failed'.allMatches(run.output), hasLength(1), reason: 'tried last for the next file');
+      expect(watch.elapsed, lessThan(const Duration(seconds: 20)), reason: 'one attempt of 2 s on the silent one');
+    });
+    // The archive is made by the Linux build of the workflow, with GNU tar (--sort=name, which the tar of Windows and
+    // macOS lack)
+  }, skip: Platform.isLinux ? skipCiScripts : 'the source of the AppImage is made on Linux');
 }
