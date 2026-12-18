@@ -1,7 +1,7 @@
 // The 360° player of a computer starts where the viewer was (queue of desktop build 39: it started again from 0:00).
 // The viewer posts the position for the URL it opens; the open of that URL takes it, once. With it, the last frame the
 // viewer showed (the black second of the Windows session of 1 Dec 2026), which the player shows until its own first
-// frame: taken once, for its URL; one not taken is disposed.
+// frame: taken once, for its URL; one not taken is disposed, at the next post or after a few seconds.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -36,6 +36,18 @@ void main() {
     expect(images[2].debugDisposed, isTrue, reason: 'replaced by nothing');
     expect(starts.takeStill('file:///a.mp4'), isNull);
     images[1].dispose();
+  });
+
+  // A still the 360° player never took (its open failed somewhere after the post, or the page went) would hold a
+  // window sized picture, up to about 33 MB at 4K, until the next post
+  testWidgets('a still nobody takes is disposed 10 s after it was posted', (tester) async {
+    final image = (await tester.runAsync(() => createTestImage(width: 16, height: 9, cache: false)))!;
+    final starts = SphericalStarts()..postStill('file:///a.mp4', image);
+    await tester.pump(const Duration(milliseconds: 9999));
+    expect(image.debugDisposed, isFalse, reason: 'the open may still take it');
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(image.debugDisposed, isTrue);
+    expect(starts.takeStill('file:///a.mp4'), isNull, reason: 'the 360° player then opens black, as before');
   });
 
   testWidgets('the open of a computer gives the player the still posted for its URL', (tester) async {

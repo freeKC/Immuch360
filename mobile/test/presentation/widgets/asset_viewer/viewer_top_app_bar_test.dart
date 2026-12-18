@@ -119,11 +119,20 @@ class _RecordingVideoPlayer extends VideoPlayerNotifier {
 
   final List<String> _calls;
 
+  /// Thrown by [suspendForExternalPlayer] when set
+  Error? suspendFailure;
+
   @override
   Future<void> pause() async => _calls.add('pause');
 
   @override
-  Future<void> suspendForExternalPlayer() async => _calls.add('suspend');
+  Future<void> suspendForExternalPlayer() async {
+    _calls.add('suspend');
+    final failure = suspendFailure;
+    if (failure != null) {
+      throw failure;
+    }
+  }
 
   @override
   Future<void> resumeAfterExternalPlayer() async => _calls.add('resume');
@@ -860,6 +869,26 @@ void main() {
       final url = '${PresentationContext.serverEndpoint}/assets/${asset.id}/video/playback';
       expect(SphericalStarts.instance.takeStill(url), same(image));
       image.dispose();
+      subscription.close();
+    });
+
+    testWidgets("disposes the viewer's frame it took when the open fails before the frame is posted", (tester) async {
+      final asset = owned(type: .video);
+      await pumpTopBar(tester, asset, projectionType: .equirectangular, panoramaVideoSupported: true);
+      final container = ProviderScope.containerOf(tester.element(find.byType(ViewerTopAppBar)));
+      final subscription = container.listen(videoPlayerProvider(asset.id), (_, _) {});
+      final owner = container.read(videoPlayerProvider(asset.id).notifier) as _RecordingVideoPlayer;
+      owner.suspendFailure = StateError('the player is gone');
+      final image = (await tester.runAsync(() => createTestImage(width: 16, height: 9, cache: false)))!;
+      Future<ui.Image?> grab() async => image;
+      DesktopVideoStills.instance.lend(owner, grab);
+      addTearDown(() => DesktopVideoStills.instance.takeBack(owner, grab));
+
+      await tester.tap(panoramaButton);
+      await tester.pumpAndSettle();
+
+      expect(calls, ['suspend', 'resume']);
+      expect(image.debugDisposed, isTrue, reason: 'left to the finalizer before');
       subscription.close();
     });
 
