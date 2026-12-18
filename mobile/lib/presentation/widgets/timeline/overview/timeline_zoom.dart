@@ -4,6 +4,7 @@
 // The months and years are a state of the page, never saved: the app always opens on the grid.
 
 import 'package:flutter/foundation.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 /// The levels of the timeline, from the closest to the farthest
 enum TimelineZoomLevel { grid, months, years }
@@ -127,6 +128,9 @@ TimelineZoom stepZoom(TimelineZoom from, int steps, {required bool overviewAvail
 
 /// Steps from one column to the next further apart than this are no longer one climb towards the months
 const kTimelineClimbPause = Duration(seconds: 20);
+
+/// The clock the timeline times its climbs with: the wall clock, the clock of the test in a widget test
+final timelineZoomClockProvider = Provider<DateTime Function()>((_) => DateTime.now);
 
 /// The grid that a tap or Back brings back from the months and the years. From the 4 tiles per row of the setting, the
 /// months are three steps away (5, 6, then the months), each column written to the setting: the grid to come back to

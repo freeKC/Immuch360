@@ -32,6 +32,7 @@ import 'package:immich_mobile/presentation/widgets/timeline/constants.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/fixed/segment_builder.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/overview/overview_blocks.widget.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/overview/timeline_wheel_zoom.dart';
+import 'package:immich_mobile/presentation/widgets/timeline/overview/timeline_zoom.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/scrubber.widget.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/timeline.widget.dart';
 import 'package:immich_mobile/providers/infrastructure/settings.provider.dart';
@@ -203,6 +204,9 @@ void main() {
               appConfigProvider.overrideWithValue(AppConfig(timeline: TimelineConfig(tilesPerRow: tilesPerRow))),
             settingsProvider.overrideWithValue(settings),
             tvModeProvider.overrideWithValue(tvMode),
+            // The climbs timed by the clock of the test: the wall clock of a loaded host put more than 20 s between
+            // two notches of a climb (the build host)
+            timelineZoomClockProvider.overrideWithValue(() => tester.binding.clock.now()),
           ],
           child: Builder(
             builder: (context) => MaterialApp.router(
@@ -530,6 +534,31 @@ void main() {
       expect(monthBlocks(), findsNothing);
       expect(settings.writes, [5, 6, 4, 5, 6, 4]);
       expect(tileWidth(), closeTo(fourPerRow, 1));
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+    testWidgets('from 4 per row, a pause of more than 20 s at 6 per row: a tap gives back the 6 per row', (
+      tester,
+    ) async {
+      await pumpTimeline(tester, tilesPerRow: 4, liveSettings: true);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+      for (var i = 0; i < 2; i++) {
+        await wheel(tester, notch);
+        await settle(tester);
+      }
+      await tester.pump(kTimelineClimbPause + const Duration(seconds: 1));
+      await wheel(tester, notch);
+      await settle(tester);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+      expect(monthBlocks(), findsWidgets);
+      expect(settings.writes, [5, 6]);
+
+      await tester.tap(find.text('October 2026'));
+      await settle(tester);
+      expect(monthBlocks(), findsNothing);
+      expect(settings.writes, [5, 6], reason: 'the 6 per row was in use: the months were entered from it');
+      expect(tester.getSize(tiles().first).width, closeTo((_screen.width - 5 * kTimelineSpacing) / 6, 1));
     }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
     test('the notches of a fine wheel add up, three at most a move', () {

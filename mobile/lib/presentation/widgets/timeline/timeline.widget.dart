@@ -442,7 +442,7 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
     if (next == current) {
       return;
     }
-    _climb.note(current, next, DateTime.now());
+    _climb.note(current, next, ref.read(timelineZoomClockProvider)());
     final target = anchor != null ? (anchor: anchor, belowBand: true) : _anchorAtTop(to: next.level);
     if (next.level == TimelineZoomLevel.grid && next.columns != tilesPerRow) {
       setState(() {
