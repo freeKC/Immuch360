@@ -193,13 +193,17 @@ class LightReceiver {
 
   /// Opens the store [storeRoot] (created when missing) and starts the library's receiving threads. [maxFileSize] is
   /// always passed, 100 MiB unless a test asks for less; [diskBudget] is the most one session may take on disk, by
-  /// default what a file of [maxFileSize] needs (vorqalux.h: required, per session)
+  /// default what a file of [maxFileSize] needs (vorqalux.h: required, per session). A library that is not there or
+  /// has another ABI is an [UnsupportedError] here, before anything is asked of it ([status] stands for
+  /// [lightLinkStatus] in tests)
   static Future<LightReceiver> open({
     required String storeRoot,
     @visibleForTesting int maxFileSize = lightReceiveMaxFileSize,
     int? diskBudget,
+    @visibleForTesting LightLinkStatus Function()? status,
   }) async {
     _ensureBuilt();
+    _ensureAvailable((status ?? lightLinkStatus)());
     final config = lightReceiverConfig(maxFileSize: maxFileSize, diskBudget: diskBudget);
     final handle = await _LightWorker.run(() => _open(storeRoot, config));
     return LightReceiver._(handle, storeRoot);
@@ -385,6 +389,7 @@ class LightReceiver {
   /// The sessions a store keeps (JSON), without a receiver
   static Future<Object?> sessions(String storeRoot) async {
     _ensureBuilt();
+    _ensureAvailable(lightLinkStatus());
     final text = await _LightWorker.run(
       () => using((arena) {
         final root = _utf8(storeRoot, arena);
@@ -398,7 +403,11 @@ class LightReceiver {
 
   /// Deletes the session [sessionId] of a store, its published file included, while no receiver has the store open
   static Future<void> deleteSession(String storeRoot, Uint8List sessionId) async {
+    if (sessionId.length != 32) {
+      throw ArgumentError.value(sessionId.length, 'sessionId', '32 bytes');
+    }
     _ensureBuilt();
+    _ensureAvailable(lightLinkStatus());
     await _LightWorker.run(
       () => using((arena) {
         final root = _utf8(storeRoot, arena);
@@ -418,6 +427,13 @@ class LightReceiver {
 void _ensureBuilt() {
   if (!lightLinkBuilt) {
     throw UnsupportedError('this build has no light transfer (IMMUCH360_LIGHT_LINK)');
+  }
+}
+
+/// A library that is missing, cannot load or has another ABI: the same kind of error as a build without it
+void _ensureAvailable(LightLinkStatus status) {
+  if (status != LightLinkStatus.available) {
+    throw UnsupportedError('the light transfer library is ${status.name}');
   }
 }
 
@@ -521,6 +537,10 @@ LightLinkException _failure(String operation, int status) {
   return LightLinkException(operation, status, message);
 }
 
+/// [job] on the worker isolate of the blocking calls, its error given back as it was thrown
+@visibleForTesting
+Future<T> lightLinkOnWorker<T>(T Function() job) => _LightWorker.run(job);
+
 /// The one long lived isolate of the blocking calls. Each job is a closure of integers and strings, run there
 /// synchronously; its result or its error comes back on a port of its own, closed after the answer, so that nothing
 /// keeps the calling isolate alive between jobs
@@ -564,7 +584,13 @@ class _LightWorker {
         // Every failure goes back to the caller
         // ignore: avoid_catches_without_on_clauses
       } catch (error, stack) {
-        reply.send((false, error is LightLinkException ? error : '$error', '$stack'));
+        try {
+          // The error itself, so that the caller catches it by its type
+          reply.send((false, error, '$stack'));
+        } on ArgumentError {
+          // An error holding something that cannot cross isolates comes back as its text
+          reply.send((false, '$error', '$stack'));
+        }
       }
     };
     ready.send(commands.sendPort);

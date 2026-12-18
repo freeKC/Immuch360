@@ -303,6 +303,21 @@ void main() {
     timeout: const Timeout(Duration(minutes: 5)),
   );
 
+  test(
+    'a library that is not there or has another ABI: no receiver opens, an UnsupportedError, nothing in the store',
+    () async {
+      for (final status in [LightLinkStatus.notLoaded, LightLinkStatus.abiMismatch]) {
+        final store = Directory('${work.path}/store-${status.name}');
+        await expectLater(
+          LightReceiver.open(storeRoot: store.path, status: () => status),
+          throwsA(isA<UnsupportedError>().having((error) => error.message, 'message', contains(status.name))),
+        );
+        expect(store.existsSync(), isFalse);
+      }
+    },
+    skip: skip,
+  );
+
   test('the sources of VORQALUX are as the pin has them after the builds', () {
     final status = Process.runSync('git', ['-C', _submodule, 'status', '--porcelain']);
     expect(status.exitCode, 0, reason: '${status.stderr}');

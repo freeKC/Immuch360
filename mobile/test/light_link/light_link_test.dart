@@ -1,16 +1,19 @@
 // The light transfer's receiving core without its library: the build switch off by default, the status a missing or
 // foreign library gives (never a crash), the configuration every receiver is opened with (the maximum file size always
 // passed, 100 MiB at most; the disk budget of what VORQALUX's receiver checks), the bindings against the header of the
-// pin, the output strings read in two calls as the header says, and the licence page entry against the pin and the
-// app's start.
+// pin, the output strings read in two calls as the header says, the errors of the worker isolate by their type, and the
+// licence page entry against the pin and the app's start.
 
 import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
+import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immuch_vorqalux/immuch_vorqalux.dart';
-import 'package:immuch_vorqalux/src/light_link.dart' show lightLinkReadString, lightLinkStatusOf, lightReceiverConfig;
+import 'package:immuch_vorqalux/src/light_link.dart'
+    show lightLinkOnWorker, lightLinkReadString, lightLinkStatusOf, lightReceiverConfig;
 import 'package:immuch_vorqalux/src/vorqalux_licenses.dart' show vorqaluxLicensesPin;
 
 const _package = 'packages/immuch_vorqalux';
@@ -139,6 +142,37 @@ void main() {
     });
   });
 
+  group('the worker isolate of the blocking calls', () {
+    test('gives the result of a job back', () async {
+      expect(await lightLinkOnWorker(() => 6 * 7), 42);
+    });
+
+    test('gives an error back by its type, so that a caller catches it by its type', () async {
+      await expectLater(lightLinkOnWorker<void>(() => throw ArgumentError('a bad id')), throwsArgumentError);
+      await expectLater(lightLinkOnWorker<void>(() => throw RangeError.range(40, 0, 32)), throwsRangeError);
+      await expectLater(
+        lightLinkOnWorker<void>(() => throw const LightLinkException('vqrx_open', -11, 'store in use')),
+        throwsA(isA<LightLinkException>().having((error) => error.code, 'code', -11)),
+      );
+    });
+
+    test('gives an error that cannot cross isolates back as its text', () async {
+      await expectLater(
+        lightLinkOnWorker<void>(() {
+          final port = RawReceivePort()..close();
+          throw _Holding(port);
+        }),
+        throwsA(isA<String>().having((text) => text, 'text', contains('holding a port'))),
+      );
+    });
+  });
+
+  test('deleting a session refuses an id that is not 32 bytes, before anything else', () async {
+    final store = Directory.systemTemp.path;
+    await expectLater(LightReceiver.deleteSession(store, Uint8List(40)), throwsArgumentError);
+    await expectLater(LightReceiver.deleteSession(store, Uint8List(5)), throwsArgumentError);
+  });
+
   test('the bindings declare every vqrx_ function of the header of the pin, and nothing of the sending half', () {
     final header = File(_header);
     if (!header.existsSync()) {
@@ -181,4 +215,14 @@ void main() {
       expect(main, contains('if (lightLinkBuilt) {\r\n    LicenseRegistry.addLicense(vorqaluxLicenseEntries);'));
     });
   });
+}
+
+/// An error that holds a port, which no message between isolates may carry
+class _Holding implements Exception {
+  const _Holding(this.port);
+
+  final RawReceivePort port;
+
+  @override
+  String toString() => 'an error holding a port';
 }

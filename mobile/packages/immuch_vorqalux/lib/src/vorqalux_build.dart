@@ -35,7 +35,8 @@ const vorqaluxSubmodule = 'third_party/vorqalux';
 const rustToolchainFile = '../../../native/crates/native_core_ffi/rust-toolchain.toml';
 
 /// Raised by hand when a change of this file changes the library it builds, so that a cached library built the old
-/// way is never taken
+/// way is never taken. Also at a change of what the key does not hold: the NDK, the app's lowest Android API, the
+/// macOS deployment target
 const buildRecipe = 1;
 
 /// The flags of 16 KiB pages that Google Play asks of 64 bit libraries since Android 15, as VORQALUX's own
@@ -178,6 +179,12 @@ Future<void> buildVorqaluxRx(BuildInput input, BuildOutputBuilder output) async 
   ]);
   final toolchain = toolchainChannel(await toolchainToml.readAsString());
   final pin = await _pinOf(submodule);
+  // The submodule's HEAD, where git keeps its commit: a move of the pin runs the hook again, also when the library
+  // then comes from the cache and cargo lists no source
+  final pinFile = await _pinFileOf(submodule);
+  if (pinFile != null) {
+    output.dependencies.add(pinFile.uri);
+  }
   final fileName = libraryFileName(code.targetOS);
   final key = cacheKey(pin: pin, toolchain: toolchain, target: target);
   final cached = _cacheFolder() == null ? null : File('${_cacheFolder()}/$key/$fileName');
@@ -254,6 +261,13 @@ Future<String> _pinOf(Directory submodule) async {
     throw StateError('${missingSubmoduleMessage(submodule.path)}\n(git rev-parse: ${result.stderr})');
   }
   return pin;
+}
+
+/// The HEAD file of the submodule's git folder (under the app's .git/modules), or null when git does not say
+Future<File?> _pinFileOf(Directory submodule) async {
+  final result = await Process.run('git', ['-C', submodule.path, 'rev-parse', '--absolute-git-dir']);
+  final head = File('${'${result.stdout}'.trim()}/HEAD');
+  return result.exitCode == 0 && head.existsSync() ? head : null;
 }
 
 /// The cache folder of built libraries, under the home folder, or null without one

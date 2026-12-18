@@ -20,7 +20,9 @@ iPhone) and makes a move of VORQALUX safe to check.
   16 KiB page flags, then `llvm-strip --strip-unneeded`. Targets: Android armv7, arm64 and x86_64, Linux x64,
   Windows x64, macOS arm64 and x86_64; nothing for iOS (its own lot). A built library is kept in
   `~/.cache/immuch-vorqalux/<pin>-<toolchain>-<target>-r<recipe>/`, which a later build copies instead of running cargo
-  (the CI keeps that folder between runs, keyed the same way).
+  (the CI keeps that folder between runs, keyed the same way). The key holds neither the NDK nor the app's lowest
+  Android API nor the macOS deployment target: raise `buildRecipe` in `lib/src/vorqalux_build.dart` when one of them
+  changes. The hook declares the submodule's git HEAD among its inputs, so a move of the pin runs it again.
 - `lib/src/bindings.g.dart`: the ffigen bindings of `crates/capi/include/vorqalux.h` of the pin (`ffigen.yaml`, the
   `vqrx_` half only), committed. At a move of the pin: `flutter pub get && dart run ffigen --config ffigen.yaml` in
   this folder, then `dart format` from `mobile/` (move this folder's own `.dart_tool` and `pubspec.lock` aside first:
