@@ -241,6 +241,11 @@ enum DriverOff {
   /// held back
   vendorApp,
 
+  /// On by default with an NVIDIA card whose NVIDIA app setting could not be read (VendorAppSetting.unread: reg.exe
+  /// refused or too slow): the driver is not asked before it is read, so nothing is said of it, neither "Not now" nor
+  /// the driver being asked
+  vendorAppUnread,
+
   /// mpv or the driver refused it for this video
   refused,
 }
@@ -428,8 +433,8 @@ class PictureInputs {
   /// Super Resolution as on ([DriverOff.vendorApp])
   final bool vendorAppReady;
 
-  /// False while the NVIDIA app's setting could not be read yet (VendorAppSetting.unread): nothing is said of it then,
-  /// as for a driver not asked yet ([DriverOff.notAsked]), and the driver is not asked before it is read
+  /// False while the NVIDIA app's setting could not be read yet (VendorAppSetting.unread): nothing is said of it then
+  /// ([DriverOff.vendorAppUnread]), and the driver is not asked before it is read
   final bool vendorAppRead;
 }
 
@@ -559,7 +564,7 @@ PicturePlan planPicture(PictureInputs inputs) {
   } else if (source.height > driverMaxSourceHeight || source.height < driverMinSourceHeight) {
     driverOff = DriverOff.sourceSize;
   } else if (!inputs.vendorAppReady) {
-    driverOff = inputs.vendorAppRead ? DriverOff.vendorApp : DriverOff.notAsked;
+    driverOff = inputs.vendorAppRead ? DriverOff.vendorApp : DriverOff.vendorAppUnread;
   } else if (inputs.offered == null) {
     // This video suits it: the driver's answer alone is missing
     driverOff = DriverOff.notAsked;

@@ -176,6 +176,8 @@ List<String> videoPictureLines(Translations t, PictureState state) {
     DriverOff.decoding => t.video_picture_off_decoding,
     DriverOff.sourceSize => t.video_picture_off_size,
     DriverOff.vendorApp => t.video_picture_off_nvidia_app,
+    // Nothing asked of the driver while the NVIDIA app's setting is not read: no line rather than an untrue one
+    DriverOff.vendorAppUnread => null,
     DriverOff.refused => t.video_picture_off_not_offered,
   };
   if (plan.driverOff == DriverOff.notAsked) {
