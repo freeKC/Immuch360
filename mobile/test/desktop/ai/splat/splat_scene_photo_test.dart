@@ -51,8 +51,14 @@ void main() {
     final head = probeSplatHead(Uint8List.fromList(scene), scene.length) as SplatHead;
     final xmp = SplatPhotoXmp.findIn(bytes)!;
     expect(written.xmp, xmp);
-    expect((xmp.origin, xmp.splatName, xmp.splatQuality), (splatPhotoOriginReconstructed, 'moped_splat.spz', 'headset'));
-    expect((xmp.splatGaussians, xmp.splatLength, xmp.splatPoster), (head.gaussians, scene.length, SplatPosterKind.render));
+    expect(
+      (xmp.origin, xmp.splatName, xmp.splatQuality),
+      (splatPhotoOriginReconstructed, 'moped_splat.spz', 'headset'),
+    );
+    expect(
+      (xmp.splatGaussians, xmp.splatLength, xmp.splatPoster),
+      (head.gaussians, scene.length, SplatPosterKind.render),
+    );
     expect(xmp.description, 'Splat scene of ${head.gaussians} gaussians.');
     expect(xmp.head, isNotNull, reason: 'complete: the devices open it');
     expect(Uint8List.sublistView(bytes, bytes.length - scene.length), scene);

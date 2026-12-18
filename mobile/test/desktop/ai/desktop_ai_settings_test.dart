@@ -280,38 +280,40 @@ void main() {
       expect(AiTimings((await store.read()).timings).of('sceneFromPhoto', 'geometry'), 2500);
     });
 
-    test('a file of desktop build 41 or before: the matching of a video it kept is dropped once, the rest kept', () async {
-      // Build 38 matched every pair of a video (11 175 for 150 frames, 630 s on the RTX 4060 Laptop of take B4) and
-      // kept that time, which builds 39 to 41 read as the time of the 2 887 pairs of its list: a first video scene
-      // told some 22 min for 14
-      file().writeAsStringSync(
-        jsonEncode({
-          'timings': {
-            'splatSceneVideo': {'features': 21000, 'matching': 630000, 'mapping': 270000, 'training': 320000},
-            'splatScene': {'matching': 195000},
-            'sbsFromPhoto': {'depth': 900},
-          },
-          'splatSubject': 'object',
-        }),
-      );
+    test(
+      'a file of desktop build 41 or before: the matching of a video it kept is dropped once, the rest kept',
+      () async {
+        // Build 38 matched every pair of a video (11 175 for 150 frames, 630 s on the RTX 4060 Laptop of take B4) and
+        // kept that time, which builds 39 to 41 read as the time of the 2 887 pairs of its list: a first video scene
+        // told some 22 min for 14
+        file().writeAsStringSync(
+          jsonEncode({
+            'timings': {
+              'splatSceneVideo': {'features': 21000, 'matching': 630000, 'mapping': 270000, 'training': 320000},
+              'splatScene': {'matching': 195000},
+              'sbsFromPhoto': {'depth': 900},
+            },
+            'splatSubject': 'object',
+          }),
+        );
 
-      final read = await store.read();
-      expect(read.timings['splatSceneVideo'], {'features': 21000, 'mapping': 270000, 'training': 320000});
-      expect(read.timings['splatScene'], {'matching': 195000}, reason: 'photos are matched pair by pair, as before');
-      expect(read.timings['sbsFromPhoto'], {'depth': 900});
-      expect(AiTimings(read.timings).of('splatSceneVideo', 'matching'), splatSceneVideoDefaultTimings['matching']);
+        final read = await store.read();
+        expect(read.timings['splatSceneVideo'], {'features': 21000, 'mapping': 270000, 'training': 320000});
+        expect(read.timings['splatScene'], {'matching': 195000}, reason: 'photos are matched pair by pair, as before');
+        expect(read.timings['sbsFromPhoto'], {'depth': 900});
+        expect(AiTimings(read.timings).of('splatSceneVideo', 'matching'), splatSceneVideoDefaultTimings['matching']);
 
-      // The next write marks the file: a matching measured from then on is the list's and stays
-      await store.update(
-        (settings) => settings.copyWith(
-          timings: AiTimings.merged(settings.timings, 'splatSceneVideo', {'matching': 104000}),
-        ),
-      );
-      final kept = jsonDecode(file().readAsStringSync()) as Map<String, dynamic>;
-      expect(kept['timingsVersion'], aiTimingsVersion);
-      expect((await store.read()).timings['splatSceneVideo']!['matching'], 104000);
-      expect(DesktopAiSettings.fromJson(kept).timings['splatSceneVideo']!['matching'], 104000);
-    });
+        // The next write marks the file: a matching measured from then on is the list's and stays
+        await store.update(
+          (settings) =>
+              settings.copyWith(timings: AiTimings.merged(settings.timings, 'splatSceneVideo', {'matching': 104000})),
+        );
+        final kept = jsonDecode(file().readAsStringSync()) as Map<String, dynamic>;
+        expect(kept['timingsVersion'], aiTimingsVersion);
+        expect((await store.read()).timings['splatSceneVideo']!['matching'], 104000);
+        expect(DesktopAiSettings.fromJson(kept).timings['splatSceneVideo']!['matching'], 104000);
+      },
+    );
 
     test('a file already marked keeps the matching of a video as it is', () {
       final marked = DesktopAiSettings.fromJson({

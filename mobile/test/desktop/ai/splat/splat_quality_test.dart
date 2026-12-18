@@ -234,13 +234,7 @@ void main() {
 
     test('once this computer made a scene, its size is told from the gaussians the scenes of that line kept', () {
       // FreeKC's moped: 96 783 gaussians kept in the .spz by the crop, the whole scene 150 000
-      final moped = SplatSizes.merged(
-        const {},
-        SplatQuality.headset,
-        SplatSubject.object,
-        spz: 96783,
-        scene: 150000,
-      );
+      final moped = SplatSizes.merged(const {}, SplatQuality.headset, SplatSubject.object, spz: 96783, scene: 150000);
       expect(moped, {
         'headset.object': {'spz': 96783, 'scene': 150000},
       });
@@ -269,21 +263,24 @@ void main() {
       expect(splatHeadsetGaussiansOf(SplatQuality.maximum), 300000);
     });
 
-    test('the .spz of Headset for an object: the copy cropped to it, between the two crops measured; the .ply whole', () {
-      // The crop kept 40 365 of 131 285 gaussians of the object of the measure of 5 November (1.0 MB) and 96 783 of
-      // 150 000 of FreeKC's moped on 2 December (2 216 396 bytes, told 1.1 MiB before its scene was made)
-      expect(splatPlannedGaussiansOf(SplatQuality.headset, SplatSubject.object), 68000);
-      expect(splatSpzBytesOf(SplatQuality.headset, SplatSubject.object) / 1e6, inInclusiveRange(1.5, 1.7));
-      expect(splatSpzBytesOf(SplatQuality.headset, SplatSubject.object), greaterThan(40365 * 24));
-      expect(splatSpzBytesOf(SplatQuality.headset, SplatSubject.object), lessThan(2216396));
-      expect(splatPlannedGaussiansOf(SplatQuality.headset, SplatSubject.place), 150000);
-      // Detailed and Maximum: the .spz holds the whole scene, an object too
-      expect(splatPlannedGaussiansOf(SplatQuality.detailed, SplatSubject.object), 150000);
-      expect(splatPlannedGaussiansOf(SplatQuality.maximum, SplatSubject.place), 850000);
-      // The .ply keeps every gaussian of the export, the crop is the copy's only
-      expect(splatPlyBytesOf(SplatQuality.headset, SplatSubject.object), 150000 * 236);
-      expect(splatPlyBytesOf(SplatQuality.detailed, SplatSubject.object), 150000 * 236);
-    });
+    test(
+      'the .spz of Headset for an object: the copy cropped to it, between the two crops measured; the .ply whole',
+      () {
+        // The crop kept 40 365 of 131 285 gaussians of the object of the measure of 5 November (1.0 MB) and 96 783 of
+        // 150 000 of FreeKC's moped on 2 December (2 216 396 bytes, told 1.1 MiB before its scene was made)
+        expect(splatPlannedGaussiansOf(SplatQuality.headset, SplatSubject.object), 68000);
+        expect(splatSpzBytesOf(SplatQuality.headset, SplatSubject.object) / 1e6, inInclusiveRange(1.5, 1.7));
+        expect(splatSpzBytesOf(SplatQuality.headset, SplatSubject.object), greaterThan(40365 * 24));
+        expect(splatSpzBytesOf(SplatQuality.headset, SplatSubject.object), lessThan(2216396));
+        expect(splatPlannedGaussiansOf(SplatQuality.headset, SplatSubject.place), 150000);
+        // Detailed and Maximum: the .spz holds the whole scene, an object too
+        expect(splatPlannedGaussiansOf(SplatQuality.detailed, SplatSubject.object), 150000);
+        expect(splatPlannedGaussiansOf(SplatQuality.maximum, SplatSubject.place), 850000);
+        // The .ply keeps every gaussian of the export, the crop is the copy's only
+        expect(splatPlyBytesOf(SplatQuality.headset, SplatSubject.object), 150000 * 236);
+        expect(splatPlyBytesOf(SplatQuality.detailed, SplatSubject.object), 150000 * 236);
+      },
+    );
 
     test('the training of Detailed five times that of Headset, Maximum by its pixels', () {
       expect(splatTrainingFactorOf(const SplatSettings()), 1.0);

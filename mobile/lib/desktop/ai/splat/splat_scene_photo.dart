@@ -62,7 +62,10 @@ typedef SplatScenePhotoMaker = Future<void> Function(SplatScenePhotoRequest requ
 
 /// The date a scene of members taken at [taken] is shown at: the first of them, else [now]
 DateTime splatScenePhotoDateOf(Iterable<DateTime?> taken, DateTime now) =>
-    taken.whereType<DateTime>().fold<DateTime?>(null, (first, time) => first == null || time.isBefore(first) ? time : first) ??
+    taken.whereType<DateTime>().fold<DateTime?>(
+      null,
+      (first, time) => first == null || time.isBefore(first) ? time : first,
+    ) ??
     now;
 
 /// Writes the photo of [request] (see the top of this file): its poster drawn by [drawPoster] (in an isolate in the

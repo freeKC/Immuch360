@@ -520,7 +520,10 @@ void main() {
 
       test('the date of a scene: the first member taken, else now', () {
         final now = DateTime.utc(2026, 12, 18);
-        expect(splatScenePhotoDateOf([DateTime.utc(2026, 12, 2, 19), null, DateTime.utc(2026, 12, 2, 18)], now), DateTime.utc(2026, 12, 2, 18));
+        expect(
+          splatScenePhotoDateOf([DateTime.utc(2026, 12, 2, 19), null, DateTime.utc(2026, 12, 2, 18)], now),
+          DateTime.utc(2026, 12, 2, 18),
+        );
         expect(splatScenePhotoDateOf([null], now), now);
         expect(splatScenePhotoNameOf('moped_splat (1).spz'), 'moped_splat (1).jpg');
       });
@@ -708,24 +711,27 @@ void main() {
       expect(timings['splatScene'], isNull);
     });
 
-    test('the gaussians a scene kept, by its quality and what was filmed, for the size the next dialog tells', () async {
-      final store = DesktopAiSettingsStore(settingsDirectory: () async => folder);
-      final engine = _ScriptedSplat();
-      container = containerWith(engine, settings: store);
-      final id = addSplat(photos(1), video: true, settings: const SplatSettings(subject: SplatSubject.object));
-      await until((state) => job(id).state.isEnded);
+    test(
+      'the gaussians a scene kept, by its quality and what was filmed, for the size the next dialog tells',
+      () async {
+        final store = DesktopAiSettingsStore(settingsDirectory: () async => folder);
+        final engine = _ScriptedSplat();
+        container = containerWith(engine, settings: store);
+        final id = addSplat(photos(1), video: true, settings: const SplatSettings(subject: SplatSubject.object));
+        await until((state) => job(id).state.isEnded);
 
-      expect(job(id).state, ConversionState.done, reason: '${job(id).error} ${job(id).message}');
-      // The .spz of Headset is the copy cropped to the object: 150 000 kept, 88 000 left out of the whole scene
-      expect((await store.read()).splatGaussians, {
-        'headset.object': {'spz': 150000, 'scene': 238000},
-      });
+        expect(job(id).state, ConversionState.done, reason: '${job(id).error} ${job(id).message}');
+        // The .spz of Headset is the copy cropped to the object: 150 000 kept, 88 000 left out of the whole scene
+        expect((await store.read()).splatGaussians, {
+          'headset.object': {'spz': 150000, 'scene': 238000},
+        });
 
-      engine.result = (job) => const ImmersiveResult.failed(ImmersiveErrorCode.trainingFailed, message: 'panic');
-      final failed = addSplat(photos(3), settings: SplatSettings.of(SplatQuality.detailed));
-      await until((state) => job(failed).state.isEnded);
-      expect((await store.read()).splatGaussians.keys, ['headset.object'], reason: 'a scene not made keeps nothing');
-    });
+        engine.result = (job) => const ImmersiveResult.failed(ImmersiveErrorCode.trainingFailed, message: 'panic');
+        final failed = addSplat(photos(3), settings: SplatSettings.of(SplatQuality.detailed));
+        await until((state) => job(failed).state.isEnded);
+        expect((await store.read()).splatGaussians.keys, ['headset.object'], reason: 'a scene not made keeps nothing');
+      },
+    );
 
     test('the card asked with the need of a splat scene: 3 GiB free let it start where a panorama waits', () async {
       final engine = _ScriptedSplat();
