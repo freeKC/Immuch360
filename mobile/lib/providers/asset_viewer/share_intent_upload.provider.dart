@@ -68,7 +68,8 @@ class ShareIntentUploadStateNotifier extends StateNotifier<List<ShareIntentAttac
   }
 
   void onSharedMedia(List<ShareIntentAttachment> received) {
-    // A settings file shared to the app (on iOS: Files, Share, Immuch360) opens the restore page, never an upload
+    // A settings file shared to the app (on iOS: Files, Share, Immuch360; on Android: Share to, application/json)
+    // opens the restore page, never an upload; another .json file is no media: it is refused in one line
     var shared = received;
     for (final attachment in received) {
       final text = readSettingsFileAttachment(attachment.path);
@@ -81,6 +82,12 @@ class ShareIntentUploadStateNotifier extends StateNotifier<List<ShareIntentAttac
         );
         break;
       }
+    }
+    final notSettings = shared.where((attachment) => attachment.path.toLowerCase().endsWith('.json')).toList();
+    if (notSettings.isNotEmpty) {
+      _logger.info('Refused ${notSettings.length} .json files shared to the app that are no settings files');
+      shared = shared.where((attachment) => !notSettings.contains(attachment)).toList();
+      unawaited(Future.sync(() => _toasts?.error(StaticTranslations.instance.settings_file_not_a_settings_file)));
     }
     // A file manager may share the .LRF proxy of a DJI video as a video, or its .SRT along with it: the server refuses
     // them, and they are no media of their own

@@ -187,6 +187,20 @@
         <data android:scheme="content" android:mimeType="video/*" />
       </intent-filter>
 
+      <!-- Immuch360: a settings file opened or shared from another app opens the restore page (lot VQ1); a .json that
+           is no settings file is refused in one line -->
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="content" android:mimeType="application/json" />
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.SEND" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:mimeType="application/json" />
+      </intent-filter>
+
       <!-- immich:// URL scheme handling -->
       <intent-filter>
         <action android:name="android.intent.action.VIEW" />

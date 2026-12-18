@@ -8,6 +8,7 @@ import 'package:immich_mobile/platform/view_intent_api.g.dart';
 import 'package:immich_mobile/providers/asset_viewer/asset_viewer.provider.dart';
 import 'package:immich_mobile/providers/auth.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/local_session.provider.dart';
+import 'package:immich_mobile/providers/settings_file/settings_file_open.dart';
 import 'package:immich_mobile/providers/view_intent/view_intent_file_path.provider.dart';
 import 'package:immich_mobile/providers/view_intent/view_intent_handler.provider.dart';
 import 'package:immich_mobile/providers/view_intent/view_intent_pending.provider.dart';
@@ -69,6 +70,14 @@ class AndroidViewIntentHandler implements ViewIntentHandler {
     _logger.info(
       'handle attachment, mimeType:${attachment.mimeType}, localAssetId=${attachment.localAssetId}, path=${attachment.path}, isAuthenticated:$isAuthenticated, isLocalSession:$isLocalSession',
     );
+
+    // A settings file opened with the app ("Open with", application/json) goes to the restore page, a session or not:
+    // restoring is how a new device gets one (settings_file_open.dart)
+    final path = attachment.path;
+    if (attachment.mimeType == settingsFileMimeType && path != null) {
+      await _ref.read(settingsFileOpenerProvider)(_router, path, hasSession: isAuthenticated || isLocalSession);
+      return;
+    }
 
     if (!isAuthenticated && !isLocalSession) {
       _ref.read(viewIntentPendingProvider.notifier).defer(attachment);

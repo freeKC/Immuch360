@@ -23,6 +23,12 @@ import kotlinx.coroutines.launch
 
 private const val TAG = "ViewIntentPlugin"
 
+/** Immuch360: the MIME type of a settings file, opened with the app ("Open with") to restore it (lot VQ1) */
+private const val SETTINGS_FILE_MIME = "application/json"
+
+/** The most bytes of a settings file the app reads (settingsFileMaxBytes in Dart): one more is copied, then refused */
+private const val SETTINGS_FILE_MAX_BYTES = 4L * 1024 * 1024
+
 class ViewIntentPlugin : FlutterPlugin, ActivityAware, PluginRegistry.NewIntentListener, ViewIntentHostApi {
   private var context: Context? = null
   private var activity: Activity? = null
@@ -84,6 +90,17 @@ class ViewIntentPlugin : FlutterPlugin, ActivityAware, PluginRegistry.NewIntentL
     ioScope.launch {
       try {
         val mimeType = context.contentResolver.getType(uri) ?: intent.type
+        if (mimeType == SETTINGS_FILE_MIME) {
+          // A settings file: a copy of its first bytes, which Dart reads and sends to the restore page or refuses
+          val copy = copySettingsFile(context, uri)
+          if (copy == null) {
+            callback(Result.success(null))
+            return@launch
+          }
+          consumeViewIntent(intent)
+          callback(Result.success(ViewIntentPayload(path = copy.absolutePath, mimeType = mimeType, localAssetId = null)))
+          return@launch
+        }
         if (mimeType == null || (!mimeType.startsWith("image/") && !mimeType.startsWith("video/"))) {
           callback(Result.success(null))
           return@launch
@@ -141,6 +158,33 @@ class ViewIntentPlugin : FlutterPlugin, ActivityAware, PluginRegistry.NewIntentL
   private fun tryParseContentUriId(uri: Uri): String? {
     val id = uri.lastPathSegment?.toLongOrNull() ?: return null
     return if (id >= 0) id.toString() else null
+  }
+
+  /**
+   * Immuch360: a settings file opened with the app, copied as view_intent_*.json in the cache (the managed temporary
+   * file of a view intent, cleaned up as the others), at most one byte more than the app reads, so that a huge file
+   * never fills the cache
+   */
+  private fun copySettingsFile(context: Context, uri: Uri): File? {
+    return try {
+      val tempFile = File.createTempFile("view_intent_", ".json", context.cacheDir)
+      context.contentResolver.openInputStream(uri)?.use { input ->
+        FileOutputStream(tempFile).use { output ->
+          val buffer = ByteArray(64 * 1024)
+          var left = SETTINGS_FILE_MAX_BYTES + 1
+          while (left > 0) {
+            val read = input.read(buffer, 0, minOf(buffer.size.toLong(), left).toInt())
+            if (read < 0) break
+            output.write(buffer, 0, read)
+            left -= read
+          }
+        }
+      } ?: return null
+      tempFile
+    } catch (e: Exception) {
+      Log.w(TAG, "The settings file could not be copied", e)
+      null
+    }
   }
 
   private fun copyUriToTempFile(context: Context, uri: Uri, mimeType: String): File? {

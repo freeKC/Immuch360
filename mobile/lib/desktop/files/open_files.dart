@@ -2,7 +2,8 @@
 // line of the first start, the files a later start hands over and the files dropped on the window, a batch at a time,
 // once a session is open. One photo or video opens in the viewer, in 360° when it is a 360° file; one splat file (.spz,
 // .ply) in the splat viewer, as a tap on a splat, its page staying under it (and saying why when the gate refuses
-// it); several files, or a folder, open as a page of their own, like a folder of the library, without joining it.
+// it); several files, or a folder, open as a page of their own, like a folder of the library, without joining it. One
+// settings file (.json) opens the restore page, a session or not (settings_file_open.dart, lot VQ1).
 
 import 'dart:async';
 import 'dart:collection';
@@ -25,6 +26,7 @@ import 'package:immich_mobile/providers/infrastructure/local_session.provider.da
 import 'package:immich_mobile/providers/infrastructure/timeline.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/toast.provider.dart';
 import 'package:immich_mobile/providers/network/network_splat.provider.dart';
+import 'package:immich_mobile/providers/settings_file/settings_file_open.dart';
 import 'package:immich_mobile/providers/view_intent/view_intent_file_path.provider.dart';
 import 'package:immich_mobile/providers/view_intent/view_intent_handler.provider.dart';
 import 'package:immich_mobile/routing/router.dart';
@@ -179,10 +181,12 @@ class DesktopOpenFilesHandler implements ViewIntentHandler {
     Future<void> Function(AppRouter router)? whenAppShown,
     Future<void> Function()? nextFrame,
     Future<bool> Function(String path)? folderCheck,
+    SettingsFileOpener? openSettingsFile,
   }) : _read = read ?? readOpenedPaths,
        _whenAppShown = whenAppShown ?? untilTabShell,
        _nextFrame = nextFrame ?? _endOfFrame,
-       _isFolder = folderCheck ?? isFolder {
+       _isFolder = folderCheck ?? isFolder,
+       _openSettingsFile = openSettingsFile ?? openSettingsFileFromOutside {
     // The session starts after the app: a server session once its token is checked, a session without a server at once
     _ref.listen(authProvider.select((state) => state.isAuthenticated), (_, isAuthenticated) {
       if (isAuthenticated) {
@@ -201,6 +205,7 @@ class DesktopOpenFilesHandler implements ViewIntentHandler {
   final Future<void> Function(AppRouter router) _whenAppShown;
   final Future<void> Function() _nextFrame;
   final Future<bool> Function(String path) _isFolder;
+  final SettingsFileOpener _openSettingsFile;
 
   // The latest batch given before a session was open, all the files of the starts that came together
   List<String>? _deferred;
@@ -245,6 +250,15 @@ class DesktopOpenFilesHandler implements ViewIntentHandler {
     _opening = true;
     try {
       for (var batch = DesktopOpenRequests.take(); batch != null; batch = DesktopOpenRequests.take()) {
+        // A settings file given alone restores, a session or not: restoring is how a new computer gets one
+        if (batch.length == 1 && isSettingsFilePath(batch.single)) {
+          try {
+            await _openSettingsFile(_ref.read(appRouterProvider), batch.single, hasSession: _hasSession);
+          } catch (error, stackTrace) {
+            _log.warning('Could not open the settings file given to the program', error, stackTrace);
+          }
+          continue;
+        }
         if (!_hasSession) {
           _log.info('${batch.length} paths wait for a session');
           _deferred = batch;
