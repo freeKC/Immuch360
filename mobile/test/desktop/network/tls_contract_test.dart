@@ -44,6 +44,10 @@ authorityKeyIdentifier = keyid:always,issuer
 basicConstraints = critical,CA:true
 ''';
 
+/// The extensions of a server certificate of an authority
+const _serverExtensions =
+    'subjectAltName=IP:127.0.0.1,DNS:localhost\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n';
+
 class _Certificates {
   _Certificates(this.folder);
 
@@ -86,7 +90,7 @@ class _Certificates {
     return false;
   }
 
-  Future<bool> _leaf(String name, String subject, String extensions, {required String issuer}) async {
+  Future<bool> _leaf(String name, String subject, String extensions, {required String issuer, int days = 2}) async {
     File(path('$name.ext')).writeAsStringSync(extensions);
     return await _run([
           'req',
@@ -102,7 +106,7 @@ class _Certificates {
         ]) &&
         await _run([
           'x509', '-req', '-in', '$name.csr', '-CA', '$issuer.pem', '-CAkey', '$issuer.key', '-CAcreateserial', //
-          '-out', '$name.pem', '-days', '2', '-extfile', '$name.ext',
+          '-out', '$name.pem', '-days', '$days', '-extfile', '$name.ext',
         ]);
   }
 
@@ -117,12 +121,7 @@ class _Certificates {
           '-addext', 'keyUsage=critical,keyCertSign,cRLSign',
         ]) &&
         await _run(['x509', '-in', 'ca.pem', '-outform', 'der', '-out', 'ca.cer']) &&
-        await _leaf(
-          'server',
-          '/CN=127.0.0.1',
-          'subjectAltName=IP:127.0.0.1,DNS:localhost\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n',
-          issuer: 'ca',
-        ) &&
+        await _leaf('server', '/CN=127.0.0.1', _serverExtensions, issuer: 'ca') &&
         await _leaf(
           'client',
           '/CN=Immuch360 Test Client',
@@ -144,6 +143,20 @@ class _Certificates {
           'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', 'elsewhere.key', '-out', 'elsewhere.pem', //
           '-days', '2', '-subj', '/CN=elsewhere.test', '-addext', 'subjectAltName=DNS:elsewhere.test',
           '-addext', 'extendedKeyUsage=serverAuth',
+        ]) &&
+        // A home authority as the guides make it, valid 10 years, with a server certificate valid 825 days (the longest
+        // macOS accepts for a TLS server certificate) and one valid 10 years, and a self signed server one valid 10 years
+        await _run([
+          'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', 'homeca.key', '-out', 'homeca.pem', //
+          '-days', '3650', '-subj', '/CN=Immuch360 Test Home Authority',
+          '-addext', 'keyUsage=critical,keyCertSign,cRLSign',
+        ]) &&
+        await _leaf('server825', '/CN=127.0.0.1', _serverExtensions, issuer: 'homeca', days: 825) &&
+        await _leaf('server10y', '/CN=127.0.0.1', _serverExtensions, issuer: 'homeca', days: 3650) &&
+        await _run([
+          'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', 'selfserver10y.key', //
+          '-out', 'selfserver10y.pem', '-days', '3650', '-subj', '/O=Immuch360 Self Signed Server 10 Years',
+          '-addext', 'subjectAltName=IP:127.0.0.1', '-addext', 'extendedKeyUsage=serverAuth',
         ]) &&
         // The PKCS #12 of OpenSSL 3 (AES-256, PBKDF2, SHA-256), and the one Windows and older tools export
         await _run([
@@ -325,6 +338,56 @@ void main() {
       // Trusted, but made for another name than the address: refused, nothing accepts a certificate unchecked
       await trusted.add(certificates.bytes('elsewhere.pem'));
       await expectLater(stack.client.get(elsewhere.url), throwsA(isA<HandshakeException>()));
+    });
+
+    test('a server certificate of a home authority valid 825 days, the longest macOS accepts, is trusted', () async {
+      if (skipped()) {
+        return;
+      }
+      final server = await _TlsServer.start(certificates.serverContext('server825'));
+      addTearDown(server.close);
+      final trusted = trustedIn('home-825');
+      final stack = makeStack(trusted);
+      await stack.init();
+      await trusted.add(certificates.bytes('homeca.pem'));
+      expect((await stack.client.get(server.url)).statusCode, 200);
+    });
+
+    // macOS refuses a TLS server certificate valid more than 825 days, of an authority the user trusts or self signed
+    // and trusted itself ("application verification failure"; security verify-cert says CSSMERR_TP_CERT_SUSPENDED from
+    // 826 days): the 10 year certificates of many home lab guides. Windows and Linux accept them.
+    test('a server certificate of a home authority valid 10 years: refused on macOS, trusted elsewhere', () async {
+      if (skipped()) {
+        return;
+      }
+      final server = await _TlsServer.start(certificates.serverContext('server10y'));
+      addTearDown(server.close);
+      final trusted = trustedIn('home-10y');
+      final stack = makeStack(trusted);
+      await stack.init();
+      await trusted.add(certificates.bytes('homeca.pem'));
+      if (Platform.isMacOS) {
+        await expectLater(stack.client.get(server.url), throwsA(isA<HandshakeException>()));
+      } else {
+        expect((await stack.client.get(server.url)).statusCode, 200);
+      }
+    });
+
+    test('a self signed server certificate valid 10 years, trusted: refused on macOS, trusted elsewhere', () async {
+      if (skipped()) {
+        return;
+      }
+      final server = await _TlsServer.start(certificates.serverContext('selfserver10y'));
+      addTearDown(server.close);
+      final trusted = trustedIn('self-10y');
+      final stack = makeStack(trusted);
+      await stack.init();
+      await trusted.add(certificates.bytes('selfserver10y.pem'));
+      if (Platform.isMacOS) {
+        await expectLater(stack.client.get(server.url), throwsA(isA<HandshakeException>()));
+      } else {
+        expect((await stack.client.get(server.url)).statusCode, 200);
+      }
     });
 
     test('PEM and DER files are read, a bundle gives each certificate, a file without one is refused', () async {
