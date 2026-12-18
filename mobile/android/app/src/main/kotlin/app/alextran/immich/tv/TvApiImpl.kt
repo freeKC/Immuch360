@@ -14,8 +14,19 @@ import android.widget.FrameLayout
  * the dialog needs this activity, and the background engines never show UI.
  */
 class TvApiImpl(private val activity: Activity) : TvApi {
-  override fun deviceInfo(): TvDeviceInfo =
-    TvDeviceInfo(isTelevision = isTelevision(activity), isLowRamDevice = isLowRamDevice(activity))
+  /**
+   * The GL texture limit is read on a TV that is not low on memory only, for its 360° viewer: the other devices keep
+   * their textures as they were and never open a GL context here
+   */
+  override fun deviceInfo(): TvDeviceInfo {
+    val television = isTelevision(activity)
+    val lowRam = isLowRamDevice(activity)
+    return TvDeviceInfo(
+      isTelevision = television,
+      isLowRamDevice = lowRam,
+      maxTextureSize = if (television && !lowRam) readGlMaxTextureSize()?.toLong() else null,
+    )
+  }
 
   /**
    * A native dialog with an EditText: the Gboard TV keyboard can be driven with the remote there, unlike in a Flutter

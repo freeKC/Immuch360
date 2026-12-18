@@ -716,9 +716,23 @@ class SphereTexture {
     exact: false,
   );
 
-  /// The texture of [device]
-  factory SphereTexture.of(TvDeviceInfo device) =>
-      device.isTelevision && device.isLowRamDevice ? lowRamTelevision : standard;
+  /// The texture of [device]: [standard] on a device that is no TV, [lowRamTelevision] on a TV low on memory, as
+  /// before. Another TV gets 8192 x 4096 where its GL takes it ([TvDeviceInfo.maxTextureSize]), else 4096 x 2048 (a
+  /// GL that takes less, or that was not read), decoded at that size exactly: one pixel under it resampled a photo of
+  /// that size, half a pixel off in its middle, which made the default view softer than its texture.
+  factory SphereTexture.of(TvDeviceInfo device) {
+    if (!device.isTelevision) {
+      return standard;
+    }
+    if (device.isLowRamDevice) {
+      return lowRamTelevision;
+    }
+    final limit = device.maxTextureSize;
+    final width = limit != null && limit >= _maxTextureSize.width
+        ? _maxTextureSize.width.toInt()
+        : math.min(lowRamTextureSize.width.toInt(), limit ?? lowRamTextureSize.width.toInt());
+    return SphereTexture(width, width ~/ 2, exact: true);
+  }
 
   final int width;
   final int height;
@@ -1079,6 +1093,13 @@ class _PanoramaViewerPageState extends ConsumerState<PanoramaViewerPage>
   /// The texture of the sphere on this device (see [SphereTexture.of])
   SphereTexture get _sphereTexture => SphereTexture.of(ref.read(tvDeviceProvider));
 
+  /// A TV that is not low on memory: the sharp image of a photo of the server at once, without zooming in. The
+  /// preview is no sharper than a third of its texture on the screen of a TV, which shows the whole default view.
+  bool get _sharpAtOnce {
+    final device = ref.read(tvDeviceProvider);
+    return device.isTelevision && !device.isLowRamDevice;
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -1425,7 +1446,7 @@ class _PanoramaViewerPageState extends ConsumerState<PanoramaViewerPage>
   }
 
   // Called for every image the provider yields (thumbnail, preview, original), and for the sharp one loaded once
-  // zoomed in
+  // zoomed in, or at once on a TV that is not low on memory
   void _onImage(ImageInfo imageInfo, bool _) {
     _imageInfo?.dispose();
     setState(() {
@@ -1435,6 +1456,13 @@ class _PanoramaViewerPageState extends ConsumerState<PanoramaViewerPage>
     });
     if (_isRaw ?? false) {
       unawaited(_stitchFrame());
+    }
+    // On a TV, for the logs of a soft sphere: the picture of the texture and what the device allows
+    if (ref.read(tvDeviceProvider).isTelevision) {
+      _log.info('Sphere picture ${imageInfo.image.width} x ${imageInfo.image.height}, $_sphereTexture');
+    }
+    if (_sharpAtOnce) {
+      _loadHighResolutionIfZoomedIn();
     }
   }
 
@@ -1446,11 +1474,13 @@ class _PanoramaViewerPageState extends ConsumerState<PanoramaViewerPage>
 
   // The preview is blurry once zoomed in: load the sharp image of the server (see sharpPanoramaUrl), the original of a
   // raw photo, which is then stitched like the preview. Straight from the server, with the headers of the session,
-  // outside the image cache, where a texture this large would push out the thumbnails of the timeline.
+  // outside the image cache, where a texture this large would push out the thumbnails of the timeline. On a TV that is
+  // not low on memory at once, at the size of its texture (see SphereTexture.of).
   void _loadHighResolutionIfZoomedIn() {
     final remoteId = widget.asset?.remoteId;
     final frame = _frameSize;
-    if (_highResolutionRequested || _fov > _highResolutionFov || remoteId == null || frame == null || _lowRam) {
+    final wanted = _fov <= _highResolutionFov || _sharpAtOnce;
+    if (_highResolutionRequested || !wanted || remoteId == null || frame == null || _lowRam) {
       return;
     }
     _highResolutionRequested = true;

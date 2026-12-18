@@ -170,7 +170,11 @@ class TiffBudget {
     int? maxTextureSize,
   }) {
     const gigabyte = 1 << 30;
-    if (isTelevision || isLowRamDevice || (totalMemoryBytes != null && totalMemoryBytes < 3 * gigabyte)) {
+    final lowOnMemory = isLowRamDevice || (totalMemoryBytes != null && totalMemoryBytes < 3 * gigabyte);
+    if (isTelevision && !lowOnMemory && maxTextureSize != null && maxTextureSize >= television.maxViewerSide) {
+      return television;
+    }
+    if (isTelevision || lowOnMemory) {
       return small;
     }
     // A device of 6 GB tells a little less: what the kernel keeps for itself

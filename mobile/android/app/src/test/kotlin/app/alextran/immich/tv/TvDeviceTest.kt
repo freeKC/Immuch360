@@ -1,7 +1,10 @@
 package app.alextran.immich.tv
 
 import android.content.res.Configuration
+import android.opengl.GLES20
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -43,5 +46,13 @@ class TvDeviceTest {
     assertFalse(isLowRamDevice(lowRamFlag = false, totalMemBytes = 8 * gib))
     assertTrue(isLowRamDevice(lowRamFlag = true, totalMemBytes = 8 * gib))
     assertFalse("unknown", isLowRamDevice(lowRamFlag = false, totalMemBytes = 0))
+  }
+
+  @Test
+  fun theTextureLimitIsWhatGlWroteWhenTheCallWorked() {
+    assertEquals(8192, glMaxTextureSize(value = 8192, glError = GLES20.GL_NO_ERROR))
+    assertEquals(4096, glMaxTextureSize(value = 4096, glError = GLES20.GL_NO_ERROR))
+    assertNull("nothing written", glMaxTextureSize(value = 0, glError = GLES20.GL_NO_ERROR))
+    assertNull("no context", glMaxTextureSize(value = 16384, glError = GLES20.GL_INVALID_OPERATION))
   }
 }
