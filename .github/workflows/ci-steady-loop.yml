@@ -14,8 +14,6 @@ env:
   # The Desktop run of the lot whose artifact generated-dart is used (the same base, no generated file changed)
   GENERATED_RUN: '50261275871'
   RUNS: '50'
-  # The loop ran in run 50262581418: this push checks the dump only
-  SHARE_LOOP: 'no'
 
 permissions:
   contents: read
@@ -25,7 +23,7 @@ jobs:
   share-loop:
     name: enhance_share_test on Windows, in a loop (${{ matrix.test_ref }})
     runs-on: windows-2022
-    if: ${{ env.SHARE_LOOP == 'yes' }}
+    if: false
     strategy:
       fail-fast: false
       matrix:
