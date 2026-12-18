@@ -215,6 +215,11 @@ void main() {
       driver(t, probe: null, playing: _playing(driverOff: DriverOff.notAsked)).line,
       'On, the graphics driver is asked at the first video it suits',
     );
+    // The NVIDIA app's setting not read: the default line too, never "Not now"
+    expect(
+      driver(t, probe: null, playing: _playing(driverOff: DriverOff.vendorAppUnread)).line,
+      'On, the graphics driver is asked at the first video it suits',
+    );
     expect(
       driver(t, probe: null, asking: true),
       const EnhanceEntryState(

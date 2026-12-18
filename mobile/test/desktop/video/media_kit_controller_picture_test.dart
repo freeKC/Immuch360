@@ -475,7 +475,11 @@ void main() {
         async.elapse(MediaKitVideoPlayerController.pictureDelay * 4);
         async.flushMicrotasks();
         expect(reads, greaterThanOrEqualTo(1));
-        expect(video.picture.value?.plan.driverOff, DriverOff.notAsked, reason: 'nothing said of a setting not read');
+        expect(
+          video.picture.value?.plan.driverOff,
+          DriverOff.vendorAppUnread,
+          reason: 'nothing said of a setting not read, nor of a driver asked',
+        );
         expect(probes, 0, reason: 'the driver is not asked before the setting is read');
 
         answers = true;
@@ -513,7 +517,7 @@ void main() {
         async.elapse(const Duration(minutes: 1));
         async.flushMicrotasks();
         expect(reads, settled, reason: 'no reg.exe run every few seconds for the whole video');
-        expect(video.picture.value?.plan.driverOff, DriverOff.notAsked);
+        expect(video.picture.value?.plan.driverOff, DriverOff.vendorAppUnread);
         video.dispose();
         async.flushMicrotasks();
       });

@@ -339,6 +339,25 @@ void main() {
       lines(const PicturePlan(texture: texture, sharper: true, driverOff: DriverOff.notAsked)).last,
       'Upscaling by the graphics driver: asking the graphics driver of this computer',
     );
+    // The NVIDIA app's setting not read (reg.exe refused or too slow, three times at most per video): the driver is
+    // not asked, so the details do not say it is; the sharper picture alone, as the Enhance menu shows the default
+    final unread = planPicture(
+      const PictureInputs(
+        content: PictureContent.flat,
+        source: (width: 854, height: 480),
+        view: (width: 3200, height: 2000),
+        gpu: PictureGpu.dedicated,
+        settings: VideoPictureSettings(),
+        windows: true,
+        known: false,
+        hwdec: 'd3d11va',
+        gamma: 'bt.1886',
+        vendorAppReady: false,
+        vendorAppRead: false,
+      ),
+    );
+    expect(lines(unread), hasLength(1));
+    expect(lines(unread).single, startsWith('Sharper picture: drawn at'));
     expect(lines(PicturePlan.original), isEmpty);
   });
 }

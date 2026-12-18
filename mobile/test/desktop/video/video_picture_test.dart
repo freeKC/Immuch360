@@ -29,6 +29,7 @@ PictureInputs _inputs({
   bool headset = false,
   bool refused = false,
   bool vendorAppReady = true,
+  bool vendorAppRead = true,
 }) => PictureInputs(
   content: content,
   source: source,
@@ -43,6 +44,7 @@ PictureInputs _inputs({
   headset: headset,
   refused: refused,
   vendorAppReady: vendorAppReady,
+  vendorAppRead: vendorAppRead,
 );
 
 const _driverOn = VideoPictureSettings(driverUpscaling: true);
@@ -291,6 +293,7 @@ void main() {
       PictureContent content = PictureContent.flat,
       bool windows = true,
       bool vendorAppReady = true,
+      bool vendorAppRead = true,
     }) => _inputs(
       content: content,
       source: source,
@@ -301,6 +304,7 @@ void main() {
       gamma: gamma,
       headset: headset,
       vendorAppReady: vendorAppReady,
+      vendorAppRead: vendorAppRead,
     );
 
     test('a flat SDR video the card decodes, of 144 to 1440 lines, enlarged: worth asking', () {
@@ -352,6 +356,18 @@ void main() {
       expect(accepted.driverOff, DriverOff.vendorApp);
       // A reason of the video itself is told first
       expect(planPicture(notAsked(vendorAppReady: false, gamma: 'pq')).driverOff, DriverOff.hdr);
+    });
+
+    test('an NVIDIA app setting that could not be read: neither asked nor said to be asked, the sharper picture '
+        'kept', () {
+      final unread = notAsked(vendorAppReady: false, vendorAppRead: false);
+      expect(driverWorthAsking(unread), isFalse, reason: 'the driver is not asked before the setting is read');
+      final plan = planPicture(unread);
+      expect(plan.driverOff, DriverOff.vendorAppUnread, reason: 'not notAsked: nothing is asked of the driver');
+      expect(plan.sharper, isTrue);
+      expect(plan.filter, isNull);
+      expect(planPicture(unread.withOffer(DriverUpscaler.nvidia)).driverOff, DriverOff.vendorAppUnread);
+      expect(planPicture(notAsked(vendorAppReady: false, vendorAppRead: false, gamma: 'pq')).driverOff, DriverOff.hdr);
     });
 
     test('accepted: the filter, as for the setting turned on; refused: the video as before', () {
