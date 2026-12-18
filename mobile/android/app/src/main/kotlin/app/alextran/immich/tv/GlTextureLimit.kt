@@ -71,7 +71,8 @@ internal fun glMaxTextureSize(value: Int, glError: Int): Int? =
 
 /**
  * The GL texture limit [TvApiImpl.deviceInfo] gives: read by [read] on a TV that is not low on memory only, null on
- * the other devices, which never open a GL context for it
+ * the other devices, which never open a GL context for it. Null too when the read throws: the device info would
+ * otherwise fail, and the app take the TV for a device that is no TV; it keeps its 4096 texture
  */
 internal fun tvMaxTextureSize(television: Boolean, lowRam: Boolean, read: () -> Int?): Long? =
-  if (television && !lowRam) read()?.toLong() else null
+  if (television && !lowRam) runCatching(read).getOrNull()?.toLong() else null
