@@ -92,6 +92,7 @@ class LocalFullImageProvider extends ImageProvider<LocalFullImageProvider> {
   final int? width;
   final int? height;
   final String? checksum;
+  final bool previewOnly;
 
   /// A TIFF on a device without TIFF decoder (see photoDecodePath): decoded in Dart from its file
   final bool decodeInDart;
@@ -110,6 +111,7 @@ class LocalFullImageProvider extends ImageProvider<LocalFullImageProvider> {
     this.checksum,
     this.decodeInDart = false,
     this.zoomOriginal = false,
+    this.previewOnly = false,
   });
 
   Size _previewTarget(double dpr, bool previewIsFinal) =>
@@ -178,8 +180,10 @@ class LocalFullImageProvider extends ImageProvider<LocalFullImageProvider> {
     );
     return OneFramePlaceholderImageStreamCompleter(
       _codec(loader, key, decode),
-      // A TIFF decoded in Dart starts from its tile when it is in memory, rather than decoding its file twice
-      initialImage: thumbnail.decodeInDart && !PaintingBinding.instance.imageCache.containsKey(thumbnail)
+      // A TIFF decoded in Dart starts from its tile when it is in memory, rather than decoding its file twice; a
+      // preload of the preview alone has none (AssetPreloader)
+      initialImage:
+          key.previewOnly || (thumbnail.decodeInDart && !PaintingBinding.instance.imageCache.containsKey(thumbnail))
           ? null
           : loader.getInitialImage(thumbnail),
       informationCollector: () => <DiagnosticsNode>[
@@ -212,14 +216,44 @@ class LocalFullImageProvider extends ImageProvider<LocalFullImageProvider> {
       yield* loader.loadRequest(request, decode, isFinal: true);
       return;
     }
-    final previewRequest = loader.request = _previewRequest(key, isFinal: !loadOriginal);
-    yield* loader.loadRequest(previewRequest, decode, isFinal: !loadOriginal);
+    // The preview a preload of a big neighbour left in the cache (AssetPreloader), or the preview read now
+    final previewOnlyKey = LocalFullImageProvider(
+      id: key.id,
+      assetType: key.assetType,
+      size: key.size,
+      isAnimated: key.isAnimated,
+      width: key.width,
+      height: key.height,
+      checksum: key.checksum,
+      previewOnly: true,
+    );
+    final Stream<ImageInfo> previews;
+    if (!key.previewOnly && PaintingBinding.instance.imageCache.statusForKey(previewOnlyKey).tracked) {
+      previews = loader.loadProvider(previewOnlyKey);
+    } else {
+      final previewRequest = loader.request = _previewRequest(key, isFinal: !loadOriginal);
+      previews = loader.loadRequest(previewRequest, decode, isFinal: !loadOriginal || key.previewOnly);
+    }
 
-    if (!loadOriginal) {
+    var previewIsOriginal = false;
+    var previewSizeBytes = 0;
+    await for (final info in previews) {
+      previewIsOriginal = info.image.width == key.width && info.image.height == key.height;
+      previewSizeBytes = info.sizeBytes;
+      yield info;
+    }
+
+    if (!loadOriginal || key.previewOnly) {
       return;
     }
 
     if (loader.isCancelled) {
+      return;
+    }
+
+    if (previewIsOriginal) {
+      loader.isFinished = true;
+      loader.isTooLarge = previewSizeBytes > kLargeDecodedImageBytes;
       return;
     }
 
@@ -297,11 +331,13 @@ class LocalFullImageProvider extends ImageProvider<LocalFullImageProvider> {
           height == other.height &&
           checksum == other.checksum &&
           decodeInDart == other.decodeInDart &&
-          zoomOriginal == other.zoomOriginal;
+          zoomOriginal == other.zoomOriginal &&
+          previewOnly == other.previewOnly;
     }
     return false;
   }
 
   @override
-  int get hashCode => Object.hash(id, size, isAnimated, width, height, checksum, decodeInDart, zoomOriginal);
+  int get hashCode =>
+      Object.hash(id, size, isAnimated, width, height, checksum, decodeInDart, zoomOriginal, previewOnly);
 }

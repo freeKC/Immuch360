@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
+import 'package:immich_mobile/domain/models/exif.model.dart';
 import 'package:immich_mobile/domain/services/spherical_probe.dart';
 import 'package:immich_mobile/domain/services/video_details.dart';
 import 'package:immich_mobile/platform/video_decoder_api.g.dart';
 import 'package:immich_mobile/presentation/widgets/asset_viewer/asset_details/technical_details.widget.dart';
+import 'package:immich_mobile/presentation/widgets/asset_viewer/sheet_tile.widget.dart';
 import 'package:immich_mobile/providers/asset_viewer/video_source.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/local_session.provider.dart';
 
 import '../../../unit/factories/remote_asset_factory.dart';
 import '../../../unit/presentation/presentation_context.dart';
@@ -204,5 +207,31 @@ void main() {
       'Dolby Vision Profile 8 (dvh1.08.06)  •  30 fps',
     );
     expect(videoCodecSummary(const SphericalProbe(codec: 'vp09', frameRate: 60)), 'VP9  •  60 fps');
+  });
+
+  // Upstream pull request 34055: a tap on the camera opens the search of the server filtered on it
+  group('the camera line', () {
+    const exif = ExifInfo(make: 'Canon', model: 'EOS R5');
+
+    SheetTile cameraTile(WidgetTester tester) =>
+        tester.widget<SheetTile>(find.ancestor(of: find.text('Canon EOS R5'), matching: find.byType(SheetTile)).first);
+
+    testWidgets('leads to the search with a server', (tester) async {
+      final photo = RemoteAssetFactory.create();
+      await tester.pumpTestWidget(context, TechnicalDetails(asset: photo, exifInfo: exif));
+
+      expect(cameraTile(tester).onTap, isNotNull);
+    });
+
+    testWidgets('stays text without a server, the search being the server\'s', (tester) async {
+      final photo = RemoteAssetFactory.create();
+      await tester.pumpTestWidget(
+        context,
+        TechnicalDetails(asset: photo, exifInfo: exif),
+        overrides: [hasServerProvider.overrideWithValue(false)],
+      );
+
+      expect(cameraTile(tester).onTap, isNull);
+    });
   });
 }

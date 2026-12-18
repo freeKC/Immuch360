@@ -32,7 +32,10 @@ void main() {
   setUp(() {
     steps = [];
     manager = MockBackgroundSyncManager();
-    when(() => manager.syncLocal(full: any(named: 'full'))).thenAnswer((_) async => steps.add('syncLocal'));
+    when(() => manager.syncLocal(full: any(named: 'full'))).thenAnswer((_) async {
+      steps.add('syncLocal');
+      return true;
+    });
     when(() => manager.hashAssets()).thenAnswer((_) async => steps.add('hashAssets'));
   });
 

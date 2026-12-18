@@ -73,10 +73,13 @@ void main() {
         expect(signIn.json['email'], state.user['email'], reason: 'the body of the sign in kept through the 302');
         // The fake server asks the session cookie its sign in set, as Immich does: the user came, so it was sent
         expectOne('GET', '/api/users/me', 200, 'the session cookie set behind the 302 sent with the next requests');
+        // The well-known file is asked without the redirects of the HTTP client since upstream pull request 33477
+        // (its redirect on the same server is followed by ApiService): the first relative Location the client
+        // follows, and reports once per host, is now the one of the ping
         final report = await host.waitFor(
           mark,
-          r'AppHealth\s*: Redirect 302 of GET http://10\.0\.2\.2:\d+/\.well-known/immich to a relative Location, '
-          r'resolved to http://10\.0\.2\.2:\d+/lab/well-known/immich',
+          r'AppHealth\s*: Redirect 302 of GET http://10\.0\.2\.2:\d+/api/server/ping to a relative Location, '
+          r'resolved to http://10\.0\.2\.2:\d+/api/server/ping-target',
           timeout: const Duration(seconds: 30),
         );
         labLog('Redirect report: ${report.split(': ').skip(1).join(': ')}');

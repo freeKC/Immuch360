@@ -16,18 +16,24 @@ import 'package:immich_mobile/presentation/widgets/timeline/constants.dart';
 import 'package:logging/logging.dart';
 import 'package:openapi/api.dart';
 
+const kLargeDecodedImageBytes = 100 * 1024 * 1024;
+
 // The provider is also the cache key and can be resolved more than once.
 // Keep mutable state per load so cancelling one cannot affect the next load.
 class ImageLoader {
   static final _log = Logger('ImageLoader');
+  static final _latest = <ImageProvider, ImageLoader>{};
 
   final ImageProvider key;
   bool isCancelled = false;
   bool isFinished = false;
+  bool isTooLarge = false;
   ImageRequest? request;
   CancelableOperation<ImageInfo?>? cachedOperation;
 
-  ImageLoader(this.key);
+  ImageLoader(this.key) {
+    _latest[key] = this;
+  }
 
   ImageInfo? getInitialImage(ImageProvider provider) {
     final completer = CancelableCompleter<ImageInfo?>();
@@ -78,6 +84,7 @@ class ImageLoader {
         return;
       }
       isFinished = isFinal;
+      isTooLarge = isFinal && image.sizeBytes > kLargeDecodedImageBytes;
       yield image;
     } catch (e, stack) {
       if (isCancelled) {
@@ -129,6 +136,14 @@ class ImageLoader {
     }
   }
 
+  Stream<ImageInfo> loadProvider(ImageProvider provider) async* {
+    final image = getInitialImage(provider);
+    if (image != null) {
+      yield image;
+    }
+    yield* initialImageStream();
+  }
+
   Stream<ImageInfo> initialImageStream() async* {
     final cachedOperation = this.cachedOperation;
     if (isCancelled || cachedOperation == null) {
@@ -167,7 +182,12 @@ class ImageLoader {
       unawaited(operation.cancel());
     }
 
-    if (hasActiveWork) {
+    if (_latest[key] != this) {
+      return;
+    }
+    _latest.remove(key);
+
+    if (hasActiveWork || isTooLarge) {
       PaintingBinding.instance.imageCache.evict(key);
     }
   }
@@ -182,6 +202,8 @@ ImageProvider getFullImageProvider(
   // Immuch360 Desktop: the original once the photo is zoomed in past its preview, "Load original image" off (see
   // RemoteFullImageProvider.zoomOriginal); never for an animated picture, a TIFF decoded in Dart or a splat photo
   bool zoomOriginal = false,
+  // Only the preview, never the original: the big neighbours of the viewer (AssetPreloader)
+  bool previewOnly = false,
 }) {
   final zoom =
       zoomOriginal &&
@@ -209,6 +231,8 @@ ImageProvider getFullImageProvider(
       checksum: asset.checksum,
       decodeInDart: photoDecodePathOfAsset(asset) == PhotoDecodePath.dartTiff,
       zoomOriginal: zoom && photoDecodePathOfAsset(asset) != PhotoDecodePath.dartTiff,
+      // A TIFF decoded in Dart is read once from its file, at the size the setting asks
+      previewOnly: previewOnly && photoDecodePathOfAsset(asset) != PhotoDecodePath.dartTiff,
     );
   } else {
     final String assetId;
@@ -231,7 +255,8 @@ ImageProvider getFullImageProvider(
       thumbnailSize: remoteThumbnailSize,
       serverJpegForOriginal: photoDecodePathOfAsset(asset) == PhotoDecodePath.serverPreview,
       // A photo named like a splat photo: its file is mostly the scene, the preview shows the same picture
-      previewOnly: isSplatPhotoCandidate(asset.name),
+      previewOnly: previewOnly || isSplatPhotoCandidate(asset.name),
+      preload: previewOnly,
       zoomOriginal: zoom && !isSplatPhotoCandidate(asset.name),
     );
   }

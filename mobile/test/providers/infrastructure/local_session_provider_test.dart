@@ -103,7 +103,10 @@ void main() {
     setUp(() {
       backgroundSync = MockBackgroundSyncManager();
       calls = [];
-      when(() => backgroundSync.syncLocal(full: any(named: 'full'))).thenAnswer((_) async => calls.add('syncLocal'));
+      when(() => backgroundSync.syncLocal(full: any(named: 'full'))).thenAnswer((_) async {
+        calls.add('syncLocal');
+        return true;
+      });
     });
 
     ProviderContainer createRefreshContainer({Future<void> Function()? scan}) {

@@ -102,7 +102,12 @@ Future<void> runImmich({Future<void> Function()? beforeStart}) async {
     await initApp();
     // Warm-up isolate pool for worker manager
     await workerManagerPatch.init(dynamicSpawning: true, isolatesCount: max(Platform.numberOfProcessors - 1, 5));
-    await migrateDatabaseIfNeeded(dataController.db, PlatformApis.nativeSync(), PlatformApis.permission());
+    await migrateDatabaseIfNeeded(
+      dataController.db,
+      PlatformApis.nativeSync(),
+      PlatformApis.permission(),
+      PlatformApis.backgroundWorkerFg(),
+    );
     // Before the first frame, so that the first screen is already laid out for the remote on a TV
     final tvDevice = await readTvDeviceInfo();
     // What the Dart TIFF decoder of Android may take of this device: less on a TV and a device of little memory
@@ -455,10 +460,10 @@ class MainWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return EasyLocalization(
-      supportedLocales: locales.values.toList(),
+      supportedLocales: supportedLocales,
       path: translationsPath,
       useFallbackTranslations: true,
-      fallbackLocale: locales.values.first,
+      fallbackLocale: defaultLocale,
       assetLoader: const CodegenLoader(),
       child: const ImmichApp(),
     );

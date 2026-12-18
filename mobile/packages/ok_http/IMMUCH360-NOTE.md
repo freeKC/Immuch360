@@ -1,8 +1,13 @@
 Copy of `ok_http` 0.1.1-wip (BSD 3-Clause, Copyright 2014 the Dart project authors, see `LICENSE`), the package of
-`pkgs/ok_http` in https://github.com/mertalev/http at commit `549c24b0a4d3881a9a44b70f4873450d43c1c4af`, the git ref
-of the dependency in `mobile/pubspec.yaml` (the head of dart-lang/http pull request 1877, "shared session", which
-upstream Immich pins too). Used through `dependency_overrides` there, so that the dependency line stays the one of
-upstream Immich and an upstream bump shows in a merge.
+`pkgs/ok_http` in https://github.com/mertalev/http at commit `549c24b0a4d3881a9a44b70f4873450d43c1c4af` (the head of
+dart-lang/http pull request 1877, "shared session", which upstream Immich pins too). Used through
+`dependency_overrides` in `mobile/pubspec.yaml`, so that the dependency line stays the one of upstream Immich and an
+upstream bump shows in a merge.
+
+The dependency line follows upstream Immich's `4af3095d842cf8604ab25c72613ce79ea44fbf2a` (upstream pull request 33196,
+picked on 17 December 2026). Its only change against `549c24b0a4` is three lines of the redirect loop of
+`RedirectInterceptor.kt` that resolve a relative `Location`, which patch 1 below already rewrites in full: the code of
+this copy is the same at either commit.
 
 Left out: `example/` and the `.metadata` of the Flutter tool, and the dev dependencies of `pubspec.yaml`
 (dart_flutter_team_lints, jnigen). `pubspec.yaml`: `publish_to: none`, version `0.1.1-wip+immuch360`. The code

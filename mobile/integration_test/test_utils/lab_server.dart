@@ -251,7 +251,12 @@ Future<void> startLabApp(WidgetTester tester, {List<Override> overrides = const 
   await app.initApp();
   FlutterError.onError = testOnError;
   await workerManagerPatch.init(dynamicSpawning: true, isolatesCount: max(Platform.numberOfProcessors - 1, 5));
-  await migrateDatabaseIfNeeded(dataController.db, PlatformApis.nativeSync(), PlatformApis.permission());
+  await migrateDatabaseIfNeeded(
+    dataController.db,
+    PlatformApis.nativeSync(),
+    PlatformApis.permission(),
+    PlatformApis.backgroundWorkerFg(),
+  );
   unawaited(AppHealthReports.listen());
   await tester.pumpWidget(
     ProviderScope(

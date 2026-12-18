@@ -1,7 +1,8 @@
 // The files opened with the program sent to the server by "Upload to Immich" of their page: the upload service of the
 // app (ForegroundUploadService.uploadManual) over the storage of the computers (DesktopStorageRepository), which finds
 // each opened file by its asset id, read from real files, and an upload repository standing for the server. Each file
-// is sent once, under its own name; one the server refuses is told by its error, and the others are still sent.
+// is sent once, under its own name; one the server refuses is told by its error, and the others are still sent. A file
+// whose type the server does not accept (its list of media types) is told without being sent, as on the phones.
 
 import 'dart:io';
 
@@ -12,9 +13,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/data/db/main/database.dart';
 import 'package:immich_mobile/desktop/files/opened_files.dart';
 import 'package:immich_mobile/desktop/library/desktop_storage_repository.dart';
+import 'package:immich_mobile/domain/models/settings_key.dart';
 import 'package:immich_mobile/domain/models/store.model.dart';
 import 'package:immich_mobile/domain/services/store.service.dart';
 import 'package:immich_mobile/entities/store.entity.dart';
+import 'package:immich_mobile/generated/translations.g.dart';
+import 'package:immich_mobile/infrastructure/repositories/backup.repository.dart';
 import 'package:immich_mobile/infrastructure/repositories/settings.repository.dart';
 import 'package:immich_mobile/infrastructure/repositories/store.repository.dart';
 import 'package:immich_mobile/repositories/upload.repository.dart';
@@ -69,14 +73,16 @@ void main() {
     uploads = ForegroundUploadService(
       server,
       DesktopStorageRepository(library: () => throw StateError('an opened file is never looked for in the library')),
-      MockBackupRepository(),
+      // The backup repository of the app: it reads the media types the server accepts from the settings
+      BackupRepository(db),
       MockConnectivityApi(),
       media,
       assets,
     );
   });
 
-  tearDown(() {
+  tearDown(() async {
+    await SettingsRepository.instance.clear([SettingsKey.supportedFileExtensions]);
     OpenedFiles.clear();
     folder.deleteSync(recursive: true);
   });
@@ -133,5 +139,52 @@ void main() {
       for (final name in names)
         if (name != 'IMG_2.jpg') idOf(name),
     });
+  });
+  test('a file of a type the server does not accept is told without being sent, the others still go', () async {
+    // A server that takes the photos and the Insta360 videos, not the raw videos of the DJI Osmo 360
+    await SettingsRepository.instance.write(SettingsKey.supportedFileExtensions, {'.jpg', '.mp4', '.insv'});
+    final names = ['CAM_20261209101010_0001_D.osv', 'IMG_1.jpg'];
+    File(p.join(folder.path, names.first)).writeAsBytesSync(mp4Bytes(width: 2880, height: 2880, durationMs: 1000));
+    File(p.join(folder.path, names.last)).writeAsBytesSync(jpegBytes(width: 40, height: 30));
+    final batch = await readOpenedPaths([
+      folder.path,
+    ], ids: (paths) async => {for (final path in paths) path: 'o-$path'});
+    OpenedFiles.remember(batch.files);
+    String idOf(String name) => batch.files.firstWhere((file) => file.asset.name == name).asset.id;
+
+    final sent = <String>[];
+    when(
+      () => server.uploadFile(
+        file: any(named: 'file'),
+        originalFileName: any(named: 'originalFileName'),
+        fields: any(named: 'fields'),
+        cancelToken: any(named: 'cancelToken'),
+        onProgress: any(named: 'onProgress'),
+        logContext: any(named: 'logContext'),
+      ),
+    ).thenAnswer((call) async {
+      final name = call.namedArguments[#originalFileName] as String;
+      sent.add(name);
+      return UploadResult.success(remoteAssetId: 'r-$name');
+    });
+
+    final succeeded = <String>[];
+    final failed = <String, String>{};
+    await uploads.uploadManual(
+      [for (final file in batch.files) file.asset],
+      callbacks: UploadCallbacks(
+        onSuccess: (id, _) => succeeded.add(id),
+        onError: (id, message) => failed[id] = message,
+      ),
+    );
+
+    expect(sent, ['IMG_1.jpg'], reason: 'the server is not asked to take the .osv file');
+    expect(failed.keys, [idOf(names.first)]);
+    expect(
+      failed.values.single,
+      StaticTranslations.instance.unsupported_file_type(file: names.first, type: '.osv'),
+      reason: 'the message of a type the server does not accept',
+    );
+    expect(succeeded, [idOf('IMG_1.jpg')]);
   });
 }

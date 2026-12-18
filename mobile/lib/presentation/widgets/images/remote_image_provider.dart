@@ -83,8 +83,14 @@ class RemoteFullImageProvider extends ImageProvider<RemoteFullImageProvider> {
   final bool serverJpegForOriginal;
 
   /// The preview of the server only, never the original, even with "Load original image": a splat photo, whose file
-  /// is mostly its scene (plan of 3 November 2026, section 4)
+  /// is mostly its scene (plan of 3 November 2026, section 4), and a big neighbour the viewer preloads (see [preload])
   final bool previewOnly;
+
+  /// The preview of a big neighbour the viewer loads ahead (AssetPreloader, upstream pull request 33481), with
+  /// [previewOnly]: no thumbnail first, as nothing shows it, and its own bucket of the image cache (CustomImageCache).
+  /// The photo the viewer shows then takes that preview from the cache. A splat photo on screen is previewOnly without
+  /// preload: its thumbnail shows while its preview comes, as for any photo
+  final bool preload;
 
   /// Immuch360 Desktop: the original after all, the picture zoomed in past the preview (desktop_photo_zoom.dart) while
   /// "Load original image" is off. The picture on screen stays while it comes, and stays if it does not come.
@@ -99,8 +105,9 @@ class RemoteFullImageProvider extends ImageProvider<RemoteFullImageProvider> {
     this.thumbnailSize,
     this.serverJpegForOriginal = false,
     this.previewOnly = false,
+    this.preload = false,
     this.zoomOriginal = false,
-  });
+  }) : assert(!preload || previewOnly, 'a preload loads the preview only');
 
   /// The key of the original of [assetId] among the photos that did not decode in the session (see UndecodablePhotos)
   static String undecodableKey(String assetId, {required bool edited}) => 'remote:$assetId:$edited';
@@ -144,14 +151,16 @@ class RemoteFullImageProvider extends ImageProvider<RemoteFullImageProvider> {
 
     return OneFramePlaceholderImageStreamCompleter(
       _codec(loader, key, decode),
-      initialImage: loader.getInitialImage(
-        RemoteImageProvider.thumbnail(
-          assetId: key.assetId,
-          thumbhash: key.thumbhash,
-          edited: key.edited,
-          decodeSize: key.thumbnailSize,
-        ),
-      ),
+      initialImage: key.preload
+          ? null
+          : loader.getInitialImage(
+              RemoteImageProvider.thumbnail(
+                assetId: key.assetId,
+                thumbhash: key.thumbhash,
+                edited: key.edited,
+                decodeSize: key.thumbnailSize,
+              ),
+            ),
       informationCollector: () => <DiagnosticsNode>[
         DiagnosticsProperty<ImageProvider>('Image provider', this),
         DiagnosticsProperty<String>('Asset Id', key.assetId),
@@ -168,7 +177,6 @@ class RemoteFullImageProvider extends ImageProvider<RemoteFullImageProvider> {
       return;
     }
 
-    final previewRequest = loader.request = _previewRequest(key);
     // An original that did not decode in this session is not read again: the preview is the last image then
     final undecodable = undecodableKey(key.assetId, edited: key.edited);
     final loadOriginal =
@@ -176,13 +184,27 @@ class RemoteFullImageProvider extends ImageProvider<RemoteFullImageProvider> {
         !key.previewOnly &&
         SettingsRepository.instance.appConfig.image.loadOriginal &&
         UndecodablePhotos.instance.failureOf(undecodable) == null;
+    // The preview a preload of a big neighbour left in the cache (AssetPreloader), or the preview read now
+    final preloadKey = RemoteFullImageProvider(
+      assetId: key.assetId,
+      thumbhash: key.thumbhash,
+      assetType: key.assetType,
+      isAnimated: key.isAnimated,
+      edited: key.edited,
+      serverJpegForOriginal: key.serverJpegForOriginal,
+      previewOnly: true,
+      preload: true,
+    );
+    final previews = !key.preload && PaintingBinding.instance.imageCache.statusForKey(preloadKey).tracked
+        ? loader.loadProvider(preloadKey)
+        : loader.loadRequest(loader.request = _previewRequest(key), decode, isFinal: !loadOriginal);
     var previewShown = false;
-    await for (final preview in loader.loadRequest(previewRequest, decode, isFinal: !loadOriginal)) {
+    await for (final preview in previews) {
       previewShown = true;
       yield preview;
     }
 
-    if (!loadOriginal) {
+    if (!loadOriginal || key.previewOnly) {
       return;
     }
 
@@ -220,6 +242,7 @@ class RemoteFullImageProvider extends ImageProvider<RemoteFullImageProvider> {
     thumbnailSize: thumbnailSize,
     serverJpegForOriginal: serverJpegForOriginal,
     previewOnly: previewOnly,
+    preload: preload,
   );
 
   /// The picture shown, then the original (or the full size JPEG of the server, see [serverJpegForOriginal]); not
@@ -298,6 +321,7 @@ class RemoteFullImageProvider extends ImageProvider<RemoteFullImageProvider> {
           edited == other.edited &&
           serverJpegForOriginal == other.serverJpegForOriginal &&
           previewOnly == other.previewOnly &&
+          preload == other.preload &&
           zoomOriginal == other.zoomOriginal;
     }
 
@@ -312,5 +336,6 @@ class RemoteFullImageProvider extends ImageProvider<RemoteFullImageProvider> {
       edited.hashCode ^
       serverJpegForOriginal.hashCode ^
       previewOnly.hashCode ^
-      Object.hash(zoomOriginal, 'zoom');
+      Object.hash(zoomOriginal, 'zoom') ^
+      Object.hash(preload, 'preload');
 }

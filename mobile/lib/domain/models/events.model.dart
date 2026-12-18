@@ -1,3 +1,4 @@
+import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/utils/event_stream.dart';
 
 // Timeline Events
@@ -23,6 +24,12 @@ class ViewerShowDetailsEvent extends Event {
 /// Closes the details of the asset viewer: Back and the info key of a remote control, which has no swipe
 class ViewerHideDetailsEvent extends Event {
   const ViewerHideDetailsEvent();
+}
+
+class ViewerClosedEvent extends Event {
+  final BaseAsset asset;
+
+  const ViewerClosedEvent(this.asset);
 }
 
 // Multi-Select Events

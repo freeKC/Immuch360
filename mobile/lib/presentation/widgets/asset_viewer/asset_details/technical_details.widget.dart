@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:auto_route/auto_route.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -16,15 +19,19 @@ import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/platform_extensions.dart';
 import 'package:immich_mobile/extensions/theme_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
+import 'package:immich_mobile/presentation/pages/search/paginated_search.provider.dart';
 import 'package:immich_mobile/presentation/widgets/asset_viewer/asset_details/video_source_tile.widget.dart';
 import 'package:immich_mobile/presentation/widgets/asset_viewer/sheet_tile.widget.dart';
 import 'package:immich_mobile/presentation/widgets/images/image_provider.dart';
 import 'package:immich_mobile/presentation/widgets/splat/splat_photo_button.dart';
 import 'package:immich_mobile/providers/ai_immersive/scene_photo.provider.dart';
 import 'package:immich_mobile/providers/asset_viewer/apple_spatial.provider.dart';
+import 'package:immich_mobile/providers/asset_viewer/asset_viewer.provider.dart';
 import 'package:immich_mobile/providers/asset_viewer/video_source.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/immersive.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/local_session.provider.dart';
 import 'package:immich_mobile/repositories/asset_media.repository.dart';
+import 'package:immich_mobile/routing/router.dart';
 import 'package:immich_mobile/utils/bytes_units.dart';
 import 'package:immich_mobile/utils/camera.utils.dart';
 
@@ -85,6 +92,10 @@ class TechnicalDetails extends ConsumerWidget {
             leading: Icon(Icons.camera_alt_outlined, size: 24, color: context.textTheme.labelLarge?.color),
             subtitle: _getCameraInfoSubtitle(exifInfo),
             subtitleStyle: context.textTheme.bodyMedium?.copyWith(color: context.colorScheme.onSurfaceSecondary),
+            // Immuch360: the search is the server's, so a session without a server has no shortcut
+            onTap: ref.watch(hasServerProvider)
+                ? () => _openSearchProviderWithCameraDetails(context, ref, exifInfo!)
+                : null,
           ),
         ],
         if (lensTitle != null) ...[
@@ -106,6 +117,26 @@ class TechnicalDetails extends ConsumerWidget {
         ],
       ],
     );
+  }
+
+  void _openSearchProviderWithCameraDetails(BuildContext context, WidgetRef ref, ExifInfo exifInfo) {
+    ref.invalidate(assetViewerProvider);
+    ref.invalidate(paginatedSearchProvider);
+    ref.read(searchPreFilterProvider.notifier)
+      ..clear()
+      ..setFilter(
+        .new(
+          people: {},
+          location: const .new(),
+          camera: .new(make: exifInfo.make, model: exifInfo.model),
+          date: const .new(),
+          display: const .new(isNotInAlbum: false, isArchive: false, isFavorite: false),
+          rating: const .new(),
+          mediaType: .other,
+        ),
+      );
+
+    unawaited(context.navigateTo(const SearchRoute()));
   }
 
   Widget _buildFileInfoTile(BuildContext context, WidgetRef ref, BaseAsset asset, ExifInfo? exifInfo) {

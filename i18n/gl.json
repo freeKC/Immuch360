@@ -3217,6 +3217,7 @@
   "login_form_password_hint": "contrasinal",
   "login_form_server_empty": "Introduza unha URL do servidor",
   "login_form_server_error": "Non se puido conectar co servidor",
+  "login_form_server_redirect": "O enderezo introduzido \"{from}\" redirecionou para \"{to}\". Desexa conectar-se a este novo enderezo?",
   "login_form_use_without_server": "Usar sen servidor",
   "login_has_been_disabled": "O inicio de sesión foi desactivado",
   "login_password_changed_error": "Houbo un erro ao actualizar o seu contrasinal",

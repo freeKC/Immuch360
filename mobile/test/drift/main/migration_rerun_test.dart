@@ -25,14 +25,25 @@ class _BuildAtV34 extends Drift {
   int get schemaVersion => 34;
 }
 
+/// The same app at schema 35, as desktop build 41 and the phone builds 3.4.8 and 3.4.9 are
+class _BuildAtV35 extends Drift {
+  _BuildAtV35(super.executor);
+
+  @override
+  int get schemaVersion => 35;
+}
+
 const _fixture = 'test/drift/main/fixtures/desktop_v35_at_user_version_34.sql';
 
 List<String> _columns(CommonDatabase db, String table) => [
   for (final row in db.select('SELECT name FROM pragma_table_info(?)', [table])) row['name'] as String,
 ];
 
-void _expectV35(CommonDatabase db) {
-  expect(db.userVersion, 35);
+/// The schema of the app now (36 since upstream pull request 33320), where a start ends
+const _appSchema = 36;
+
+void _expectV35(CommonDatabase db, {int version = 35}) {
+  expect(db.userVersion, version);
   for (final table in ['remote_asset_entity', 'local_asset_entity']) {
     expect(_columns(db, table).where((name) => name == 'group_date'), hasLength(1), reason: table);
   }
@@ -46,6 +57,12 @@ void main() {
 
   setUpAll(() {
     verifier = SchemaVerifier(GeneratedHelper());
+  });
+
+  test('the schema the app starts at is the one these tests expect', () async {
+    final db = Drift(NativeDatabase.memory());
+    addTearDown(db.close);
+    expect(db.schemaVersion, _appSchema);
   });
 
   group('step 34 to 35 on a database that already has group_date', () {
@@ -101,6 +118,34 @@ void main() {
     });
   });
 
+  group('step 35 to 36 on a database that already has unsupported', () {
+    test('a build at 35 on a database at 36 writes 35 and keeps the column, the build at 36 then opens it', () async {
+      final schema = await verifier.schemaAt(36);
+      final older = _BuildAtV35(schema.newConnection());
+      await older.customSelect('SELECT 1').get();
+      await older.close();
+      expect(schema.rawDatabase.userVersion, 35);
+      expect(_columns(schema.rawDatabase, 'local_asset_entity'), contains('unsupported'));
+
+      final db = Drift(schema.newConnection());
+      await verifier.migrateAndValidate(db, 36);
+      await db.close();
+      expect(schema.rawDatabase.userVersion, 36);
+      expect(_columns(schema.rawDatabase, 'local_asset_entity').where((name) => name == 'unsupported'), hasLength(1));
+    });
+
+    test('a database at 35 gets the column once', () async {
+      final schema = await verifier.schemaAt(35);
+      expect(_columns(schema.rawDatabase, 'local_asset_entity'), isNot(contains('unsupported')));
+
+      final db = Drift(schema.newConnection());
+      await verifier.migrateAndValidate(db, 36);
+      await db.close();
+      expect(schema.rawDatabase.userVersion, 36);
+      expect(_columns(schema.rawDatabase, 'local_asset_entity').where((name) => name == 'unsupported'), hasLength(1));
+    });
+  });
+
   // The connection of the app (sqlite_async, its pool and pragmas), where the start failed
   group('through the sqlite_async connection of the app', () {
     late Directory dir;
@@ -130,7 +175,7 @@ void main() {
       }
     }
 
-    test('the database of the fixture opens and ends at 35', () async {
+    test('the database of the fixture opens and ends at the schema of the app', () async {
       final raw = sqlite3.open(path);
       raw.execute(File(_fixture).readAsStringSync());
       raw.execute('PRAGMA journal_mode = WAL');
@@ -141,7 +186,7 @@ void main() {
 
       final after = sqlite3.open(path);
       addTearDown(after.close);
-      _expectV35(after);
+      _expectV35(after, version: _appSchema);
       expect(after.select('PRAGMA integrity_check').single.values.single, 'ok');
     });
 

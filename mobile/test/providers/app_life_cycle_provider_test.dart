@@ -111,6 +111,7 @@ void main() {
   late ProviderContainer container;
   late TestWebsocketNotifier websocket;
   late AppLifeCycleNotifier lifeCycle;
+  late Future<void> resume;
   late int serverVersionCount;
   late int memoryLaneBuilds;
   late List<String> localSessionCalls;
@@ -150,7 +151,7 @@ void main() {
     when(() => lockService.unlock()).thenAnswer((_) async {});
     when(() => fgService.wasLaunchedInBackground()).thenAnswer((_) async => false);
     when(() => backgroundSync.cancelResumeSyncs()).thenAnswer((_) async {});
-    when(() => backgroundSync.syncLocal(full: any(named: 'full'))).thenAnswer((_) async {});
+    when(() => backgroundSync.syncLocal(full: any(named: 'full'))).thenAnswer((_) async => true);
     when(() => backgroundSync.syncRemote()).thenAnswer((_) async => true);
     when(() => backgroundSync.hashAssets()).thenAnswer((_) async {});
 
@@ -188,17 +189,18 @@ void main() {
 
   Future<void> startResume() async {
     await lifeCycle.handleAppPause();
-    unawaited(lifeCycle.handleAppResume());
+    resume = lifeCycle.handleAppResume();
     await untilCalled(() => serverInfoService.getServerVersion());
   }
 
   Future<void> releaseResume() async {
     serverVersion.complete();
-    await Future<void>.delayed(Duration.zero);
+    await resume;
   }
 
   test('pause during resume does not reconnect websocket', () async {
     await startResume();
+    await untilCalled(() => backgroundSync.syncLocal(full: false));
     await lifeCycle.handleAppPause();
     await releaseResume();
 
@@ -208,8 +210,30 @@ void main() {
     expect(websocket.connectCount, 0);
   });
 
+  test('local sync starts before the server answers', () async {
+    websocket.throwOnConnect = false;
+    await startResume();
+    await untilCalled(() => backgroundSync.syncLocal(full: false));
+    verifyNever(() => backgroundSync.syncRemote());
+
+    await releaseResume();
+    verify(() => backgroundSync.syncRemote()).called(1);
+  });
+
+  test('local sync runs after a short inactive moment', () async {
+    websocket.throwOnConnect = false;
+    await startResume();
+    lifeCycle.handleAppInactivity();
+    await resume;
+    verifyNever(() => backgroundSync.syncLocal(full: false));
+
+    await lifeCycle.handleAppResume();
+    verify(() => backgroundSync.syncLocal(full: false)).called(1);
+  });
+
   test('inactive resume retries when the app resumes again', () async {
     await startResume();
+    await untilCalled(() => backgroundSync.syncLocal(full: false));
     lifeCycle.handleAppInactivity();
     await releaseResume();
 
@@ -295,7 +319,7 @@ void main() {
   test('pause before the first sync keeps the full sync for the next resume', () async {
     when(() => fgService.wasLaunchedInBackground()).thenAnswer((_) async => true);
     websocket.throwOnConnect = false;
-    unawaited(lifeCycle.handleAppResume());
+    resume = lifeCycle.handleAppResume();
     await untilCalled(() => serverInfoService.getServerVersion());
     await lifeCycle.handleAppPause();
     await releaseResume();
@@ -305,12 +329,26 @@ void main() {
     verify(() => backgroundSync.syncLocal(full: true)).called(1);
   });
 
+  test('full sync runs again when it was cancelled', () async {
+    when(() => backgroundSync.syncLocal(full: true)).thenAnswer((_) async => false);
+    websocket.throwOnConnect = false;
+    serverVersion.complete();
+    lifeCycle.requestFullResume();
+    await lifeCycle.handleAppResume();
+    verify(() => backgroundSync.syncLocal(full: true)).called(1);
+
+    await lifeCycle.handleAppPause();
+    await lifeCycle.handleAppResume();
+    verify(() => backgroundSync.syncLocal(full: true)).called(1);
+  });
+
   group('without a server', () {
     setUp(() async {
       (container.read(authProvider.notifier) as TestAuthNotifier).setAuthenticated(false);
       await container.read(localSessionProvider.notifier).enter();
       when(() => backgroundSync.syncLocal(full: any(named: 'full'))).thenAnswer((invocation) async {
         localSessionCalls.add('syncLocal');
+        return true;
       });
     });
 

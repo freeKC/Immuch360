@@ -174,7 +174,7 @@ class Drift extends $Drift {
   }
 
   @override
-  int get schemaVersion => 35;
+  int get schemaVersion => 36;
 
   /// ALTER TABLE ADD COLUMN, skipped when [table] already has [column], so that a step can run again on a database
   /// that went through it once. That happens when a build with an older schema opens a database a newer build migrated:
@@ -409,6 +409,9 @@ class Drift extends $Drift {
                 await _addColumnIfMissing(m, v35.localAssetEntity, v35.localAssetEntity.groupDate);
                 await m.createIndex(v35.idxRemoteAssetGroup);
                 await m.createIndex(v35.idxLocalAssetGroup);
+              },
+              from35To36: (m, v36) async {
+                await _addColumnIfMissing(m, v36.localAssetEntity, v36.localAssetEntity.unsupported);
               },
             ),
           );

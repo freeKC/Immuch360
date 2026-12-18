@@ -28,6 +28,15 @@ class ExifMap extends ConsumerWidget {
     this.onMapCreated,
   });
 
+  @visibleForTesting
+  static Uri createAndroidGeoUri(double latitude, double longitude, {int zoomLevel = 16}) {
+    return Uri(
+      scheme: 'geo',
+      path: '$latitude,$longitude',
+      queryParameters: {'z': '$zoomLevel', 'q': '$latitude,$longitude'},
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // The map is gesture only and its tap opens another app: not on a TV, and maplibre_gl has no desktop
@@ -47,17 +56,12 @@ class ExifMap extends ConsumerWidget {
       const zoomLevel = 16;
 
       if (Platform.isAndroid) {
-        final Uri uri = Uri(
-          scheme: 'geo',
-          host: '$latitude,$longitude',
-          queryParameters: {'z': '$zoomLevel', 'q': '$latitude,$longitude'},
-        );
+        final Uri uri = createAndroidGeoUri(latitude, longitude, zoomLevel: zoomLevel);
         if (await canLaunchUrl(uri)) {
           return uri;
         }
       } else if (Platform.isIOS) {
-        final params = {'ll': '$latitude,$longitude', 'q': '$latitude,$longitude', 'z': '$zoomLevel'};
-        final Uri uri = Uri.https('maps.apple.com', '/', params);
+        final Uri uri = Uri.parse('maps:$latitude,$longitude?q=$latitude,$longitude');
         if (await canLaunchUrl(uri)) {
           return uri;
         }

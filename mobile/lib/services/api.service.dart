@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:device_info_plus/device_info_plus.dart';
+import 'package:http/http.dart';
 import 'package:immich_mobile/desktop/platform/desktop_device.dart';
 import 'package:immich_mobile/domain/models/store.model.dart';
 import 'package:immich_mobile/domain/services/pairing/big_screen_headers.dart';
@@ -103,7 +104,19 @@ class ApiService {
   ///  port   - optional (default: based on schema)
   ///  path   - optional
   Future<String> resolveEndpoint(String serverUrl) async {
-    String url = normalizeServerUrl(serverUrl);
+    final url = normalizeServerUrl(serverUrl);
+    try {
+      return await _resolveEndpoint(url);
+    } on ServerRedirectException catch (redirect) {
+      if (!redirect.isHttpsUpgrade) {
+        rethrow;
+      }
+      return _resolveEndpoint(Uri.parse(url).replace(scheme: 'https').toString());
+    }
+  }
+
+  Future<String> _resolveEndpoint(String baseUrl) async {
+    String url = baseUrl;
 
     // Check for /.well-known/immich
     final wellKnownEndpoint = await _getWellKnownEndpoint(url);
@@ -138,11 +151,37 @@ class ApiService {
     return true;
   }
 
+  /// The most redirects of the well-known file followed on the same server
+  static const _maxSameServerRedirects = 5;
+
   Future<String> _getWellKnownEndpoint(String baseUrl) async {
     try {
-      final res = await NetworkRepository.client
-          .get(Uri.parse("$baseUrl/.well-known/immich"))
-          .timeout(const Duration(seconds: 5));
+      // Immuch360: a redirect that stays on the same server (scheme, host and port), such as the relative Location of
+      // a reverse proxy, is followed, a few times at most; one to another server is asked about at sign in
+      var url = Uri.parse("$baseUrl/.well-known/immich");
+      Response res;
+      var redirects = 0;
+      while (true) {
+        final request = Request('GET', url)..followRedirects = false;
+        res = await NetworkRepository.client
+            .send(request)
+            .then(Response.fromStream)
+            .timeout(const Duration(seconds: 5));
+
+        final location = res.headers['location'];
+        if (!res.isRedirect || location == null) {
+          break;
+        }
+        final target = url.resolve(location);
+        if (target.origin != url.origin) {
+          throw ServerRedirectException(url, target);
+        }
+        if (++redirects > _maxSameServerRedirects) {
+          dPrint(() => "Too many redirects of /.well-known/immich at $baseUrl");
+          return "";
+        }
+        url = target;
+      }
 
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
@@ -154,6 +193,8 @@ class ApiService {
         }
         return endpoint;
       }
+    } on ServerRedirectException {
+      rethrow;
     } catch (e) {
       dPrint(() => "Could not locate /.well-known/immich at $baseUrl");
     }
@@ -222,4 +263,13 @@ class ApiService {
   static Map<String, String> getNativeHeaders() => {...getDeviceHeaders(), ...getRequestHeaders()};
 
   ApiClient get apiClient => _apiClient;
+}
+
+class ServerRedirectException implements Exception {
+  final Uri from;
+  final Uri to;
+
+  const ServerRedirectException(this.from, this.to);
+
+  bool get isHttpsUpgrade => from.isScheme('http') && to == from.replace(scheme: 'https', userInfo: '');
 }
