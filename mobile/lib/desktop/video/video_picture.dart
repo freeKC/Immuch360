@@ -372,6 +372,7 @@ class PictureInputs {
     this.headset = false,
     this.refused = false,
     this.vendorAppReady = true,
+    this.vendorAppRead = true,
   });
 
   final PictureContent content;
@@ -408,6 +409,7 @@ class PictureInputs {
     headset: headset,
     refused: refused,
     vendorAppReady: vendorAppReady,
+    vendorAppRead: vendorAppRead,
   );
 
   /// mpv's hwdec-current
@@ -425,6 +427,10 @@ class PictureInputs {
   /// False while the driver upscaling is on by default with an NVIDIA card whose NVIDIA app does not show RTX Video
   /// Super Resolution as on ([DriverOff.vendorApp])
   final bool vendorAppReady;
+
+  /// False while the NVIDIA app's setting could not be read yet (VendorAppSetting.unread): nothing is said of it then,
+  /// as for a driver not asked yet ([DriverOff.notAsked]), and the driver is not asked before it is read
+  final bool vendorAppRead;
 }
 
 /// What the player is asked for one video: the texture size ([texture], null for the video's own size as before),
@@ -553,7 +559,7 @@ PicturePlan planPicture(PictureInputs inputs) {
   } else if (source.height > driverMaxSourceHeight || source.height < driverMinSourceHeight) {
     driverOff = DriverOff.sourceSize;
   } else if (!inputs.vendorAppReady) {
-    driverOff = DriverOff.vendorApp;
+    driverOff = inputs.vendorAppRead ? DriverOff.vendorApp : DriverOff.notAsked;
   } else if (inputs.offered == null) {
     // This video suits it: the driver's answer alone is missing
     driverOff = DriverOff.notAsked;

@@ -13,7 +13,12 @@
 // the default treats as not on.
 //
 // Read with Windows' own reg.exe, one query of the class key and one per subkey of an adapter, each under a few
-// seconds; kept [NvidiaAppSetting.keepFor] so that the replanning of a video does not run them again.
+// seconds; kept [NvidiaAppSetting.keepFor] so that the replanning of a video does not run them again, and read again
+// once the driver answered (the state a fresh profile shows comes from a reading made then, not from one made before
+// the driver was asked). A reading that failed (reg.exe refused or took too long, which a copy of the app just
+// extracted saw on a fresh profile) is [VendorAppSetting.unread]: never kept, never taken for off, read again. Each
+// reading is said at the info level with what reg.exe gave (the adapter's subkey, the XEN and VAL values of Super
+// Resolution) and its time, so that a log tells which bit follows the switch of the NVIDIA app.
 
 import 'dart:async';
 import 'dart:io';
@@ -23,8 +28,8 @@ import 'package:logging/logging.dart';
 
 final _log = Logger('NvidiaAppSetting');
 
-/// What the NVIDIA app shows of RTX Video Super Resolution
-enum VendorAppSetting { on, off, unknown }
+/// What the NVIDIA app shows of RTX Video Super Resolution; [unread] when the registry could not be read this time
+enum VendorAppSetting { on, off, unknown, unread }
 
 /// The PCI vendor id of NVIDIA
 const nvidiaVendorId = 0x10de;
@@ -34,6 +39,10 @@ const displayClassKey = r'HKLM\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-
 
 /// The registry value of the setting, see the top of this file
 const superResolutionValue = '_User_Global_XEN_SuperResolution';
+
+/// The other value the NVIDIA app writes for Super Resolution (4 with it on, on the owner's laptop): said in the log
+/// beside [superResolutionValue], never read as the switch (not verified)
+const superResolutionLevelValue = '_User_Global_VAL_SuperResolution';
 
 /// The vendor and device ids of the card of [key] (gpuKeyOf of video_picture.dart: "10de:28e0:driver:name"), null for
 /// a key without them
@@ -81,31 +90,69 @@ VendorAppSetting? superResolutionOf(Map<String, String> values, int device) {
   return value & 1 == 1 ? VendorAppSetting.on : VendorAppSetting.off;
 }
 
+/// What reg.exe gave for the card [device] in the [values] of its subkey [subkey], for the log: the subkey's last part
+/// and the two values of Super Resolution as reg.exe wrote them
+String superResolutionDetails(String subkey, Map<String, String> values) {
+  final name = subkey.split(r'\').last;
+  return 'adapter $name: XEN ${values[superResolutionValue] ?? 'missing'}, '
+      'VAL ${values[superResolutionLevelValue] ?? 'missing'}';
+}
+
 abstract final class NvidiaAppSetting {
   /// How long a reading is kept
   static const keepFor = Duration(seconds: 10);
 
-  /// What reads the registry for the card [device]: reg.exe by default, a fake in the tests
+  /// How long after a reading that failed the plan of a video reads again ([VendorAppSetting.unread])
+  static const retryAfter = Duration(seconds: 3);
+
+  /// How many readings that failed a video reads again after
+  static const retries = 3;
+
+  /// What reads the registry for the card [device]: reg.exe by default, a fake in the tests. A reader that throws gives
+  /// [VendorAppSetting.unread].
   @visibleForTesting
   static Future<VendorAppSetting> Function(int device) reader = _readRegistry;
 
-  static ({int device, DateTime at, VendorAppSetting setting})? _kept;
+  /// What the last reading of reg.exe found, for the info line (the tests' readers give none)
+  static String? _details;
 
-  /// RTX Video Super Resolution in the NVIDIA app for the NVIDIA card [device]
-  static Future<VendorAppSetting> superResolution(int device) async {
+  static ({int device, DateTime at, VendorAppSetting setting, Object? after})? _kept;
+
+  /// The clock of the readings, replaced by the tests
+  @visibleForTesting
+  static DateTime Function() clock = DateTime.now;
+
+  /// RTX Video Super Resolution in the NVIDIA app for the NVIDIA card [device]. [after] is the driver's answer known
+  /// when the plan asks (VideoPictureStore.probe, null before it): a reading kept from before another answer is not
+  /// used, the registry is read again.
+  static Future<VendorAppSetting> superResolution(int device, {Object? after}) async {
     final kept = _kept;
-    final now = DateTime.now();
-    if (kept != null && kept.device == device && now.difference(kept.at) < keepFor) {
+    final now = clock();
+    if (kept != null && kept.device == device && identical(kept.after, after) && now.difference(kept.at) < keepFor) {
       return kept.setting;
     }
+    final watch = Stopwatch()..start();
+    _details = null;
     VendorAppSetting setting;
+    String? failure;
     try {
       setting = await reader(device);
     } catch (error) {
-      _log.fine('The NVIDIA app setting could not be read: $error');
-      setting = VendorAppSetting.unknown;
+      failure = '$error';
+      setting = VendorAppSetting.unread;
     }
-    _kept = (device: device, at: now, setting: setting);
+    final details = _details;
+    _log.info(
+      'RTX Video Super Resolution in the NVIDIA app: ${setting.name} for the card '
+      '10de:${device.toRadixString(16).padLeft(4, '0')}${after == null ? ', before the driver answered' : ', the driver answered'}'
+      '${details == null ? '' : ' ($details)'}${failure == null ? '' : ' ($failure)'}, read in ${watch.elapsedMilliseconds} ms',
+    );
+    if (setting == VendorAppSetting.unread) {
+      // Read again at the next plan: a reading that failed is no state
+      _kept = null;
+    } else {
+      _kept = (device: device, at: now, setting: setting, after: after);
+    }
     return setting;
   }
 
@@ -121,15 +168,29 @@ abstract final class NvidiaAppSetting {
     if (!Platform.isWindows) {
       return VendorAppSetting.unknown;
     }
+    final subkeys = adapterSubkeys(await _query([displayClassKey]));
+    if (subkeys.isEmpty) {
+      // reg.exe refused the class key or gave nothing: a reading that failed, not a setting
+      throw StateError('reg.exe listed no display adapter');
+    }
     var found = VendorAppSetting.unknown;
-    for (final subkey in adapterSubkeys(await _query([displayClassKey]))) {
-      final setting = superResolutionOf(registryValues(await _query([subkey])), device);
+    final details = <String>[];
+    for (final subkey in subkeys) {
+      final values = registryValues(await _query([subkey]));
+      final setting = superResolutionOf(values, device);
+      if (setting != null) {
+        details.add(superResolutionDetails(subkey, values));
+        _details = details.join('; ');
+      }
       if (setting == VendorAppSetting.on) {
         return VendorAppSetting.on;
       }
       if (setting != null && found == VendorAppSetting.unknown) {
         found = setting;
       }
+    }
+    if (details.isEmpty) {
+      _details = 'no adapter of this card among ${subkeys.length}';
     }
     return found;
   }

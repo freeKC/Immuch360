@@ -366,20 +366,28 @@ class MediaKitVideoPlayerController with ChangeNotifier implements NativeVideoPl
       DriverUpscaler? offered;
       var known = true;
       var vendorAppReady = true;
+      var vendorAppRead = true;
       if (wantsDriver) {
         // Kept for this card (or answered this session), else not known yet: asked below
         final key = await DriverUpscalingProbe.cardKey();
         final answer = VideoPictureStore.probe.value;
-        if (answer != null && answer.key == key) {
+        final answered = answer != null && answer.key == key;
+        if (answered) {
           offered = answer.upscaler;
         } else {
           known = false;
         }
         // On by default with an NVIDIA card: only where the NVIDIA app shows RTX Video Super Resolution as on
-        // (nvidia_app_setting.dart); neither the filter nor the driver's question before that
+        // (nvidia_app_setting.dart); neither the filter nor the driver's question before that. Read again once the
+        // driver answered; a reading that failed is read again a few seconds later, and says nothing meanwhile
         final card = cardIdsOf(key);
         if (settings.driverUpscaling == null && card != null && card.vendor == nvidiaVendorId) {
-          vendorAppReady = await NvidiaAppSetting.superResolution(card.device) == VendorAppSetting.on;
+          final reading = await NvidiaAppSetting.superResolution(card.device, after: answered ? answer : null);
+          vendorAppReady = reading == VendorAppSetting.on;
+          vendorAppRead = reading != VendorAppSetting.unread;
+          if (!vendorAppRead) {
+            _readVendorAppAgain(generation);
+          }
         }
       }
       final size = engine.videoSize.value;
@@ -403,6 +411,7 @@ class MediaKitVideoPlayerController with ChangeNotifier implements NativeVideoPl
         headset: _pictureHeld,
         refused: _driverRefused,
         vendorAppReady: vendorAppReady,
+        vendorAppRead: vendorAppRead,
       );
       final plan = planPicture(inputs);
       // Nothing known for this card: the driver is asked of mpv in the background while the video plays as it is, and
@@ -449,6 +458,26 @@ class MediaKitVideoPlayerController with ChangeNotifier implements NativeVideoPl
       _log.warning('The picture of the video could not be set', error, stackTrace);
     }
   }
+
+  /// The NVIDIA app's setting could not be read for the video of [generation]: the picture planned again
+  /// [NvidiaAppSetting.retryAfter] later, [NvidiaAppSetting.retries] times at most per video
+  void _readVendorAppAgain(int generation) {
+    if (_vendorRetries.generation != generation) {
+      _vendorRetries = (generation: generation, count: 0);
+    }
+    if (_vendorRetries.count >= NvidiaAppSetting.retries || (_vendorRetryTimer?.isActive ?? false)) {
+      return;
+    }
+    _vendorRetries = (generation: generation, count: _vendorRetries.count + 1);
+    _vendorRetryTimer = Timer(NvidiaAppSetting.retryAfter, () {
+      if (!_disposed && generation == _generation) {
+        _schedulePicture();
+      }
+    });
+  }
+
+  ({int generation, int count}) _vendorRetries = (generation: -1, count: 0);
+  Timer? _vendorRetryTimer;
 
   Future<String?> _gammaOf(PictureEngine engine, int generation) async {
     final known = _gamma;
@@ -918,6 +947,7 @@ class MediaKitVideoPlayerController with ChangeNotifier implements NativeVideoPl
     _positionTimer?.cancel();
     _linkTimer?.cancel();
     _pictureTimer?.cancel();
+    _vendorRetryTimer?.cancel();
     if (_pictureListening) {
       VideoPictureStore.settings.removeListener(_schedulePicture);
       VideoPictureStore.probe.removeListener(_schedulePicture);
