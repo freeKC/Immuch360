@@ -28,11 +28,12 @@ void main() {
     Process.runSync('chmod', ['755', file.path]);
   }
 
-  /// [script] run by sh after package_limits.sh, the fake programs first on the PATH; not blocking, so that the
-  /// limit of the test stops a script that would wait for ever
+  /// [script] run by sh after package_limits.sh, under set -eu as check_appimage.sh and check_package.sh run it, the
+  /// fake programs first on the PATH; not blocking, so that the limit of the test stops a script that would wait for
+  /// ever
   Future<ProcessResult> run(String script) => Process.run(
     'sh',
-    ['-c', '. "$_limits"; $script'],
+    ['-c', 'set -eu; . "$_limits"; $script'],
     environment: {'PATH': '${p.join(root.path, 'bin')}:${Platform.environment['PATH']}'},
   );
 
@@ -44,7 +45,8 @@ void main() {
       );
       final watch = Stopwatch()..start();
       final result = await run(
-        'bounded "${p.join(root.path, 'install.log')}" 2 dnf install -y mpv-libs; echo "status \$?"',
+        'status=0; bounded "${p.join(root.path, 'install.log')}" 2 dnf install -y mpv-libs || status=\$?; '
+        'echo "status \$status"',
       );
       expect(watch.elapsed, lessThan(const Duration(seconds: 30)));
       expect(result.stdout, contains(' fedora-cisco-openh264 0% | 0.0 B/s'));
@@ -55,7 +57,8 @@ void main() {
     test('a manager that fails: its last lines and its status', () async {
       fake('zypper', 'echo "Problem: nothing provides libmpv2"; exit 4');
       final result = await run(
-        'bounded "${p.join(root.path, 'install.log')}" 60 zypper install libmpv2; echo "status \$?"',
+        'status=0; bounded "${p.join(root.path, 'install.log')}" 60 zypper install libmpv2 || status=\$?; '
+        'echo "status \$status"',
       );
       expect(result.stdout, contains('Problem: nothing provides libmpv2'));
       expect(result.stdout, contains('zypper failed (exit 4)'));
@@ -64,7 +67,9 @@ void main() {
 
     test('a manager that ends well says nothing', () async {
       fake('pacman', 'echo "installing mpv..."');
-      final result = await run('bounded "${p.join(root.path, 'install.log')}" 60 pacman -S mpv; echo "status \$?"');
+      final result = await run(
+        'status=0; bounded "${p.join(root.path, 'install.log')}" 60 pacman -S mpv || status=\$?; echo "status \$status"',
+      );
       expect(result.stdout, 'status 0\n');
       expect(File(p.join(root.path, 'install.log')).readAsStringSync(), 'installing mpv...\n');
     });
@@ -108,6 +113,18 @@ printf 'ii  libmpv2=0.35.1-4\nii  libpipewire-0.3-0=0.3.65-3\nun  libegl-mesa0=\
       );
       fake('rpm', 'for name in "\$@"; do [ "\$name" = -q ] || echo "package \$name is not installed"; done');
       expect((await run('stack_versions suse')).stdout, '  mpv, PipeWire and Mesa: none of them installed\n');
+    });
+
+    test('pacman with one of them missing: the others said, and the check goes on', () async {
+      // pacman -Q prints what it has, says the missing one on stderr and ends with status 1
+      fake('pacman', r'''
+echo "mpv 1:0.41.0-2"
+echo "error: package 'libpipewire' was not found" >&2
+echo "mesa 1:26.3.2-1"
+exit 1''');
+      final result = await run('stack_versions arch; echo "the check goes on"');
+      expect(result.stdout, '  mpv, PipeWire and Mesa: mpv 1:0.41.0-2 mesa 1:26.3.2-1\nthe check goes on\n');
+      expect(result.exitCode, 0);
     });
   });
 }

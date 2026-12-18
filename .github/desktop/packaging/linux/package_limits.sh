@@ -24,19 +24,20 @@ bounded() {
 
 # stack_versions FAMILY: one line, the versions of the libraries of mpv, PipeWire and Mesa installed here (FAMILY is
 # debian, fedora, suse or arch), so that each run has them on record for the day one container fails where another
-# passed
+# passed. The checks run under set -eu: pacman -Q fails when one of them is missing, and grep when none is
+# installed, so each query may fail without ending the check
 stack_versions() {
   case "$1" in
     debian)
       found=$(dpkg-query -W -f '${db:Status-Abbrev} ${Package}=${Version}\n' 'libmpv*' 'libpipewire-0.3-0*' \
-        libgl1-mesa-dri libegl-mesa0 'libgbm1' 'mesa-libgallium' 2>/dev/null | sed -n 's/^ii *//p')
+        libgl1-mesa-dri libegl-mesa0 'libgbm1' 'mesa-libgallium' 2>/dev/null | sed -n 's/^ii *//p') || true
       ;;
     fedora | suse)
       found=$(rpm -q mpv-libs libmpv2 pipewire-libs libpipewire-0_3-0 mesa-dri-drivers Mesa-dri mesa-libEGL \
-        Mesa-libEGL1 mesa-libgbm libgbm1 2>/dev/null | grep -v 'not installed')
+        Mesa-libEGL1 mesa-libgbm libgbm1 2>/dev/null | grep -v 'not installed') || true
       ;;
     arch)
-      found=$(pacman -Q mpv libpipewire mesa 2>/dev/null)
+      found=$(pacman -Q mpv libpipewire mesa 2>/dev/null) || true
       ;;
     *) found="" ;;
   esac
