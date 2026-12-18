@@ -111,6 +111,9 @@ void main() {
 
       final mac = _FakeMac()..mount(first, uuid: _uuid);
       final identity = mac.probe.identify(p.posix.join(first, 'X4'))!;
+      expect(identity.volumeKey, 'uuid-$_uuid');
+      // Mounted outside /Volumes: the earlier builds took it for the startup disk, a name it never takes again
+      expect(identity.former, isNull);
       expect(mac.probe.locate(identity.volumeKey, identity.pathInVolume), p.posix.join(first, 'X4'));
 
       mac

@@ -677,7 +677,9 @@ class MacVolumeProbe extends VolumeProbe {
       mountPoint: mount.mountPoint,
       pathInVolume: relative == '.' ? '/' : '/$relative',
       isNetwork: false,
-      former: byMountPath,
+      // The earlier builds named a volume by its mount point only under /Volumes; elsewhere they took it for the
+      // startup disk, whose roots must not pull this volume's folders under that name
+      former: byMountPath?.mountPoint == mount.mountPoint ? byMountPath : null,
     );
   }
 
