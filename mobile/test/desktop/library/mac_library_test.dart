@@ -48,7 +48,13 @@ void main() {
 
   /// Attaches [image] without showing it in the Finder; its mount point
   String attach(String image, {String? at}) {
-    final plist = run('hdiutil', ['attach', '-nobrowse', '-plist', if (at != null) ...['-mountpoint', at], image]);
+    final plist = run('hdiutil', [
+      'attach',
+      '-nobrowse',
+      '-plist',
+      if (at != null) ...['-mountpoint', at],
+      image,
+    ]);
     final mountPoint = plistValue(plist, 'mount-point');
     attached.add(mountPoint);
     return mountPoint;
