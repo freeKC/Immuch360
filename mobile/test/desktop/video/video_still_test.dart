@@ -1,8 +1,9 @@
 // The last frame of a flat video of a computer, kept while the 360° player opens its own (video_still.dart; the black
 // second of the Windows session of 1 Dec 2026): the video view on screen lends what it shows to the owner of its
-// player, the opener takes it before that player stops, a view that went is no longer asked, and a view without a
-// frame of a player gives nothing.
+// player, the opener takes it before that player stops, a view that went is no longer asked, a view without a frame
+// of a player gives nothing, and a grab that does not end in time gives nothing either.
 
+import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -39,6 +40,36 @@ void main() {
     stills.lend(owner, () async => throw StateError('the texture went'));
     expect(await stills.grab(owner), isNull, reason: 'a grab that fails is no picture, and no failure of the open');
     image.dispose();
+  });
+
+  // The opener awaits the grab before it stops the viewer's player: a picture readback that never ended on a driver
+  // would keep the 360° view from opening at all, where it opened after a black second before
+  testWidgets('a grab that does not end within 500 ms gives nothing, and the picture that comes later is disposed', (
+    tester,
+  ) async {
+    final stills = DesktopVideoStills();
+    final owner = Object();
+    final image = (await tester.runAsync(() => createTestImage(width: 16, height: 9, cache: false)))!;
+    final readback = Completer<ui.Image?>();
+    stills.lend(owner, () => readback.future);
+
+    var done = false;
+    ui.Image? grabbed;
+    unawaited(
+      stills.grab(owner).then((value) {
+        done = true;
+        grabbed = value;
+      }),
+    );
+    await tester.pump(const Duration(milliseconds: 499));
+    expect(done, isFalse, reason: 'the picture may still come');
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(done, isTrue, reason: 'the 360° view opens black, as before');
+    expect(grabbed, isNull);
+
+    readback.complete(image);
+    await tester.pump();
+    expect(image.debugDisposed, isTrue, reason: 'too late: never shown, never kept');
   });
 
   testWidgets('a repaint boundary as the window shows it, at its pixels', (tester) async {
