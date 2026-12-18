@@ -23,6 +23,7 @@ import 'package:http/http.dart' as http;
 import 'package:immich_mobile/constants/enums.dart';
 import 'package:immich_mobile/desktop/video/desktop_video_setup.dart';
 import 'package:immich_mobile/desktop/video/spherical_start.dart';
+import 'package:immich_mobile/desktop/video/video_still.dart';
 import 'package:immich_mobile/desktop/window/desktop_shortcuts.dart';
 import 'package:immich_mobile/desktop/window/desktop_trackpad_pinch.dart';
 import 'package:immich_mobile/desktop/window/full_screen.dart';
@@ -96,8 +97,8 @@ final _log = Logger('PanoramaViewer');
 /// until the user picks another layout or coverage. The coverage the user picked is remembered for the asset, see
 /// [SphericalVideoSession].
 ///
-/// On a computer the 360° player starts where the viewer's player was, from its start for a video that ended (see
-/// [SphericalStarts]).
+/// On a computer the 360° player starts where the viewer's player was, from its start for a video that ended, and
+/// shows the viewer's last frame until its own first frame (see [SphericalStarts] and [DesktopVideoStills]).
 ///
 /// A raw video of a 360° camera (see [rawMediaKindProvider]) goes with the rawProjection JSON of its plan (see
 /// [RawVideoResolver]): the tracks to decode, the other file of a split pair, and the calibration or the cube faces
@@ -204,6 +205,8 @@ Future<void> openPanoramaVideo(BuildContext context, WidgetRef ref, BaseAsset as
             chosenCoverage: coverageOverrides.get(asset),
           );
     session.start(asset: asset, coverage: view.coverage, coverageGuess: view.coverageGuess);
+    // On a computer, the frame the viewer shows, taken before its player stops (none on the phones)
+    final still = await DesktopVideoStills.instance.grab(player);
     // Stopped before the viewer goes to the background: it neither plays nor buffers behind the 360° player.
     // The viewer lifts this when the app resumes, which closing the player brings about on iOS as well: its full
     // screen presentation hides the Flutter view, and the app lifecycle follows.
@@ -218,6 +221,7 @@ Future<void> openPanoramaVideo(BuildContext context, WidgetRef ref, BaseAsset as
     }
     final url = plan?.url ?? source.url;
     SphericalStarts.instance.post(url, startAt);
+    SphericalStarts.instance.postStill(url, still);
     await openStabilizedSphericalVideo(
       api: api,
       session: session,
@@ -242,6 +246,7 @@ Future<void> openPanoramaVideo(BuildContext context, WidgetRef ref, BaseAsset as
     );
   } catch (error, stackTrace) {
     _log.severe('Cannot open the 360° video player for ${asset.name}', error, stackTrace);
+    SphericalStarts.instance.dropStill();
     session.cancel();
     // Nothing else would bring the viewer's player back
     await player.resumeAfterExternalPlayer();
@@ -338,7 +343,7 @@ Future<Future<StabilizationTable?>?> openStabilizedSphericalVideo({
 /// player brings about, and a failure to open gives it back right away. Returns whether the 360° player opened.
 ///
 /// On a computer the 360° player starts at [startAt], where the page's player was (see [SphericalStarts]); null for
-/// the beginning.
+/// the beginning. It shows the last frame of the page's player until its own first frame (see [DesktopVideoStills]).
 Future<bool> openSphericalVideoUrl(
   BuildContext context,
   WidgetRef ref, {
@@ -377,6 +382,8 @@ Future<bool> openSphericalVideoUrl(
   };
 
   try {
+    // On a computer, the frame the page shows, taken before its player stops (none on the phones)
+    SphericalStarts.instance.postStill(url, await DesktopVideoStills.instance.grab(player));
     await player?.suspendForExternalPlayer();
     await openStabilizedSphericalVideo(
       api: api,
@@ -403,6 +410,7 @@ Future<bool> openSphericalVideoUrl(
     return true;
   } catch (error, stackTrace) {
     _log.severe('Cannot open the 360° video player for $title', error, stackTrace);
+    SphericalStarts.instance.dropStill();
     session.cancel();
     await player?.resumeAfterExternalPlayer();
     return false;

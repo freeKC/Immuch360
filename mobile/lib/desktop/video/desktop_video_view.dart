@@ -11,6 +11,7 @@
 import 'dart:async';
 import 'dart:ffi';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -26,6 +27,7 @@ import 'package:immich_mobile/desktop/video/desktop_video_setup.dart';
 import 'package:immich_mobile/desktop/video/desktop_video_sources.dart';
 import 'package:immich_mobile/desktop/video/media_kit_controller_adapter.dart';
 import 'package:immich_mobile/desktop/video/player_pool.dart';
+import 'package:immich_mobile/desktop/video/video_still.dart';
 import 'package:immich_mobile/desktop/video/xr/headset_view.dart';
 import 'package:immich_mobile/desktop/video/xr/headset_view_service.dart';
 import 'package:immich_mobile/domain/models/ai_immersive/ai_components_manifest.dart';
@@ -52,7 +54,8 @@ class DesktopVideoView extends ConsumerStatefulWidget {
   final DesktopVideoSourceResolver? resolve;
 
   /// What the page tells the headset view of its video, null while the page's video is not the one on screen (a
-  /// neighbour of the viewer's pages)
+  /// neighbour of the viewer's pages). While given, the view also lends what it shows to the page's player
+  /// (video_still.dart), for the 360° player that takes the video over.
   final HeadsetFlatPage? headset;
 
   /// Whether this computer plays videos: libmpv was loaded at start (desktop_video_setup.dart)
@@ -67,6 +70,12 @@ class _DesktopVideoViewState extends ConsumerState<DesktopVideoView> {
 
   /// Whether this view has a player to show: libmpv loaded at start, or a pool given by a test
   late final bool _playable = desktopVideoAvailable || widget.pool != null;
+
+  /// What the view draws, kept as a picture by [_grabStill]
+  final _boundary = GlobalKey();
+
+  /// The player's owner the view lends its frames to (video_still.dart), null while it lends nothing
+  Object? _stillOwner;
 
   @override
   void initState() {
@@ -84,6 +93,7 @@ class _DesktopVideoViewState extends ConsumerState<DesktopVideoView> {
       if (mounted) {
         widget.onViewReady?.call(_controller);
         _syncHeadset();
+        _syncStill();
       }
     });
   }
@@ -94,7 +104,34 @@ class _DesktopVideoViewState extends ConsumerState<DesktopVideoView> {
     if ((oldWidget.headset == null) != (widget.headset == null) ||
         oldWidget.headset?.playerKey != widget.headset?.playerKey) {
       _syncHeadset();
+      _syncStill();
     }
+  }
+
+  /// Lends what the view shows to the owner of the page's player while the page gives its headset page (the video on
+  /// screen), so that the 360° player that takes the video over shows its last frame meanwhile
+  void _syncStill() {
+    final key = widget.headset?.playerKey;
+    final owner = key == null || !_playable ? null : ref.read(videoPlayerProvider(key).notifier);
+    if (identical(owner, _stillOwner)) {
+      return;
+    }
+    final lent = _stillOwner;
+    if (lent != null) {
+      DesktopVideoStills.instance.takeBack(lent, _grabStill);
+    }
+    _stillOwner = owner;
+    if (owner != null) {
+      DesktopVideoStills.instance.lend(owner, _grabStill);
+    }
+  }
+
+  /// The view as it shows now, at the window's pixels; null without the texture of a player
+  Future<ui.Image?> _grabStill() async {
+    if (!mounted || _controller.videoController.value == null) {
+      return null;
+    }
+    return grabRepaintBoundary(_boundary, pixelRatio: MediaQuery.devicePixelRatioOf(context));
   }
 
   static Future<String> _unavailable(VideoSource source) async =>
@@ -102,6 +139,11 @@ class _DesktopVideoViewState extends ConsumerState<DesktopVideoView> {
 
   @override
   void dispose() {
+    final lent = _stillOwner;
+    _stillOwner = null;
+    if (lent != null) {
+      DesktopVideoStills.instance.takeBack(lent, _grabStill);
+    }
     // Out of the headset first: renderer C's flat pass off before the player goes back to the pool
     final bound = _headset;
     _headset = null;
@@ -122,6 +164,7 @@ class _DesktopVideoViewState extends ConsumerState<DesktopVideoView> {
     // (video_picture.dart)
     final pixelRatio = MediaQuery.devicePixelRatioOf(context);
     return RepaintBoundary(
+      key: _boundary,
       child: LayoutBuilder(
         builder: (context, constraints) {
           _controller.setPictureView(

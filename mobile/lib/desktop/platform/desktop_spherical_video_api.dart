@@ -16,7 +16,8 @@ import 'package:immich_mobile/platform/spherical_video_api.g.dart';
 class DesktopSphericalVideoApi implements SphericalVideoApi {
   /// [navigator] gives the root navigator of the app (the router's), null when there is none yet; [stabilization]
   /// keeps what Flutter says of the stabilisation of each video until its player reads it; [starts] where the viewer
-  /// was when the user switched to the 360° view (spherical_start.dart); [route] the route of the player, the tests' own
+  /// was when the user switched to the 360° view and the frame it showed (spherical_start.dart); [route] the route of
+  /// the player, the tests' own
   DesktopSphericalVideoApi({
     this.navigator,
     DesktopStabilizationInbox? stabilization,
@@ -70,6 +71,7 @@ class DesktopSphericalVideoApi implements SphericalVideoApi {
             rawProjection: rawProjection,
             errorMessage: errorMessage,
             startAt: starts.take(url),
+            still: starts.takeStill(url),
           ),
         ),
       ),

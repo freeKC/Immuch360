@@ -28,6 +28,7 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -84,6 +85,7 @@ class SphericalPlayerArgs {
     this.rawProjection,
     this.errorMessage,
     this.startAt,
+    this.still,
   });
 
   /// A file:// URI of this computer, a path, a media bridge URL or a URL of the Immich server
@@ -104,6 +106,10 @@ class SphericalPlayerArgs {
   /// Where the video starts: where the viewer's player was when the user switched to the 360° view (spherical_start.dart),
   /// null for its beginning
   final Duration? startAt;
+
+  /// The last frame the viewer showed (video_still.dart), shown until the first frame of this player; the page disposes
+  /// it. Null when the viewer had none to give.
+  final ui.Image? still;
 }
 
 /// The source of the controller for [url]: a file of this computer for file:// URIs and paths, else a network URL
@@ -291,6 +297,21 @@ class DesktopSphericalPlayerPageState extends ConsumerState<DesktopSphericalPlay
   bool _usingFallback = false;
   bool _ready = false;
   bool _closed = false;
+
+  /// The viewer's last frame (SphericalPlayerArgs.still), over the player until its first frame: never the black of a
+  /// player that opens. Gone [stillAfterFirstFrame] after the first frame and at the close, hidden by an error.
+  ui.Image? _still;
+  Timer? _stillTimer;
+
+  /// How long the viewer's last frame stays once this player said its first frame is there: the frame mpv drew still
+  /// has to reach the window (renderer C's pass, then the next frame of Flutter)
+  static const stillAfterFirstFrame = Duration(milliseconds: 150);
+
+  /// From the open of the page: the times of the fine lines from the open to the first frame
+  final _openWatch = Stopwatch()..start();
+
+  /// Whether the pool gave this page a player already (its first open is said once)
+  bool _playerSeen = false;
   String? _error;
   int? _bufferingPercent;
   StreamSubscription<double>? _bufferingSubscription;
@@ -329,6 +350,10 @@ class DesktopSphericalPlayerPageState extends ConsumerState<DesktopSphericalPlay
   /// The stabilisation switch, for the tests
   @visibleForTesting
   StabilizationSwitch get stabilization => _stabilization;
+
+  /// The viewer's last frame shown over the player, for the tests
+  @visibleForTesting
+  ui.Image? get still => _still;
 
   SphericalPlayerDependencies get _deps => widget.dependencies;
 
@@ -398,6 +423,12 @@ class DesktopSphericalPlayerPageState extends ConsumerState<DesktopSphericalPlay
     _controller.buffering.addListener(_onBuffering);
     _controller.videoController.addListener(_onBuffering);
     _controller.onPlaybackEnded.addListener(_onStatus);
+    _still = widget.args.still;
+    final startAt = widget.args.startAt;
+    _log.fine(
+      'The 360° view opens${startAt == null ? '' : ' at ${startAt.inMilliseconds} ms'}, '
+      '${_still == null ? 'no flat frame to show meanwhile' : 'the flat frame shown until its first frame'}',
+    );
     _headsetPlayback = HeadsetControllerPlayback(_controller);
     _headsetTarget = _makeHeadsetTarget();
     _headsetService = ref.read(headsetViewServiceProvider);
@@ -579,6 +610,10 @@ class DesktopSphericalPlayerPageState extends ConsumerState<DesktopSphericalPlay
       // An open that was on its way when the page closed: nothing of this page goes on the player
       return;
     }
+    if (!_playerSeen) {
+      _playerSeen = true;
+      _log.fine('A player for the 360° view ${_openWatch.elapsedMilliseconds} ms after the open');
+    }
     final step = _step;
     if (step != null) {
       await _prepareRawStep(engine, step);
@@ -631,6 +666,7 @@ class DesktopSphericalPlayerPageState extends ConsumerState<DesktopSphericalPlay
       _showFlat(FlatReason.refused);
       return;
     }
+    _log.fine('Renderer C attached at ${attached.tier?.name} ${_openWatch.elapsedMilliseconds} ms after the open');
     if (first == null && rendering == null) {
       // Automatic, first open: the GPU's start tier until the first frame tells what kind of video this is, then the
       // tier the probe kept for that kind (_tierForThisVideo)
@@ -1423,12 +1459,36 @@ class DesktopSphericalPlayerPageState extends ConsumerState<DesktopSphericalPlay
     _ready = true;
     _firstFrameTimer?.cancel();
     _firstFrameTimer = null;
+    final rendering = _rendering;
+    _log.fine(
+      'The first frame of the 360° view ${_openWatch.elapsedMilliseconds} ms after the open, '
+      '${rendering == null ? 'renderer C not answered' : (rendering.isFlat ? 'flat (${rendering.flatReason?.name})' : 'renderer C at ${rendering.tier?.name}')}',
+    );
+    if (_still != null && _stillTimer == null) {
+      _stillTimer = Timer(stillAfterFirstFrame, () => _dropStill('its first frame'));
+    }
     // The 360° players of the phones start playing at once
     unawaited(_controller.play());
     unawaited(_tierForThisVideo());
     if (mounted) {
       setState(() {});
     }
+  }
+
+  /// The viewer's last frame gives way to this player's frames
+  void _dropStill(String why) {
+    _stillTimer?.cancel();
+    final still = _still;
+    if (still == null) {
+      return;
+    }
+    _still = null;
+    _log.fine('The flat frame gave way to the 360° view ${_openWatch.elapsedMilliseconds} ms after the open ($why)');
+    if (mounted) {
+      setState(() {});
+    }
+    // After the frame that no longer draws it
+    WidgetsBinding.instance.addPostFrameCallback((_) => still.dispose());
   }
 
   void _onStatus() {
@@ -1762,6 +1822,9 @@ class DesktopSphericalPlayerPageState extends ConsumerState<DesktopSphericalPlay
   void dispose() {
     _reportClosed();
     _stabilizationNoticeTimer?.cancel();
+    _stillTimer?.cancel();
+    _still?.dispose();
+    _still = null;
     unawaited(_stabilizationMessages?.cancel());
     _stabilizationInbox.forget(widget.args.url);
     _probe.stop();
@@ -1795,6 +1858,7 @@ class DesktopSphericalPlayerPageState extends ConsumerState<DesktopSphericalPlay
     final notice = _notice;
     final stabilizationNotice = _stabilizationNotice;
     final error = _error;
+    final still = _still;
     return PopScope(
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) {
@@ -1839,6 +1903,19 @@ class DesktopSphericalPlayerPageState extends ConsumerState<DesktopSphericalPlay
                       );
                     },
                   ),
+                  if (still != null && error == null)
+                    // Over the player, under the controls: what the viewer showed until this player's first frame
+                    IgnorePointer(
+                      child: ColoredBox(
+                        color: Colors.black,
+                        child: RawImage(
+                          key: const Key('spherical_still'),
+                          image: still,
+                          fit: BoxFit.contain,
+                          filterQuality: FilterQuality.medium,
+                        ),
+                      ),
+                    ),
                   if (error != null)
                     Center(
                       child: Text(error, style: const TextStyle(color: Colors.white, fontSize: 16)),
