@@ -206,6 +206,38 @@ void main() {
       expect(root.volumeKey, 'uuid-$_uuid');
       expect(library.holdsFolder(p.posix.join(card, 'Photos', '2024')), isTrue);
     });
+
+    test('a folder added by UUID keeps that name when its drive gets back the name of a root of that build', () {
+      final a = p.posix.join(dir.path, 'Volumes', 'A');
+      final b = p.posix.join(dir.path, 'Volumes', 'B');
+      for (final mountPoint in [a, b]) {
+        Directory(p.posix.join(mountPoint, 'x')).createSync(recursive: true);
+        Directory(p.posix.join(mountPoint, 'y', 'sub')).createSync(recursive: true);
+        Directory(p.posix.join(mountPoint, 'z')).createSync(recursive: true);
+      }
+      final library = open();
+      probe.mountPoint = a;
+      final old = library.addRoot(p.posix.join(a, 'x'));
+      expect(old.id, 'mnt-$a:/x');
+
+      // After the update the drive is renamed B, and a folder of it is added: no root carries that name, so its UUID
+      probe
+        ..byUuid = true
+        ..mountPoint = b;
+      final byUuid = library.addRoot(p.posix.join(b, 'y'));
+      expect(byUuid.id, 'uuid-$_uuid:/y');
+      final fileId = library.idOfPath(p.posix.join(b, 'y', 'f.jpg'));
+
+      // Renamed back to A, the name of the old root: the folder added by UUID is still that root, with the same ids
+      probe.mountPoint = a;
+      expect(library.holdsFolder(p.posix.join(a, 'y')), isTrue);
+      expect(library.idOfPath(p.posix.join(a, 'y', 'f.jpg')), fileId);
+      expect(library.addRoot(p.posix.join(a, 'y', 'sub')).id, byUuid.id);
+      expect(library.roots().map((root) => root.id), unorderedEquals([old.id, byUuid.id]));
+      // The old root and a new folder beside both still take the old name
+      expect(library.idOfPath(p.posix.join(a, 'x', 'f.jpg')), library.index.ids.file(old.id, 'f.jpg'));
+      expect(library.addRoot(p.posix.join(a, 'z')).id, 'mnt-$a:/z');
+    });
   });
 
   group('iCloud placeholders on macOS', () {
@@ -231,12 +263,12 @@ void main() {
   });
 }
 
-/// The drive at [mountPoint] by its mount point, as the builds before the volume UUID named it, then, once [byUuid],
-/// by its UUID with that former name, as MacVolumeProbe gives it
+/// The drive at [mountPoint] (which a rename changes) by its mount point, as the builds before the volume UUID named it,
+/// then, once [byUuid], by its UUID with that former name, as MacVolumeProbe gives it
 class _SwitchingProbe extends VolumeProbe {
   _SwitchingProbe(this.mountPoint);
 
-  final String mountPoint;
+  String mountPoint;
   var byUuid = false;
 
   @override
