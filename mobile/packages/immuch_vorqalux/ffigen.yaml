@@ -1,0 +1,30 @@
+# The Dart bindings of VORQALUX's C interface of reception, from the header of the pin; run again at each move of the
+# pin: flutter pub get && dart run ffigen --config ffigen.yaml (README.md). The asset id is
+# package:immuch_vorqalux/ + vorqaluxAssetName of lib/src/vorqalux_build.dart. Only the vqrx_ half: the library
+# built is the receiving one, which exports no vqtx_ function.
+ffi-native:
+  asset-id: 'package:immuch_vorqalux/vorqalux_rx'
+output: 'lib/src/bindings.g.dart'
+headers:
+  entry-points:
+    - 'third_party/vorqalux/crates/capi/include/vorqalux.h'
+  include-directives:
+    - '**/vorqalux.h'
+functions:
+  include:
+    - 'vqrx_.*'
+structs:
+  include:
+    - 'vqrx_.*'
+typedefs:
+  include:
+    - 'vq_status'
+    - 'vqrx_.*'
+macros:
+  include:
+    - 'VQ_.*'
+    - 'VQRX_.*'
+comments: false
+preamble: |
+  // VORQALUX's C interface of reception (crates/capi/include/vorqalux.h of the pin, ABI 3.0), written by ffigen from
+  // ffigen.yaml: never edited by hand. Copyright 2026 APROGSYS, Apache-2.0 (third_party/vorqalux/LICENSE and NOTICE).

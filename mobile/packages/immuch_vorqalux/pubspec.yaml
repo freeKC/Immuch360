@@ -1,0 +1,25 @@
+name: immuch_vorqalux
+description: The receiving core of the light transfer of Immuch360, VORQALUX's C library libvorqalux_rx built from its sources at a pinned tag and called through dart:ffi.
+publish_to: 'none'
+version: 1.0.0
+
+environment:
+  sdk: '>=3.12.0 <4.0.0'
+  flutter: '>=3.47.0'
+
+# A build hook package, as immuch_sbs_codec: hook/build.dart runs cargo inside VORQALUX's own workspace (the submodule
+# third_party/vorqalux) and builds the library only when the app's pubspec turns the light transfer on
+# (hooks: user_defines: immuch_vorqalux: light_link: true). No plugin platform: Flutter registers nothing, the plugin
+# lists of the phones do not change. The Android side (RxNative.kt of the pin, System.loadLibrary) is compiled by the
+# app's build.gradle under the same switch.
+dependencies:
+  code_assets: ^1.2.1
+  ffi: ^2.2.0
+  flutter:
+    sdk: flutter
+  hooks: ^2.2.0
+
+# ffigen writes lib/src/bindings.g.dart from the header of the pin (ffigen.yaml), at each move of the pin; the file is
+# committed, so a build never runs it
+dev_dependencies:
+  ffigen: ^21.0.0

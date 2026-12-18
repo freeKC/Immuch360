@@ -71,6 +71,7 @@ import 'package:immich_mobile/utils/splat_viewer_licenses.dart';
 import 'package:immich_mobile/utils/zstd_licenses.dart';
 import 'package:immich_mobile/wm_executor.dart';
 import 'package:immich_ui/immich_ui.dart';
+import 'package:immuch_vorqalux/immuch_vorqalux.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:logging/logging.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
@@ -208,6 +209,11 @@ Future<void> initApp() async {
   // Google Play In-App Review, Google Play's card to rate the app, in the phone flavour
   // (lib/utils/play_review_licenses.dart)
   LicenseRegistry.addLicense(playReviewLicenses);
+  // VORQALUX, the library of the light transfer, and the crates it links, in the builds that carry it only (the GitHub
+  // builds, IMMUCH360_LIGHT_LINK): elsewhere the compiler leaves the entry out (packages/immuch_vorqalux)
+  if (lightLinkBuilt) {
+    LicenseRegistry.addLicense(vorqaluxLicenseEntries);
+  }
 }
 
 class ImmichApp extends ConsumerStatefulWidget {

@@ -119,6 +119,10 @@ dependencies:
   # only
   immuch_sbs_codec:
     path: packages/immuch_sbs_codec
+  # The light transfer (VORQALUX): its receiving library built from the sources of a pinned tag (a git submodule) and
+  # called through dart:ffi. Its build hook builds nothing unless light_link is true under hooks: below
+  immuch_vorqalux:
+    path: packages/immuch_vorqalux
   # Immuch360 Desktop: the thumbhash decoder of the computers, pure Dart, used under lib/desktop/ only. The phones
   # decode thumbhashes in the native core (native/), whose buffer the computers could not free with malloc.free on
   # Windows (another heap)
@@ -285,6 +289,15 @@ flutter:
           weight: 500
         - asset: fonts/GoogleSansCode/GoogleSansCode-SemiBold.ttf
           weight: 600
+
+# The switch of the light transfer for the build hook of immuch_vorqalux, false here: the GitHub builds turn it on, with
+# the matching --dart-define=IMMUCH360_LIGHT_LINK=true, through .github/desktop/light_link_switch.py; the store builds
+# (Google Play, the Meta Horizon Store, the App Store) keep it off. See packages/immuch_vorqalux/README.md
+hooks:
+  user_defines:
+    immuch_vorqalux:
+      light_link: false
+
 flutter_launcher_icons:
   image_path_android: 'assets/immich-logo.png'
   adaptive_icon_background: '#ffffff'

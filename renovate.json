@@ -46,6 +46,16 @@
       "groupName": "ruby",
       "matchCurrentVersion": "< 3.4",
       "enabled": false
+    },
+    {
+      "description": "VORQALUX, a git submodule pinned on purpose (mobile/packages/immuch_vorqalux): its pin moves only in a lot of its own, with the interoperability test",
+      "matchFileNames": ["mobile/packages/immuch_vorqalux/**"],
+      "enabled": false
+    },
+    {
+      "description": "No automatic update of a git submodule",
+      "matchManagers": ["git-submodules"],
+      "enabled": false
     }
   ],
   "ignorePaths": [
