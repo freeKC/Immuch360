@@ -301,6 +301,12 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
   /// and the list scrolled back up to it. It has no size: no ring shows, and the keys still reach [_onTvKey].
   final _tvFocusHolder = FocusNode(debugLabel: 'Timeline level change', skipTraversal: true);
 
+  /// The remote control layout: the nodes of the chips All, Months and Years, which Left and Right from another item
+  /// never reach, see [_focusAcrossBesideLevelChips]
+  final _tvLevelChipNodes = [
+    for (final level in TimelineZoomLevel.values) FocusNode(debugLabel: 'Timeline ${level.name}'),
+  ];
+
   @override
   void initState() {
     super.initState();
@@ -483,7 +489,10 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
       return;
     }
     final focused = FocusManager.instance.primaryFocus;
-    final anchor = opened ?? _tvAnchorOf(focused);
+    // A key that comes while the holder still waits for the item of the level before: that month or year goes on to
+    // this level, else the wait ended and nothing took the focus again
+    final pending = focused == _tvFocusHolder ? _tvFocusRequest : null;
+    final anchor = opened ?? _tvAnchorOf(focused) ?? pending?.anchor;
     if (_shownLevel == TimelineZoomLevel.grid && focused is TimelineTileFocusNode) {
       _tvGridAssetIndex = focused.assetIndex;
     }
@@ -493,7 +502,9 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
     }
     _changeZoom(_zoomOf(to, ref.read(appConfigProvider).timeline.tilesPerRow), anchor: anchor);
     final generation = ++_tvFocusGeneration;
-    _tvFocusRequest = anchor == null ? null : (anchor: anchor, level: to, remember: opened == null);
+    _tvFocusRequest = anchor == null
+        ? null
+        : (anchor: anchor, level: to, remember: opened == null && (pending?.remember ?? true));
     if (anchor != null) {
       _tvFocusAfterFrame(generation, Stopwatch()..start(), 0);
     }
@@ -772,6 +783,9 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
     _fastScrollDebouncer.dispose();
     _heldArrowCooldown?.cancel();
     _tvFocusHolder.dispose();
+    for (final node in _tvLevelChipNodes) {
+      node.dispose();
+    }
     _zoomModifier.dispose();
     _overviewLoader?.dispose();
     _scrollController.dispose();
@@ -846,16 +860,42 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
   /// The arrows of a remote on the items of the grid, the TV only. Up from an item of the content goes to the nearest
   /// item above it that scrolls with the grid, the row above first: Flutter takes the item whose middle is the
   /// nearest, and the Back button of the pinned bar won over the chips or the row above once they had scrolled under
-  /// the bar. The bar comes when no item of the content is above. The other arrows as Flutter moves them.
+  /// the bar. The bar comes when no item of the content is above. Left and Right as Flutter moves them, the chips of
+  /// the levels left out unless the focus is on one of them ([_focusAcrossBesideLevelChips]). Down as Flutter moves it.
   late final _tvArrows = CallbackAction<DirectionalFocusIntent>(
     onInvoke: (intent) {
       final focused = FocusManager.instance.primaryFocus;
-      if (focused != null && (intent.direction != TraversalDirection.up || !_focusUpInGrid(focused))) {
-        focused.focusInDirection(intent.direction);
+      final direction = intent.direction;
+      if (focused == null || (direction == TraversalDirection.up && _focusUpInGrid(focused))) {
+        return null;
+      }
+      final across = direction == TraversalDirection.left || direction == TraversalDirection.right;
+      if (across && !_tvLevelChipNodes.contains(focused)) {
+        _focusAcrossBesideLevelChips(focused, direction);
+      } else {
+        focused.focusInDirection(direction);
       }
       return null;
     },
   );
+
+  /// Left or Right as Flutter moves it, as if the chips of the levels were not there. From the end of a short row
+  /// Flutter takes the nearest item anywhere on that side; under a bar with nothing at its right that was a chip at the
+  /// top of the list, and the list jumped there. With the chips left out the move is the one from before them: under
+  /// such a bar, Right there does nothing.
+  void _focusAcrossBesideLevelChips(FocusNode focused, TraversalDirection direction) {
+    final chips = _tvLevelChipNodes.where((node) => !node.skipTraversal).toList();
+    for (final chip in chips) {
+      chip.skipTraversal = true;
+    }
+    try {
+      focused.focusInDirection(direction);
+    } finally {
+      for (final chip in chips) {
+        chip.skipTraversal = false;
+      }
+    }
+  }
 
   bool _focusUpInGrid(FocusNode focused) {
     final context = focused.context;
@@ -1115,7 +1155,11 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
                                 slivers: [
                                   if (widget.topSliverWidget != null) widget.topSliverWidget!,
                                   SliverToBoxAdapter(
-                                    child: _TvLevelChips(level: level, onSelected: _tvZoomTo),
+                                    child: _TvLevelChips(
+                                      level: level,
+                                      focusNodes: _tvLevelChipNodes,
+                                      onSelected: _tvZoomTo,
+                                    ),
                                   ),
                                 ],
                               ),
@@ -1228,9 +1272,12 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
 /// the months and the years with a remote that has no channel keys. OK on a chip shows its level; the focus stays on
 /// the chip.
 class _TvLevelChips extends StatelessWidget {
-  const _TvLevelChips({required this.level, required this.onSelected});
+  const _TvLevelChips({required this.level, required this.focusNodes, required this.onSelected});
 
   final TimelineZoomLevel level;
+
+  /// One for each level, in the order of [TimelineZoomLevel.values]
+  final List<FocusNode> focusNodes;
   final ValueChanged<TimelineZoomLevel> onSelected;
 
   @override
@@ -1251,6 +1298,7 @@ class _TvLevelChips extends StatelessWidget {
             for (final shown in TimelineZoomLevel.values)
               ChoiceChip(
                 key: ValueKey('timeline_tv_level_${shown.name}'),
+                focusNode: focusNodes[shown.index],
                 label: Text(label(shown)),
                 selected: shown == level,
                 onSelected: (_) => onSelected(shown),
