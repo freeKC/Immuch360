@@ -1,5 +1,5 @@
 // The splat viewer of the Android phones and tablets (lot SV6): SplatViewerActivity opened and closed through pigeon,
-// how it closed told back.
+// how it closed told back; the same activity with its light purpose for the page of a sending by light (lot VQ1).
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -13,7 +13,16 @@ class _Api extends SplatViewerApi {
   final bool fails;
   final int major;
   final opened = <(String, String, int)>[];
+  final light = <(String, String, int, bool)>[];
   int closes = 0;
+
+  @override
+  Future<void> openLight(String pageUrl, String title, int viewing, bool raiseBrightness) async {
+    if (fails) {
+      throw Exception('no activity');
+    }
+    light.add((pageUrl, title, viewing, raiseBrightness));
+  }
 
   @override
   Future<void> open(String pageUrl, String title, int viewing) async {
@@ -32,6 +41,31 @@ class _Api extends SplatViewerApi {
 
 void main() {
   final page = Uri.parse('http://127.0.0.1:41000/token/0123456789abcdef0123456789abcdef/index.html');
+
+  group('the page of a sending by light', () {
+    test('the activity with its light purpose and the brightness switch; how it closed ends it', () async {
+      final api = _Api();
+      final host = PigeonSplatViewerHost(api: api, listen: false);
+      var ended = host.openLight(page, title: 'Send by light', raiseBrightness: false);
+      await pumpEventQueue();
+      expect(api.light, [(page.toString(), 'Send by light', 1, false)]);
+      expect(api.opened, isEmpty, reason: 'not the splat viewer');
+      host.onActivityClosed('user', 1);
+      expect(await ended, SplatHostClosed.user);
+
+      ended = host.openLight(page, title: 'Send by light', raiseBrightness: true);
+      await pumpEventQueue();
+      host.onActivityClosed('noWebView', 2);
+      expect(await ended, SplatHostClosed.noWebView, reason: 'a WebView older than 97');
+      expect(api.light.last.$4, isTrue);
+    });
+
+    test('an activity that does not open ends the sending as an error; nothing to read of the scale', () async {
+      final host = PigeonSplatViewerHost(api: _Api(fails: true), listen: false);
+      expect(await host.openLight(page, title: 'Send by light', raiseBrightness: true), SplatHostClosed.error);
+      expect(await host.displayScale(), isNull);
+    });
+  });
 
   test('opens the activity on the page with the name of the file and the number of the viewing', () async {
     final api = _Api();

@@ -1,7 +1,8 @@
 // How a computer opens the files given to the program (lib/desktop/files/open_files.dart): the command line, the
 // files of later starts and of drops coming on the channel of the runner, a batch at a time (the files that come
 // together make one), kept until a session is open; one file in the viewer, a 360° one in its 360° view at once;
-// several files or a folder on a page of their own.
+// several files or a folder on a page of their own; one settings file (.json) to the restore page, a session or not
+// (lot VQ1).
 
 import 'dart:async';
 import 'dart:io';
@@ -150,8 +151,15 @@ final _handlerProvider = Provider<DesktopOpenFilesHandler>(
     whenAppShown: (_) async {},
     nextFrame: () async {},
     folderCheck: _checkFolder,
+    openSettingsFile: (router, path, {required hasSession}) async {
+      _settingsOpened.add((path, hasSession));
+      return true;
+    },
   ),
 );
+
+// The settings files the handler sent to the restore page, with whether a session was open
+final _settingsOpened = <(String, bool)>[];
 
 // The folder checks the handlers wait for, until the file system answers them
 final _folderChecks = <Future<bool>>{};
@@ -363,6 +371,7 @@ void main() {
       DesktopOpenRequests.together = Duration.zero;
       directory = Directory.systemTemp.createTempSync('open_files_handler_');
       _readable = {};
+      _settingsOpened.clear();
       OpenedFiles.clear();
       router = _MockAppRouter();
       timelines = _MockTimelineFactory();
@@ -401,6 +410,30 @@ void main() {
       _readable[path] = _opened(path, is360: is360, raw: raw);
       return path;
     }
+
+    test('a settings file given alone goes to the restore page at once, a session or not (lot VQ1)', () async {
+      final settings = p.join(directory.path, 'immuch360-settings-2026-12-17.json');
+      File(settings).writeAsStringSync('{"format":"immuch360-settings"}');
+      DesktopOpenRequests.add([settings]);
+      await settle();
+      expect(_settingsOpened, [(settings, false)], reason: 'not kept for a session: restoring is how one starts');
+      verifyNever(() => router.replaceAll(any()));
+
+      auth.setAuthenticated(true);
+      DesktopOpenRequests.add([settings.toUpperCase().replaceFirst(directory.path.toUpperCase(), directory.path)]);
+      await settle();
+      expect(_settingsOpened.last.$2, isTrue);
+    });
+
+    test('a .json among other files is no settings file to restore: the page of opened files', () async {
+      auth.setAuthenticated(true);
+      final settings = p.join(directory.path, 'notes.json');
+      File(settings).writeAsStringSync('{}');
+      DesktopOpenRequests.add([settings, file('a.jpg')]);
+      await settle();
+      expect(_settingsOpened, isEmpty);
+      verify(() => router.replaceAll(any())).called(1);
+    });
 
     List<String> routesOf(List<dynamic> captured) => [
       for (final route in captured.single as List<PageRouteInfo<dynamic>>) route.routeName,

@@ -2,7 +2,8 @@
 // line; each entry takes its own path (Copy to the copier, Save to a folder through the folder dialog, the share
 // window of the system with the files kept, the share link, the quality); a failure of the share window shown with the
 // reason of the system and logged without any folder or URL, a window closed without a choice and a cancel silent; and
-// the files fetched for the window kept in the folder of the copies while it is open, then an hour after it let them go.
+// the files fetched for the window kept in the folder of the copies while it is open, then an hour after it let them go;
+// and Send by light (lot VQ1) where the build carries it, greyed for a selection of several.
 
 import 'dart:async';
 import 'dart:io';
@@ -18,9 +19,14 @@ import 'package:immich_mobile/desktop/files/file_pickers.dart';
 import 'package:immich_mobile/desktop/share/desktop_share.dart';
 import 'package:immich_mobile/desktop/share/system_share_sheet.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
+import 'package:immich_mobile/domain/services/light_send/light_send_service.dart';
+import 'package:immich_mobile/domain/services/light_send/light_send_store.dart';
+import 'package:immich_mobile/domain/services/media_bridge.service.dart';
+import 'package:immich_mobile/domain/services/splat_viewer_host.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/infrastructure/repositories/storage.repository.dart';
 import 'package:immich_mobile/platform/native_sync_api.g.dart';
+import 'package:immich_mobile/presentation/widgets/light_send/light_send_flow.dart';
 import 'package:immich_mobile/repositories/asset_media.repository.dart';
 import 'package:immich_ui/immich_ui.dart' show scaffoldMessengerKey;
 import 'package:logging/logging.dart';
@@ -86,6 +92,36 @@ class _Sheet implements SystemShareSheet {
   }
 }
 
+class _LightHost implements LightSendHost {
+  @override
+  Future<SplatHostClosed> openLight(Uri pageUrl, {required String title, required bool raiseBrightness}) async =>
+      SplatHostClosed.user;
+
+  @override
+  Future<void> close() async {}
+
+  @override
+  Future<Map<Object?, Object?>?> displayScale() async => null;
+}
+
+/// Send by light, recorded rather than run (light_send_flow_test.dart runs it)
+class _Light extends LightSendFlow {
+  _Light(AssetMediaRepository media)
+    : super(
+        media: media,
+        service: LightSendService(bridge: LocalMediaBridge(), host: _LightHost(), loadPage: () async => {}),
+        host: _LightHost(),
+        store: LightSendStore(() async => File('unused')),
+        computer: true,
+      );
+
+  final sent = <(BaseAsset, ShareAssetType)>[];
+
+  @override
+  Future<void> send(BuildContext context, BaseAsset asset, {ShareAssetType fileType = ShareAssetType.original}) async =>
+      sent.add((asset, fileType));
+}
+
 class _Pickers implements FilePickers {
   String? folderAnswer;
 
@@ -141,13 +177,15 @@ void main() {
     }
   });
 
-  DesktopShareServices services({SystemShareSheet? withSheet, bool noSheet = false}) => DesktopShareServices(
-    copier: copier,
-    storage: _Storage(),
-    media: media,
-    sheet: noSheet ? null : (withSheet ?? sheet),
-    clipboardRoot: () async => root,
-  );
+  DesktopShareServices services({SystemShareSheet? withSheet, bool noSheet = false, LightSendFlow? light}) =>
+      DesktopShareServices(
+        copier: copier,
+        storage: _Storage(),
+        media: media,
+        sheet: noSheet ? null : (withSheet ?? sheet),
+        clipboardRoot: () async => root,
+        light: light,
+      );
 
   /// A file fetched from the server into a folder of its own, as the downloads of a share are
   ShareFetchedFile fetchedFile(String name) {
@@ -208,10 +246,11 @@ void main() {
     Future<void> Function()? shareLink,
     SystemShareSheet? withSheet,
     bool noSheet = false,
+    LightSendFlow? light,
   }) {
     final opening = openDesktopShareMenu(
       context,
-      services(withSheet: withSheet, noSheet: noSheet),
+      services(withSheet: withSheet, noSheet: noSheet, light: light),
       assets ?? [photo],
       fileType: fileType,
       shareLink: shareLink,
@@ -245,6 +284,32 @@ void main() {
         DesktopShareWay.copy,
         DesktopShareWay.saveToFolder,
       ]);
+    });
+
+    test('Send by light after the share window, on the three systems, where the build carries it', () {
+      for (final platform in [TargetPlatform.windows, TargetPlatform.macOS]) {
+        expect(
+          desktopShareWays(platform: platform, systemSheet: true, shareLink: true, quality: true, sendByLight: true),
+          [
+            DesktopShareWay.copy,
+            DesktopShareWay.saveToFolder,
+            DesktopShareWay.systemSheet,
+            DesktopShareWay.sendByLight,
+            DesktopShareWay.shareLink,
+            DesktopShareWay.quality,
+          ],
+        );
+      }
+      expect(
+        desktopShareWays(
+          platform: TargetPlatform.linux,
+          systemSheet: false,
+          shareLink: false,
+          quality: false,
+          sendByLight: true,
+        ),
+        [DesktopShareWay.copy, DesktopShareWay.saveToFolder, DesktopShareWay.sendByLight],
+      );
     });
   });
 
@@ -541,6 +606,56 @@ void main() {
       await settle(tester);
       expect(media.fileTypes, [ShareAssetType.preview]);
       expect(File(p.join(target.path, 'IMG_0042-preview.jpg')).existsSync(), isTrue);
+      debugDefaultTargetPlatformOverride = null;
+    });
+  });
+
+  group('Send by light (lot VQ1)', () {
+    testWidgets('not in the menu of a build without it', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      final context = await pumpPage(tester);
+      final done = openMenu(tester, context);
+      await settle(tester);
+      expect(entry(DesktopShareWay.sendByLight), findsNothing);
+      await tester.tapAt(Offset.zero);
+      await settle(tester);
+      await done();
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    testWidgets('one photo: named with its line, and it sends that photo at the quality of the menu', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      final light = _Light(media);
+      final context = await pumpPage(tester);
+      final t = StaticTranslations.instance;
+      final done = openMenu(tester, context, light: light, fileType: ShareAssetType.preview);
+      await settle(tester);
+      expect(find.text(t.light_send_title), findsOneWidget);
+      expect(find.text(t.light_send_line), findsOneWidget);
+      await tester.tap(entry(DesktopShareWay.sendByLight));
+      await settle(tester);
+      await done();
+      expect(light.sent, [(photo, ShareAssetType.preview)]);
+      expect(media.fileTypes, isEmpty, reason: 'the flow fetches the file itself');
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    testWidgets('a selection of several: greyed, its line says one at a time', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      final light = _Light(media);
+      final context = await pumpPage(tester);
+      final t = StaticTranslations.instance;
+      final done = openMenu(tester, context, light: light, assets: [photo, video]);
+      await settle(tester);
+      expect(find.text(t.light_send_one_at_a_time), findsOneWidget);
+      final item = tester.widget<PopupMenuItem<DesktopShareWay>>(entry(DesktopShareWay.sendByLight));
+      expect(item.enabled, isFalse);
+      await tester.tap(entry(DesktopShareWay.sendByLight), warnIfMissed: false);
+      await settle(tester);
+      expect(light.sent, isEmpty);
+      await tester.tapAt(Offset.zero);
+      await settle(tester);
+      await done();
       debugDefaultTargetPlatformOverride = null;
     });
   });

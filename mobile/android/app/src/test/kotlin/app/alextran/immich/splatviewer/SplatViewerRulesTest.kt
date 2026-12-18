@@ -32,4 +32,14 @@ class SplatViewerRulesTest {
     assertTrue(SplatViewerRules.canShow(91))
     assertFalse(SplatViewerRules.canShow(0))
   }
+
+  @Test
+  fun `the page of a sending by light needs Android System WebView 97, the splat viewer keeps 91`() {
+    assertFalse(SplatViewerRules.canShow(96, SplatViewerRules.PURPOSE_LIGHT))
+    assertTrue(SplatViewerRules.canShow(97, SplatViewerRules.PURPOSE_LIGHT))
+    assertFalse(SplatViewerRules.canShow(0, SplatViewerRules.PURPOSE_LIGHT))
+    assertTrue(SplatViewerRules.canShow(91, "splat"))
+    assertTrue(SplatViewerRules.canShow(96, ""))
+    assertFalse(SplatViewerRules.canShow(90, "splat"))
+  }
 }

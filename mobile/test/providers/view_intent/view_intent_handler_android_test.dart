@@ -13,6 +13,7 @@ import 'package:immich_mobile/platform/view_intent_api.g.dart';
 import 'package:immich_mobile/providers/auth.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/asset.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/local_session.provider.dart';
+import 'package:immich_mobile/providers/settings_file/settings_file_open.dart';
 import 'package:immich_mobile/providers/view_intent/view_intent_handler_android.dart';
 import 'package:immich_mobile/providers/view_intent/view_intent_pending.provider.dart';
 import 'package:immich_mobile/routing/router.dart';
@@ -98,6 +99,7 @@ void main() {
   late ViewIntentPayload payload;
   late LocalAsset deepLinkAsset;
   late TimelineService deepLinkTimelineService;
+  final settingsOpened = <(String, bool)>[];
 
   setUpAll(() {
     registerFallbackValue(FakePageRouteInfo());
@@ -129,8 +131,13 @@ void main() {
         }),
         assetServiceProvider.overrideWithValue(FakeAssetService()),
         localSessionProvider.overrideWith(FakeLocalSessionNotifier.new),
+        settingsFileOpenerProvider.overrideWithValue((router, path, {required hasSession}) async {
+          settingsOpened.add((path, hasSession));
+          return true;
+        }),
       ],
     );
+    settingsOpened.clear();
 
     authNotifier = container.read(authProvider.notifier) as TestAuthNotifier;
     handler = container.read(_handlerProvider);
@@ -139,6 +146,20 @@ void main() {
       await deepLinkTimelineService.dispose();
       container.dispose();
     });
+  });
+
+  test('a settings file opened with the app goes to the restore page, never deferred nor resolved (lot VQ1)', () async {
+    final settings = ViewIntentPayload(path: '/cache/view_intent_1.json', mimeType: 'application/json');
+    authNotifier.setAuthenticated(false);
+    await handler.handle(settings);
+    expect(settingsOpened, [('/cache/view_intent_1.json', false)]);
+    expect(container.read(viewIntentPendingProvider), isNull);
+    verifyNever(() => resolver.resolve(any()));
+
+    authNotifier.setAuthenticated(true);
+    await handler.handle(settings);
+    expect(settingsOpened.last, ('/cache/view_intent_1.json', true));
+    verifyNever(() => router.replaceAll(any()));
   });
 
   test('handle defers unauthenticated attachment', () async {

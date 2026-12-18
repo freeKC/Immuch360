@@ -102,6 +102,14 @@ void main() {
     }
   });
 
+  test('"Send by light" in the menu of the viewer on the phones only: the computers have it in Share (lot VQ1)', () {
+    for (final platform in TargetPlatform.values) {
+      debugDefaultTargetPlatformOverride = platform;
+      final phone = !_desktops.contains(platform);
+      expect(ActionButtonType.sendByLight.shouldShow(_viewerContext(_remote)), phone, reason: platform.name);
+    }
+  });
+
   test('"Make 3D (AI)" is on the computers only: the menu of the viewer, its button, the selection sheets', () {
     for (final platform in TargetPlatform.values) {
       debugDefaultTargetPlatformOverride = platform;

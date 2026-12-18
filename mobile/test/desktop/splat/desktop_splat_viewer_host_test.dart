@@ -1,5 +1,7 @@
 // The window of the splat viewer on the computers (lot SV2): made at the app's place with its WebView2 folder, kept to
-// the folder of its session, closed by the user, by the app or by a process that died, one at a time.
+// the folder of its session, closed by the user, by the app or by a process that died, one at a time. The same host
+// shows the page of a sending by light (lot VQ1): maximized over the app, without the high performance graphics card,
+// one window at a time with the splat viewer, and the display scale read through the plugin.
 import 'dart:async';
 import 'dart:io';
 
@@ -56,9 +58,16 @@ void main() {
 
   tearDown(() => support.deleteSync(recursive: true));
 
-  DesktopSplatViewerHost host({bool available = true, bool fails = false, Exception? error}) => DesktopSplatViewerHost(
+  DesktopSplatViewerHost host({
+    bool available = true,
+    bool fails = false,
+    Exception? error,
+    bool maximized = true,
+    Future<Map<Object?, Object?>?> Function()? displayScale,
+  }) => DesktopSplatViewerHost(
     isAvailable: () async => available,
-    place: () async => (x: 10, y: 20, width: 1600, height: 900, maximized: true),
+    displayScale: displayScale,
+    place: () async => (x: 10, y: 20, width: 1600, height: 900, maximized: maximized),
     supportFolder: () async => support,
     createWindow:
         ({
@@ -92,6 +101,57 @@ void main() {
     expect(made.single['folder'], startsWith(support.path));
     expect(windows.single.launched, page.toString());
     expect(viewer.isOpen, isTrue);
+  });
+
+  test('a splat over an app that is not maximized keeps the place of the app', () async {
+    final viewer = host(maximized: false);
+    unawaited(viewer.open(page, title: 'cactus.spz'));
+    await pumpEventQueue();
+    expect(made.single['place'], (x: 10, y: 20, width: 1600, height: 900, maximized: false));
+  });
+
+  group('the page of a sending by light', () {
+    test('maximized over the app, without the high performance graphics card, kept to its session', () async {
+      final viewer = host(maximized: false);
+      final closed = viewer.openLight(page, title: 'Send by light', raiseBrightness: true);
+      await pumpEventQueue();
+      expect(made.single['title'], 'Send by light');
+      expect(made.single['place'], (x: 10, y: 20, width: 1600, height: 900, maximized: true));
+      expect(made.single['arguments'], '');
+      expect(made.single['folder'], '${support.path}${Platform.pathSeparator}WebView2');
+      expect(windows.single.launched, page.toString());
+      expect(windows.single.allow!('${page.resolve('vorqalux-sender.wasm')}'), isTrue);
+      expect(windows.single.allow!('https://vorqalux.com/'), isFalse);
+      windows.single.closeByUser();
+      expect(await closed, SplatHostClosed.user);
+      expect(viewer.isOpen, isFalse);
+    });
+
+    test('one window at a time: a splat viewer open is closed first, and the other way round', () async {
+      final viewer = host();
+      final splat = viewer.open(page, title: 'cactus.spz');
+      await pumpEventQueue();
+      final light = viewer.openLight(page, title: 'Send by light', raiseBrightness: true);
+      await pumpEventQueue();
+      expect(await splat, SplatHostClosed.user);
+      expect(windows.first.closes, 1);
+      unawaited(viewer.open(page, title: 'cactus.spz'));
+      await pumpEventQueue();
+      expect(await light, SplatHostClosed.user);
+      expect(windows[1].closes, 1);
+    });
+
+    test('no web view: said as such', () async {
+      expect(
+        await host(available: false).openLight(page, title: 'Send by light', raiseBrightness: true),
+        SplatHostClosed.noWebView,
+      );
+    });
+
+    test('the display scale as the plugin reads it; null when it cannot', () async {
+      expect(await host(displayScale: () async => {'system': 'windows'}).displayScale(), {'system': 'windows'});
+      expect(await host(displayScale: () async => throw MissingPluginException()).displayScale(), isNull);
+    });
   });
 
   test('one WebView2 folder per set of browser arguments, in the support folder of the app', () async {

@@ -1,0 +1,349 @@
+// Send by light from the viewer (lot VQ1, plan of 17 December 2026, section 3.1, D6, D7, D11, D14, D19): the file
+// fetched as Share fetches it, the long warning the first time on this device only, the sheet (the file and its
+// estimate, the receiving app and its Play page, anyone who films can receive, the warning every time, reduced motion,
+// the display scale hint and "Send anyway", the brightness, the 32 MB gate and the smaller copy of a photo), then the
+// page with the file and the bar's texts, the files let go, and what is said at the end.
+
+import 'dart:async';
+import 'dart:io';
+
+import 'package:auto_route/auto_route.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:immich_mobile/constants/enums.dart';
+import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
+import 'package:immich_mobile/domain/services/light_send/light_send_rules.dart';
+import 'package:immich_mobile/domain/services/light_send/light_send_service.dart';
+import 'package:immich_mobile/domain/services/light_send/light_send_session.dart';
+import 'package:immich_mobile/domain/services/light_send/light_send_store.dart';
+import 'package:immich_mobile/domain/services/media_bridge.service.dart';
+import 'package:immich_mobile/domain/services/splat_viewer_host.dart';
+import 'package:immich_mobile/generated/translations.g.dart';
+import 'package:immich_mobile/infrastructure/repositories/storage.repository.dart';
+import 'package:immich_mobile/infrastructure/splat/pigeon_splat_viewer_host.dart';
+import 'package:immich_mobile/platform/native_sync_api.g.dart';
+import 'package:immich_mobile/presentation/widgets/light_send/light_send_flow.dart';
+import 'package:immich_mobile/presentation/widgets/light_send/light_send_sheet.dart';
+import 'package:immich_mobile/repositories/asset_media.repository.dart';
+import 'package:immich_ui/immich_ui.dart' show scaffoldMessengerKey;
+import 'package:mocktail/mocktail.dart';
+import 'package:path/path.dart' as p;
+
+import '../desktop/selection/selection_test_app.dart';
+import '../test_utils.dart';
+
+class _NativeSyncApi extends Mock implements NativeSyncApi {}
+
+class _Storage extends Mock implements StorageRepository {}
+
+/// The fetch of Share, answered by the test with a file of the size it asks
+class _Media extends AssetMediaRepository {
+  _Media(this.folder) : super(_NativeSyncApi(), _Storage());
+
+  final Directory folder;
+  final sizes = <ShareAssetType, int>{ShareAssetType.original: 5000000, ShareAssetType.preview: 400000};
+  final fetched = <ShareAssetType>[];
+  final released = <List<ShareFetchedFile>>[];
+
+  @override
+  Future<List<ShareFetchedFile>?> fetchShareFiles(
+    List<BaseAsset> assets, {
+    ShareAssetType fileType = ShareAssetType.original,
+    Completer<void>? cancelCompleter,
+    void Function(double progress)? onAssetDownloadProgress,
+    bool Function()? mounted,
+  }) async {
+    fetched.add(fileType);
+    final download = Directory(p.join(folder.path, 'download-${fetched.length}'))..createSync();
+    final file = File(p.join(download.path, assets.single.name))..writeAsBytesSync(List.filled(sizes[fileType]!, 1));
+    return [(file: file, temporary: download)];
+  }
+
+  @override
+  Future<void> releaseShareFiles(List<ShareFetchedFile> files) async => released.add(files);
+}
+
+class _Host implements LightSendHost {
+  Map<Object?, Object?>? scale;
+
+  @override
+  Future<SplatHostClosed> openLight(Uri pageUrl, {required String title, required bool raiseBrightness}) async =>
+      SplatHostClosed.user;
+
+  @override
+  Future<void> close() async {}
+
+  @override
+  Future<Map<Object?, Object?>?> displayScale() async => scale;
+}
+
+class _OldWebView extends PigeonSplatViewerHost {
+  _OldWebView() : super(listen: false);
+
+  @override
+  Future<int> webViewMajorVersion() async => 96;
+}
+
+/// The sendings, recorded rather than shown
+class _Service extends LightSendService {
+  _Service(LightSendHost host) : super(bridge: LocalMediaBridge(), host: host, loadPage: () async => {});
+
+  final sent =
+      <({File source, String name, int bytes, String lang, Map<String, String> texts, bool bright, bool existed})>[];
+  LightSendOutcome outcome = const LightSendOutcome(LightSendEnd.closed, sent: Duration(seconds: 130));
+
+  @override
+  Future<LightSendOutcome> send({
+    required File source,
+    required String name,
+    required int bytes,
+    required String lang,
+    required Map<String, String> texts,
+    required String title,
+    bool raiseBrightness = true,
+    void Function(LightSendEvent event)? onEvent,
+  }) async {
+    // The file is let go only after the page closed
+    final existed = source.existsSync();
+    sent.add((
+      source: source,
+      name: name,
+      bytes: bytes,
+      lang: lang,
+      texts: texts,
+      bright: raiseBrightness,
+      existed: existed,
+    ));
+    return outcome;
+  }
+}
+
+void main() {
+  late Directory temp;
+  late _Media media;
+  late _Host host;
+  late _Service service;
+  late LightSendStore store;
+  final t = StaticTranslations.instance;
+  final photo = TestUtils.createRemoteAsset(id: 'remote-1').copyWith(name: 'IMG_0042.jpg');
+  final video = TestUtils.createRemoteAsset(id: 'remote-2').copyWith(name: 'IMG_0043.mp4', type: AssetType.video);
+
+  setUp(() {
+    temp = Directory.systemTemp.createTempSync('light-send-flow-test');
+    media = _Media(temp);
+    host = _Host();
+    service = _Service(host);
+    store = LightSendStore(() async => File(p.join(temp.path, 'support', 'light_send.json')));
+  });
+
+  tearDown(() {
+    if (temp.existsSync()) {
+      temp.deleteSync(recursive: true);
+    }
+  });
+
+  LightSendFlow flow({bool computer = true, LightSendHost? withHost}) =>
+      LightSendFlow(media: media, service: service, host: withHost ?? host, store: store, computer: computer);
+
+  Future<BuildContext> pumpPage(WidgetTester tester, {bool reducedMotion = false}) async {
+    final router = RootStackRouter.build(
+      routes: [
+        AutoRoute(
+          path: '/',
+          initial: true,
+          page: PageInfo(
+            'Page',
+            builder: (_) => const Scaffold(body: SizedBox.expand(key: Key('page'))),
+          ),
+        ),
+      ],
+    );
+    await pumpSelectionApp(tester, router: router, messenger: scaffoldMessengerKey, shell: false);
+    await tester.pumpAndSettle();
+    if (reducedMotion) {
+      tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+        disableAnimations: true,
+      );
+      addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      await tester.pumpAndSettle();
+    }
+    return tester.element(find.byKey(const Key('page')));
+  }
+
+  /// Lets the real file system go on until [finder] shows
+  Future<void> until(WidgetTester tester, bool Function() condition) async {
+    for (var i = 0; i < 200 && !condition(); i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(condition(), isTrue, reason: 'waited');
+  }
+
+  Finder key(String name) => find.byKey(Key(name));
+
+  testWidgets('the long warning the first time only, the warning line every time, then the page', (tester) async {
+    final context = await pumpPage(tester);
+    unawaited(flow().send(context, photo));
+    await until(tester, () => key('light_send_long_warning').evaluate().isNotEmpty);
+    expect(find.text(t.light_send_warning_long), findsOneWidget);
+    await tester.tap(key('light_send_understand'));
+    await until(tester, () => key('light_send_sheet').evaluate().isNotEmpty);
+    expect(find.text(t.light_send_warning), findsOneWidget);
+    expect(find.text(t.light_send_receiver), findsOneWidget);
+    expect(find.text(t.light_send_anyone), findsOneWidget);
+    expect(find.text(t.light_send_with_vorqalux), findsOneWidget);
+    expect(key('light_send_play_link'), findsOneWidget);
+    expect(find.text('IMG_0042.jpg, 4.8 MiB'), findsOneWidget);
+    expect(key('light_send_estimate'), findsOneWidget);
+    expect(find.text(t.light_send_brightness_computer), findsOneWidget);
+    expect(key('light_send_reduced_motion'), findsNothing);
+    expect(key('light_send_scale_hint'), findsNothing);
+    await tester.tap(key('light_send_continue'));
+    await until(tester, () => service.sent.isNotEmpty && media.released.isNotEmpty);
+    final sent = service.sent.single;
+    expect(sent.name, 'IMG_0042.jpg');
+    expect(sent.bytes, 5000000);
+    expect(sent.lang, 'en');
+    expect(sent.texts['ready'], t.light_send_bar_ready_computer(name: 'IMG_0042.jpg'));
+    expect(sent.texts['stopsIn'], contains('{time}'));
+    expect(sent.texts['keep'], t.light_send_bar_keep);
+    expect(sent.existed, isTrue);
+    expect(await tester.runAsync(store.warningRead), isTrue);
+    await until(tester, () => find.text(t.light_send_sent_for(time: '2:10')).evaluate().isNotEmpty);
+
+    // The second time: no long warning, the warning line again
+    unawaited(flow().send(context, photo));
+    await until(tester, () => key('light_send_sheet').evaluate().isNotEmpty);
+    expect(key('light_send_long_warning'), findsNothing);
+    expect(find.text(t.light_send_warning), findsOneWidget);
+    await tester.tap(key('light_send_cancel'));
+    await until(tester, () => media.released.length == 2);
+    expect(service.sent, hasLength(1), reason: 'Cancel opens nothing');
+  });
+
+  testWidgets('the long warning given up: nothing opens, the next time asks again', (tester) async {
+    final context = await pumpPage(tester);
+    unawaited(flow().send(context, photo));
+    await until(tester, () => key('light_send_long_warning').evaluate().isNotEmpty);
+    await tester.tap(find.text(t.cancel));
+    await until(tester, () => media.released.length == 1);
+    expect(key('light_send_sheet'), findsNothing);
+    expect(service.sent, isEmpty);
+    expect(await tester.runAsync(store.warningRead), isFalse);
+  });
+
+  testWidgets('reduced motion asked by the system: one more line, nothing refused', (tester) async {
+    await tester.runAsync(store.setWarningRead);
+    final context = await pumpPage(tester, reducedMotion: true);
+    unawaited(flow().send(context, photo));
+    await until(tester, () => key('light_send_sheet').evaluate().isNotEmpty);
+    expect(find.text(t.light_send_reduced_motion), findsOneWidget);
+    expect(key('light_send_continue'), findsOneWidget);
+  });
+
+  testWidgets('a display scale that resamples: the hint, and "Send anyway"', (tester) async {
+    await tester.runAsync(store.setWarningRead);
+    host.scale = {
+      'system': 'linux',
+      'session': 'wayland',
+      'logicalWidth': 1536,
+      'logicalHeight': 864,
+      'scale': 2,
+      'modeWidth': 1920,
+      'modeHeight': 1080,
+    };
+    final context = await pumpPage(tester);
+    unawaited(flow().send(context, photo));
+    await until(tester, () => key('light_send_sheet').evaluate().isNotEmpty);
+    expect(find.text(t.light_send_scale_hint), findsOneWidget);
+    expect(find.text(t.light_send_anyway), findsOneWidget);
+    await tester.tap(key('light_send_continue'));
+    await until(tester, () => service.sent.isNotEmpty);
+  });
+
+  testWidgets('a scale that cannot be read under Wayland: the hint as advice', (tester) async {
+    await tester.runAsync(store.setWarningRead);
+    host.scale = {'system': 'linux', 'session': 'wayland', 'logicalWidth': 1920, 'logicalHeight': 1080, 'scale': 1};
+    final context = await pumpPage(tester);
+    unawaited(flow().send(context, photo));
+    await until(tester, () => key('light_send_sheet').evaluate().isNotEmpty);
+    expect(find.text(t.light_send_scale_advice), findsOneWidget);
+    expect(find.text(t.continue$), findsOneWidget);
+  });
+
+  testWidgets('a video over 32 MB: the other ways, no Continue', (tester) async {
+    await tester.runAsync(store.setWarningRead);
+    media.sizes[ShareAssetType.original] = 40 << 20;
+    final context = await pumpPage(tester);
+    unawaited(flow().send(context, video));
+    await until(tester, () => key('light_send_sheet').evaluate().isNotEmpty);
+    expect(find.text(t.light_send_too_large_computer(fileSize: '40.0 MiB')), findsOneWidget);
+    expect(key('light_send_continue'), findsNothing);
+    expect(key('light_send_smaller'), findsNothing);
+    expect(key('light_send_warning'), findsNothing);
+  });
+
+  testWidgets('a photo of the server over 32 MB: its smaller copy, then the sheet of that copy', (tester) async {
+    await tester.runAsync(store.setWarningRead);
+    media.sizes[ShareAssetType.original] = 40 << 20;
+    final context = await pumpPage(tester);
+    unawaited(flow().send(context, photo));
+    await until(tester, () => key('light_send_smaller').evaluate().isNotEmpty);
+    await tester.tap(key('light_send_smaller'));
+    await until(tester, () => key('light_send_continue').evaluate().isNotEmpty);
+    expect(media.fetched, [ShareAssetType.original, ShareAssetType.preview]);
+    expect(find.text('IMG_0042.jpg, 390.6 KiB'), findsOneWidget);
+    expect(media.released, hasLength(1), reason: 'the original let go when the copy was asked');
+    await tester.tap(key('light_send_continue'));
+    await until(tester, () => service.sent.isNotEmpty);
+    expect(service.sent.single.bytes, 400000);
+    await until(tester, () => media.released.length == 2);
+  });
+
+  testWidgets('Android: the brightness switch, kept for the next time, and its texts', (tester) async {
+    await tester.runAsync(store.setWarningRead);
+    final context = await pumpPage(tester);
+    unawaited(flow(computer: false).send(context, photo));
+    await until(tester, () => key('light_send_sheet').evaluate().isNotEmpty);
+    expect(key('light_send_brightness_computer'), findsNothing);
+    await tester.ensureVisible(key('light_send_brightness'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('light_send_brightness'));
+    await tester.pump();
+    await tester.tap(key('light_send_continue'));
+    await until(tester, () => service.sent.isNotEmpty);
+    expect(service.sent.single.bright, isFalse);
+    expect(service.sent.single.texts['ready'], t.light_send_bar_ready_phone(name: 'IMG_0042.jpg'));
+    // Written as the switch moved, by the file system: read again until it has
+    bool? kept;
+    for (var i = 0; i < 100 && kept != false; i++) {
+      kept = await tester.runAsync(store.raiseBrightness);
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(kept, isFalse);
+  });
+
+  testWidgets('Android: a WebView older than 97 says so before anything is fetched', (tester) async {
+    final context = await pumpPage(tester);
+    unawaited(flow(computer: false, withHost: _OldWebView()).send(context, photo));
+    await until(tester, () => find.text(t.light_send_no_webview).evaluate().isNotEmpty);
+    expect(media.fetched, isEmpty);
+  });
+
+  testWidgets('an element that cannot start in this web view: said as a web view too old', (tester) async {
+    await tester.runAsync(store.setWarningRead);
+    service.outcome = const LightSendOutcome(LightSendEnd.noWebView);
+    final context = await pumpPage(tester);
+    unawaited(flow().send(context, photo));
+    await until(tester, () => key('light_send_continue').evaluate().isNotEmpty);
+    await tester.tap(key('light_send_continue'));
+    await until(tester, () => find.text(t.light_send_no_webview).evaluate().isNotEmpty);
+  });
+
+  test('the estimate in words', () {
+    expect(lightSendEstimateText(const Duration(seconds: 21), t), t.light_send_estimate_seconds(count: 21));
+    expect(lightSendEstimateText(const Duration(seconds: 123), t), t.light_send_estimate_minutes(count: 3));
+    expect(lightSendEstimateText(null, t), isNull);
+    expect(lightSendEstimateUnits(const Duration(seconds: 123)).count, 3);
+  });
+}
