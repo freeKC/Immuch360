@@ -3,20 +3,17 @@
 # crashes there (the step of the Spatial passes in immuch360-desktop.yml relies on it).
 name: CI-STEADY loop (temporary)
 
+# Started by a push of this file to the branch of the lot only: a workflow that is not on the default branch cannot be
+# started by workflow_dispatch (the API answers 404 for it).
 on:
-  workflow_dispatch:
-    inputs:
-      generated_run:
-        description: Id of a Desktop run of the same base whose artifact generated-dart is used
-        required: true
-      test_ref:
-        description: Commit the test file is taken from (the base, or HEAD)
-        required: true
-        default: HEAD
-      runs:
-        description: Runs of the test in each of the four loop files
-        required: true
-        default: '50'
+  push:
+    branches: [lot-ci-steady]
+    paths: [.github/workflows/ci-steady-loop.yml]
+
+env:
+  # The Desktop run of the lot whose artifact generated-dart is used (the same base, no generated file changed)
+  GENERATED_RUN: '50261275871'
+  RUNS: '50'
 
 permissions:
   contents: read
@@ -24,8 +21,13 @@ permissions:
 
 jobs:
   share-loop:
-    name: enhance_share_test on Windows, in a loop
+    name: enhance_share_test on Windows, in a loop (${{ matrix.test_ref }})
     runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        # The base of the lot, and the head
+        test_ref: [188d5803db, HEAD]
     timeout-minutes: 30
     defaults:
       run:
@@ -46,7 +48,7 @@ jobs:
         with:
           name: generated-dart
           path: mobile
-          run-id: ${{ inputs.generated_run }}
+          run-id: ${{ env.GENERATED_RUN }}
           github-token: ${{ github.token }}
 
       - name: Rust toolchain
@@ -64,8 +66,7 @@ jobs:
       - name: The loop
         working-directory: mobile
         env:
-          TEST_REF: ${{ inputs.test_ref }}
-          RUNS: ${{ inputs.runs }}
+          TEST_REF: ${{ matrix.test_ref }}
         run: |
           git checkout "$TEST_REF" -- test/desktop/ai/enhance/enhance_share_test.dart
           echo "test file of $(git rev-parse --short "$TEST_REF"): $(git hash-object test/desktop/ai/enhance/enhance_share_test.dart)"
