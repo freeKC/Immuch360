@@ -41,15 +41,50 @@ class DesktopVideoStills {
   @visibleForTesting
   bool lends(Object owner) => _grabs.containsKey(owner);
 
-  /// What the view of [owner]'s player shows now, null when no view of it is on screen or it shows no frame
+  /// The longest wait for the picture: the opener awaits it before it stops the viewer's player, so a readback that
+  /// never ended would keep the 360° view from opening. Past it the view opens black, as before the still.
+  static const grabLimit = Duration(milliseconds: 500);
+
+  /// What the view of [owner]'s player shows now, null when no view of it is on screen, it shows no frame, or the
+  /// picture did not come within [grabLimit] (one that comes later is disposed)
   Future<ui.Image?> grab(Object? owner) async {
     final grab = owner == null ? null : _grabs[owner];
     if (grab == null) {
       return null;
     }
     final watch = Stopwatch()..start();
+    // A Completer and a Timer rather than Future.timeout, which in the tests left the error of a grab that failed at
+    // once unhandled
+    final result = Completer<ui.Image?>();
+    var tooLate = false;
+    final limit = Timer(grabLimit, () {
+      tooLate = true;
+      result.complete(null);
+    });
+    unawaited(
+      Future.sync(grab).then(
+        (image) {
+          if (tooLate) {
+            image?.dispose();
+          } else {
+            limit.cancel();
+            result.complete(image);
+          }
+        },
+        onError: (Object error, StackTrace stackTrace) {
+          if (!tooLate) {
+            limit.cancel();
+            result.completeError(error, stackTrace);
+          }
+        },
+      ),
+    );
     try {
-      final image = await grab();
+      final image = await result.future;
+      if (tooLate) {
+        _log.fine('The flat frame did not come within ${grabLimit.inMilliseconds} ms: none kept');
+        return null;
+      }
       _log.fine(
         image == null
             ? 'No flat frame to keep (${watch.elapsedMilliseconds} ms)'
