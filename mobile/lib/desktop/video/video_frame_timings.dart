@@ -7,7 +7,10 @@
 // plugin for the same span when it has a counter (video_frame_counts.dart): how many new video frames the Flutter
 // frames showed. The frame times of a span are the ones the engine reported during it, so a batch late by up to a
 // second falls into the next span; the Flutter frames put beside the plugin's counts are only those whose raster
-// finished between the two reads of the plugin (by the wall clock), so that both count the same stretch of time.
+// finished between the two reads of the plugin (by the wall clock), so that both count the same stretch of time. A
+// span that ends because the kind changes (the video paused or stopped, the log left the fine level, a file of another
+// kind) ends on a batch that holds the frames drawn up to its end read: that batch gives the plugin's line its raster
+// finish times, and not its frame times, which stay those reported during the span.
 
 import 'dart:async';
 
@@ -42,6 +45,11 @@ class VideoFrameTimes {
     _total.add(timing.totalSpan.inMicroseconds);
     _rasterFinished.add(timing.timestampInMicroseconds(FramePhase.rasterFinishWallTime));
   }
+
+  /// A frame of the batch that ends the span (the kind changed): only its raster finish, for the plugin's line; the
+  /// frame times of the span stay those reported during it
+  void addFinishOnly(FrameTiming timing) =>
+      _rasterFinished.add(timing.timestampInMicroseconds(FramePhase.rasterFinishWallTime));
 
   /// The frames whose raster finished after [fromMicros] and up to [toMicros], on the wall clock
   int framesFinishedBetween(int fromMicros, int toMicros) =>
@@ -101,11 +109,13 @@ class VideoFrameTimingsWatch {
   Duration _since = Duration.zero;
 
   /// The timings the engine hands over: kept while a video plays, a summary written once [every] passed, and when the
-  /// kind of video changes or none plays any more
+  /// kind of video changes or none plays any more (the plugin is read then, so the frames of this batch, drawn up to
+  /// now, go to the plugin's line of the span that ends)
   void onTimings(List<FrameTiming> timings) {
     final kind = _enabled() ? playing() : null;
     final times = _times;
     if (times != null && times.kind != kind) {
+      timings.forEach(times.addFinishOnly);
       _flush();
     }
     if (kind == null) {
