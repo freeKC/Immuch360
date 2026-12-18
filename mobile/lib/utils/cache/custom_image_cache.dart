@@ -58,7 +58,7 @@ final class CustomImageCache implements ImageCache {
   ImageCache _cacheForKey(Object key) {
     return switch (key) {
       // The previews alone that the viewer loads ahead for its big neighbours (AssetPreloader)
-      LocalFullImageProvider(previewOnly: true) || RemoteFullImageProvider(previewOnly: true) => _preview,
+      LocalFullImageProvider(previewOnly: true) || RemoteFullImageProvider(preload: true) => _preview,
       // The full images of the viewers, TIFFs decoded in Dart included
       LocalFullImageProvider() || RemoteFullImageProvider() || NetworkTiffImage() || FileTiffImage() => _large,
       ThumbHashProvider() => _thumbhash,

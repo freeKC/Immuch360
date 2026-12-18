@@ -256,6 +256,7 @@ ImageProvider getFullImageProvider(
       serverJpegForOriginal: photoDecodePathOfAsset(asset) == PhotoDecodePath.serverPreview,
       // A photo named like a splat photo: its file is mostly the scene, the preview shows the same picture
       previewOnly: previewOnly || isSplatPhotoCandidate(asset.name),
+      preload: previewOnly,
       zoomOriginal: zoom && !isSplatPhotoCandidate(asset.name),
     );
   }
