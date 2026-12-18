@@ -268,6 +268,11 @@ flutter:
     # computers build without a flavour), and their licences (licenses/splat-viewer, lib/utils/splat_viewer_licenses.dart)
     - assets/splat_viewer/
     - assets/licenses/splat-viewer/
+    # Send by light: VORQALUX's web sender (assets/vorqalux_sender/VENDOR.md) and the app's page around it, in the
+    # builds published on GitHub only. .github/desktop/light_link_switch.py takes the two lines below out of their
+    # comment with the switch on, and puts them back with it off (the store builds, and git)
+    # - assets/vorqalux_sender/web-v0.3.0/
+    # - assets/light_page/
   fonts:
     - family: GoogleSans
       fonts:

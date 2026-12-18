@@ -4,12 +4,16 @@ made.
 
 The light transfer ships in the builds published on GitHub only, not in the store builds (Google Play, the Meta Horizon
 Store, the App Store), until VORQALUX has answered on the RaptorQ IPR disclosures (decision of 17 December 2026). It
-has two halves, which this script moves together so that they never differ:
+has three halves, which this script moves together so that they never differ:
 
   * the user-define light_link under hooks: of mobile/pubspec.yaml (false in git), which tells the build hook of
     immuch_vorqalux to build libvorqalux_rx;
-  * --dart-define=IMMUCH360_LIGHT_LINK=true, which builds the Dart side and the licence page entry in, and which
-    mobile/android/app/build.gradle reads to compile the Kotlin side and keep the library in the APK.
+  * --dart-define=IMMUCH360_LIGHT_LINK=true, which builds the Dart side and the licence page entries in (and Send by
+    light, lot VQ1), and which mobile/android/app/build.gradle reads to compile the Kotlin side and keep the library
+    in the APK;
+  * the two asset lines of Send by light under flutter: assets: of mobile/pubspec.yaml (commented out in git): the
+    folder of VORQALUX's web sender (assets/vorqalux_sender/web-v0.3.0/: its script, its WebAssembly and its notice)
+    and the app's page around it (assets/light_page/).
 
   light_link_switch.py on        light_link: true, and LIGHT_LINK_DEFINE=--dart-define=IMMUCH360_LIGHT_LINK=true in
                                  $GITHUB_ENV (when set) for the build commands of the next steps
@@ -17,7 +21,8 @@ has two halves, which this script moves together so that they never differ:
   light_link_switch.py status    print the switch
   light_link_switch.py check --expect on|off PACKAGE ...
                                  a built APK, App Bundle, ZIP, or folder (a Linux bundle, the Windows folder, a .app)
-                                 holds the library and the Dart code of the light transfer (on), or neither (off)
+                                 holds the library, the Dart code of the light transfer and the three files of the
+                                 web sender (on), or none of them (off)
 
 --pubspec points at another file (the tests use fixtures).
 """
@@ -36,6 +41,13 @@ DEFINE = '--dart-define=IMMUCH360_LIGHT_LINK=true'
 # Either line ending: a Windows checkout may give the pubspec CRLF, which the script keeps as it finds it
 SWITCH = re.compile(r'^(hooks:\r?\n  user_defines:\r?\n    immuch_vorqalux:\r?\n      light_link: )(true|false)(?=\r?\n|\Z)',
                     re.MULTILINE)
+# The asset lines of Send by light, commented out with the switch off
+ASSETS = re.compile(r'^(    )(# )?(- assets/(vorqalux_sender/web-v0\.3\.0|light_page)/)(?=\r?\n|\Z)', re.MULTILINE)
+# The three files of the web sender, where Flutter puts the assets (flutter_assets/ of an APK, an App Bundle's
+# base/assets/, data/ of Linux and Windows, App.framework/.../flutter_assets of macOS)
+SENDER = re.compile(r'(^|/)flutter_assets/assets/vorqalux_sender/web-v0\.3\.0/'
+                    r'(vorqalux-sender\.js|vorqalux-sender\.wasm|vorqalux-sender-notice\.txt)$')
+SENDER_FILES = 3
 # The library on each system, as Flutter packages a code asset
 LIBRARY = re.compile(r'(^|/)(libvorqalux_rx\.so|vorqalux_rx\.dll|libvorqalux_rx\.dylib|vorqalux_rx\.framework/)')
 # The compiled Dart of the app: libapp.so (Android, Linux), app.so (Windows), App.framework/App (macOS)
@@ -51,9 +63,20 @@ def read_switch(text: str) -> bool:
     return found[0][1] == 'true'
 
 
+def read_assets(text: str) -> bool:
+    found = ASSETS.findall(text)
+    if sorted(match[3] for match in found) != ['light_page', 'vorqalux_sender/web-v0.3.0']:
+        raise SystemExit('the two asset lines of Send by light are not in the pubspec once each')
+    if len({match[1] for match in found}) != 1:
+        raise SystemExit('one asset line of Send by light is commented out and not the other')
+    return found[0][1] == ''
+
+
 def write_switch(text: str, on: bool) -> str:
     read_switch(text)
-    return SWITCH.sub(lambda match: match.group(1) + ('true' if on else 'false'), text)
+    read_assets(text)
+    text = SWITCH.sub(lambda match: match.group(1) + ('true' if on else 'false'), text)
+    return ASSETS.sub(lambda match: match.group(1) + ('' if on else '# ') + match.group(3), text)
 
 
 def entries(package: pathlib.Path):
@@ -69,33 +92,37 @@ def entries(package: pathlib.Path):
 
 
 def inspect(package: pathlib.Path) -> tuple:
-    """The files of the library in [package], and how many of its compiled Dart files carry the light transfer"""
-    libraries, dart, marked = [], 0, 0
+    """The files of the library in [package], how many of its compiled Dart files carry the light transfer, and the
+    files of the web sender"""
+    libraries, dart, marked, sender = [], 0, 0, []
     for name, read in entries(package):
         if LIBRARY.search(name):
             libraries.append(name)
+        if SENDER.search(name):
+            sender.append(name)
         if DART.search(name):
             dart += 1
             if MARKER in read():
                 marked += 1
-    return libraries, dart, marked
+    return libraries, dart, marked, sender
 
 
 def check(packages: list, expect_on: bool) -> int:
     failed = False
     for package in packages:
-        libraries, dart, marked = inspect(package)
+        libraries, dart, marked, sender = inspect(package)
         if dart == 0:
             print(f'{package}: no compiled Dart code found (libapp.so, app.so or App.framework/App)')
             failed = True
             continue
         if expect_on:
-            ok = bool(libraries) and marked == dart
+            ok = bool(libraries) and marked == dart and len(sender) == SENDER_FILES
         else:
-            ok = not libraries and marked == 0
+            ok = not libraries and marked == 0 and not sender
         verdict = 'as expected' if ok else 'NOT as expected'
         print(f'{package}: {verdict} ({"on" if expect_on else "off"}): library files {libraries or "none"}, '
-              f'compiled Dart with the light transfer {marked} of {dart}')
+              f'compiled Dart with the light transfer {marked} of {dart}, '
+              f'web sender files {len(sender)} of {SENDER_FILES}')
         failed = failed or not ok
     return 1 if failed else 0
 
@@ -117,7 +144,10 @@ def main(argv=None) -> int:
     with open(args.pubspec, encoding='utf-8', newline='') as pubspec:
         text = pubspec.read()
     if args.action == 'status':
-        print(f'light transfer: {"on" if read_switch(text) else "off"}')
+        on = read_switch(text)
+        if read_assets(text) != on:
+            raise SystemExit('the asset lines of Send by light and the hook switch differ')
+        print(f'light transfer: {"on" if on else "off"}')
         return 0
     on = args.action == 'on'
     # The line endings as read, and \n alone in GITHUB_ENV, where a \r would end up in the define on Windows

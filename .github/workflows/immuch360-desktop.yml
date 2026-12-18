@@ -484,7 +484,9 @@ jobs:
             integration_test/desktop_opened_files_test.dart \
             packages/flutter_secure_storage_windows \
             packages/immuch_sbs_codec packages/immuch_head_tracker/lib packages/immuch_head_tracker/hook \
-            packages/immuch_vorqalux/lib packages/immuch_vorqalux/hook test/light_link
+            packages/immuch_vorqalux/lib packages/immuch_vorqalux/hook test/light_link \
+            lib/domain/services/light_send lib/presentation/widgets/light_send lib/providers/light_send \
+            test/light_send integration_test/light_send_test.dart
 
       # The Rust JPEG codec of the AI features (mobile/packages/immuch_sbs_codec), in release as its build hook makes
       # it: round trip, ICC profile, quality, subsampling, segments, a panic turned into a status, the C functions.
@@ -1140,6 +1142,19 @@ jobs:
         run: |
           xvfb-run -a -s "-screen 0 1280x800x24" \
             mise exec -- flutter test integration_test/desktop_clipboard_test.dart -d linux --reporter expanded
+
+      # Send by light (lot VQ1): the page of a sending in the window of desktop_webview_window (WebKitGTK) in a debug app
+      # on a virtual screen, VORQALUX's element loading its WebAssembly and its module Worker from the app's page server
+      # and taking a file of 20 KiB, its frame planned; the sending is never started (only a real click under its
+      # warning line starts it). What the display scale check reads under Xvfb is printed (LIGHT_SEND SCALE). The page
+      # and the sender are in the bundle with the switch on (step "Light transfer on"). Run after a failed test above too
+      - name: The page of Send by light in a built app (xvfb, WebKitGTK)
+        if: ${{ !cancelled() }}
+        working-directory: mobile
+        timeout-minutes: 15
+        run: |
+          xvfb-run -a -s "-screen 0 1280x800x24" \
+            mise exec -- flutter test integration_test/light_send_test.dart -d linux --reporter expanded
 
       # The page of the files opened with the program in a debug app on a virtual screen (lib/desktop/files): the app
       # started with six photos and a text file on its command line, as it receives files dropped on it, then "Use
@@ -2321,6 +2336,14 @@ jobs:
               sys.exit('missing in libmpv: ' + ', '.join(missing))
           PY
 
+      # Send by light (lot VQ1): the page of a sending in the window of desktop_webview_window (WebView2) in a debug
+      # app, VORQALUX's element loading its WebAssembly and its module Worker and taking a file of 20 KiB, its frame
+      # planned; never started. The display scale check answers "windows" (Chromium gives the device pixels itself)
+      - name: The page of Send by light in a built app (WebView2)
+        working-directory: mobile
+        timeout-minutes: 20
+        run: flutter test integration_test/light_send_test.dart -d windows --reporter expanded
+
       # The copy of photos and videos to the clipboard of Windows (lib/desktop/clipboard,
       # windows/runner/clipboard_channel.cpp) in a debug app, read back by Windows PowerShell as a paste would read it:
       # the file drop list with "Preferred DropEffect" set to copy, the bitmap and the PNG of one photo at its size;
@@ -3033,6 +3056,17 @@ jobs:
         working-directory: mobile
         timeout-minutes: 25
         run: mise exec -- flutter test integration_test/desktop_spatial_video_test.dart -d macos --reporter expanded
+
+      # Send by light (lot VQ1): the page of a sending in the window of desktop_webview_window (WKWebView) in the same
+      # debug app, VORQALUX's element loading its WebAssembly and its module Worker and taking a file of 20 KiB, its
+      # frame planned; never started. The display scale check (D19 of the plan: the pixel width of the current mode
+      # against the panel's native mode, DisplayScale.swift) prints what the runner's display reads (LIGHT_SEND SCALE):
+      # the only run of that check on a Mac. After the start of the build above, for the same reason as the step before
+      - name: The page of Send by light in a built app (WKWebView), and the display scale read
+        if: ${{ !cancelled() }}
+        working-directory: mobile
+        timeout-minutes: 20
+        run: mise exec -- flutter test integration_test/light_send_test.dart -d macos --reporter expanded
 
       # The copy of photos and videos to the pasteboard (lib/desktop/clipboard, macos/Runner/MainFlutterWindow.swift) in
       # the same debug app, read back by osascript in JavaScript as a paste would read it: one item per file with its
