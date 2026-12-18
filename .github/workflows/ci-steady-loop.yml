@@ -109,8 +109,13 @@ jobs:
           using System;
           using System.Runtime.InteropServices;
           class Crash {
+            [DllImport("kernel32.dll")] static extern uint GetErrorMode();
+            [DllImport("kernel32.dll")] static extern uint SetErrorMode(uint mode);
             static void Main(string[] args) {
-              Console.Error.WriteLine("immuch360.exe of the proof: about to crash, " + args[0]);
+              uint mode = GetErrorMode();
+              Console.Error.WriteLine("immuch360.exe of the proof: error mode 0x" + mode.ToString("x") + ", " + args[0]);
+              // SEM_NOGPFAULTERRORBOX (2) keeps Windows Error Reporting away from a crash
+              if (args.Length > 1) SetErrorMode(mode & ~2u);
               if (args[0] == "failfast") Environment.FailFast("the proof of the dump");
               Marshal.WriteInt32(IntPtr.Zero, 42);
             }
@@ -119,29 +124,30 @@ jobs:
           csc=/c/Windows/Microsoft.NET/Framework64/v4.0.30319/csc.exe
           MSYS_NO_PATHCONV=1 "$csc" -nologo -out:"$(cygpath -w "$RUNNER_TEMP/proof/immuch360.exe")" \
             "$(cygpath -w "$RUNNER_TEMP/proof/crash.cs")"
-
-      - name: The dump through LocalDumps as the Spatial step asks for it, then with the service started
-        run: |
           crash="$RUNNER_TEMP/spatial-crash"
           mkdir -p "$crash"
           key='HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\immuch360.exe'
           MSYS_NO_PATHCONV=1 reg add "$key" /v DumpFolder /t REG_EXPAND_SZ /d "$(cygpath -w "$crash")" /f
           MSYS_NO_PATHCONV=1 reg add "$key" /v DumpType /t REG_DWORD /d 2 /f
-          MSYS_NO_PATHCONV=1 reg add "$key" /v DumpCount /t REG_DWORD /d 3 /f
-          look() {
-            for i in $(seq 1 20); do ls "$crash"/*.dmp >/dev/null 2>&1 && break; sleep 1; done
-            echo "after $1: $(ls "$crash" | tr '\n' ' ')"
-          }
+          MSYS_NO_PATHCONV=1 reg add "$key" /v DumpCount /t REG_DWORD /d 10 /f
+
+      - name: From bash, as the error mode comes
+        run: |
+          crash="$RUNNER_TEMP/spatial-crash"
           "$RUNNER_TEMP/proof/immuch360.exe" access || echo "exit $?"
-          look "an access violation, as the runner is"
-          "$RUNNER_TEMP/proof/immuch360.exe" failfast || echo "exit $?"
-          look "a fail fast, as the runner is"
-          MSYS_NO_PATHCONV=1 reg add 'HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting' /v Disabled /t REG_DWORD /d 0 /f
-          MSYS_NO_PATHCONV=1 reg add 'HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting' /v DontShowUI /t REG_DWORD /d 1 /f
-          sc config WerSvc start= demand || true
-          net start WerSvc || true
-          "$RUNNER_TEMP/proof/immuch360.exe" access || echo "exit $?"
-          look "an access violation, the service started"
-          "$RUNNER_TEMP/proof/immuch360.exe" failfast || echo "exit $?"
-          look "a fail fast, the service started"
-          ls -l "$crash"
+          sleep 15
+          echo "dumps: $(ls "$crash" | tr '\n' ' ')"
+
+      - name: From bash, the error mode cleared by the program
+        run: |
+          crash="$RUNNER_TEMP/spatial-crash"
+          "$RUNNER_TEMP/proof/immuch360.exe" access clear || echo "exit $?"
+          sleep 15
+          echo "dumps: $(ls "$crash" | tr '\n' ' ')"
+
+      - name: From PowerShell, as the error mode comes
+        shell: pwsh
+        run: |
+          & "$env:RUNNER_TEMP\proof\immuch360.exe" access
+          Start-Sleep -Seconds 15
+          Get-ChildItem "$env:RUNNER_TEMP\spatial-crash"
