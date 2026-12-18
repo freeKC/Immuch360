@@ -1,0 +1,123 @@
+# TEMPORARY, lot CI-STEADY: removed before the review. Runs one Windows test many times on the standard runner of the
+# Windows desktop job, and checks that Windows Error Reporting writes a dump of a process named immuch360.exe that
+# crashes there (the step of the Spatial passes in immuch360-desktop.yml relies on it).
+name: CI-STEADY loop (temporary)
+
+on:
+  workflow_dispatch:
+    inputs:
+      generated_run:
+        description: Id of a Desktop run of the same base whose artifact generated-dart is used
+        required: true
+      test_ref:
+        description: Commit the test file is taken from (the base, or HEAD)
+        required: true
+        default: HEAD
+      runs:
+        description: Runs of the test in each of the four loop files
+        required: true
+        default: '50'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  share-loop:
+    name: enhance_share_test on Windows, in a loop
+    runs-on: windows-2022
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: 3.47.2
+          channel: stable
+          cache: true
+
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: generated-dart
+          path: mobile
+          run-id: ${{ inputs.generated_run }}
+          github-token: ${{ github.token }}
+
+      - name: Rust toolchain
+        run: |
+          channel=$(sed -n 's/^channel = "\([^"]*\)".*/\1/p' native/crates/native_core_ffi/rust-toolchain.toml)
+          rustup toolchain install "$channel" --profile minimal --target x86_64-pc-windows-msvc
+          echo "RUSTUP_TOOLCHAIN=$channel" >> "$GITHUB_ENV"
+
+      - name: Flutter dependencies
+        working-directory: mobile
+        run: |
+          tar -xf generated-dart.tar
+          flutter pub get --enforce-lockfile
+
+      - name: The loop
+        working-directory: mobile
+        env:
+          TEST_REF: ${{ inputs.test_ref }}
+          RUNS: ${{ inputs.runs }}
+        run: |
+          git checkout "$TEST_REF" -- test/desktop/ai/enhance/enhance_share_test.dart
+          echo "test file of $(git rev-parse --short "$TEST_REF"): $(git hash-object test/desktop/ai/enhance/enhance_share_test.dart)"
+          mkdir -p loop_test
+          for k in 1 2 3 4; do
+            printf '%s\n' "import 'package:flutter_test/flutter_test.dart';" "" \
+              "import '../test/desktop/ai/enhance/enhance_share_test.dart' as original;" "" \
+              "void main() {" "  for (var run = 0; run < $RUNS; run++) {" "    group('run \$run', original.main);" \
+              "  }" "}" > "loop_test/share_${k}_test.dart"
+          done
+          status=0
+          flutter test --concurrency=4 loop_test --plain-name 'a photo of a media server' > loop.log 2>&1 || status=$?
+          grep -E '\[E\]$' loop.log | sed 's/.*loop_test/loop_test/' | sort | uniq | head -40 || true
+          grep -m3 'Actual:' loop.log || true
+          tail -n 3 loop.log
+          exit "$status"
+
+  dump-proof:
+    name: A crash of immuch360.exe leaves a dump (Windows Error Reporting)
+    runs-on: windows-2022
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: A program named immuch360.exe that crashes, its dump kept
+        run: |
+          crash="$RUNNER_TEMP/spatial-crash"
+          mkdir -p "$crash" "$RUNNER_TEMP/proof"
+          key='HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\immuch360.exe'
+          MSYS_NO_PATHCONV=1 reg add "$key" /v DumpFolder /t REG_EXPAND_SZ /d "$(cygpath -w "$crash")" /f
+          MSYS_NO_PATHCONV=1 reg add "$key" /v DumpType /t REG_DWORD /d 2 /f
+          MSYS_NO_PATHCONV=1 reg add "$key" /v DumpCount /t REG_DWORD /d 3 /f
+          cat > "$RUNNER_TEMP/proof/crash.cs" <<'CS'
+          using System;
+          using System.Runtime.InteropServices;
+          class Crash {
+            static void Main() {
+              Console.Error.WriteLine("immuch360.exe of the proof: about to crash");
+              Marshal.WriteInt32(IntPtr.Zero, 42);
+            }
+          }
+          CS
+          csc=/c/Windows/Microsoft.NET/Framework64/v4.0.30319/csc.exe
+          MSYS_NO_PATHCONV=1 "$csc" -nologo -out:"$(cygpath -w "$RUNNER_TEMP/proof/immuch360.exe")" \
+            "$(cygpath -w "$RUNNER_TEMP/proof/crash.cs")"
+          status=0
+          "$RUNNER_TEMP/proof/immuch360.exe" || status=$?
+          echo "exit $status"
+          for i in $(seq 1 30); do
+            ls "$crash"/*.dmp >/dev/null 2>&1 && break
+            sleep 1
+          done
+          ls -l "$crash"
+          ls "$crash"/*.dmp
