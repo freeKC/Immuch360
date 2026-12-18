@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:auto_route/auto_route.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -19,6 +20,7 @@ import 'package:immich_mobile/desktop/video/desktop_enhance_menu.dart';
 import 'package:immich_mobile/desktop/video/media_kit_controller_adapter.dart';
 import 'package:immich_mobile/desktop/video/spherical_start.dart';
 import 'package:immich_mobile/desktop/video/video_picture.dart';
+import 'package:immich_mobile/desktop/video/video_still.dart';
 import 'package:immich_mobile/domain/models/ai_immersive/ai_components_manifest.dart';
 import 'package:immich_mobile/domain/models/ai_immersive/immersive_format.dart';
 import 'package:immich_mobile/domain/models/ai_immersive/immersive_xmp.dart';
@@ -830,6 +832,35 @@ void main() {
         expect(SphericalStarts.instance.take(url)?.inMilliseconds, expected, reason: '$status');
         subscription.close();
       }
+    });
+
+    // The black second of the Windows session of 1 Dec 2026: the frame the viewer shows is taken while its player still
+    // draws it, then handed to the 360° player of the URL opened
+    testWidgets("takes the viewer's frame before its player stops, and posts it for the URL it opens", (tester) async {
+      final asset = owned(type: .video);
+      await pumpTopBar(tester, asset, projectionType: .equirectangular, panoramaVideoSupported: true);
+      // The video viewer keeps its player alive meanwhile, and its view on screen lends what it shows to that player
+      final container = ProviderScope.containerOf(tester.element(find.byType(ViewerTopAppBar)));
+      final subscription = container.listen(videoPlayerProvider(asset.id), (_, _) {});
+      final owner = container.read(videoPlayerProvider(asset.id).notifier);
+      final image = (await tester.runAsync(() => createTestImage(width: 16, height: 9, cache: false)))!;
+      Future<ui.Image?> grab() async {
+        calls.add('grab');
+        return image;
+      }
+
+      DesktopVideoStills.instance.lend(owner, grab);
+      addTearDown(() => DesktopVideoStills.instance.takeBack(owner, grab));
+
+      await tester.tap(panoramaButton);
+      await tester.pumpAndSettle();
+
+      expect(calls, ['grab', 'suspend', 'open'], reason: 'a stopped player may show nothing');
+      // The open of a computer takes it there (desktop_spherical_start_test); the mock player here leaves it
+      final url = '${PresentationContext.serverEndpoint}/assets/${asset.id}/video/playback';
+      expect(SphericalStarts.instance.takeStill(url), same(image));
+      image.dispose();
+      subscription.close();
     });
 
     testWidgets('plays the copy on the phone in the native 360° player, like the viewer', (tester) async {

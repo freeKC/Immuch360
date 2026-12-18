@@ -4,6 +4,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
@@ -12,6 +13,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/data/db/main/database.dart';
+import 'package:immich_mobile/desktop/video/spherical_start.dart';
+import 'package:immich_mobile/desktop/video/video_still.dart';
 import 'package:immich_mobile/domain/models/config/app_config.dart';
 import 'package:immich_mobile/domain/models/config/viewer_config.dart';
 import 'package:immich_mobile/domain/models/network_source.dart';
@@ -503,6 +506,36 @@ void main() {
       );
       expect(player.calls, ['suspend'], reason: 'the page lifts this when the app resumes');
       expect(sphericalApi.fallbackUrls, [null], reason: 'a file of a share has nothing to fall back to');
+    });
+
+    // The black second of the Windows session of 1 Dec 2026: the frame the page shows is taken while its player still
+    // draws it, then handed to the 360° player of the URL opened
+    testWidgets("takes the page's frame before its player stops, and posts it for the URL it opens", (tester) async {
+      await pump(tester);
+      final image = (await tester.runAsync(() => createTestImage(width: 16, height: 9, cache: false)))!;
+      Future<ui.Image?> grab() async {
+        player.calls.add('grab');
+        return image;
+      }
+
+      DesktopVideoStills.instance.lend(player, grab);
+      addTearDown(() => DesktopVideoStills.instance.takeBack(player, grab));
+
+      final opened = await openSphericalVideoUrl(
+        context,
+        ref,
+        url: _url,
+        title: 'trip.mp4',
+        layout: StereoLayout.mono,
+        coverage: SphereCoverage.full,
+        player: player,
+      );
+
+      expect(opened, isTrue);
+      expect(player.calls, ['grab', 'suspend'], reason: 'a stopped player may show nothing');
+      // The open of a computer takes it there (desktop_spherical_start_test); the fake player here leaves it
+      expect(SphericalStarts.instance.takeStill(_url), same(image));
+      image.dispose();
     });
 
     testWidgets('gives the native 360° player the stream to fall back to', (tester) async {
