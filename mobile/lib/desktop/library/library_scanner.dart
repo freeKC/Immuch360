@@ -83,12 +83,18 @@ abstract class FolderLister {
   /// The entries of [directory], without "." and ".."; null when it cannot be read
   List<ListedEntry>? list(String directory);
 
-  /// FindFirstFileExW on Windows, dart:io elsewhere
-  static FolderLister forThisComputer() => Platform.isWindows ? WindowsFolderLister() : const IoFolderLister();
+  /// FindFirstFileExW on Windows, dart:io elsewhere, with the iCloud placeholders read on macOS
+  static FolderLister forThisComputer() {
+    if (Platform.isWindows) {
+      return WindowsFolderLister();
+    }
+    return Platform.isMacOS ? IoFolderLister(attributesOf: systemFileAttributesReader()) : const IoFolderLister();
+  }
 }
 
-/// dart:io: Directory.listSync without following links, then a stat per file. [attributesOf] stands for the Windows
-/// attributes in tests, to mark placeholders.
+/// dart:io: Directory.listSync without following links, then a stat per file. [attributesOf] gives the Windows
+/// attributes of an entry: on macOS those of its SF_DATALESS flag (placeholder_check.dart), in tests to mark
+/// placeholders.
 class IoFolderLister implements FolderLister {
   const IoFolderLister({this.attributesOf});
 

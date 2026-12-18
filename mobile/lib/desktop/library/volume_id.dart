@@ -7,8 +7,10 @@
 // (GetVolumeInformationW), the UUID of the file system on Linux (/dev/disk/by-uuid). Network folders have no such
 // number and are named by their share or mount path; on Windows a mapped drive by the share it leads to
 // (WNetGetConnectionW), so that a folder of the share keeps its ids whether it is reached as Z:, under another letter
-// or by its \\server\share path. macOS reads the mount point for now (the volume UUID comes with the macOS runtime
-// work).
+// or by its \\server\share path. On macOS a local volume other than the startup disk is named by its volume UUID
+// (getattrlist, mac_file_system.dart), so that a drive renamed in the Finder, which macOS then mounts under its new
+// name in /Volumes, or mounted elsewhere, keeps its ids; the startup disk and the shares keep the name of their mount
+// point, as before, and so does a volume that a root added by an earlier build named that way (VolumeIdentity.former).
 //
 // Every call here is synchronous: the scanner runs them in its own isolate.
 
@@ -17,6 +19,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
+import 'package:immich_mobile/desktop/library/mac_file_system.dart';
 import 'package:path/path.dart' as p;
 
 /// The volume a folder is on and where the folder sits inside it
@@ -26,6 +29,7 @@ class VolumeIdentity {
     required this.mountPoint,
     required this.pathInVolume,
     required this.isNetwork,
+    this.former,
   });
 
   /// "win-1a2b3c4d" (serial number), "uuid-" and the file system UUID, "net-" and the share or mount path, "mnt-" and
@@ -40,6 +44,10 @@ class VolumeIdentity {
 
   /// A share or a mapped network drive
   final bool isNetwork;
+
+  /// macOS: the identity the builds before the volume UUID gave this folder (the mount point under /Volumes); a root
+  /// added then keeps it, and with it the ids of its files. Null elsewhere.
+  final VolumeIdentity? former;
 
   /// The id of a root at this folder: the volume and the folder inside it, case folded where the file system ignores
   /// case, so that the same folder gives the same id whatever letter or mount point the volume has
@@ -63,6 +71,9 @@ abstract class VolumeProbe {
     }
     if (Platform.isLinux) {
       return MountTableVolumeProbe.fromSystem();
+    }
+    if (Platform.isMacOS) {
+      return MacVolumeProbe.fromSystem();
     }
     return const MountPathVolumeProbe();
   }
@@ -582,8 +593,8 @@ class MountTableVolumeProbe extends VolumeProbe {
   }
 }
 
-/// macOS for now: the mount point under /Volumes, or the system volume, names the volume; a renamed drive is a new
-/// root until the volume UUID is read
+/// The volumes of macOS by their mount point under /Volumes, or the startup disk: how the builds before the volume UUID
+/// named them, kept for the startup disk, the shares, and the roots added then (see [MacVolumeProbe])
 class MountPathVolumeProbe extends VolumeProbe {
   const MountPathVolumeProbe();
 
@@ -610,3 +621,89 @@ class MountPathVolumeProbe extends VolumeProbe {
     return _isDirectory(path) ? path : null;
   }
 }
+
+// --- macOS -----------------------------------------------------------------------------------------------------------
+
+/// What [MacVolumeProbe] asks macOS: the file system a path is on (statfs), every mounted one (getfsstat), the UUID of a
+/// volume (getattrlist); given in tests
+class MacVolumeCalls {
+  const MacVolumeCalls({required this.mountOf, required this.mounts, required this.uuidOf});
+
+  factory MacVolumeCalls.system() {
+    final system = MacFileSystem.instance;
+    return MacVolumeCalls(mountOf: system.mountOf, mounts: system.mounts, uuidOf: system.volumeUuidOf);
+  }
+
+  final MacMountedVolume? Function(String path) mountOf;
+  final List<MacMountedVolume> Function() mounts;
+  final String? Function(String mountPoint) uuidOf;
+}
+
+/// Whether the volume mounted at [mountPoint] is the startup disk: its system volume at "/" and the volumes of its group
+/// under /System/Volumes (Data, where the user's folders really are, Preboot, VM ...), which are never renamed or moved
+bool isMacStartupMount(String mountPoint) => mountPoint == '/' || mountPoint.startsWith('/System/Volumes/');
+
+/// The volumes of macOS: a local volume other than the startup disk by its volume UUID ("uuid-" and the UUID as
+/// diskutil shows it), so that it is found again under its new name in /Volumes, or wherever it is mounted; the startup
+/// disk, the shares and a volume without a UUID by their mount point ([MountPathVolumeProbe], as before)
+class MacVolumeProbe extends VolumeProbe {
+  const MacVolumeProbe(this.calls);
+
+  factory MacVolumeProbe.fromSystem() => MacVolumeProbe(MacVolumeCalls.system());
+
+  final MacVolumeCalls calls;
+
+  static const _byMountPath = MountPathVolumeProbe();
+
+  @override
+  VolumeIdentity? identify(String absolutePath) {
+    final path = p.posix.normalize(absolutePath);
+    final byMountPath = _byMountPath.identify(path);
+    final mount = calls.mountOf(path);
+    if (mount == null || !mount.local || isMacStartupMount(mount.mountPoint)) {
+      return byMountPath;
+    }
+    if (mount.mountPoint != path && !p.posix.isWithin(mount.mountPoint, path)) {
+      // Reached through a link: what is inside the volume is not known from this path
+      return byMountPath;
+    }
+    final uuid = calls.uuidOf(mount.mountPoint);
+    if (uuid == null) {
+      return byMountPath;
+    }
+    final relative = p.posix.relative(path, from: mount.mountPoint);
+    return VolumeIdentity(
+      volumeKey: macUuidKey(uuid),
+      mountPoint: mount.mountPoint,
+      pathInVolume: relative == '.' ? '/' : '/$relative',
+      isNetwork: false,
+      former: byMountPath,
+    );
+  }
+
+  @override
+  String? locate(String volumeKey, String pathInVolume) {
+    if (!volumeKey.startsWith(_macUuidPrefix)) {
+      return _byMountPath.locate(volumeKey, pathInVolume);
+    }
+    for (final mount in calls.mounts()) {
+      if (!mount.local || isMacStartupMount(mount.mountPoint)) {
+        continue;
+      }
+      final uuid = calls.uuidOf(mount.mountPoint);
+      if (uuid == null || macUuidKey(uuid) != volumeKey) {
+        continue;
+      }
+      final path = _joinInside(mount.mountPoint, pathInVolume, p.posix);
+      if (_isDirectory(path)) {
+        return path;
+      }
+    }
+    return null;
+  }
+}
+
+const _macUuidPrefix = 'uuid-';
+
+/// The key of a macOS volume by its UUID
+String macUuidKey(String uuid) => '$_macUuidPrefix${uuid.toUpperCase()}';

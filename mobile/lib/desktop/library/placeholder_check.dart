@@ -7,12 +7,18 @@
 // Windows marks them with FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS (a file whose content is elsewhere) or
 // FILE_ATTRIBUTE_RECALL_ON_OPEN (a folder whose listing is elsewhere), and older clients with FILE_ATTRIBUTE_OFFLINE
 // ("File Attribute Constants", learn.microsoft.com). dart:io does not expose the attributes, hence GetFileAttributesW
-// through dart:ffi. macOS iCloud Drive "dataless" files get the same rule once their flag is read.
+// through dart:ffi.
+//
+// macOS: iCloud Drive ("Optimise Mac Storage") and the other File Provider clients mark a file kept online only, and a
+// folder whose listing is not on the Mac yet, with the SF_DATALESS flag (sys/stat.h), read here through getattrlist
+// (mac_file_system.dart). The macOS reader gives the attributes Windows would give such a file or folder, so that the
+// same rule applies everywhere the attributes are read.
 
 import 'dart:ffi';
 import 'dart:io';
 
 import 'package:ffi/ffi.dart';
+import 'package:immich_mobile/desktop/library/mac_file_system.dart';
 
 // File attribute constants of Windows
 const fileAttributeHidden = 0x2;
@@ -40,8 +46,27 @@ typedef _GetFileAttributes = int Function(Pointer<Utf16>);
 
 _GetFileAttributes? _getFileAttributes;
 
-/// GetFileAttributesW on Windows; null on the other systems, which have no such attributes
+/// The attributes Windows would give a file or folder of macOS whose [flags] getattrlist read: a dataless file is
+/// recalled on data access, a dataless folder on open; nothing else is told
+int macPlaceholderAttributes(MacFileFlags flags) {
+  if (flags.flags & macDatalessFlag == 0) {
+    return 0;
+  }
+  return flags.type == macObjectDirectory
+      ? fileAttributeDirectory | fileAttributeRecallOnOpen
+      : fileAttributeRecallOnDataAccess;
+}
+
+/// GetFileAttributesW on Windows; on macOS the SF_DATALESS flag as those attributes (macPlaceholderAttributes); null
+/// on Linux, which has no such attributes
 FileAttributesReader? systemFileAttributesReader() {
+  if (Platform.isMacOS) {
+    final system = MacFileSystem.instance;
+    return (path) {
+      final flags = system.flagsOf(path);
+      return flags == null ? null : macPlaceholderAttributes(flags);
+    };
+  }
   if (!Platform.isWindows) {
     return null;
   }

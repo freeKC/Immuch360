@@ -110,6 +110,18 @@ class FolderLibrary {
 
   LibraryIndex get index => _index ??= LibraryIndex.open(indexPath);
 
+  /// The volume of the folder [absolutePath] as the roots know it: on macOS, while a root added by a build before the
+  /// volume UUID is on the same volume, the name that build gave it (VolumeIdentity.former), so that a folder inside or
+  /// around that root, and the files of the folder, keep the ids its scan gives them
+  VolumeIdentity? _identify(String absolutePath) {
+    final identity = _volumes.identify(absolutePath);
+    final former = identity?.former;
+    if (former == null) {
+      return identity;
+    }
+    return index.roots(withCounts: false).any((root) => root.volumeKey == former.volumeKey) ? former : identity;
+  }
+
   void close() {
     _index?.close();
     _index = null;
@@ -126,7 +138,7 @@ class FolderLibrary {
     if (!FileSystemEntity.isDirectorySync(absolute)) {
       throw FolderNotAddedException('Not a folder: $absolute');
     }
-    final identity = _volumes.identify(absolute);
+    final identity = _identify(absolute);
     if (identity == null) {
       throw FolderNotAddedException('The volume of $absolute cannot be read');
     }
@@ -186,7 +198,7 @@ class FolderLibrary {
   /// The ids of the files of the folder at [path] by their names, its volume read once (see [idOfPath]); null when
   /// the volume cannot be read
   String Function(String name)? idsInFolder(String path) {
-    final identity = _volumes.identify(rules.context.normalize(rules.context.absolute(path)));
+    final identity = _identify(rules.context.normalize(rules.context.absolute(path)));
     if (identity == null) {
       return null;
     }
@@ -203,7 +215,7 @@ class FolderLibrary {
     if (roots.isEmpty) {
       return false;
     }
-    final identity = _volumes.identify(rules.context.normalize(rules.context.absolute(path)));
+    final identity = _identify(rules.context.normalize(rules.context.absolute(path)));
     if (identity == null) {
       return true;
     }
