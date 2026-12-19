@@ -119,7 +119,7 @@ Future<void> showSplatPhotoAsset(
 
 /// Where a scene to save is: a file of this device, or of a share (copied into the cache before the save)
 final class SplatSaveScene {
-  const SplatSaveScene({required this.path, required this.length, this.sourceId, this.modified, this._name});
+  const SplatSaveScene({required this.path, required this.length, this.sourceId, this.modified});
 
   final String? sourceId;
   final String path;
@@ -128,10 +128,7 @@ final class SplatSaveScene {
   /// When the file last changed: the scene's date in the timeline
   final DateTime? modified;
 
-  /// The name of the scene of a splat photo (its SPZ), whose file in the cache has another
-  final String? _name;
-
-  String get name => _name ?? path.split(RegExp(r'[/\\]')).where((part) => part.isNotEmpty).lastOrNull ?? path;
+  String get name => path.split(RegExp(r'[/\\]')).where((part) => part.isNotEmpty).lastOrNull ?? path;
 
   String get key => splatSaveKeyOf(sourceId: sourceId, path: path);
 
@@ -259,8 +256,8 @@ class SplatViewerSaveSession implements SplatViewerSaving {
   /// The scene of a splat photo: "On your Immich server", nothing to save
   final bool onServer;
 
-  /// The scene of a splat photo of this device only, no server connected: "In your photos on this device", nothing to
-  /// save and no server named
+  /// The scene of a splat photo of this device only: "In your photos on this device", nothing to save, server or not
+  /// (the photo's own backup puts it there; a save would make a second photo of the same scene)
   final bool onDevice;
   final bool connected;
 
@@ -393,8 +390,7 @@ class SplatViewerSaveSession implements SplatViewerSaving {
 }
 
 /// Save to Immich for the viewing of [source] in the splat viewer: null where the splats are off. The scene of a splat
-/// photo of this device only ([photoOnDevice]) is offered as a splat file is when a server is connected, and says where
-/// it is otherwise.
+/// photo of this device only ([photoOnDevice]) says where it is and offers no Save: its backup puts it on the server.
 SplatViewerSaveSession? splatViewerSavingFor(
   BuildContext context,
   WidgetRef ref, {
@@ -407,22 +403,15 @@ SplatViewerSaveSession? splatViewerSavingFor(
   if (!ref.read(appConfigProvider).viewer.gaussianSplats) {
     return null;
   }
-  final connected = ref.read(splatSaveServerProvider)() != null;
   final saving = SplatViewerSaveSession(
     container: ProviderScope.containerOf(context, listen: false),
     t: context.t,
     locale: Localizations.localeOf(context).toLanguageTag(),
-    scene: SplatSaveScene(
-      path: source.path,
-      length: fileBytes,
-      sourceId: source.sourceId,
-      modified: source.modified,
-      name: source.name,
-    ),
+    scene: SplatSaveScene(path: source.path, length: fileBytes, sourceId: source.sourceId, modified: source.modified),
     head: head,
     onServer: onServer,
-    onDevice: photoOnDevice && !connected,
-    connected: connected,
+    onDevice: photoOnDevice,
+    connected: ref.read(splatSaveServerProvider)() != null,
     albumOn: true,
     up: source.up,
   );

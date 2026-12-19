@@ -338,9 +338,9 @@ Future<void> showSplatViewer(
     pixelRatioMax: phone ? splatPhonePixelRatioMax : splatComputerPixelRatioMax,
     gpu: gpu,
   );
-  // Save to Immich in the page as for a splat file. The scene of a splat photo on the server is there already; that of
-  // a photo of this device only is saved as a splat file is, and says where it is when no server is connected. Told by
-  // the asset, never by the name of the file kept in the cache (server-<asset>-<sum>.spz, local photos included)
+  // Save to Immich in the page for a splat file. The scene of a splat photo on the server is there already; that of a
+  // photo of this device only says where it is and goes to the server with the photo's own backup. Told by the asset,
+  // never by the name of the file kept in the cache (server-<asset>-<sum>.spz, local photos included)
   final saving = splatViewerSavingFor(
     context,
     ref,
