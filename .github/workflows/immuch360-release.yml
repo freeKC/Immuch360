@@ -58,6 +58,31 @@ jobs:
           test -x "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang"
           { echo "ANDROID_NDK_HOME=$ndk"; echo "ANDROID_NDK_ROOT=$ndk"; echo "ANDROID_NDK=$ndk"; } >> "$GITHUB_ENV"
 
+      # The jar of the OpenAPI generator, which the generator downloads from Maven Central in one attempt at its first
+      # run: kept in the Actions cache by its version (open-api/openapitools.json), else fetched with spaced attempts
+      # and put where the generator looks for it (.github/desktop/openapi_generator_jar.py: a 429 of Maven Central lost
+      # three jobs on 18 December 2026)
+      - name: The OpenAPI generator's jar from the cache
+        id: openapi_jar
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/immuch360-openapi-generator
+          key: openapi-generator-jar-${{ hashFiles('open-api/openapitools.json') }}
+
+      - name: The OpenAPI generator's jar where the generator looks for it
+        env:
+          MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+        run: |
+          python3 .github/desktop/openapi_generator_jar.py --cache ~/.cache/immuch360-openapi-generator \
+            --cli "$(mise where npm:@openapitools/openapi-generator-cli)"
+
+      - name: Keep the OpenAPI generator's jar in the cache
+        if: ${{ steps.openapi_jar.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/immuch360-openapi-generator
+          key: ${{ steps.openapi_jar.outputs.cache-primary-key }}
+
       - name: Flutter dependencies and code generation
         env:
           MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
@@ -144,6 +169,28 @@ jobs:
 
       # The code generation also packs the sources of libsmb2 (.github/desktop/libsmb2/pack_sources.py) into
       # mobile/packages/dart_smb2/libsmb2/Immuch360-libsmb2-sources.tar.gz, an asset of the app
+      # The jar of the OpenAPI generator, as in the unit tests job above
+      - name: The OpenAPI generator's jar from the cache
+        id: openapi_jar
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/immuch360-openapi-generator
+          key: openapi-generator-jar-${{ hashFiles('open-api/openapitools.json') }}
+
+      - name: The OpenAPI generator's jar where the generator looks for it
+        env:
+          MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+        run: |
+          python3 .github/desktop/openapi_generator_jar.py --cache ~/.cache/immuch360-openapi-generator \
+            --cli "$(mise where npm:@openapitools/openapi-generator-cli)"
+
+      - name: Keep the OpenAPI generator's jar in the cache
+        if: ${{ steps.openapi_jar.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/immuch360-openapi-generator
+          key: ${{ steps.openapi_jar.outputs.cache-primary-key }}
+
       - name: Flutter dependencies and code generation
         env:
           MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
