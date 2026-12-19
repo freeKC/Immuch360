@@ -4,7 +4,12 @@
 // consent and finalizes: the file comes out with the SHA-256 of the source. Again with one state in ten dropped (more
 // laps of the carousel, as a sender loops), and with each state scaled to 0.7 and blurred, whose outcome is printed as
 // a regression signal, never a failure. Nothing of a file is in the store before the consent; a file above the maximum
-// size is never offered. The receiver's snapshot is read after every frame, while the library changes it.
+// size is never offered. The receiver's snapshot is read after every frame, while the library changes it. A clean case
+// is rebuilt in one lap: a second lap on states that all came means states were lost. Each reception prints its
+// progress after each lap with the receiver's drop counters, and each states folder its digest (the same bytes at
+// every run: the sources come from a fixed seed and send_states uses a fixed first counter). With
+// IMMUCH360_LIGHT_STATES_KEEP set (the CI), the states and the receiver's snapshot after each lap are written under
+// that folder and stay there when a reception test does not reach its end.
 //
 // It needs the library, built by the package's hook when the light transfer is on, and the example:
 //
@@ -17,6 +22,7 @@
 // Without them the tests are skipped with the reason, unless IMMUCH360_REQUIRE_LIGHT_LINK is 1 (the CI jobs that build
 // the library), where a missing piece fails.
 
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
@@ -102,6 +108,30 @@ Map<String, int> _filesUnder(Directory folder) => {
     if (entity is File) entity.path.substring(folder.path.length): entity.lengthSync(),
 };
 
+/// The digest of a states folder of sorted [files]: the SHA-256 of each file's name and SHA-256, first 16 digits
+String _statesDigest(List<File> files) {
+  final listing = StringBuffer();
+  for (final file in files) {
+    listing.write('${file.uri.pathSegments.last}:${sha256.convert(file.readAsBytesSync())}\n');
+  }
+  return sha256.convert(utf8.encode(listing.toString())).toString().substring(0, 16);
+}
+
+/// The receiver's drop counters in [snapshot] (its pipeline's counters, refreshed about once a second)
+String _dropCounters(Map<String, Object?> snapshot) {
+  final pipeline = snapshot['pipeline'];
+  final counters = pipeline is Map ? pipeline['counters'] : null;
+  if (pipeline is! Map || counters is! Map) {
+    return 'no counters';
+  }
+  return 'evicted ${counters['evicted_predicted_covered']}, refused ${counters['refused_queue_full']}, abandoned by '
+      'an epoch ${counters['abandoned_epoch']}, lost ${counters['states_lost']}, never seen '
+      '${counters['states_never_seen']} (counters ${pipeline['stats_age_ms']} ms old)';
+}
+
+/// The folder the CI gives for the states and the snapshots (IMMUCH360_LIGHT_STATES_KEEP), empty for none
+final _keep = Platform.environment['IMMUCH360_LIGHT_STATES_KEEP'] ?? '';
+
 /// The snapshots read after each frame a receiver is given (a live snapshot changes between the two calls of a read)
 const _snapshotReads = 4;
 
@@ -118,6 +148,9 @@ Future<_Outcome> _receive(
   int maxFileSize = lightReceiveMaxFileSize,
   void Function(LightOffer offer)? onOffer,
 }) async {
+  final label = store.uri.pathSegments.lastWhere((segment) => segment.isNotEmpty);
+  final snapshots = <Map<String, Object?>>[];
+  var queueFull = 0;
   final receiver = await LightReceiver.open(storeRoot: store.path, maxFileSize: maxFileSize);
   try {
     LightOffer? offer;
@@ -141,6 +174,7 @@ Future<_Outcome> _receive(
             ) ==
             -9) {
           // VQ_E_QUEUE_FULL: the library's queue is full, the frame is offered again once it drains
+          queueFull++;
           await Future<void>.delayed(const Duration(milliseconds: 2));
         }
         frame++;
@@ -170,11 +204,26 @@ Future<_Outcome> _receive(
         processed = progress.framesProcessed;
         await Future<void>.delayed(const Duration(milliseconds: 20));
       }
+      final after = receiver.progress();
+      final snapshot = receiver.snapshot();
+      snapshots.add(snapshot);
+      // ignore: avoid_print
+      print(
+        '$label, lap $laps: symbols ${after.symbolsUseful} of ${after.symbolsNeeded}, frames processed '
+        '${after.framesProcessed}, accepted ${after.framesAccepted}, submitted ${after.framesSubmitted}, queue full '
+        'answers $queueFull; ${_dropCounters(snapshot)}',
+      );
     }
     final result = await receiver.finalize();
+    snapshots.add(receiver.snapshot());
+    // ignore: avoid_print
+    print('$label: result ${result.status} after $laps laps');
     final path = receiver.finalPath();
     return (result: result, laps: laps, offer: offer, bytes: path == null ? null : File(path).readAsBytesSync());
   } finally {
+    if (_keep.isNotEmpty) {
+      File('${store.path}-snapshots.json').writeAsStringSync(const JsonEncoder.withIndent(' ').convert(snapshots));
+    }
     await receiver.destroy();
   }
 }
@@ -193,13 +242,16 @@ void main() {
   late Directory work;
   final sources = <String, Uint8List>{};
   final states = <String, List<_State>>{};
+  // The reception tests begun and not ended: their states and snapshots stay in IMMUCH360_LIGHT_STATES_KEEP
+  var unfinished = 0;
 
   setUpAll(() async {
     if (skip != null) {
       return;
     }
     expect(missing, isEmpty, reason: 'IMMUCH360_REQUIRE_LIGHT_LINK is 1');
-    work = await Directory.systemTemp.createTemp('light_link_states_');
+    final parent = _keep.isEmpty ? Directory.systemTemp : await Directory(_keep).create(recursive: true);
+    work = await parent.createTemp('light_link_states_');
     final random = Random(20261217);
     sources['f20k.bin'] = Uint8List.fromList(List.generate(20 * 1024, (_) => random.nextInt(256)));
     sources['f1m.bin'] = Uint8List.fromList(List.generate(1024 * 1024, (_) => random.nextInt(256)));
@@ -212,12 +264,12 @@ void main() {
       final files = Directory(folder).listSync().whereType<File>().toList()..sort((a, b) => a.path.compareTo(b.path));
       states[name] = [for (final file in files) _readPgm(file)];
       // ignore: avoid_print
-      print('$name: ${states[name]!.length} states (${run.stdout.toString().trim()})');
+      print('$name: ${states[name]!.length} states, digest ${_statesDigest(files)} (${run.stdout.toString().trim()})');
     }
   });
 
   tearDownAll(() {
-    if (skip == null) {
+    if (skip == null && (_keep.isEmpty || unfinished == 0)) {
       work.deleteSync(recursive: true);
     }
   });
@@ -226,6 +278,7 @@ void main() {
     test(
       '$name: rebuilt from its states, SHA-256 equal',
       () async {
+        unfinished++;
         final store = Directory('${work.path}/store-$name');
         Map<String, int>? beforeConsent;
         final outcome = await _receive(
@@ -246,6 +299,8 @@ void main() {
         expect(outcome.result.sha256, sha256.convert(sources[name]!).bytes);
         // ignore: avoid_print
         print('$name: rebuilt in ${outcome.laps} laps');
+        // Every state of a clean lap came: one lap is enough, a second one means the receiver lost states
+        expect(outcome.laps, 1, reason: 'a clean lap of $name was not enough');
         if (name == 'settings.json') {
           // The sealed settings file opens with its passphrase once received
           final content = await openSettingsFile(
@@ -254,6 +309,7 @@ void main() {
           );
           expect(content.server!.accessToken, 'token-from-python');
         }
+        unfinished--;
       },
       skip: skip,
       timeout: const Timeout(Duration(minutes: 5)),
@@ -262,11 +318,14 @@ void main() {
     test(
       '$name: rebuilt with one state in ten dropped',
       () async {
+        unfinished++;
+        // A state in ten left out of each lap: the first lap may lack states, the next laps bring others (at most 4)
         final outcome = await _receive(states[name]!, Directory('${work.path}/store-drop-$name'), dropEvery: 10);
         expect(outcome.result.passed, isTrue, reason: 'result ${outcome.result.status} after ${outcome.laps} laps');
         expect(outcome.bytes, sources[name]);
         // ignore: avoid_print
         print('$name, one state in ten dropped: rebuilt in ${outcome.laps} laps');
+        unfinished--;
       },
       skip: skip,
       timeout: const Timeout(Duration(minutes: 5)),
