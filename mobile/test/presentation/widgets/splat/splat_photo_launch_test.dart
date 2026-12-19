@@ -4,9 +4,9 @@
 // downloaded at the second opening; a large scene over a metered network is asked first. On a computer the chip is
 // read under the splat viewer's spinner, and a scene that stopped the viewer last time offers its reduced copy first,
 // as a splat file of a share does (integration 41). Where the photo is, told by the asset (lot SPLAT-LOCAL): a photo of
-// this device only is read out of its copy ("Preparing the splat", nothing downloaded), offers Save to Immich when a
-// server is connected and says "In your photos on this device" when none is; a photo on the server says "On your Immich
-// server" as before.
+// this device only is read out of its copy ("Preparing the splat", nothing downloaded) and says "In your photos on this
+// device", with or without a server and with no Save (the photo's own backup puts it on the server); a photo on the
+// server says "On your Immich server" as before.
 
 import 'dart:async';
 import 'dart:convert';
@@ -451,7 +451,7 @@ void main() {
       expect(textsOf(0)['onServer'], 'In your photos on this device');
     });
 
-    testWidgets('a photo of this device only, a server connected: Save to Immich offered under the name of its SPZ', (
+    testWidgets('a photo of this device only, a server connected: its own line, no Save (its backup uploads it)', (
       tester,
     ) async {
       final asset = LocalAssetFactory.create(id: 'photo-2', name: 'axes_splat.jpg');
@@ -462,11 +462,10 @@ void main() {
 
       await open(tester, () => viewings.shown.isNotEmpty);
       expect(requests, isEmpty);
-      expect(sessionOf(0)['offered'], isTrue);
-      expect(sessionOf(0)['onServer'], isFalse);
-      expect(sessionOf(0)['connected'], isTrue);
-      expect(sessionOf(0)['name'], 'axes_v2.spz', reason: 'not the name of its file in the cache');
-      expect(viewings.savings.single!.takePoster(splatPhotoFixture('poster.jpg')), isTrue);
+      expect(sessionOf(0)['offered'], isFalse, reason: 'a second photo of the same scene on the server otherwise');
+      expect(sessionOf(0)['onServer'], isTrue, reason: 'the page shows its line in place of Save');
+      expect(textsOf(0)['onServer'], 'In your photos on this device');
+      expect(viewings.savings.single!.takePoster(splatPhotoFixture('poster.jpg')), isFalse);
     });
 
     testWidgets('a photo both on this device and on the server: its copy is read, then "On your Immich server"', (
