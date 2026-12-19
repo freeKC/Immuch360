@@ -202,17 +202,18 @@ ONE_TIME_KIND_THRESHOLDS = {
     #   estimate: about +1.7 % arm64-v8a, +1.9 % armeabi-v7a, +2.8 % x86_64, +2.3 % universal); release 61 carries the
     #   lot, so it moved here, as its comment asked, and is added to the growth of the other lots below.
     #   The shared Dart of everything since 53 in libapp.so: the upstream sync on Immich 3.4.3 with 30 upstream mobile
-    #   fixes, the other lots of release 61, and its texts with the app strings that about 35 languages showed in
-    #   English (about 14,900 values in 87 languages), compiled into libapp.so by CodegenLoader. The Quest APK and the
-    #   App Bundle are built without the light transfer (light_link_switch.py): their growth is this part alone,
+    #   fixes, the other lots of release 61, and its texts (14,816 values in 87 languages: the 39 new texts, and 11,452
+    #   app strings that 73 languages showed in English), compiled into libapp.so by CodegenLoader. The Quest APK and
+    #   the App Bundle are built without the light transfer (light_link_switch.py): their growth is this part alone,
     #   libapp.so +2,752,512 bytes in the Quest APK, +4,518,906 compressed in the App Bundle (three ABIs), whose debug
     #   symbols in BUNDLE-METADATA (not installed on a device) grow by 4,565,855 bytes more.
-    #   Measured: arm64-v8a 170,416,201 bytes against 164,293,109 (+3.727 %), armeabi-v7a 111,789,583 against
-    #   106,054,145 (+5.408 %), x86_64 117,715,199 against 111,325,486 (+5.740 %), universal 362,560,097 against
-    #   345,225,712 (+5.021 %), the App Bundle 296,417,017 against 287,318,603 (+3.167 %), the Quest APK 191,173,444
-    #   against 188,413,800 (+1.465 %, its one bump of this release). No other native library and no resource changed
-    #   in any of them. Each kind gets the measure plus half a point, rounded up to a tenth. Build 62 compares with
-    #   build 61 and the ordinary threshold again.
+    #   Measured at e31c4b8ce5 (Android release run 50483134444; the APKs the same bytes as at e9a80687d8): arm64-v8a
+    #   170,416,201 bytes against 164,293,109 (+3.727 %), armeabi-v7a 111,789,583 against 106,054,145 (+5.408 %),
+    #   x86_64 117,715,199 against 111,325,486 (+5.740 %), universal 362,560,097 against 345,225,712 (+5.021 %), the
+    #   App Bundle 296,398,465 against 287,318,603 (+3.160 %), the Quest APK 191,173,444 against 188,413,800 (+1.465 %,
+    #   its one bump of this release). No other native library and no resource changed in any of them. Each kind gets
+    #   the measure plus half a point, rounded up to a tenth. Build 62 compares with build 61 and the ordinary threshold
+    #   again.
     'v3.4.8-53': {
         'x86_64': 6.3,
         'armeabi-v7a': 6.0,
