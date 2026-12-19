@@ -142,9 +142,20 @@ void main() {
       counts.describe(flutterFrames: 300),
       '300 Flutter frames in 5.0 s; the texture taken 290 times: 148 with a new video frame, 142 without one; 150 new '
       'video frames drawn into it; 2 drawn over before Flutter took it, 0 waiting for the next take; at most 2 in one '
-      'take; A/V offset last 4.0 ms, mean 2.0 ms, largest -12.5 ms (148 readings); mpv since the file opened: 1 frames '
+      'take; A/V offset last 4.0 ms, mean 2.0 ms, largest -12.5 ms (148 readings); mpv since the file opened: 1 frame '
       'dropped, 0 dropped by the decoder, 0 delayed, 0 mistimed',
     );
+  });
+
+  test('mpv\'s dropped frames: one in the singular, the others in the plural', () {
+    String mpvPart(int drops) {
+      final line = PluginFrameCounts.fromMap({..._span, 'frameDropCount': drops}).describe();
+      return line.substring(line.indexOf('mpv since the file opened'));
+    }
+
+    expect(mpvPart(1), 'mpv since the file opened: 1 frame dropped, 0 dropped by the decoder, 0 delayed, 0 mistimed');
+    expect(mpvPart(0), 'mpv since the file opened: 0 frames dropped, 0 dropped by the decoder, 0 delayed, 0 mistimed');
+    expect(mpvPart(3), 'mpv since the file opened: 3 frames dropped, 0 dropped by the decoder, 0 delayed, 0 mistimed');
   });
 
   test('a frame waiting at the previous read is taken in the next span: the line gives no sum it does not hold', () {

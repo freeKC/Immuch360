@@ -102,10 +102,12 @@ class PluginFrameCounts {
         ? 'A/V offset last ${_ms(avLastMs ?? 0)} ms, mean ${_ms(avMeanMs ?? 0)} ms, largest '
               '${_ms(avLargestMs ?? 0)} ms ($avSamples readings)'
         : 'no A/V offset (no audio, or mpv gave none)';
-    final mpv = frameDropCount == null
+    final drops = frameDropCount;
+    final mpv = drops == null
         ? ''
-        : '; mpv since the file opened: $frameDropCount frames dropped, ${decoderFrameDropCount ?? 0} dropped by the '
-              'decoder, ${voDelayedFrameCount ?? 0} delayed, ${mistimedFrameCount ?? 0} mistimed';
+        : '; mpv since the file opened: $drops ${drops == 1 ? 'frame' : 'frames'} dropped, '
+              '${decoderFrameDropCount ?? 0} dropped by the decoder, ${voDelayedFrameCount ?? 0} delayed, '
+              '${mistimedFrameCount ?? 0} mistimed';
     // The new frames drawn and the takes with a new frame are said apart: a frame waiting at the previous read is
     // drawn in that span and taken in this one
     return '$takesPart: $shown with a new video frame, $repeated without one; $newFrames new video frames drawn into '
