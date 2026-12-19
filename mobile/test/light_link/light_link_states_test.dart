@@ -1,15 +1,16 @@
 // The light transfer's receiving core through dart:ffi, on the computer that runs the tests: VORQALUX's send_states
 // example, built at the pin, writes the states of a 20 KiB file, a 1 MiB file and a sealed settings file (the fixture
-// of the settings tests) as PGM images, which the test hands to a LightReceiver as camera frames 50 ms apart, gives the
-// consent and finalizes: the file comes out with the SHA-256 of the source. Again with one state in ten dropped (more
-// laps of the carousel, as a sender loops), and with each state scaled to 0.7 and blurred, whose outcome is printed as
-// a regression signal, never a failure. Nothing of a file is in the store before the consent; a file above the maximum
-// size is never offered. The receiver's snapshot is read after every frame, while the library changes it. A clean case
-// is rebuilt in one lap: a second lap on states that all came means states were lost. Each reception prints its
-// progress after each lap with the receiver's drop counters, and each states folder its digest (the same bytes at
-// every run: the sources come from a fixed seed and send_states uses a fixed first counter). With
-// IMMUCH360_LIGHT_STATES_KEEP set (the CI), the states and the receiver's snapshot after each lap are written under
-// that folder and stay there when a reception test does not reach its end.
+// of the settings tests) as PGM images, which the test hands to a LightReceiver as camera frames 50 ms apart (one at a
+// time: the next once the receiver has taken the one before in), gives the consent and finalizes: the file comes out
+// with the SHA-256 of the source. Again with one state in ten dropped (more laps of the carousel, as a sender loops),
+// and with each state scaled to 0.7 and blurred, whose outcome is printed as a regression signal, never a failure.
+// Nothing of a file is in the store before the consent; a file above the maximum size is never offered. The receiver's
+// snapshot is read after every frame, while the library changes it. A clean case is rebuilt in one lap: a second lap on
+// states that all came means states were lost. Each reception prints its progress after each lap with the receiver's
+// drop counters, and each states folder its digest (the same bytes at every run: the sources come from a fixed seed
+// and send_states uses a fixed first counter). With IMMUCH360_LIGHT_STATES_KEEP set (the CI), the states and the
+// receiver's snapshot after each lap are written under that folder and stay there when a reception test does not
+// reach its end.
 //
 // It needs the library, built by the package's hook when the light transfer is on, and the example:
 //
@@ -135,6 +136,21 @@ final _keep = Platform.environment['IMMUCH360_LIGHT_STATES_KEEP'] ?? '';
 /// The snapshots read after each frame a receiver is given (a live snapshot changes between the two calls of a read)
 const _snapshotReads = 4;
 
+/// Waits until [receiver] has processed every frame it accepted but the last one (it keeps the last frame of a state
+/// until the next frame comes), for [limit] at most: one frame at a time, as a camera that holds each state for
+/// several frames. Faster, the receiver's real time pipeline drops queued frames when its queue of 3 is full (rule (1)
+/// of ff1/realtime.rs, which takes each state as seen by two consecutive frames), and a state of the lap is lost
+Future<void> _settle(LightReceiver receiver, {Duration limit = const Duration(seconds: 2)}) async {
+  final watch = Stopwatch()..start();
+  while (watch.elapsed < limit) {
+    final progress = receiver.progress();
+    if (progress.complete || progress.framesAccepted - progress.framesProcessed <= 1) {
+      return;
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 2));
+  }
+}
+
 /// What a reception did: the result, the laps it took, and whether the offer came
 typedef _Outcome = ({LightResult result, int laps, LightOffer? offer, Uint8List? bytes});
 
@@ -190,9 +206,11 @@ Future<_Outcome> _receive(
             receiver.confirm(offer.sessionId);
           }
         }
+        await _settle(receiver);
       }
       // The library's threads take the queue in before the next lap is decided: until every frame is processed, the
-      // file is complete, or the count stands still for half a second (the library leaves some frames aside)
+      // file is complete, or the count stands still for half a second (the receiver keeps the last frame until the
+      // next one comes)
       var processed = -1;
       var still = 0;
       while (still < 25) {
