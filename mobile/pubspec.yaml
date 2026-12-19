@@ -193,31 +193,31 @@ dependency_overrides:
   # (package:media_kit_video/sphere.dart); the Windows libs package with the libmpv of
   # github.com/immuch360/libmpv-builds pinned by SHA-256; the Linux libs package without its mimalloc download (see
   # their IMMUCH360-NOTE.md). Overrides, as the dependencies above name the hosted versions. Pinned by commit until the
-  # next tag (v1.5.0): the head of branch next-1.5 (v1.4.0: renderer C on Windows and Linux, the Spatial 2.5D passes,
-  # desktop build 38; renderer C's 360 view on macOS in Metal, patch 20, desktop parity lot S1; the Spatial 2.5D passes
-  # on Linux, patch 21, lot T1; renderer C's stitches of the raw 360 cameras on macOS in Metal, patch 22, lot S2, and
-  # their stabilisation there, patch 23, lot S3; the Linux fixes of lot F1, patch 24: the ES 2.0 retry, the frame path
-  # in ProjectionStats; merged by lot M2; with the texts of 1.5.0, its CHANGELOG, README and notes). The tag v1.5.0 is
-  # put on this commit when desktop build 40 is published; the app keeps the commit pin
+  # next tag (v1.5.1): the head of branch next-1.5 (v1.5.0 of desktop build 40; on Linux, mpv's other audio outputs
+  # when no PipeWire server runs, patch 2 of media_kit, lot MK-LINUX-HANG; the frame counter of the video outputs on
+  # Windows and Linux and the Spatial debug view given up on the way back to flat on Windows, patch 25, lot VE-LOT0;
+  # the OpenXR loader of the Windows build downloaded again after a failure, lot CI-STEADY-2; with the texts of 1.5.1,
+  # its CHANGELOG, README and notes). The tag v1.5.1 is put on this commit when release 61 is published; the app keeps
+  # the commit pin
   media_kit:
     git:
       url: https://github.com/immuch360/media_kit_360
-      ref: 586262aadee34c7e613ed09327d91881a9ab45a5
+      ref: 56a1d34b51c6679da9d8021c7679528b3b578cab
       path: packages/media_kit
   media_kit_libs_linux:
     git:
       url: https://github.com/immuch360/media_kit_360
-      ref: 586262aadee34c7e613ed09327d91881a9ab45a5
+      ref: 56a1d34b51c6679da9d8021c7679528b3b578cab
       path: packages/media_kit_libs_linux
   media_kit_libs_windows_video:
     git:
       url: https://github.com/immuch360/media_kit_360
-      ref: 586262aadee34c7e613ed09327d91881a9ab45a5
+      ref: 56a1d34b51c6679da9d8021c7679528b3b578cab
       path: packages/media_kit_libs_windows_video
   media_kit_video:
     git:
       url: https://github.com/immuch360/media_kit_360
-      ref: 586262aadee34c7e613ed09327d91881a9ab45a5
+      ref: 56a1d34b51c6679da9d8021c7679528b3b578cab
       path: packages/media_kit_video
   # Copy of immich-app/native_video_player at cdf621bdb7edaf996e118a58a48f6441187d79c6, the git ref of the dependency
   # (MIT), with an audio and subtitle track API and the subtitles drawn on Android (see its IMMUCH360-NOTE.md)

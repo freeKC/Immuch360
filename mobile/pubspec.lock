@@ -1144,8 +1144,8 @@ packages:
     dependency: "direct main"
     description:
       path: "packages/media_kit"
-      ref: "586262aadee34c7e613ed09327d91881a9ab45a5"
-      resolved-ref: "586262aadee34c7e613ed09327d91881a9ab45a5"
+      ref: "56a1d34b51c6679da9d8021c7679528b3b578cab"
+      resolved-ref: "56a1d34b51c6679da9d8021c7679528b3b578cab"
       url: "https://github.com/immuch360/media_kit_360"
     source: git
     version: "1.2.6+immuch360"
@@ -1153,8 +1153,8 @@ packages:
     dependency: "direct main"
     description:
       path: "packages/media_kit_libs_linux"
-      ref: "586262aadee34c7e613ed09327d91881a9ab45a5"
-      resolved-ref: "586262aadee34c7e613ed09327d91881a9ab45a5"
+      ref: "56a1d34b51c6679da9d8021c7679528b3b578cab"
+      resolved-ref: "56a1d34b51c6679da9d8021c7679528b3b578cab"
       url: "https://github.com/immuch360/media_kit_360"
     source: git
     version: "1.2.1+immuch360"
@@ -1169,8 +1169,8 @@ packages:
     dependency: "direct main"
     description:
       path: "packages/media_kit_libs_windows_video"
-      ref: "586262aadee34c7e613ed09327d91881a9ab45a5"
-      resolved-ref: "586262aadee34c7e613ed09327d91881a9ab45a5"
+      ref: "56a1d34b51c6679da9d8021c7679528b3b578cab"
+      resolved-ref: "56a1d34b51c6679da9d8021c7679528b3b578cab"
       url: "https://github.com/immuch360/media_kit_360"
     source: git
     version: "1.0.12+immuch360"
@@ -1178,8 +1178,8 @@ packages:
     dependency: "direct main"
     description:
       path: "packages/media_kit_video"
-      ref: "586262aadee34c7e613ed09327d91881a9ab45a5"
-      resolved-ref: "586262aadee34c7e613ed09327d91881a9ab45a5"
+      ref: "56a1d34b51c6679da9d8021c7679528b3b578cab"
+      resolved-ref: "56a1d34b51c6679da9d8021c7679528b3b578cab"
       url: "https://github.com/immuch360/media_kit_360"
     source: git
     version: "2.0.1+immuch360"
