@@ -270,6 +270,9 @@ void main() {
       final turned = RemoteAssetFactory.create(
         ownerId: _userId,
         localId: 'phone-1',
+        // A fixed name: the factory's random one holds "360" about once in 800 runs (remote_0f360cfd-...), which the
+        // name rule of isLocalPanoramaCandidate takes for a 360° file the scan has not read: mode none
+        name: 'PXL_20261021_101010.jpg',
         width: 2160,
         height: 1080,
       ).copyWith(isEdited: true);
@@ -282,6 +285,7 @@ void main() {
       final wide = RemoteAssetFactory.create(
         ownerId: _userId,
         localId: 'phone-2',
+        name: 'PXL_20261021_101011.jpg',
         width: 2000,
         height: 4000,
       ).copyWith(isEdited: true);
