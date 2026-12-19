@@ -202,22 +202,22 @@ dependency_overrides:
   media_kit:
     git:
       url: https://github.com/immuch360/media_kit_360
-      ref: 56a1d34b51c6679da9d8021c7679528b3b578cab
+      ref: 85779254eab0ba49070e6113ecf04cf1de0d4b20
       path: packages/media_kit
   media_kit_libs_linux:
     git:
       url: https://github.com/immuch360/media_kit_360
-      ref: 56a1d34b51c6679da9d8021c7679528b3b578cab
+      ref: 85779254eab0ba49070e6113ecf04cf1de0d4b20
       path: packages/media_kit_libs_linux
   media_kit_libs_windows_video:
     git:
       url: https://github.com/immuch360/media_kit_360
-      ref: 56a1d34b51c6679da9d8021c7679528b3b578cab
+      ref: 85779254eab0ba49070e6113ecf04cf1de0d4b20
       path: packages/media_kit_libs_windows_video
   media_kit_video:
     git:
       url: https://github.com/immuch360/media_kit_360
-      ref: 56a1d34b51c6679da9d8021c7679528b3b578cab
+      ref: 85779254eab0ba49070e6113ecf04cf1de0d4b20
       path: packages/media_kit_video
   # Copy of immich-app/native_video_player at cdf621bdb7edaf996e118a58a48f6441187d79c6, the git ref of the dependency
   # (MIT), with an audio and subtitle track API and the subtitles drawn on Android (see its IMMUCH360-NOTE.md)
