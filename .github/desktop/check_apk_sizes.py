@@ -192,22 +192,34 @@ ONE_TIME_KIND_THRESHOLDS = {
         'universal': 2.0,
         'x86_64': 2.0,
     },
-    # 18 December 2026, for the release that brings the light transfer's receiving core (lot VQ2, branch
-    # lot-vq2-receive-core; it merges after the cut of release 61), compared with release 61. The APKs published on
-    # GitHub carry libvorqalux_rx.so of each ABI, stored uncompressed and aligned on 16 KiB (Android release run
-    # 50205050889 at f527323789): arm64-v8a 2,719,216 bytes, armeabi-v7a 1,961,356, x86_64 3,053,752, the three in the
-    # universal APK 7,733,324; and in libapp.so the Dart of the light transfer with its licence texts (about 160 KB of
-    # source, not measured apart). Against the packages of that run without the library (arm64-v8a 169,056,406 bytes
-    # with it): about +1.7 % arm64-v8a, +1.9 % armeabi-v7a, +2.8 % x86_64, +2.3 % universal. The App Bundle of Google
-    # Play and the Quest APK are built without the light transfer (light_link_switch.py) and keep the ordinary
-    # threshold. Each kind gets that estimate plus half a point, rounded up to a tenth; the kit of that release measures
-    # its packages and moves an entry with its reason if other lots add to them. Should another release be published
-    # first, this entry moves to the tag that release becomes.
-    'v3.4.10-61': {
-        'x86_64': 3.4,
-        'universal': 2.9,
-        'armeabi-v7a': 2.5,
-        'arm64-v8a': 2.3,
+    # 19 December 2026, for Android build 61 (3.4.10), compared with release 53, the last one published on Google
+    # Play, the Meta Horizon Store and GitHub (59 was iPhone only). The packages of release-61-candidate at e9a80687d8
+    # (Android release run 50465817303) against those of v3.4.8-53, by zip entry:
+    #   The light transfer (lots VQ2 and VQ1), in the APKs published on GitHub only: libvorqalux_rx.so of each ABI,
+    #   stored uncompressed and aligned on 16 KiB (arm64-v8a 2,719,216 bytes, armeabi-v7a 1,961,356, x86_64 3,053,752,
+    #   the three in the universal APK 7,734,324), the web sender and its page in flutter_assets (+447,752 bytes
+    #   compressed) and its Dart in libapp.so. This entry was first keyed 'v3.4.10-61' by VQ2 (18 December 2026, its
+    #   estimate: about +1.7 % arm64-v8a, +1.9 % armeabi-v7a, +2.8 % x86_64, +2.3 % universal); release 61 carries the
+    #   lot, so it moved here, as its comment asked, and is added to the growth of the other lots below.
+    #   The shared Dart of everything since 53 in libapp.so: the upstream sync on Immich 3.4.3 with 30 upstream mobile
+    #   fixes, the other lots of release 61, and its texts with the app strings that about 35 languages showed in
+    #   English (about 14,900 values in 87 languages), compiled into libapp.so by CodegenLoader. The Quest APK and the
+    #   App Bundle are built without the light transfer (light_link_switch.py): their growth is this part alone,
+    #   libapp.so +2,752,512 bytes in the Quest APK, +4,518,906 compressed in the App Bundle (three ABIs), whose debug
+    #   symbols in BUNDLE-METADATA (not installed on a device) grow by 4,565,855 bytes more.
+    #   Measured: arm64-v8a 170,416,201 bytes against 164,293,109 (+3.727 %), armeabi-v7a 111,789,583 against
+    #   106,054,145 (+5.408 %), x86_64 117,715,199 against 111,325,486 (+5.740 %), universal 362,560,097 against
+    #   345,225,712 (+5.021 %), the App Bundle 296,417,017 against 287,318,603 (+3.167 %), the Quest APK 191,173,444
+    #   against 188,413,800 (+1.465 %, its one bump of this release). No other native library and no resource changed
+    #   in any of them. Each kind gets the measure plus half a point, rounded up to a tenth. Build 62 compares with
+    #   build 61 and the ordinary threshold again.
+    'v3.4.8-53': {
+        'x86_64': 6.3,
+        'armeabi-v7a': 6.0,
+        'universal': 5.6,
+        'arm64-v8a': 4.3,
+        'aab': 3.7,
+        'quest': 2.0,
     },
 }
 
