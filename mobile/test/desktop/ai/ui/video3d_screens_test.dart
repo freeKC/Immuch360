@@ -379,10 +379,18 @@ void main() {
     ];
   }
 
-  /// No gesture of the destination session runs: the choices of the dialog are on again (`enabled: !busy` of
-  /// conversion_dialog.dart); true on a screen without them
+  /// No gesture of the destination session runs: the answers of the dialog that a gesture turns off are on again (the
+  /// kinds, `ai_conversion_type_*`, off while `_gestures` is not 0, and the video choices, `ai_conversion_video_*`, off
+  /// while `busy`, in conversion_dialog.dart); the "Save to" choices are not read, since no gesture turns them off (the
+  /// chosen folder has no `enabled:`); true on a screen without those answers
   bool idle(WidgetTester tester) {
-    final tiles = tester.widgetList<RadioListTile>(find.byWidgetPredicate((widget) => widget is RadioListTile));
+    final answers = RegExp(r'^ai_conversion_(type|video)_');
+    bool answer(Widget widget) {
+      final key = widget.key;
+      return widget is RadioListTile && key is ValueKey<String> && answers.hasMatch(key.value);
+    }
+
+    final tiles = tester.widgetList<RadioListTile>(find.byWidgetPredicate(answer));
     return tiles.isEmpty || tiles.any((tile) => tile.enabled ?? true);
   }
 
@@ -455,6 +463,28 @@ void main() {
   bool convertEnabled(WidgetTester tester) => tester.widget<FilledButton>(convert()).onPressed != null;
   String note(WidgetTester tester, String key) =>
       tester.widget<Text>(find.descendant(of: find.byKey(Key(key)), matching: find.byType(Text))).data!;
+
+  testWidgets('idle(): the answers a gesture turns off are read, not the Save to choices', (tester) async {
+    Widget answers({required bool busy}) => MaterialApp(
+      home: Material(
+        child: RadioGroup<int>(
+          groupValue: 0,
+          onChanged: (_) {},
+          child: Column(
+            children: [
+              RadioListTile<int>(key: const Key('ai_conversion_type_sbs'), value: 0, enabled: !busy),
+              RadioListTile<int>(key: const Key('ai_conversion_video_as_360'), value: 1, enabled: !busy),
+              const RadioListTile<int>(key: Key('ai_conversion_chosen_folder'), value: 2),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpWidget(answers(busy: true));
+    expect(idle(tester), isFalse, reason: 'the answers are off while a gesture runs, the chosen folder is always on');
+    await tester.pumpWidget(answers(busy: false));
+    expect(idle(tester), isTrue);
+  });
 
   group('the entry', () {
     Future<void> pumpEntry(
