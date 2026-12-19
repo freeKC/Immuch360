@@ -947,7 +947,19 @@ jobs:
           (cd packages/immuch_vorqalux/third_party/vorqalux && CARGO_TARGET_DIR="$examples" CARGO_PROFILE_RELEASE_DEBUG=false \
             mise exec -- rustup run "$channel" cargo build --locked --release -p vorqalux-tx --example send_states)
           IMMUCH360_VQ_SEND_STATES="$examples/release/examples/send_states" IMMUCH360_REQUIRE_LIGHT_LINK=1 \
+            IMMUCH360_LIGHT_STATES_KEEP="$RUNNER_TEMP/light-states" \
             mise exec -- flutter test test/light_link/light_link_states_test.dart --reporter expanded $LIGHT_LINK_DEFINE
+
+      # When the states test fails: the states it handed and the receiver's snapshot after each lap, for the reading
+      # (the test writes them only there; nothing is tried again)
+      - name: Keep the states and the snapshots of the light transfer
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: light-states-linux
+          path: ${{ runner.temp }}/light-states
+          retention-days: 7
+          if-no-files-found: ignore
 
       # The AppImage (issue 22, release 52): the bundle staged as for the packages, laid out as an AppDir whose AppRun
       # looks for the libraries of the system before the start and says which packages to install, with the command
