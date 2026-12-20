@@ -1,7 +1,7 @@
 // The sheet before a sending by light (lot VQ1, plan of 17 December 2026, section 3.1): what is sent and about how
 // long it takes, which app receives it, that anyone who films the screen can receive it, the flicker warning every
 // time (and its long text the first time on this device, in a step of its own), the line of reduced motion, the
-// display scale hint of a computer, the brightness, and the 32 MB gate. Nothing flickers from here: the page opens on
+// display scale hint of a computer (and Display Zoom's of an iPhone or iPad), the brightness, and the 32 MB gate. Nothing flickers from here: the page opens on
 // Continue, and the sending starts only with the user's own click on Start, under the element's warning line.
 
 import 'dart:async';
@@ -26,6 +26,7 @@ class LightSendFacts {
     this.hasSmallerCopy = false,
     this.reducedMotion = false,
     this.scale,
+    this.iphone = false,
     this.raiseBrightness = true,
   });
 
@@ -33,7 +34,7 @@ class LightSendFacts {
   final int bytes;
   final bool isVideo;
 
-  /// A computer (Windows, Linux, macOS), else an Android phone or tablet
+  /// A computer (Windows, Linux, macOS), else an Android phone or tablet, an iPhone or an iPad
   final bool computer;
 
   /// About how long the file takes, null when no rate can be told
@@ -45,10 +46,13 @@ class LightSendFacts {
   /// The system asks for less motion
   final bool reducedMotion;
 
-  /// What the display of a computer does to the signal (D19), null on Android
+  /// What the display of a computer, an iPhone or an iPad does to the signal (D19), null on Android
   final LightScale? scale;
 
-  /// Android: "Raise the brightness while sending"
+  /// An iPhone or an iPad (lot VQ5-IOS-SEND): its scale hint names Display Zoom
+  final bool iphone;
+
+  /// Phones and tablets: "Raise the brightness while sending"
   final bool raiseBrightness;
 
   LightSendFit get fit => lightSendFitOf(bytes, isVideo: isVideo, hasSmallerCopy: hasSmallerCopy);
@@ -157,7 +161,8 @@ class _LightSendSheetState extends State<LightSendSheet> {
         line('light_send_anyone', t.light_send_anyone),
         line('light_send_warning', t.light_send_warning, style: warningStyle),
         if (facts.reducedMotion) line('light_send_reduced_motion', t.light_send_reduced_motion, style: warningStyle),
-        if (facts.scale == LightScale.resamples) line('light_send_scale_hint', t.light_send_scale_hint),
+        if (facts.scale == LightScale.resamples)
+          line('light_send_scale_hint', facts.iphone ? t.light_send_scale_hint_iphone : t.light_send_scale_hint),
         if (facts.computer && facts.scale == LightScale.unknown)
           line('light_send_scale_advice', t.light_send_scale_advice),
         if (facts.computer) line('light_send_brightness_computer', t.light_send_brightness_computer),

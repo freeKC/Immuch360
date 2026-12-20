@@ -214,7 +214,7 @@ class LightAutoStop {
   }
 }
 
-/// Whether the display of a computer shows the light page pixel for pixel (D19)
+/// Whether the display of a computer, an iPhone or an iPad shows the light page pixel for pixel (D19)
 enum LightScale {
   /// Pixel for pixel: 100 % or 200 % on a panel drawn as such, or Windows (WebView2 gives the exact size itself)
   exact,
@@ -228,13 +228,18 @@ enum LightScale {
 
 int? _int(Object? value) => value is num ? value.toInt() : null;
 
+double? _double(Object? value) => value is num ? value.toDouble() : null;
+
 /// What the native check of the display (desktop_webview_window's displayScale) says, as [LightScale]:
 /// - macOS: the pixel width of the current mode (its backing size) against the panel's own (the mode flagged native);
 ///   different means the WindowServer resamples ("looks like" modes);
 /// - Linux under Wayland: the current mode of the output against its logical size times GDK's integer scale;
 ///   different means a fractional scale the compositor resamples; no mode read: unknown;
 /// - Linux under X11: a CRTC transform that is not the identity resamples;
-/// - Windows: exact (Chromium gives the element its device pixel size).
+/// - Windows: exact (Chromium gives the element its device pixel size);
+/// - iPhone and iPad: UIScreen's native scale (points to the panel's pixels) against its scale (points to the pixels
+///   the app draws); different means the screen resamples what the app draws (Display Zoom, the Plus models), and
+///   WebKit, which has no device pixel size, cannot tell the element.
 LightScale lightScaleOf(Map<Object?, Object?>? reading) {
   if (reading == null) {
     return LightScale.unknown;
@@ -274,6 +279,14 @@ LightScale lightScaleOf(Map<Object?, Object?>? reading) {
       final height = logicalHeight * scale;
       final same = (modeWidth == width && modeHeight == height) || (modeWidth == height && modeHeight == width);
       return same ? LightScale.exact : LightScale.resamples;
+    case 'ios':
+      final scale = _double(reading['scale']);
+      final nativeScale = _double(reading['nativeScale']);
+      if (scale == null || nativeScale == null || scale <= 0 || nativeScale <= 0) {
+        return LightScale.unknown;
+      }
+      // A float's rounding is not a resampling: the scales of iOS are whole or far apart (3 against 2.61 or 3.66)
+      return (nativeScale - scale).abs() < 0.001 ? LightScale.exact : LightScale.resamples;
     default:
       return LightScale.unknown;
   }
