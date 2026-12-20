@@ -388,12 +388,13 @@ class LightReceiveSession extends ChangeNotifier {
     final started = await camera.start(receiver.handle);
     if (_closed || _background) {
       // The page was left, or the app sent to the background, while the camera opened: it is stopped here (close()
-      // found it off and closed the receiver; in the background it starts again at resume)
-      if (started.status == LightCameraStatus.started) {
-        await _stop();
-      }
+      // found it off and closed the receiver; in the background it starts again at resume, also when the app comes
+      // back while that stop still runs: the restart waits for it)
       if (!_closed) {
         _restartAtResume = true;
+      }
+      if (started.status == LightCameraStatus.started) {
+        await _stop();
       }
       return;
     }
