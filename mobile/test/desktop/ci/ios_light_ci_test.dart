@@ -1,0 +1,273 @@
+// The iOS side of the light transfer in the CI (lot VQ5-IOS-SEND, plan of 20 December 2026, M1), on fixtures:
+// .github/ios/light_steps.sh, the one script of the light steps that the free iOS check calls in its two legs and that
+// Codemagic will call (the switch and its define, written for GitHub or for Codemagic; the check of an iOS app built
+// with or without the light transfer); .github/ios/ios_app_checks.py (an Info.plist that never shares the Documents
+// folder; the privacy manifest against "nm -u"); the privacy manifest of the Runner as committed; and the two iOS
+// workflows under the rules of check_workflow.py, the check with its "off" and "on" legs.
+
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+
+import 'ci_scripts.dart';
+
+const _pubspec = '''
+name: fixture
+flutter:
+  assets:
+    - assets/
+    # - assets/vorqalux_sender/web-v0.3.0/
+    # - assets/light_page/
+
+hooks:
+  user_defines:
+    immuch_vorqalux:
+      light_link: false
+''';
+
+final _ios = p.join(repositoryRoot, '.github', 'ios');
+
+/// bash, or null where none runs the script (the Windows mirror)
+final String? _bash = () {
+  try {
+    return Process.runSync('bash', ['--version']).exitCode == 0 ? 'bash' : null;
+  } on ProcessException {
+    return null;
+  }
+}();
+
+final Object _skip = skipCiScripts == false && _bash == null ? 'no bash to run .github/ios/light_steps.sh' : skipCiScripts;
+
+ScriptRun _steps(List<String> arguments, {Map<String, String> environment = const {}}) {
+  final run = Process.runSync(
+    _bash!,
+    [p.join(_ios, 'light_steps.sh'), ...arguments],
+    workingDirectory: repositoryRoot,
+    environment: environment,
+  );
+  return ScriptRun(run.exitCode, '${run.stdout}${run.stderr}');
+}
+
+ScriptRun _checks(List<String> arguments) {
+  final command = python!;
+  final run = Process.runSync(command.first, [
+    ...command.skip(1),
+    p.join(_ios, 'ios_app_checks.py'),
+    ...arguments,
+  ], workingDirectory: repositoryRoot);
+  return ScriptRun(run.exitCode, '${run.stdout}${run.stderr}');
+}
+
+const _dartWith = 'snapshot ... VORQALUX, the light transfer library (libvorqalux_rx, built from ... ';
+
+/// An iOS app as Flutter builds it: Runner.app/Frameworks/App.framework/App, its flutter_assets, the frameworks of the
+/// code assets
+Map<String, String> _app(String root, {required bool light}) => {
+  '$root/Info.plist': 'plist',
+  '$root/Frameworks/App.framework/App': light ? _dartWith : 'snapshot without it',
+  '$root/Frameworks/native_core_ffi.framework/native_core_ffi': 'macho',
+  if (light) ...{
+    '$root/Frameworks/vorqalux_rx.framework/vorqalux_rx': 'macho',
+    for (final name in ['vorqalux-sender.js', 'vorqalux-sender.wasm', 'vorqalux-sender-notice.txt'])
+      '$root/Frameworks/App.framework/flutter_assets/assets/vorqalux_sender/web-v0.3.0/$name': name,
+  },
+};
+
+String _plist(Map<String, String> entries) =>
+    '''<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+${entries.entries.map((entry) => '\t<key>${entry.key}</key>\n\t${entry.value}').join('\n')}
+</dict>
+</plist>
+''';
+
+void main() {
+  group('light_steps.sh', () {
+    test('prepare off: the switch off and an empty define, for GitHub; prepare writes for Codemagic too', () {
+      final root = fixtureTree({'pubspec.yaml': _pubspec.replaceFirst('light_link: false', 'light_link: true')});
+      final pubspec = p.join(root.path, 'pubspec.yaml');
+      final githubEnv = File(p.join(root.path, 'github_env'))..writeAsStringSync('');
+      var run = _steps(
+        ['prepare', 'off'],
+        environment: {'LIGHT_STEPS_PUBSPEC': pubspec, 'GITHUB_ENV': githubEnv.path},
+      );
+      expect(run.exitCode, 0, reason: '$run');
+      expect(File(pubspec).readAsStringSync(), _pubspec);
+      expect(githubEnv.readAsStringSync(), 'LIGHT_LINK_DEFINE=\n');
+      final cmEnv = File(p.join(root.path, 'cm_env'))..writeAsStringSync('');
+      run = _steps(['prepare', 'off'], environment: {'LIGHT_STEPS_PUBSPEC': pubspec, 'CM_ENV': cmEnv.path});
+      expect(run.exitCode, 0, reason: '$run');
+      expect(cmEnv.readAsStringSync(), 'LIGHT_LINK_DEFINE=\n', reason: 'Codemagic reads its variables there');
+    }, skip: _skip);
+
+    test('a setting other than on or off is refused', () {
+      expect(_steps(['prepare', 'maybe']).exitCode, 2);
+      expect(_steps(['check', 'on']).exitCode, 2, reason: 'no app');
+      expect(_steps(['flip']).exitCode, 2);
+    }, skip: _skip);
+
+    test('check: an iOS app with the light transfer, one without it, and neither taken for the other', () {
+      final root = fixtureTree({
+        ..._app('on/Runner.app', light: true),
+        ..._app('off/Runner.app', light: false),
+      });
+      final on = p.join(root.path, 'on', 'Runner.app');
+      final off = p.join(root.path, 'off', 'Runner.app');
+      var run = _steps(['check', 'on', on]);
+      expect(run.exitCode, 0, reason: '$run');
+      expect(run.output, contains('vorqalux_rx.framework/'));
+      expect(run.output, contains('compiled Dart with the light transfer 1 of 1'));
+      expect(_steps(['check', 'off', off]).exitCode, 0);
+      expect(_steps(['check', 'on', off]).exitCode, 1);
+      expect(_steps(['check', 'off', on]).exitCode, 1);
+    }, skip: _skip);
+
+    test('the key of the library cache: the pin and the Rust toolchain', () {
+      final run = _steps(['key']);
+      if (run.exitCode != 0 && run.output.contains('not a git repository')) {
+        markTestSkipped('no git checkout');
+        return;
+      }
+      expect(run.exitCode, 0, reason: '$run');
+      expect(run.output.trim(), matches(RegExp(r'^vorqalux-rx-ios-[0-9a-f]{40}-\d+\.\d+\.\d+$')));
+    }, skip: _skip);
+  });
+
+  group('ios_app_checks.py', () {
+    test('plist: the Documents folder never shared', () {
+      final root = fixtureTree({
+        'absent/Info.plist': _plist({'CFBundleName': '<string>Immuch360</string>'}),
+        'no/Info.plist': _plist({'LSSupportsOpeningDocumentsInPlace': '<string>No</string>'}),
+        'false/Info.plist': _plist({'UIFileSharingEnabled': '<false/>'}),
+        'shared/Info.plist': _plist({'UIFileSharingEnabled': '<true/>'}),
+        'inplace/Info.plist': _plist({'LSSupportsOpeningDocumentsInPlace': '<string>YES</string>'}),
+      });
+      for (final ok in ['absent', 'no', 'false']) {
+        expect(_checks(['plist', p.join(root.path, ok)]).exitCode, 0, reason: ok);
+      }
+      final shared = _checks(['plist', p.join(root.path, 'shared', 'Info.plist')]);
+      expect(shared.exitCode, 1);
+      expect(shared.output, contains('UIFileSharingEnabled: True (shares the Documents folder: NOT as expected)'));
+      expect(_checks(['plist', p.join(root.path, 'inplace')]).exitCode, 1);
+    }, skip: skipCiScripts);
+
+    test("plist: the Runner's Info.plist as committed", () {
+      final run = _checks(['plist', p.join(repositoryRoot, 'mobile', 'ios', 'Runner', 'Info.plist')]);
+      expect(run.exitCode, 0, reason: '$run');
+    }, skip: skipCiScripts);
+
+    test('reasons: a category called and declared passes; one not declared fails, naming the symbol', () {
+      final manifest = p.join(repositoryRoot, 'mobile', 'ios', 'Runner', 'PrivacyInfo.xcprivacy');
+      final root = fixtureTree({
+        'rx.txt': '_free\n_fstat\n_malloc\n_stat\n',
+        'boot.txt': '_mach_absolute_time\n_memcpy\n',
+        'space.txt': '_statfs\n',
+        'runner.txt': r'_OBJC_CLASS_$_NSUserDefaults' '\n_objc_msgSend\n',
+      });
+      var run = _checks([
+        'reasons',
+        '--manifest',
+        manifest,
+        '--nm-output',
+        'vorqalux_rx=${p.join(root.path, 'rx.txt')}',
+        '--nm-output',
+        'Runner=${p.join(root.path, 'runner.txt')}',
+      ]);
+      expect(run.exitCode, 0, reason: '$run');
+      expect(run.output, contains('vorqalux_rx: required reason APIs NSPrivacyAccessedAPICategoryFileTimestamp (_fstat _stat)'));
+      expect(run.output, contains('NSPrivacyAccessedAPICategoryUserDefaults'));
+      run = _checks(['reasons', '--manifest', manifest, '--nm-output', 'x=${p.join(root.path, 'boot.txt')}']);
+      expect(run.exitCode, 1);
+      expect(run.output, contains('NOT declared: NSPrivacyAccessedAPICategorySystemBootTime, called by x: _mach_absolute_time'));
+      run = _checks(['reasons', '--manifest', manifest, '--nm-output', 'x=${p.join(root.path, 'space.txt')}']);
+      expect(run.exitCode, 1, reason: 'free space is declared by the lot that reads it (VQ5-IOS-RX)');
+    }, skip: skipCiScripts);
+
+    test('reasons: a manifest that tracks, names a domain or collects data is refused', () {
+      final root = fixtureTree({
+        'tracks.xcprivacy': _plist({
+          'NSPrivacyTracking': '<true/>',
+          'NSPrivacyTrackingDomains': '<array><string>example.com</string></array>',
+          'NSPrivacyCollectedDataTypes': '<array/>',
+          'NSPrivacyAccessedAPITypes': '<array/>',
+        }),
+        'none.txt': '_free\n',
+      });
+      final run = _checks([
+        'reasons',
+        '--manifest',
+        p.join(root.path, 'tracks.xcprivacy'),
+        '--nm-output',
+        'x=${p.join(root.path, 'none.txt')}',
+      ]);
+      expect(run.exitCode, 1);
+      expect(run.output, contains('NSPrivacyTracking is not false'));
+      expect(run.output, contains('NSPrivacyTrackingDomains is not an empty list'));
+    }, skip: skipCiScripts);
+  });
+
+  test("the Runner's privacy manifest: no tracking, no data collected, the reasons of the app's code and libraries", () {
+    final manifest = File(p.join(repositoryRoot, 'mobile', 'ios', 'Runner', 'PrivacyInfo.xcprivacy')).readAsStringSync();
+    expect(manifest, contains('<key>NSPrivacyTracking</key>\n\t<false/>'));
+    expect(manifest, contains('<key>NSPrivacyTrackingDomains</key>\n\t<array/>'));
+    expect(manifest, contains('<key>NSPrivacyCollectedDataTypes</key>\n\t<array/>'));
+    final categories = RegExp(
+      r'<string>(NSPrivacyAccessedAPICategory\w+)</string>\s*<key>NSPrivacyAccessedAPITypeReasons</key>\s*<array>(.*?)</array>',
+      dotAll: true,
+    ).allMatches(manifest).map((match) => (match.group(1), RegExp(r'<string>([^<]+)</string>').allMatches(match.group(2)!).map((m) => m.group(1)).toList()));
+    expect(categories.toList(), [
+      ('NSPrivacyAccessedAPICategoryFileTimestamp', ['C617.1']),
+      ('NSPrivacyAccessedAPICategoryUserDefaults', ['CA92.1', '1C8F.1']),
+    ]);
+    // In the Runner target's resources, so that it lands at the root of the app
+    final project = File(p.join(repositoryRoot, 'mobile', 'ios', 'Runner.xcodeproj', 'project.pbxproj')).readAsStringSync();
+    expect(project, contains('/* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile;'));
+    final resources = project.substring(project.indexOf('97C146EC1CF9000F007C117D /* Resources */ = {'));
+    expect(resources.substring(0, resources.indexOf('};')), contains('/* PrivacyInfo.xcprivacy in Resources */,'));
+  }, skip: skipCiScripts);
+
+  group('the iOS workflows', () {
+    String workflow(String name) => File(p.join(repositoryRoot, '.github', 'workflows', name)).readAsStringSync();
+
+    test('pinned, read only, no secret (check_workflow.py)', () {
+      for (final name in ['immuch360-ios-check.yml', 'immuch360-ios-light-sim.yml']) {
+        final run = runCiScript('check_workflow.py', [
+          '--workflow',
+          p.join(repositoryRoot, '.github', 'workflows', name),
+        ]);
+        expect(run.exitCode, 0, reason: '$name: $run');
+      }
+    }, skip: skipCiScripts);
+
+    test('the check builds "off" as Codemagic does and "on" as the candidate, through the one script', () {
+      final check = workflow('immuch360-ios-check.yml');
+      expect(check, contains("light: ['off', 'on']"));
+      expect(check, contains('bash .github/ios/light_steps.sh prepare "\${{ matrix.light }}"'));
+      expect(check, contains('mise exec -- flutter build ios --release --no-codesign \$LIGHT_LINK_DEFINE'));
+      expect(check, contains('bash .github/ios/light_steps.sh check "\${{ matrix.light }}" "\$app"'));
+      expect(check, contains('python3 .github/ios/ios_app_checks.py plist "\$app"'));
+      expect(check, contains('python3 .github/ios/ios_app_checks.py reasons --manifest'));
+      for (final path in ['mobile/packages/immuch_vorqalux/**', '.github/desktop/light_link_switch.py', '.github/ios/**']) {
+        expect(check, contains("      - '$path'"), reason: path);
+      }
+      // The triggers stay: a release branch and by hand
+      expect(check, contains("    branches: ['release-*']"));
+      expect(check, isNot(contains('vq5-ios-send')));
+      // No light step lives anywhere else in the check
+      expect(RegExp('light_link_switch.py').allMatches(check).length, 1, reason: 'only as a trigger path');
+    }, skip: skipCiScripts);
+
+    test('the simulator workflow: free runner, the Xcode of the check, its branches and release-*', () {
+      final sim = workflow('immuch360-ios-light-sim.yml');
+      expect(sim, contains('runs-on: xcode-27'));
+      expect(sim, contains("XCODE_VERSION: '27.2'"));
+      expect(sim, contains('  workflow_dispatch:'));
+      expect(sim, contains("    branches: ['vq5-ios-send', 'vq5-ios-receive', 'vq6-settings-light', 'release-*']"));
+      expect(sim, contains('bash .github/ios/light_steps.sh prepare on'));
+      expect(sim, isNot(contains('secrets.')));
+    }, skip: skipCiScripts);
+  });
+}
