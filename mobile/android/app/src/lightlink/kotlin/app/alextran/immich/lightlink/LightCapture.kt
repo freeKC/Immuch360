@@ -55,6 +55,9 @@ private const val TAG = "LightCapture"
  * offered. A camera that refuses the 4K frames and a preview together is tried with a smaller preview, then without.
  *
  * Threads: "light camera" for Camera2's callbacks and requests, "light frames" (display priority) for the frames.
+ *
+ * Once started, a camera taken by another app or by the system (Android 9 and later take it from an app in the
+ * background) or a failing camera is kept in [lost] for Dart, which then stops this capture and starts a new one.
  */
 internal class LightCapture(
   context: Context,
@@ -83,11 +86,16 @@ internal class LightCapture(
   @Volatile private var generation = 0
   @Volatile private var answered = false
   @Volatile private var onStarted: ((LightCameraStart) -> Unit)? = null
+  private val watch = LightCameraWatch()
+
+  /** Why the camera stopped filming by itself since the start was answered, null while it films */
+  val lost: LightCameraStatus? get() = watch.lost
 
   /** Opens the camera; [onStarted] is called once, on the main thread, with what was chosen or why not */
   fun start(onStarted: (LightCameraStart) -> Unit) {
     this.onStarted = onStarted
     answered = false
+    watch.reset()
     val cameraThread = HandlerThread("light camera").also { it.start() }
     val frameThread = HandlerThread("light frames", Process.THREAD_PRIORITY_DISPLAY).also { it.start() }
     this.cameraThread = cameraThread
@@ -170,7 +178,10 @@ internal class LightCapture(
           override fun onDisconnected(d: CameraDevice) {
             d.close()
             if (device === d) device = null
-            if (gen == generation) answer(LightCameraStatus.BUSY)
+            if (gen == generation) {
+              answer(LightCameraStatus.BUSY)
+              if (watch.disconnected()) Log.w(TAG, "The camera was taken by another app or by the system")
+            }
           }
 
           override fun onError(d: CameraDevice, error: Int) {
@@ -179,6 +190,7 @@ internal class LightCapture(
             if (gen == generation) {
               val busy = error == ERROR_CAMERA_IN_USE || error == ERROR_MAX_CAMERAS_IN_USE
               answer(if (busy) LightCameraStatus.BUSY else LightCameraStatus.FAILED)
+              if (watch.failed(error)) Log.w(TAG, "The camera stopped filming: error $error")
             }
           }
         },
@@ -230,7 +242,15 @@ internal class LightCapture(
             session = s
             if (!repeat(lock = false)) return answer(LightCameraStatus.FAILED)
             answer(LightCameraStatus.STARTED)
+            watch.started()
             camera?.postDelayed({ if (gen == generation) lock() }, LightCameraPlanner.WARMUP_MS)
+          }
+
+          override fun onClosed(s: CameraCaptureSession) {
+            // Closed by Camera2 itself (a stop or a smaller preview first moves the generation or the session)
+            if (gen == generation && s === session && watch.sessionClosed()) {
+              Log.w(TAG, "The capture session closed while the camera filmed")
+            }
           }
 
           override fun onConfigureFailed(s: CameraCaptureSession) {
@@ -373,6 +393,7 @@ internal class LightCapture(
   /** Stops the capture: no frame reaches the library once this returns (at most about 3 s) */
   fun stop() {
     generation++
+    watch.reset()
     // A start still waiting is answered: it was stopped before the camera opened
     answer(
       LightCameraStart(

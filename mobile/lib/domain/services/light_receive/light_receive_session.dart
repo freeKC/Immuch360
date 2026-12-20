@@ -328,6 +328,10 @@ class LightReceiveSession extends ChangeNotifier {
   bool _cameraOn = false;
   bool _busy = false;
   bool _closed = false;
+
+  /// The app is not in the foreground ([pause]); [_restartAtResume]: the camera starts again at [resume]
+  bool _background = false;
+  bool _restartAtResume = false;
   bool _consented = false;
   bool _readSomething = false;
   DateTime? _searchSince;
@@ -365,24 +369,41 @@ class LightReceiveSession extends ChangeNotifier {
       await _receiver?.destroy();
       return;
     }
+    await _startCamera();
+  }
+
+  /// The camera on the receiver, then a look at the library at each [tick]; what the receiver checked is kept, so a
+  /// camera started again after a loss goes on with the reception where it was
+  Future<void> _startCamera() async {
     // A page closed just before may still be stopping the camera
     await _stopInProgress();
-    if (_closed) {
+    final receiver = _receiver;
+    if (_closed || receiver == null) {
       return;
     }
-    final started = await camera.start(_receiver!.handle);
-    if (_closed) {
-      // The page was left while the camera opened: close() found it off and closed the receiver, so it is stopped here
+    if (_background) {
+      _restartAtResume = true;
+      return;
+    }
+    final started = await camera.start(receiver.handle);
+    if (_closed || _background) {
+      // The page was left, or the app sent to the background, while the camera opened: it is stopped here (close()
+      // found it off and closed the receiver; in the background it starts again at resume)
       if (started.status == LightCameraStatus.started) {
         await _stop();
+      }
+      if (!_closed) {
+        _restartAtResume = true;
       }
       return;
     }
     _cameraStatus = started.status;
     if (started.status != LightCameraStatus.started) {
       _log.info('The camera did not start: ${started.status.name}');
-      await _receiver?.destroy();
-      _receiver = null;
+      final retry = started.status == LightCameraStatus.busy || started.status == LightCameraStatus.failed;
+      if (!retry) {
+        await _release();
+      }
       _set(switch (started.status) {
         LightCameraStatus.permissionDenied => LightReceivePhase.permissionDenied,
         LightCameraStatus.noCamera => LightReceivePhase.noCamera,
@@ -397,8 +418,75 @@ class LightReceiveSession extends ChangeNotifier {
       '${started.previewHeight}, slow ${started.slow}, manual exposure ${started.manualExposure}',
     );
     _searchSince = _now();
-    _set(LightReceivePhase.searching);
+    _samples.clear();
+    _set(
+      _consented
+          ? LightReceivePhase.receiving
+          : _offer != null
+          ? LightReceivePhase.offer
+          : LightReceivePhase.searching,
+    );
     _timer = Timer.periodic(tick, (_) => unawaited(_step()));
+  }
+
+  /// The camera could not film (taken by another app, failed, or lost meanwhile): [retry] starts it again
+  bool get canRetry => !_closed && _phase == LightReceivePhase.cameraFailed && _receiver != null;
+
+  /// The user's Retry: the camera started again on the same receiver
+  Future<void> retry() async {
+    if (!canRetry) {
+      return;
+    }
+    _set(LightReceivePhase.starting);
+    await _startCamera();
+  }
+
+  /// The app left the foreground: the camera and the timer stop (Android takes the camera from an app in the
+  /// background anyway), the receiver keeps what it checked; [resume] starts the camera again
+  Future<void> pause() async {
+    if (_closed || _background) {
+      return;
+    }
+    _background = true;
+    _restartAtResume = _cameraOn || canRetry;
+    _timer?.cancel();
+    _timer = null;
+    await _stopCamera();
+  }
+
+  /// The app is in the foreground again: the camera stopped by [pause], or lost meanwhile, starts again by itself, once
+  Future<void> resume() async {
+    if (_closed || !_background) {
+      return;
+    }
+    _background = false;
+    if (!_restartAtResume) {
+      return;
+    }
+    _restartAtResume = false;
+    _set(LightReceivePhase.starting);
+    await _startCamera();
+  }
+
+  /// Why the camera stopped filming by itself, null while it films (or where the platform does not say)
+  Future<LightCameraStatus?> _lost() async {
+    try {
+      return await camera.lost();
+    } catch (error) {
+      _log.fine('The camera does not say whether it still films: $error');
+      return null;
+    }
+  }
+
+  /// The camera stopped filming by itself: it is released and the timer stops; the receiver, the offer and the consent
+  /// stay for [retry] or the return to the foreground
+  Future<void> _lose(LightCameraStatus status) async {
+    _log.info('The camera stopped filming: ${status.name}');
+    _timer?.cancel();
+    _timer = null;
+    await _stopCamera();
+    _cameraStatus = status;
+    _set(LightReceivePhase.cameraFailed);
   }
 
   Future<void> _purge() async {
@@ -434,6 +522,11 @@ class LightReceiveSession extends ChangeNotifier {
     final before = _shown();
     try {
       _ticks++;
+      final lost = await _lost();
+      if (lost != null && _cameraOn && !_closed) {
+        await _lose(lost);
+        return;
+      }
       final progress = receiver.progress();
       _progress = progress;
       if (progress.symbolsUseful > 0 || progress.hasSession) {
@@ -606,6 +699,8 @@ class LightReceiveSession extends ChangeNotifier {
       return;
     }
     _cameraOn = false;
+    // Its preview texture goes with it
+    _cameraStart = null;
     await _stop();
   }
 

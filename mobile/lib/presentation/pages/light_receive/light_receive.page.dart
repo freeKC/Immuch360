@@ -7,6 +7,9 @@
 //
 // "Sharp camera view" shows the other screen's flicker on this one: turning it on first shows the warning, its one line
 // every time and the long paragraph the first time on this device.
+//
+// The camera is stopped while the app is in the background and starts again by itself when it comes back; a camera
+// that could not start, or was lost (taken by another app or by the system), is said with Retry.
 
 import 'dart:async';
 import 'dart:math';
@@ -51,7 +54,7 @@ class LightReceivePage extends ConsumerStatefulWidget {
   ConsumerState<LightReceivePage> createState() => _LightReceivePageState();
 }
 
-class _LightReceivePageState extends ConsumerState<LightReceivePage> {
+class _LightReceivePageState extends ConsumerState<LightReceivePage> with WidgetsBindingObserver {
   LightReceiveSession? _session;
   bool _sharp = false;
   bool _askingSharp = false;
@@ -60,6 +63,7 @@ class _LightReceivePageState extends ConsumerState<LightReceivePage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     unawaited(_start());
   }
 
@@ -72,7 +76,27 @@ class _LightReceivePageState extends ConsumerState<LightReceivePage> {
     }
     session.addListener(_changed);
     setState(() => _session = session);
+    if (_inBackground(WidgetsBinding.instance.lifecycleState)) {
+      await session.pause();
+    }
     await session.start();
+  }
+
+  static bool _inBackground(AppLifecycleState? state) =>
+      state == AppLifecycleState.hidden || state == AppLifecycleState.paused;
+
+  /// No camera and no timer while the app is in the background; the camera again when it comes back
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final session = _session;
+    if (session == null) {
+      return;
+    }
+    if (_inBackground(state)) {
+      unawaited(session.pause());
+    } else if (state == AppLifecycleState.resumed) {
+      unawaited(session.resume());
+    }
   }
 
   void _changed() {
@@ -99,6 +123,7 @@ class _LightReceivePageState extends ConsumerState<LightReceivePage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     final session = _session;
     if (session != null) {
       session.removeListener(_changed);
@@ -225,7 +250,18 @@ class _LightReceivePageState extends ConsumerState<LightReceivePage> {
       case LightReceivePhase.noCamera:
         return [line('light_receive_status', t.light_receive_no_camera)];
       case LightReceivePhase.cameraFailed:
-        return [line('light_receive_status', t.light_receive_camera_failed)];
+        return [
+          line('light_receive_status', t.light_receive_camera_failed),
+          if (session.canRetry)
+            Padding(
+              padding: const EdgeInsets.only(top: 16),
+              child: FilledButton(
+                key: const Key('light_receive_retry'),
+                onPressed: () => unawaited(session.retry()),
+                child: Text(t.retry),
+              ),
+            ),
+        ];
       case LightReceivePhase.searching:
         return [
           line('light_receive_status', t.light_receive_looking),

@@ -94,6 +94,9 @@ internal class LightCameraApiImpl(
     }
   }
 
+  /** The camera lost since its start (another app, the system, a failure); Dart then stops this capture */
+  override fun lost(): LightCameraStatus? = capture?.lost
+
   private fun release(camera: LightCapture) {
     if (capture !== camera) return
     capture = null

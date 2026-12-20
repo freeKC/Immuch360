@@ -139,6 +139,12 @@ abstract class LightCameraApi {
   @async
   void stop();
 
+  /// Why the camera stopped filming by itself after [start] answered started, null while it films (and after [stop]):
+  /// busy when another app or the system took it (Android does so to an app in the background, iOS interrupts it),
+  /// failed when the camera or its service failed. The session asks at each look, then stops the camera and offers
+  /// to start it again
+  LightCameraStatus? lost();
+
   LightCameraCounts counts();
 
   /// How warm the device is: 0 (none) to 6 (shutdown), Android's PowerManager scale; -1 where the system does not say

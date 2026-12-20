@@ -45,6 +45,8 @@ private object NoLightCamera : LightCameraApi {
 
   override fun stop(callback: (Result<Unit>) -> Unit) = callback(Result.success(Unit))
 
+  override fun lost(): LightCameraStatus? = null
+
   override fun counts(): LightCameraCounts = LightCameraCounts(frames = 0, accepted = 0, queueFull = 0, refused = 0)
 
   override fun thermalStatus(): Long = -1

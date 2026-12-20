@@ -134,6 +134,9 @@ class ReplayCamera extends LightCameraApi {
   }
 
   @override
+  Future<LightCameraStatus?> lost() async => null;
+
+  @override
   Future<int> thermalStatus() async => -1;
 }
 
