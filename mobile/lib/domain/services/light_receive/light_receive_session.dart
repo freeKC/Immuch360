@@ -320,7 +320,6 @@ class LightReceiveSession extends ChangeNotifier {
   Timer? _timer;
   bool _cameraOn = false;
   bool _busy = false;
-  bool _confirming = false;
   bool _closed = false;
   bool _consented = false;
   bool _readSomething = false;
@@ -506,42 +505,33 @@ class LightReceiveSession extends ChangeNotifier {
   Future<void> receive() async {
     final receiver = _receiver;
     final current = _offer;
-    if (_confirming ||
-        receiver == null ||
-        current == null ||
-        _phase != LightReceivePhase.offer ||
-        !current.canReceive) {
+    if (receiver == null || current == null || _phase != LightReceivePhase.offer || !current.canReceive) {
       return;
     }
-    // A second tap while the free space is read again confirms nothing more
-    _confirming = true;
-    try {
-      final fresh = await _viewOf(current.offer);
-      if (_closed || _phase != LightReceivePhase.offer) {
-        return;
-      }
-      // The consent goes only to the offer the library still holds: the sender may have stopped meanwhile
-      final pending = receiver.pendingOffer();
-      if (pending == null || _hex(pending.sessionId) != _hex(current.offer.sessionId)) {
-        if (identical(_offer, current)) {
-          _offer = null;
-          _set(LightReceivePhase.searching);
-        }
-        return;
-      }
-      if (!fresh.canReceive) {
-        _offer = fresh;
-        _set(LightReceivePhase.offer);
-        return;
-      }
-      receiver.confirm(current.offer.sessionId);
-      _consented = true;
-      _offer = fresh;
-      _samples.clear();
-      _set(LightReceivePhase.receiving);
-    } finally {
-      _confirming = false;
+    final fresh = await _viewOf(current.offer);
+    // Closed, refused, or already received by a first tap (the phase is then receiving, and never offer again)
+    if (_closed || _phase != LightReceivePhase.offer) {
+      return;
     }
+    // The consent goes only to the offer the library still holds: the sender may have stopped meanwhile
+    final pending = receiver.pendingOffer();
+    if (pending == null || _hex(pending.sessionId) != _hex(current.offer.sessionId)) {
+      if (identical(_offer, current)) {
+        _offer = null;
+        _set(LightReceivePhase.searching);
+      }
+      return;
+    }
+    if (!fresh.canReceive) {
+      _offer = fresh;
+      _set(LightReceivePhase.offer);
+      return;
+    }
+    receiver.confirm(current.offer.sessionId);
+    _consented = true;
+    _offer = fresh;
+    _samples.clear();
+    _set(LightReceivePhase.receiving);
   }
 
   /// The user's Refuse: this offer is not shown again in this reception
