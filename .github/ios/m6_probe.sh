@@ -61,8 +61,13 @@ simsdk=$(xcrun --sdk iphonesimulator --show-sdk-path)
 xcrun --sdk iphonesimulator clang -target arm64-apple-ios15.0-simulator -isysroot "$simsdk" -O2 \
   -o "$out/probe" "$out/probe.c" "$out/rx-aarch64-apple-ios-sim.o" -lSystem -lc -lm -framework Security \
   -framework CoreFoundation
-runtime=$(xcrun simctl list -j runtimes | python3 -c "import json,sys; r=[x for x in json.load(sys.stdin)['runtimes'] if x.get('platform')=='iOS' and x.get('isAvailable')]; print(sorted(r, key=lambda x: [int(p) for p in x['version'].split('.')])[-1]['identifier'])")
-kind=$(xcrun simctl list -j devicetypes | python3 -c "import json,sys; print([d['identifier'] for d in json.load(sys.stdin)['devicetypes'] if d.get('productFamily')=='iPhone'][-1])")
+# The newest iOS runtime, and an iPhone it supports
+read -r runtime kind < <(xcrun simctl list -j runtimes | python3 -c "
+import json, sys
+runtimes = [r for r in json.load(sys.stdin)['runtimes'] if r.get('platform') == 'iOS' and r.get('isAvailable')]
+newest = sorted(runtimes, key=lambda r: [int(p) for p in r['version'].split('.')])[-1]
+kinds = [d['identifier'] for d in newest['supportedDeviceTypes'] if d.get('productFamily') == 'iPhone']
+print(newest['identifier'], kinds[-1])")
 udid=$(xcrun simctl create vq5-m6-probe "$kind" "$runtime")
 xcrun simctl boot "$udid"
 xcrun simctl bootstatus "$udid" -b > /dev/null
