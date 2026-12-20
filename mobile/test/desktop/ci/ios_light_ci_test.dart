@@ -214,9 +214,10 @@ void main() {
   });
 
   test("the Runner's privacy manifest: no tracking, no data collected, the reasons of the app's code and libraries", () {
+    // A Windows checkout gives the file CRLF line endings
     final manifest = File(
       p.join(repositoryRoot, 'mobile', 'ios', 'Runner', 'PrivacyInfo.xcprivacy'),
-    ).readAsStringSync();
+    ).readAsStringSync().replaceAll('\r\n', '\n');
     expect(manifest, contains('<key>NSPrivacyTracking</key>\n\t<false/>'));
     expect(manifest, contains('<key>NSPrivacyTrackingDomains</key>\n\t<array/>'));
     expect(manifest, contains('<key>NSPrivacyCollectedDataTypes</key>\n\t<array/>'));
