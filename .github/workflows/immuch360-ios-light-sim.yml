@@ -1,0 +1,176 @@
+name: Immuch360 iOS Send by light in the simulator
+
+# Send by light and the receiving library of the light transfer on iPhone and iPad (lot VQ5-IOS-SEND, plan of 20
+# December 2026), in the iOS simulator of a free macOS runner, with the Xcode and the SDK of the paid build: the Flutter
+# app built for the simulator with the light transfer on (.github/ios/light_steps.sh prepare on), and
+# mobile/integration_test/light_send_ios_test.dart driven from outside by .github/ios/light_sim.py. On an iPhone and an
+# iPad: the library the hook built for the simulator loads (ABI 3.0) and rebuilds a 20 KiB file from the states of
+# VORQALUX's send_states, built at the pin; the light page in the WKWebView of LightPageViewController takes a 20 KiB
+# file, "Choose another file" is tapped by idb and answered by the host's page script, Start is tapped by idb (the
+# element starts only on a trusted tap), the screen is recorded until the automatic stop, and VORQALUX's
+# receive_states rebuilds the file from the recording with the SHA-256 the app sent; a build whose vorqalux_rx.framework
+# is taken out starts, says notLoaded, and still shows the page. A third job runs the page on every iOS runtime of the
+# image: the oldest where it runs is the WebKit floor (lightSendMinIos). Runs on the push of the branches of the light
+# transfer's iOS lots and of a release branch (a workflow that is not on the default branch cannot be dispatched), and
+# by hand. It builds code that may come from branches, so it reads the repository only, keeps no token in the checkout
+# and uses no secret, under the rules of .github/desktop/check_workflow.py (check_workflow.py --workflow
+# .github/workflows/immuch360-ios-light-sim.yml).
+
+on:
+  push:
+    branches: ['vq5-ios-send', 'vq5-ios-receive', 'vq6-settings-light', 'release-*']
+    paths:
+      - 'mobile/ios/**'
+      - 'mobile/lib/**'
+      - 'mobile/assets/light_page/**'
+      - 'mobile/assets/vorqalux_sender/**'
+      - 'mobile/packages/immuch_vorqalux/**'
+      - 'mobile/pigeon/**'
+      - 'mobile/pubspec.yaml'
+      - 'mobile/pubspec.lock'
+      - 'mobile/integration_test/light_send_ios_test.dart'
+      - '.github/desktop/light_link_switch.py'
+      - '.github/ios/**'
+      - '.github/workflows/immuch360-ios-light-sim.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  MISE_YES: '1'
+  MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+  HOMEBREW_NO_AUTO_UPDATE: '1'
+  HOMEBREW_NO_INSTALL_CLEANUP: '1'
+
+jobs:
+  light:
+    name: Send by light in the iOS simulator (${{ matrix.job }})
+    # The image of the iOS compile check: Xcode 27, the SDK of the paid build
+    runs-on: xcode-27
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        job: ['iPhone', 'iPad', 'floor']
+    env:
+      XCODE_VERSION: '27.2'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Xcode, and the simulator runtimes of the image
+        run: |
+          xcode="/Applications/Xcode_$XCODE_VERSION.app"
+          if [ ! -d "$xcode" ]; then
+            echo "::error::No Xcode $XCODE_VERSION on this runner image: set XCODE_VERSION to one its readme lists"
+            ls /Applications | grep "^Xcode" || true
+            exit 1
+          fi
+          sudo xcode-select -s "$xcode/Contents/Developer"
+          xcodebuild -version
+          xcrun simctl list runtimes
+          uname -m
+
+      - name: Install mise
+        uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2.4.4
+        with:
+          install: false
+          cache: true
+
+      - name: Install toolchains (Flutter 3.47.2, Java 21, OpenAPI generator)
+        run: |
+          mise install node java "npm:@openapitools/openapi-generator-cli"
+          cd mobile && mise install
+          mise exec -- flutter --version
+
+      - name: The OpenAPI generator's jar from the cache
+        id: openapi_jar
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/immuch360-openapi-generator
+          key: openapi-generator-jar-${{ hashFiles('open-api/openapitools.json') }}
+
+      - name: The OpenAPI generator's jar where the generator looks for it
+        run: |
+          python3 .github/desktop/openapi_generator_jar.py --cache ~/.cache/immuch360-openapi-generator \
+            --cli "$(mise where npm:@openapitools/openapi-generator-cli)"
+
+      - name: Flutter dependencies and code generation
+        run: |
+          mise //mobile:install:ci
+          mise //mobile:codegen
+
+      - name: Metal toolchain of the Xcode (compiles the Spatial shaders)
+        run: xcodebuild -downloadComponent MetalToolchain
+
+      # The same script as the iOS compile check and, later, Codemagic
+      - name: Light transfer on
+        id: light_link
+        run: |
+          bash .github/ios/light_steps.sh prepare on
+          echo "key=$(bash .github/ios/light_steps.sh key)" >> "$GITHUB_OUTPUT"
+
+      - name: Library of the light transfer from an earlier run
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/immuch-vorqalux
+          key: ${{ steps.light_link.outputs.key }}-sim-${{ hashFiles('mobile/packages/immuch_vorqalux/lib/src/vorqalux_build.dart') }}
+
+      # VORQALUX's examples at the pin, for this Mac: send_states writes the states of a 20 KiB file, receive_states
+      # reads the recording back; built outside the submodule, whose files stay as the pin has them
+      - name: VORQALUX's send_states and receive_states, and the states of a 20 KiB file
+        if: ${{ matrix.job != 'floor' }}
+        working-directory: mobile
+        run: |
+          channel=$(sed -n 's/^channel = "\([^"]*\)".*/\1/p' ../native/crates/native_core_ffi/rust-toolchain.toml)
+          examples="$RUNNER_TEMP/vorqalux-examples"
+          (cd packages/immuch_vorqalux/third_party/vorqalux && CARGO_TARGET_DIR="$examples" CARGO_PROFILE_RELEASE_DEBUG=false \
+            mise exec -- rustup run "$channel" cargo build --locked --release -p vorqalux-tx --example send_states \
+            -p vorqalux-rx --example receive_states)
+          cases="$RUNNER_TEMP/light-cases"
+          mkdir -p "$cases"
+          python3 -c "import random; r = random.Random(20480); open('$cases/f20k.bin', 'wb').write(bytes(r.randrange(256) for _ in range(20480)))"
+          "$examples/release/examples/send_states" "$cases/f20k.bin" "$cases/f20k"
+          echo "states: $(ls "$cases/f20k" | wc -l), $(shasum -a 256 "$cases/f20k.bin")"
+          echo "RECEIVE_STATES=$examples/release/examples/receive_states" >> "$GITHUB_ENV"
+          echo "CASES=$cases" >> "$GITHUB_ENV"
+
+      - name: ffmpeg and idb (idb_companion from Homebrew, fb-idb from pip)
+        if: ${{ matrix.job != 'floor' }}
+        run: |
+          brew install ffmpeg > /dev/null && ffmpeg -version | head -1
+          brew tap facebook/fb > /dev/null && brew install idb-companion > /dev/null
+          python3 -m venv "$RUNNER_TEMP/idb"
+          "$RUNNER_TEMP/idb/bin/pip" install --quiet fb-idb
+          echo "$RUNNER_TEMP/idb/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/idb/bin/idb" --help > /dev/null && which idb_companion
+
+      - name: Send by light in the simulator (${{ matrix.job }})
+        if: ${{ matrix.job != 'floor' }}
+        timeout-minutes: 100
+        run: |
+          python3 -m http.server 8971 --bind 127.0.0.1 --directory "$CASES" > "$RUNNER_TEMP/http.log" 2>&1 &
+          python3 .github/ios/light_sim.py run --family "${{ matrix.job }}" --out "$RUNNER_TEMP/out" \
+            --states http://127.0.0.1:8971 --receive-states "$RECEIVE_STATES"
+
+      - name: The WebKit floor of the light page (every iOS runtime of the image)
+        if: ${{ matrix.job == 'floor' }}
+        timeout-minutes: 100
+        run: python3 .github/ios/light_sim.py floor --out "$RUNNER_TEMP/out"
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: ios-light-sim-${{ matrix.job }}
+          path: |
+            ${{ runner.temp }}/out/*.log
+            ${{ runner.temp }}/out/*.png
+            ${{ runner.temp }}/out/*.json
+            ${{ runner.temp }}/out/*-sample
+          retention-days: 7
