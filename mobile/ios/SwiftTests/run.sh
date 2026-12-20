@@ -4,6 +4,8 @@
 # simulator, no target in the Xcode project. Then the pure Foundation code of Runner/Core that iOS alone runs (the lines
 # of the 360° player kept for the log the app exports, NativeLog.swift, and the copy of a picked file,
 # PickedFileCopy.swift) with the tests of core/main.swift, which also read the text of DocumentPickerChannel.swift.
+# Then the rules of the light page of Send by light (LightPageRules.swift) with the tests of light/main.swift, which
+# also read the text of LightPageViewController.swift.
 # On macOS with Xcode (the CI's macOS job), or anywhere a Swift toolchain with Foundation is installed.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -24,3 +26,5 @@ $compiler -swift-version 5 -O -o "$out/stabilization-tests" \
 $compiler -swift-version 5 -O -o "$out/core-tests" "$core/NativeLog.swift" "$core/PickedFileCopy.swift" \
   "$here/core/main.swift"
 "$out/core-tests" "$core/DocumentPickerChannel.swift"
+$compiler -swift-version 5 -O -o "$out/light-tests" "$core/LightPageRules.swift" "$here/light/main.swift"
+"$out/light-tests" "$core/LightPageViewController.swift"

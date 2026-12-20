@@ -2,7 +2,7 @@
 // VORQALUX's calculated rate, the rate between VORQALUX's calculated points, the automatic stop (sending time only, the
 // floor of a minute, the cap of 10 minutes never under 1.5 times the estimate, the target recomputed at each start of
 // the element, "Keep sending", a new count after a stop), and the display scale rule with mode values for macOS, Linux
-// under Wayland and X11, and Windows.
+// under Wayland and X11, Windows, and UIScreen's values on iPhone and iPad (lot VQ5-IOS-SEND).
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/domain/services/light_send/light_send_rules.dart';
@@ -209,6 +209,25 @@ void main() {
       expect(lightScaleOf({'system': 'linux', 'session': 'x11', 'transform': false}), LightScale.exact);
       expect(lightScaleOf({'system': 'linux', 'session': 'x11', 'transform': true}), LightScale.resamples);
       expect(lightScaleOf({'system': 'linux', 'session': 'x11'}), LightScale.unknown);
+    });
+
+    test("iPhone and iPad: UIScreen's native scale against its scale (Display Zoom, the Plus models)", () {
+      Map<String, Object> ios(double scale, double nativeScale) => {
+        'system': 'ios',
+        'scale': scale,
+        'nativeScale': nativeScale,
+      };
+      // An iPhone 14 at Default (1170 x 2532 pixels for 390 x 844 points at 3x), an iPad at 2x: pixel for pixel
+      expect(lightScaleOf(ios(3, 3)), LightScale.exact);
+      expect(lightScaleOf(ios(2, 2)), LightScale.exact);
+      // The same iPhone with Display Zoom (320 points wide, drawn at 3x, then enlarged to 1170 pixels: 3.656)
+      expect(lightScaleOf(ios(3, 3.65625)), LightScale.resamples);
+      // An iPhone 8 Plus (1242 x 2208 drawn, shrunk to its 1080 x 1920 panel: 2.608)
+      expect(lightScaleOf(ios(3, 2.608695652173913)), LightScale.resamples);
+      // The rounding of a float is not a resampling
+      expect(lightScaleOf(ios(3, 3.0000001)), LightScale.exact);
+      expect(lightScaleOf({'system': 'ios', 'scale': 3}), LightScale.unknown);
+      expect(lightScaleOf(ios(0, 3)), LightScale.unknown);
     });
 
     test('nothing read: unknown', () {
