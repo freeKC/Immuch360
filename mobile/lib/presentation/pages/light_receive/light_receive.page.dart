@@ -1,0 +1,453 @@
+// The page "Receive by light" (lot VQ3-ANDROID-RX, plan of 20 December 2026, M4, M10, M12; plan of 17 December, D9,
+// D10, D21), the same on every platform: the camera's view, blurred and darkened by default (whoever aims should not
+// watch the flicker), a frame to aim with, a status line, the hints after 15 s with nothing read, the warm phone line,
+// the offer (name, size, Receive or Refuse by hand, the free space checked first, a program said as such), the progress
+// in checked bytes with the live rate, then the file in its place: a photo or a video opens in the viewer, where Upload
+// is; anything else stays in Downloads/Immuch360, never opened.
+//
+// "Sharp camera view" shows the other screen's flicker on this one: turning it on first shows the warning, its one line
+// every time and the long paragraph the first time on this device.
+
+import 'dart:async';
+import 'dart:math';
+import 'dart:ui';
+
+import 'package:flutter/material.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:immich_mobile/domain/models/album/local_album.model.dart';
+import 'package:immich_mobile/domain/services/light_receive/light_receive_landing.dart';
+import 'package:immich_mobile/domain/services/light_receive/light_receive_session.dart';
+import 'package:immich_mobile/extensions/build_context_extensions.dart';
+import 'package:immich_mobile/generated/translations.g.dart';
+import 'package:immich_mobile/platform/light_camera_api.g.dart';
+import 'package:immich_mobile/providers/infrastructure/album.provider.dart';
+import 'package:immich_mobile/providers/light_receive/light_receive.provider.dart';
+import 'package:immich_mobile/utils/bytes_units.dart';
+import 'package:logging/logging.dart';
+
+final _log = Logger('LightReceivePage');
+
+/// The album photos and videos received by light land in
+const lightReceiveAlbum = 'Immuch360';
+
+/// Whether the user's backup takes the album [lightReceiveAlbum]: read from the backup's album selection, never changed
+final lightReceiveBackupTakesAlbumProvider = Provider<bool>((ref) {
+  final albums = ref.watch(localAlbumProvider).valueOrNull ?? const <LocalAlbum>[];
+  return albums.any(
+    (album) =>
+        album.backupSelection == BackupSelection.selected &&
+        album.name.toLowerCase() == lightReceiveAlbum.toLowerCase(),
+  );
+});
+
+/// Opens the page above the tabs
+Future<void> openLightReceivePage(BuildContext context) =>
+    Navigator.of(context, rootNavigator: true).push(MaterialPageRoute<void>(builder: (_) => const LightReceivePage()));
+
+class LightReceivePage extends ConsumerStatefulWidget {
+  const LightReceivePage({super.key});
+
+  @override
+  ConsumerState<LightReceivePage> createState() => _LightReceivePageState();
+}
+
+class _LightReceivePageState extends ConsumerState<LightReceivePage> {
+  LightReceiveSession? _session;
+  bool _sharp = false;
+  bool _askingSharp = false;
+  bool _opened = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_start());
+  }
+
+  Future<void> _start() async {
+    final make = ref.read(lightReceiveSessionProvider);
+    final session = await make();
+    if (!mounted) {
+      await session.close();
+      return;
+    }
+    session.addListener(_changed);
+    setState(() => _session = session);
+    await session.start();
+  }
+
+  void _changed() {
+    final session = _session;
+    if (!mounted || session == null) {
+      return;
+    }
+    setState(() {});
+    final landed = session.landed;
+    final type = session.landedType;
+    if (session.phase == LightReceivePhase.landed && landed != null && type != null && type.isMedia && !_opened) {
+      _opened = true;
+      unawaited(_openViewer(landed, type));
+    }
+  }
+
+  Future<void> _openViewer(LightLanded landed, LightReceivedType type) async {
+    try {
+      await ref.read(lightReceiveOpenViewerProvider)(landed, type);
+    } catch (error) {
+      _log.warning('The received photo or video could not open in the viewer: $error');
+    }
+  }
+
+  @override
+  void dispose() {
+    final session = _session;
+    if (session != null) {
+      session.removeListener(_changed);
+      unawaited(session.close());
+    }
+    super.dispose();
+  }
+
+  /// The warning first (its one line every time, the long paragraph the first time on this device), then the sharp view
+  Future<void> _askSharp(bool on) async {
+    if (!on) {
+      setState(() => _sharp = false);
+      return;
+    }
+    if (_askingSharp) {
+      return;
+    }
+    _askingSharp = true;
+    try {
+      final choices = ref.read(lightReceiveChoicesProvider);
+      final long = !await choices.sharpWarningRead();
+      if (!mounted) {
+        return;
+      }
+      final t = context.t;
+      final shown = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          key: const Key('light_receive_sharp_warning'),
+          icon: const Icon(Icons.warning_amber_rounded),
+          title: Text(t.light_receive_sharp),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(t.light_receive_sharp_warning, key: const Key('light_receive_sharp_warning_line')),
+                if (long) ...[
+                  const SizedBox(height: 12),
+                  Text(t.light_receive_sharp_warning_long, key: const Key('light_receive_sharp_warning_long')),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: Text(t.cancel)),
+            FilledButton(
+              key: const Key('light_receive_sharp_show'),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: Text(t.light_receive_sharp_show),
+            ),
+          ],
+        ),
+      );
+      if (shown != true || !mounted) {
+        return;
+      }
+      if (long) {
+        await choices.setSharpWarningRead();
+      }
+      if (mounted) {
+        setState(() => _sharp = true);
+      }
+    } finally {
+      _askingSharp = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.t;
+    final session = _session;
+    final phase = session?.phase ?? LightReceivePhase.starting;
+    final filming =
+        phase == LightReceivePhase.searching ||
+        phase == LightReceivePhase.offer ||
+        phase == LightReceivePhase.receiving;
+    return Scaffold(
+      appBar: AppBar(title: Text(t.light_receive_title)),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (filming || phase == LightReceivePhase.starting) ...[
+                _Preview(start: session?.cameraStart, sharp: _sharp),
+                SwitchListTile(
+                  key: const Key('light_receive_sharp'),
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(t.light_receive_sharp),
+                  value: _sharp,
+                  onChanged: (on) => unawaited(_askSharp(on)),
+                ),
+              ],
+              if (session != null) ..._body(context, session),
+              const SizedBox(height: 16),
+              Text(
+                ref.watch(lightReceiveBackupTakesAlbumProvider)
+                    ? t.light_receive_backup_takes_album
+                    : t.light_receive_album_help,
+                key: const Key('light_receive_help'),
+                style: context.textTheme.bodySmall,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _body(BuildContext context, LightReceiveSession session) {
+    final t = context.t;
+    Widget line(String key, String text, {TextStyle? style}) => Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Text(text, key: Key(key), style: style),
+    );
+    final warningStyle = context.textTheme.bodyMedium?.copyWith(color: context.colorScheme.error);
+    switch (session.phase) {
+      case LightReceivePhase.starting:
+        return [line('light_receive_status', t.light_receive_starting)];
+      case LightReceivePhase.permissionDenied:
+        return [line('light_receive_status', t.light_receive_no_permission)];
+      case LightReceivePhase.noCamera:
+        return [line('light_receive_status', t.light_receive_no_camera)];
+      case LightReceivePhase.cameraFailed:
+        return [line('light_receive_status', t.light_receive_camera_failed)];
+      case LightReceivePhase.searching:
+        return [
+          line('light_receive_status', t.light_receive_looking),
+          if (session.showHints) ...[
+            line('light_receive_hint_closer', t.light_receive_hint_closer),
+            line('light_receive_hint_steady', t.light_receive_hint_steady),
+            line('light_receive_hint_sender', t.light_receive_hint_sender),
+          ],
+          if (session.cameraStart?.slow ?? false) line('light_receive_slow', t.light_receive_slow),
+          if (session.warm) line('light_receive_warm', t.light_receive_warm),
+        ];
+      case LightReceivePhase.offer:
+        return [
+          _OfferCard(offer: session.offer!, onReceive: session.receive, onRefuse: session.refuse),
+          if (session.warm) line('light_receive_warm', t.light_receive_warm),
+        ];
+      case LightReceivePhase.receiving:
+        final offer = session.offer!;
+        final done = session.progress?.verifiedBytes ?? 0;
+        final rate = session.rate;
+        return [
+          line('light_receive_status', t.light_receive_receiving(name: offer.name)),
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: LinearProgressIndicator(
+              key: const Key('light_receive_progress_bar'),
+              value: offer.size > 0 ? min(1.0, done / offer.size) : null,
+            ),
+          ),
+          line(
+            'light_receive_progress',
+            [
+              t.light_receive_progress(done: formatBytes(done), fileSize: formatBytes(offer.size)),
+              if (rate != null && rate > 0) '${formatBytes(rate.round())}/s',
+            ].join(' · '),
+          ),
+          if (session.cameraStart?.slow ?? false) line('light_receive_slow', t.light_receive_slow),
+          if (session.warm) line('light_receive_warm', t.light_receive_warm),
+        ];
+      case LightReceivePhase.checking:
+        return [
+          const Padding(
+            padding: EdgeInsets.all(16),
+            child: Center(child: CircularProgressIndicator()),
+          ),
+          line('light_receive_status', t.light_receive_checking),
+        ];
+      case LightReceivePhase.landed:
+        final landed = session.landed!;
+        final media = session.landedType?.isMedia ?? false;
+        return [
+          line(
+            'light_receive_landed',
+            media ? t.light_receive_landed_media(name: landed.name) : t.light_receive_landed_file(name: landed.name),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 16),
+            child: FilledButton(
+              key: const Key('light_receive_another'),
+              onPressed: () => Navigator.of(
+                context,
+              ).pushReplacement(MaterialPageRoute<void>(builder: (_) => const LightReceivePage())),
+              child: Text(t.light_receive_another),
+            ),
+          ),
+        ];
+      case LightReceivePhase.failed:
+        return [
+          line('light_receive_status', switch (session.failure) {
+            LightReceiveFailure.landingRefused => t.light_receive_failed_storage,
+            LightReceiveFailure.landingFailed => t.light_receive_failed_landing,
+            _ => t.light_receive_failed_check,
+          }, style: warningStyle),
+        ];
+    }
+  }
+}
+
+/// The camera's view, blurred and darkened unless [sharp], with the frame to aim with
+class _Preview extends StatelessWidget {
+  const _Preview({required this.start, required this.sharp});
+
+  final LightCameraStart? start;
+  final bool sharp;
+
+  @override
+  Widget build(BuildContext context) {
+    final start = this.start;
+    final id = start?.textureId;
+    final turns = (start?.sensorOrientation ?? 0) ~/ 90;
+    final width = start == null || start.previewWidth == 0 ? 16.0 : start.previewWidth.toDouble();
+    final height = start == null || start.previewHeight == 0 ? 9.0 : start.previewHeight.toDouble();
+    final ratio = turns.isOdd ? height / width : width / height;
+    Widget view = id == null
+        ? const ColoredBox(color: Colors.black)
+        : RotatedBox(
+            quarterTurns: turns,
+            child: Texture(textureId: id),
+          );
+    if (!sharp) {
+      view = Stack(
+        fit: StackFit.expand,
+        children: [
+          ImageFiltered(imageFilter: ImageFilter.blur(sigmaX: 14, sigmaY: 14), child: view),
+          const ColoredBox(color: Color(0xA6000000)),
+        ],
+      );
+    }
+    // At most a little under half the screen: the status, the offer and its buttons stay in sight below
+    final maxHeight = MediaQuery.sizeOf(context).height * 0.42;
+    return Center(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxHeight),
+        child: ClipRRect(
+          borderRadius: const BorderRadius.all(Radius.circular(16)),
+          child: AspectRatio(
+            aspectRatio: ratio,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                KeyedSubtree(
+                  key: Key(sharp ? 'light_receive_preview_sharp' : 'light_receive_preview_blurred'),
+                  child: view,
+                ),
+                // The frame to aim with: the other screen's flickering area fills it
+                const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: DecoratedBox(
+                    key: Key('light_receive_frame'),
+                    decoration: BoxDecoration(
+                      border: Border.fromBorderSide(BorderSide(color: Colors.white70, width: 2)),
+                      borderRadius: BorderRadius.all(Radius.circular(12)),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The offer: the file's name and size, a program said as such, why it cannot be received, Receive and Refuse
+class _OfferCard extends StatelessWidget {
+  const _OfferCard({required this.offer, required this.onReceive, required this.onRefuse});
+
+  final LightReceiveOffer offer;
+  final Future<void> Function() onReceive;
+  final VoidCallback onRefuse;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.t;
+    final theme = Theme.of(context);
+    final warningStyle = theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error);
+    final resumed = offer.resumedBytes;
+    final block = offer.block;
+    return Card(
+      key: const Key('light_receive_offer'),
+      margin: const EdgeInsets.only(top: 8),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              offer.resumable && resumed != null && offer.size > 0
+                  ? t.light_receive_offer_resume(
+                      name: offer.name,
+                      percent: (resumed * 100 ~/ offer.size).clamp(0, 99).toString(),
+                    )
+                  : t.light_receive_offer_title,
+              key: const Key('light_receive_offer_title'),
+              style: theme.textTheme.titleMedium,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              t.light_receive_offer_file(name: offer.name, fileSize: formatBytes(offer.size)),
+              key: const Key('light_receive_offer_file'),
+            ),
+            const SizedBox(height: 8),
+            Text(t.light_receive_offer_anyone, key: const Key('light_receive_offer_anyone')),
+            if (offer.executable) ...[
+              const SizedBox(height: 8),
+              Text(t.light_receive_offer_program, key: const Key('light_receive_program'), style: warningStyle),
+            ],
+            if (block != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                switch (block) {
+                  LightOfferBlock.tooLarge => t.light_receive_offer_too_large(fileSize: formatBytes(offer.size)),
+                  LightOfferBlock.noSpace => t.light_receive_offer_no_space(
+                    needed: formatBytes(offer.needed),
+                    free: formatBytes(offer.free ?? 0),
+                  ),
+                },
+                key: const Key('light_receive_block'),
+                style: warningStyle,
+              ),
+            ],
+            const SizedBox(height: 12),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton(
+                  key: const Key('light_receive_refuse'),
+                  onPressed: onRefuse,
+                  child: Text(t.light_receive_refuse),
+                ),
+                const SizedBox(width: 8),
+                FilledButton(
+                  key: const Key('light_receive_receive'),
+                  onPressed: offer.canReceive ? () => unawaited(onReceive()) : null,
+                  child: Text(t.light_receive_receive),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

@@ -16,6 +16,7 @@ import 'package:immich_mobile/presentation/widgets/drone/drone_card.widget.dart'
 import 'package:immich_mobile/presentation/widgets/images/local_album_thumbnail.widget.dart';
 import 'package:immich_mobile/presentation/widgets/images/remote_image_provider.dart';
 import 'package:immich_mobile/presentation/widgets/images/thumbnail.widget.dart';
+import 'package:immich_mobile/presentation/widgets/light_receive/light_receive_card.widget.dart';
 import 'package:immich_mobile/presentation/widgets/people/partner_user_avatar.widget.dart';
 import 'package:immich_mobile/presentation/widgets/settings_file/settings_file_card.widget.dart';
 import 'package:immich_mobile/presentation/widgets/tv/remote_focusable.widget.dart';
@@ -25,6 +26,7 @@ import 'package:immich_mobile/providers/infrastructure/local_session.provider.da
 import 'package:immich_mobile/providers/infrastructure/memory.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/tv.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/user.provider.dart';
+import 'package:immich_mobile/providers/light_receive/light_receive.provider.dart';
 import 'package:immich_mobile/providers/network/network_sources.provider.dart';
 import 'package:immich_mobile/providers/server_info.provider.dart';
 import 'package:immich_mobile/providers/settings_file/settings_file_share_io.dart';
@@ -224,6 +226,9 @@ class _CollectionCards extends ConsumerWidget {
             // Export and restore of the settings file beside Drone (FreeKC, 22 November 2026), on every device that can
             // save or open one; Settings keeps its entry
             if (ref.watch(settingsFileCardProvider)) const SettingsFileCollectionCard(),
+            // Receive by light, where it is offered: an Android phone or tablet with a camera, in a build with the light
+            // transfer (lightReceiveOfferedProvider)
+            if (ref.watch(lightReceiveOfferedProvider)) const LightReceiveCollectionCard(),
             if (hasServer) const _MemoriesCollectionCard(),
           ],
         ),
