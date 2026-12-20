@@ -4,7 +4,9 @@
 // over 100 MiB is refused, a resumable offer says how far it went, sessions older than 7 days are purged, Refuse hides
 // the offer, the hints come after 15 s with nothing read, the warm line from the thermal status, and the file lands by
 // its content (a JPEG named .txt to the album as .jpg, a text named .jpg and a settings .json to Downloads) before its
-// session is deleted.
+// session is deleted. Receive confirms only the offer the library still holds; a start waits for the camera's stop in
+// progress; a camera lost (another app, the system, the app in the background) stops the camera and the timer, keeps
+// what was checked, and films again at Retry or at the return to the foreground, once by itself.
 
 import 'dart:async';
 import 'dart:io';
@@ -52,20 +54,26 @@ class FakeReceiver implements LightReceiverPort {
     confirmed = sessionId;
   }
 
+  /// How many times the session looked at the library (one look a tick while the camera films)
+  int looks = 0;
+
   @override
-  LightProgress progress() => LightProgress(
-    state: complete ? 6 : (confirmed != null ? 4 : 1),
-    flags: 0,
-    chunkCount: 1,
-    chunksVerified: complete ? 1 : 0,
-    fileSize: offer?.fileSize ?? 0,
-    verifiedBytes: verified,
-    symbolsNeeded: 100,
-    symbolsUseful: symbols,
-    framesSubmitted: 0,
-    framesAccepted: 0,
-    framesProcessed: 0,
-  );
+  LightProgress progress() {
+    looks++;
+    return LightProgress(
+      state: complete ? 6 : (confirmed != null ? 4 : 1),
+      flags: 0,
+      chunkCount: 1,
+      chunksVerified: complete ? 1 : 0,
+      fileSize: offer?.fileSize ?? 0,
+      verifiedBytes: verified,
+      symbolsNeeded: 100,
+      symbolsUseful: symbols,
+      framesSubmitted: 0,
+      framesAccepted: 0,
+      framesProcessed: 0,
+    );
+  }
 
   @override
   Future<LightResult> finalize() async {
@@ -125,7 +133,11 @@ class FakeCamera extends LightCameraApi {
   bool slow = false;
   int thermal = 0;
   int? startedWith;
+  int starts = 0;
   int stops = 0;
+
+  /// Set by the test: the camera stopped filming by itself (as LightCapture tells through lost()), until the next start
+  LightCameraStatus? lostStatus;
 
   /// When set, start answers only once it completes, as Camera2 takes a moment to open
   Completer<void>? opening;
@@ -146,6 +158,8 @@ class FakeCamera extends LightCameraApi {
   @override
   Future<LightCameraStart> start(int handle) async {
     startedWith = handle;
+    starts++;
+    lostStatus = null;
     // As LightCameraApiImpl: the capture of the camera is released only once its stop has ended
     final answer = _stopping ? LightCameraStatus.busy : status;
     await opening?.future;
@@ -173,6 +187,9 @@ class FakeCamera extends LightCameraApi {
       _stopping = false;
     }
   }
+
+  @override
+  Future<LightCameraStatus?> lost() async => lostStatus;
 
   @override
   Future<LightCameraCounts> counts() async => LightCameraCounts(frames: 0, accepted: 0, queueFull: 0, refused: 0);
@@ -669,5 +686,137 @@ void main() {
     expect(watch.elapsed, lessThan(const Duration(seconds: 8)));
     expect(again.cameraStatus, LightCameraStatus.busy);
     expect(again.phase, LightReceivePhase.cameraFailed);
+  });
+
+  /// The looks at the library stop: no timer runs
+  Future<void> expectNoLooks(String reason) async {
+    final before = receiver.looks;
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(receiver.looks, before, reason: reason);
+  }
+
+  test('the camera lost while it looks for a signal: said with Retry, the camera and the timer stop, Retry films again', () async {
+    final reception = session();
+    await reception.start();
+    expect(reception.phase, LightReceivePhase.searching);
+    // Another app takes the camera (Camera2's onDisconnected)
+    camera.lostStatus = LightCameraStatus.busy;
+    await until(() => reception.phase == LightReceivePhase.cameraFailed, 'the loss told');
+    expect(reception.cameraStatus, LightCameraStatus.busy);
+    expect(reception.canRetry, isTrue);
+    expect(camera.stops, 1, reason: 'the camera released, so that the next start is not busy');
+    expect(receiver.destroyed, isFalse, reason: 'the receiver is kept');
+    await expectNoLooks('no timer while the camera is lost');
+    await reception.retry();
+    expect(camera.starts, 2);
+    expect(camera.startedWith, receiver.handle);
+    expect(reception.phase, LightReceivePhase.searching);
+    receiver.offer = offerOf('photo.jpg', 1000);
+    await until(() => reception.phase == LightReceivePhase.offer, 'the offer after Retry');
+  });
+
+  test('the camera lost during a reception: what was checked is kept, and the reception goes on once it films again', () async {
+    final jpeg = Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0, ...List.filled(5000, 7)]);
+    receiver
+      ..offer = offerOf('holiday.jpg', jpeg.length)
+      ..content = jpeg;
+    final reception = session();
+    await reception.start();
+    await until(() => reception.phase == LightReceivePhase.offer, 'the offer');
+    await reception.receive();
+    receiver.verified = 2500;
+    await until(() => reception.progress?.verifiedBytes == 2500, 'chunks checked');
+    // The camera service fails (Camera2's onError)
+    camera.lostStatus = LightCameraStatus.failed;
+    await until(() => reception.phase == LightReceivePhase.cameraFailed, 'the loss told');
+    expect(camera.stops, 1);
+    expect(receiver.destroyed, isFalse);
+    expect(reception.offer!.name, 'holiday.jpg');
+    expect(reception.progress!.verifiedBytes, 2500, reason: 'what the receiver checked stays');
+    await reception.retry();
+    expect(reception.phase, LightReceivePhase.receiving, reason: 'no new consent asked: the reception resumes');
+    expect(receiver.confirms, 1);
+    receiver
+      ..verified = jpeg.length
+      ..complete = true;
+    await until(() => reception.phase == LightReceivePhase.landed, 'the landing');
+    expect(File(p.join(album.path, 'holiday.jpg')).readAsBytesSync(), jpeg);
+  });
+
+  test('the app in the background: the camera and the timer stop; back in the foreground, it films again by itself, once', () async {
+    final reception = session();
+    await reception.start();
+    await reception.pause();
+    expect(camera.stops, 1, reason: 'no camera held in the background');
+    await expectNoLooks('no timer in the background');
+    // Android cut the camera meanwhile, or not: either way it starts again
+    await reception.resume();
+    expect(camera.starts, 2, reason: 'started again without a tap');
+    expect(reception.phase, LightReceivePhase.searching);
+    await reception.resume();
+    expect(camera.starts, 2, reason: 'once');
+    receiver.offer = offerOf('photo.jpg', 1000);
+    await until(() => reception.phase == LightReceivePhase.offer, 'the offer once back');
+  });
+
+  test('the app in the background during a reception: back in the foreground, the reception goes on', () async {
+    receiver.offer = offerOf('photo.jpg', 1000);
+    final reception = session();
+    await reception.start();
+    await until(() => reception.phase == LightReceivePhase.offer, 'the offer');
+    await reception.receive();
+    receiver.verified = 500;
+    await until(() => reception.progress?.verifiedBytes == 500, 'chunks checked');
+    await reception.pause();
+    expect(receiver.destroyed, isFalse);
+    await reception.resume();
+    expect(reception.phase, LightReceivePhase.receiving);
+    expect(receiver.confirms, 1);
+    expect(reception.progress!.verifiedBytes, 500);
+  });
+
+  test('the camera lost just before the app went to the background: it starts again when the app comes back', () async {
+    final reception = session();
+    await reception.start();
+    camera.lostStatus = LightCameraStatus.busy;
+    await until(() => reception.phase == LightReceivePhase.cameraFailed, 'the loss told');
+    await reception.pause();
+    await reception.resume();
+    expect(camera.starts, 2);
+    expect(reception.phase, LightReceivePhase.searching);
+  });
+
+  test('back in the foreground, the camera does not start: the line with Retry, and no second try by itself', () async {
+    final reception = session();
+    await reception.start();
+    await reception.pause();
+    camera.status = LightCameraStatus.busy;
+    await reception.resume();
+    expect(camera.starts, 2);
+    expect(reception.phase, LightReceivePhase.cameraFailed);
+    expect(reception.cameraStatus, LightCameraStatus.busy);
+    expect(reception.canRetry, isTrue);
+    await expectNoLooks('no timer while the camera does not film');
+    expect(camera.starts, 2, reason: 'one start by itself, then the user decides');
+    camera.status = LightCameraStatus.started;
+    await reception.retry();
+    expect(reception.phase, LightReceivePhase.searching);
+  });
+
+  test('the app sent to the background while the camera opens: the camera that opens is stopped, and starts at the return', () async {
+    final opening = Completer<void>();
+    camera.opening = opening;
+    final reception = session();
+    final starting = reception.start();
+    await until(() => camera.startedWith != null, 'the camera asked to start');
+    await reception.pause();
+    opening.complete();
+    await starting;
+    expect(camera.stops, 1, reason: 'no camera held in the background');
+    await expectNoLooks('no timer in the background');
+    camera.opening = null;
+    await reception.resume();
+    expect(camera.starts, 2);
+    expect(reception.phase, LightReceivePhase.searching);
   });
 }

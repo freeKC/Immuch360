@@ -2,7 +2,8 @@
 // darkened by default; "Sharp camera view" shows the warning before the sharp view (the long paragraph the first time on
 // this device, its one line every time), Cancel keeps the blurred view; the offer card with Receive and Refuse, a
 // program said as such, the free space refusal with Receive disabled; the album line follows the backup's selection;
-// a photo that landed opens in the viewer.
+// a photo that landed opens in the viewer; the camera stopped in the background and started again at the return, a
+// camera lost said with Retry, a page opened again while the camera still stops.
 
 import 'dart:async';
 import 'dart:io';
@@ -249,5 +250,39 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text(t.light_receive_camera_failed), findsNothing);
     expect(find.text(t.light_receive_looking), findsOneWidget);
+  });
+
+  testWidgets('the app in the background stops the camera; back in the foreground the page films again by itself', (
+    tester,
+  ) async {
+    await pumpPage(tester);
+    expect(find.text(t.light_receive_looking), findsOneWidget);
+    // Home: Flutter goes through inactive and hidden to paused
+    for (final state in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(camera.stops, 1, reason: 'no camera held in the background');
+    expect(camera.starts, 1);
+    for (final state in [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(camera.starts, 2, reason: 'started again without a tap');
+    expect(find.text(t.light_receive_looking), findsOneWidget);
+    expect(find.text(t.light_receive_camera_failed), findsNothing);
+  });
+
+  testWidgets('the camera lost while the page is open: the line and Retry, and Retry films again', (tester) async {
+    await pumpPage(tester);
+    camera.lostStatus = LightCameraStatus.busy;
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text(t.light_receive_camera_failed), findsOneWidget);
+    expect(find.text(t.retry), findsOneWidget);
+    await tester.tap(key('light_receive_retry'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(camera.starts, 2);
+    expect(find.text(t.light_receive_looking), findsOneWidget);
+    expect(key('light_receive_retry'), findsNothing);
   });
 }
