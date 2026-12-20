@@ -831,4 +831,28 @@ void main() {
       expect(reception.phase, LightReceivePhase.searching);
     },
   );
+
+  test(
+    'the app sent to the background while the camera opens, back while its stop still runs: the camera films again',
+    () async {
+      final opening = Completer<void>();
+      camera.opening = opening;
+      final reception = session();
+      final starting = reception.start();
+      await until(() => camera.startedWith != null, 'the camera asked to start');
+      await reception.pause();
+      final closing = Completer<void>();
+      camera.closing = closing;
+      opening.complete();
+      await until(() => camera.stops == 1, 'the camera that opened in the background is being stopped');
+      // Back in the foreground while Kotlin still stops it
+      final resuming = reception.resume();
+      closing.complete();
+      await resuming;
+      await starting;
+      await until(() => reception.phase != LightReceivePhase.starting, 'the page leaves starting');
+      expect(reception.phase, LightReceivePhase.searching);
+      expect(camera.starts, 2);
+    },
+  );
 }
