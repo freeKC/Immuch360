@@ -177,7 +177,7 @@ final class LightPageViewController: UIViewController, WKNavigationDelegate, UIG
       UIApplication.shared.isIdleTimerDisabled = idleTimerBefore
     }
     let viewing = self.viewing
-    let tell = { [weak self] in self?.onCloseOf(viewing, reason) }
+    let tell: () -> Void = { [weak self] in self?.onCloseOf(viewing, reason) }
     if presentingViewController != nil {
       // Without animation when the app leaves the screen: it may be suspended before an animation ends
       dismiss(animated: reason != LightPageRules.closedInBackground, completion: tell)
