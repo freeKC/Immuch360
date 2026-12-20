@@ -2,7 +2,9 @@
 // fetched as Share fetches it, the long warning the first time on this device only, the sheet (the file and its
 // estimate, the receiving app and its Play page, anyone who films can receive, the warning every time, reduced motion,
 // the display scale hint and "Send anyway", the brightness, the 32 MB gate and the smaller copy of a photo), then the
-// page with the file and the bar's texts, the files let go, and what is said at the end.
+// page with the file and the bar's texts, the files let go, and what is said at the end. On iPhone and iPad (lot
+// VQ5-IOS-SEND): the oldest iOS that shows the page, Display Zoom's hint with "Send anyway", the brightness switch and
+// the bar's texts of the iPhone, and no way to the page but through the sheet (M12).
 
 import 'dart:async';
 import 'dart:io';
@@ -20,6 +22,7 @@ import 'package:immich_mobile/domain/services/light_send/light_send_store.dart';
 import 'package:immich_mobile/domain/services/media_bridge.service.dart';
 import 'package:immich_mobile/domain/services/splat_viewer_host.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
+import 'package:immich_mobile/infrastructure/light_send/pigeon_light_page_host.dart';
 import 'package:immich_mobile/infrastructure/repositories/storage.repository.dart';
 import 'package:immich_mobile/infrastructure/splat/pigeon_splat_viewer_host.dart';
 import 'package:immich_mobile/platform/native_sync_api.g.dart';
@@ -83,6 +86,21 @@ class _OldWebView extends PigeonSplatViewerHost {
 
   @override
   Future<int> webViewMajorVersion() async => 96;
+}
+
+/// The light page of an iPhone, the version of iOS and the screen given by the test
+class _IosPage extends PigeonLightPageHost {
+  _IosPage({this.shows = true, this.reading = const {'system': 'ios', 'scale': 3.0, 'nativeScale': 3.0}})
+    : super(listen: false);
+
+  final bool shows;
+  final Map<Object?, Object?>? reading;
+
+  @override
+  Future<bool> showsPage() async => shows;
+
+  @override
+  Future<Map<Object?, Object?>?> displayScale() async => reading;
 }
 
 /// The sendings, recorded rather than shown
@@ -334,6 +352,71 @@ void main() {
     unawaited(flow(computer: false, withHost: _OldWebView()).send(context, photo));
     await until(tester, () => find.text(t.light_send_no_webview).evaluate().isNotEmpty);
     expect(media.fetched, isEmpty);
+  });
+
+  testWidgets('iPhone: an iOS older than the page says so before anything is fetched', (tester) async {
+    final context = await pumpPage(tester);
+    unawaited(flow(computer: false, withHost: _IosPage(shows: false)).send(context, photo));
+    await until(tester, () => find.text(t.light_send_no_webview).evaluate().isNotEmpty);
+    expect(media.fetched, isEmpty);
+    expect(service.sent, isEmpty);
+  });
+
+  testWidgets('iPhone: the brightness switch, and the bar says how this page closes on an iPhone', (tester) async {
+    await tester.runAsync(store.setWarningRead);
+    final context = await pumpPage(tester);
+    unawaited(flow(computer: false, withHost: _IosPage()).send(context, photo));
+    await until(tester, () => key('light_send_sheet').evaluate().isNotEmpty);
+    expect(key('light_send_brightness'), findsOneWidget);
+    expect(key('light_send_brightness_computer'), findsNothing);
+    expect(key('light_send_scale_hint'), findsNothing, reason: 'Default zoom: pixel for pixel');
+    expect(key('light_send_scale_advice'), findsNothing);
+    await tester.tap(key('light_send_continue'));
+    await until(tester, () => service.sent.isNotEmpty);
+    expect(service.sent.single.texts['ready'], t.light_send_bar_ready_iphone(name: '{name}'));
+    expect(service.sent.single.bright, isTrue);
+  });
+
+  testWidgets('iPhone with Display Zoom: its own hint, and "Send anyway"', (tester) async {
+    await tester.runAsync(store.setWarningRead);
+    final context = await pumpPage(tester);
+    final zoomed = _IosPage(reading: const {'system': 'ios', 'scale': 3.0, 'nativeScale': 3.65625});
+    unawaited(flow(computer: false, withHost: zoomed).send(context, photo));
+    await until(tester, () => key('light_send_sheet').evaluate().isNotEmpty);
+    expect(find.text(t.light_send_scale_hint_iphone), findsOneWidget);
+    expect(find.text(t.light_send_scale_hint), findsNothing, reason: 'the display scale of a computer');
+    expect(find.text(t.light_send_anyway), findsOneWidget);
+    await tester.tap(key('light_send_continue'));
+    await until(tester, () => service.sent.isNotEmpty);
+  });
+
+  testWidgets('iPhone: no way to the page but through the warning and the sheet', (tester) async {
+    final context = await pumpPage(tester);
+    final iphone = flow(computer: false, withHost: _IosPage());
+    // The long warning given up
+    unawaited(iphone.send(context, photo));
+    await until(tester, () => key('light_send_long_warning').evaluate().isNotEmpty);
+    expect(service.sent, isEmpty);
+    await tester.tap(find.text(t.cancel));
+    await until(tester, () => media.released.length == 1);
+    expect(service.sent, isEmpty);
+    // Read, then the sheet cancelled
+    unawaited(iphone.send(context, photo));
+    await until(tester, () => key('light_send_long_warning').evaluate().isNotEmpty);
+    await tester.tap(key('light_send_understand'));
+    await until(tester, () => key('light_send_sheet').evaluate().isNotEmpty);
+    expect(find.text(t.light_send_warning), findsOneWidget);
+    expect(service.sent, isEmpty, reason: 'nothing opens while the sheet shows');
+    await tester.tap(key('light_send_cancel'));
+    await until(tester, () => media.released.length == 2);
+    expect(service.sent, isEmpty);
+    // Continue: the page, once
+    unawaited(iphone.send(context, photo));
+    await until(tester, () => key('light_send_sheet').evaluate().isNotEmpty);
+    expect(find.text(t.light_send_warning), findsOneWidget, reason: 'the warning line every time');
+    await tester.tap(key('light_send_continue'));
+    await until(tester, () => service.sent.isNotEmpty);
+    expect(service.sent, hasLength(1));
   });
 
   testWidgets('an element that cannot start in this web view: said as a web view too old', (tester) async {
