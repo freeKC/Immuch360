@@ -130,6 +130,10 @@ class FakeCamera extends LightCameraApi {
   /// When set, start answers only once it completes, as Camera2 takes a moment to open
   Completer<void>? opening;
 
+  /// When set, stop ends only once it completes, as Camera2 takes up to about 3 s to close (off the main thread)
+  Completer<void>? closing;
+  bool _stopping = false;
+
   @override
   Future<bool> hasCamera() async => true;
 
@@ -142,9 +146,11 @@ class FakeCamera extends LightCameraApi {
   @override
   Future<LightCameraStart> start(int handle) async {
     startedWith = handle;
+    // As LightCameraApiImpl: the capture of the camera is released only once its stop has ended
+    final answer = _stopping ? LightCameraStatus.busy : status;
     await opening?.future;
     return LightCameraStart(
-      status: status,
+      status: answer,
       textureId: null,
       width: slow ? 1920 : 3840,
       height: slow ? 1080 : 2160,
@@ -158,7 +164,15 @@ class FakeCamera extends LightCameraApi {
   }
 
   @override
-  Future<void> stop() async => stops++;
+  Future<void> stop() async {
+    stops++;
+    _stopping = true;
+    try {
+      await closing?.future;
+    } finally {
+      _stopping = false;
+    }
+  }
 
   @override
   Future<LightCameraCounts> counts() async => LightCameraCounts(frames: 0, accepted: 0, queueFull: 0, refused: 0);
@@ -623,5 +637,37 @@ void main() {
     expect(receiver.confirms, 0, reason: 'never a consent for an offer the library no longer holds');
     expect(reception.phase, LightReceivePhase.searching);
     expect(reception.offer, isNull);
+  });
+
+  test('the page opened again while the camera still stops: the camera starts once the stop has ended', () async {
+    final first = session();
+    await first.start();
+    expect(first.phase, LightReceivePhase.searching);
+    final closing = Completer<void>();
+    camera.closing = closing;
+    // Back, as the page's dispose does (not awaited), then the page opened again at once
+    unawaited(first.close());
+    final again = session();
+    final starting = again.start();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(again.phase, LightReceivePhase.starting, reason: 'the start waits for the stop in progress');
+    closing.complete();
+    await starting;
+    expect(again.cameraStatus, LightCameraStatus.started);
+    expect(again.phase, LightReceivePhase.searching);
+  });
+
+  test('a stop that does not end: the start goes on after about 4 s, and a camera still held says so', () async {
+    final first = session();
+    await first.start();
+    camera.closing = Completer<void>();
+    unawaited(first.close());
+    final again = session();
+    final watch = Stopwatch()..start();
+    await again.start();
+    expect(watch.elapsed, greaterThanOrEqualTo(const Duration(seconds: 3)));
+    expect(watch.elapsed, lessThan(const Duration(seconds: 8)));
+    expect(again.cameraStatus, LightCameraStatus.busy);
+    expect(again.phase, LightReceivePhase.cameraFailed);
   });
 }

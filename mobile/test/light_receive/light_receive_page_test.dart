@@ -4,6 +4,7 @@
 // program said as such, the free space refusal with Receive disabled; the album line follows the backup's selection;
 // a photo that landed opens in the viewer.
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -231,5 +232,22 @@ void main() {
       // The next case on a new page, with its own reception
       await tester.pumpWidget(const SizedBox());
     }
+  });
+
+  testWidgets('closed then opened again while the camera still stops: no error, the camera films once it has stopped', (
+    tester,
+  ) async {
+    await pumpPage(tester);
+    expect(find.text(t.light_receive_looking), findsOneWidget);
+    final closing = Completer<void>();
+    camera.closing = closing;
+    await tester.pumpWidget(const SizedBox());
+    await pumpPage(tester);
+    expect(find.text(t.light_receive_camera_failed), findsNothing);
+    expect(find.text(t.light_receive_starting), findsOneWidget);
+    closing.complete();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text(t.light_receive_camera_failed), findsNothing);
+    expect(find.text(t.light_receive_looking), findsOneWidget);
   });
 }
