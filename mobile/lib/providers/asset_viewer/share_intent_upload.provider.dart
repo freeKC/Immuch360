@@ -10,6 +10,7 @@ import 'package:immich_mobile/models/upload/share_intent_attachment.model.dart';
 import 'package:immich_mobile/presentation/pages/settings_file/settings_file_import.page.dart';
 import 'package:immich_mobile/providers/infrastructure/toast.provider.dart';
 import 'package:immich_mobile/providers/settings_file/settings_file_io.dart';
+import 'package:immich_mobile/providers/settings_file/settings_file_open.dart';
 import 'package:immich_mobile/routing/router.dart';
 import 'package:immich_mobile/services/foreground_upload.service.dart';
 import 'package:immich_mobile/services/share_intent_service.dart';
@@ -75,9 +76,13 @@ class ShareIntentUploadStateNotifier extends StateNotifier<List<ShareIntentAttac
       final text = readSettingsFileAttachment(attachment.path);
       if (text != null) {
         shared = received.where((other) => other != attachment).toList();
+        // Once the app's first page is the navigator's own: at a cold start the splash page may still be there, and a
+        // page pushed on it goes with it (lot VQ3-ANDROID-RX)
         unawaited(
-          router.navigatorKey.currentState?.push(
-            MaterialPageRoute<void>(builder: (_) => SettingsFileImportPage(initialText: text)),
+          untilAppFirstPage(router).then(
+            (_) => router.navigatorKey.currentState?.push(
+              MaterialPageRoute<void>(builder: (_) => SettingsFileImportPage(initialText: text)),
+            ),
           ),
         );
         break;

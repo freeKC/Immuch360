@@ -7,6 +7,7 @@
 
 import 'dart:async';
 
+import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
@@ -26,26 +27,35 @@ const settingsFileMimeType = 'application/json';
 bool isSettingsFilePath(String path) => p.extension(path).toLowerCase() == '.json';
 
 /// Completes once the first page of the app is on the stack of [router] (the tabs, or the welcome or sign in page of
-/// a device without a session), at the latest after [timeout]
-Future<void> untilAppFirstPage(AppRouter router, {Duration timeout = const Duration(seconds: 15)}) async {
-  bool shown() => router.stackData.any(
-    (route) => route.name == TabShellRoute.name || route.name == WelcomeRoute.name || route.name == LoginRoute.name,
-  );
-  if (shown()) {
-    return;
-  }
-  final ready = Completer<void>();
-  void check() {
-    if (!ready.isCompleted && shown()) {
-      ready.complete();
+/// a device without a session), at the latest after [timeout], and its navigator shows it
+Future<void> untilAppFirstPage(RootStackRouter router, {Duration timeout = const Duration(seconds: 15)}) async {
+  bool first(String? name) => name == TabShellRoute.name || name == WelcomeRoute.name || name == LoginRoute.name;
+  bool shown() => router.stackData.any((route) => first(route.name));
+  if (!shown()) {
+    final ready = Completer<void>();
+    void check() {
+      if (!ready.isCompleted && shown()) {
+        ready.complete();
+      }
+    }
+
+    router.addListener(check);
+    try {
+      await ready.future.timeout(timeout, onTimeout: () {});
+    } finally {
+      router.removeListener(check);
     }
   }
-
-  router.addListener(check);
-  try {
-    await ready.future.timeout(timeout, onTimeout: () {});
-  } finally {
-    router.removeListener(check);
+  // The router's stack says the first page before its navigator has built it: a page pushed in between would sit on
+  // the splash's page and go with it (an "Open with" or "Share to" at a cold start, seen on an emulator, lot
+  // VQ3-ANDROID-RX: the navigator still showed the splash page when the stack already said the tabs). Then until the
+  // navigator's own top page is the first page, looked at every 50 ms for 5 s at most (frames may not come yet)
+  for (var look = 0; look < 100; look++) {
+    final navigator = router.navigatorKey.currentState;
+    if (navigator == null || (navigator.widget.pages.isNotEmpty && first(navigator.widget.pages.last.name))) {
+      return;
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 50));
   }
 }
 
