@@ -4,9 +4,15 @@ name: Immuch360 iOS compile check
 # macOS minutes are paid: the same "flutter build ios --release --no-codesign" as the ios-testflight workflow of
 # codemagic.yaml, after the same code generation and Metal toolchain steps, so that a Swift, pod or Xcode error shows
 # here first and costs no second paid build. The repository is public, so the minutes of this runner cost nothing.
-# Runs on the push of a release branch (release-*) that changes the iOS side, and by hand. A second job, a few minutes
+# Runs on the push of a release branch (release-*) that changes the iOS side, and by hand. The build has two legs (lot
+# VQ5-IOS-SEND, plan of 20 December 2026, M1), each through the one script of the light transfer's steps
+# (.github/ios/light_steps.sh): "off", the exact mirror of what codemagic.yaml builds today (the switch off, nothing
+# fetched), and "on", the candidate of the App Store build with the light transfer (VORQALUX's sources, the library
+# vorqalux_rx built for the device, Send by light's page and sender); each checks the app it built (the light transfer
+# in or out of it, the Info.plist that never shares the Documents folder), prints the size of Runner.app, and the "on"
+# leg checks the privacy manifest against "nm -u" of the Rust libraries. A second job, a few minutes
 # long, compiles the pure Swift of the 360° player's stabilisation with its tests and runs them (mobile/ios/SwiftTests,
-# swiftc, no simulator), beside the build. It builds code that may come
+# swiftc, no simulator), beside the build, with the rules of Send by light's page. It builds code that may come
 # from branches, so it reads the repository only, keeps no token in the checkout and uses no secret, under the rules of
 # .github/desktop/check_workflow.py (check_workflow.py --workflow .github/workflows/immuch360-ios-check.yml).
 
@@ -18,7 +24,10 @@ on:
       - 'mobile/pubspec.yaml'
       - 'mobile/pubspec.lock'
       - 'mobile/packages/**/ios/**'
+      - 'mobile/packages/immuch_vorqalux/**'
       - 'codemagic.yaml'
+      - '.github/desktop/light_link_switch.py'
+      - '.github/ios/**'
       - '.github/workflows/immuch360-ios-check.yml'
   workflow_dispatch:
 
@@ -60,9 +69,14 @@ jobs:
         run: sh mobile/ios/SwiftTests/run.sh
 
   ios:
-    name: iOS release build without signing
+    name: iOS release build without signing (light transfer ${{ matrix.light }})
     runs-on: xcode-27
     timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        # off: codemagic.yaml's ios-testflight as it is; on: the candidate with the light transfer
+        light: ['off', 'on']
     env:
       # One Xcode, named here (Codemagic takes its newest stable one); 27 for the iOS 27 SDK of ITMS-90725
       XCODE_VERSION: '27.2'
@@ -131,9 +145,51 @@ jobs:
       - name: Metal toolchain of the Xcode (compiles the Spatial shaders)
         run: xcodebuild -downloadComponent MetalToolchain
 
+      # The steps of the light transfer, the script Codemagic will call: on, the sources of VORQALUX and the switch;
+      # off, the switch alone (git's pubspec as it is, LIGHT_LINK_DEFINE empty)
+      - name: Light transfer ${{ matrix.light }}
+        id: light_link
+        run: |
+          bash .github/ios/light_steps.sh prepare "${{ matrix.light }}"
+          echo "key=$(bash .github/ios/light_steps.sh key)" >> "$GITHUB_OUTPUT"
+
+      - name: Library of the light transfer from an earlier run
+        if: ${{ matrix.light == 'on' }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/immuch-vorqalux
+          key: ${{ steps.light_link.outputs.key }}-${{ hashFiles('mobile/packages/immuch_vorqalux/lib/src/vorqalux_build.dart') }}
+
       - name: iOS release build without signing
         working-directory: mobile
-        run: mise exec -- flutter build ios --release --no-codesign
+        run: mise exec -- flutter build ios --release --no-codesign $LIGHT_LINK_DEFINE
+
+      # The light transfer in the app built, or none of it; the Documents folder never shared (Info.plist); the size of
+      # Runner.app (a reference line: iOS has no size gate) and of its frameworks
+      - name: The app built (light transfer ${{ matrix.light }})
+        run: |
+          app=$(ls -d mobile/build/ios/iphoneos/*.app | head -1)
+          bash .github/ios/light_steps.sh check "${{ matrix.light }}" "$app"
+          python3 .github/ios/ios_app_checks.py plist "$app"
+          echo "Runner.app, light transfer ${{ matrix.light }}: $(du -sk "$app" | cut -f1) KiB"
+          du -sk "$app"/Frameworks/*.framework | sort -n | tail -8
+          if [ -d "$app/Frameworks/vorqalux_rx.framework" ]; then
+            lib="$app/Frameworks/vorqalux_rx.framework/vorqalux_rx"
+            echo "vorqalux_rx: $(lipo -archs "$lib"), $(stat -L -f %z "$lib") bytes, iOS $(otool -l "$lib" | awk '/minos/ {print $2; exit}')"
+          fi
+          [ -f "$app/PrivacyInfo.xcprivacy" ] || { echo "::error::no PrivacyInfo.xcprivacy in $app"; exit 1; }
+          plutil -lint "$app/PrivacyInfo.xcprivacy" mobile/ios/Runner/PrivacyInfo.xcprivacy
+
+      # The privacy manifest against the required reason APIs the Rust libraries and the Runner call ("nm -u"): a
+      # category called and not declared fails here, not at the upload of the one paid build
+      - name: The privacy manifest against nm -u
+        if: ${{ matrix.light == 'on' }}
+        run: |
+          app=$(ls -d mobile/build/ios/iphoneos/*.app | head -1)
+          runner="$app/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist")"
+          python3 .github/ios/ios_app_checks.py reasons --manifest "$app/PrivacyInfo.xcprivacy" \
+            "$app/Frameworks/vorqalux_rx.framework/vorqalux_rx" \
+            "$app/Frameworks/native_core_ffi.framework/native_core_ffi" "$runner"
 
       # As the paid build checks it: libsmb2 (dart_smb2, LGPL-2.1-or-later) travels with its notice, licence texts and
       # corresponding source
