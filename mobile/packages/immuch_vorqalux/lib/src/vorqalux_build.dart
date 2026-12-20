@@ -10,7 +10,13 @@
 // native/crates/native_core_ffi/rust-toolchain.toml.
 //
 // A built library is kept in a cache folder under the home folder, keyed on the pin, the toolchain, the target and
-// [buildRecipe]: a later build with the same key copies it and runs no cargo (the CI keeps that folder between runs).
+// [buildRecipe] (for iOS also the SDK, the iOS it is built for and [iosBuildRecipe]): a later build with the same key
+// copies it and runs no cargo (the CI keeps that folder between runs).
+//
+// iPhone and iPad (lot VQ5-IOS-SEND, plan of 20 December 2026, M6): a dynamic library for the device
+// (aarch64-apple-ios) or the simulator (aarch64-apple-ios-sim, x86_64-apple-ios) as the SDK of the build says, built
+// for iOS 15.0 as the Runner; Flutter puts it in vorqalux_rx.framework, as it does native_core_ffi, whose own Rust
+// standard library stays apart from this one.
 
 import 'dart:convert';
 import 'dart:io';
@@ -36,8 +42,14 @@ const rustToolchainFile = '../../../native/crates/native_core_ffi/rust-toolchain
 
 /// Raised by hand when a change of this file changes the library it builds, so that a cached library built the old
 /// way is never taken. Also at a change of what the key does not hold: the NDK, the app's lowest Android API, the
-/// macOS deployment target
+/// macOS deployment target. The iOS builds of lot VQ5-IOS-SEND changed nothing of the others: their keys stay
 const buildRecipe = 1;
+
+/// [buildRecipe] of the iOS builds, which have keys of their own
+const iosBuildRecipe = 1;
+
+/// The iOS the library is built for: the Runner's IPHONEOS_DEPLOYMENT_TARGET (ios/Runner.xcodeproj)
+const iosDeploymentTarget = '15.0';
 
 /// The flags of 16 KiB pages that Google Play asks of 64 bit libraries since Android 15, as VORQALUX's own
 /// tools/build-android-libs.sh and native/.cargo/config.toml
@@ -46,9 +58,10 @@ const androidPageFlags = '-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl
 /// Whether the user-define [value] turns the light transfer on
 bool lightLinkOn(Object? value) => value == true || value == 'true';
 
-/// The Rust target of a build, or null where this lot builds nothing (iOS waits for its own lot, other processors
-/// have no build of the app)
-String? rustTargetOf(OS os, Architecture architecture) => switch ((os, architecture)) {
+/// The Rust target of a build, or null where nothing is built (other processors have no build of the app). On iOS
+/// [iOSSdk] tells the device from the simulator, as native_core's hook does (native/native_core/hook/build.dart);
+/// without it, the device. An Intel simulator has its one target
+String? rustTargetOf(OS os, Architecture architecture, {IOSSdk? iOSSdk}) => switch ((os, architecture)) {
   (OS.android, Architecture.arm) => 'armv7-linux-androideabi',
   (OS.android, Architecture.arm64) => 'aarch64-linux-android',
   (OS.android, Architecture.x64) => 'x86_64-linux-android',
@@ -56,24 +69,30 @@ String? rustTargetOf(OS os, Architecture architecture) => switch ((os, architect
   (OS.windows, Architecture.x64) => 'x86_64-pc-windows-msvc',
   (OS.macOS, Architecture.arm64) => 'aarch64-apple-darwin',
   (OS.macOS, Architecture.x64) => 'x86_64-apple-darwin',
+  (OS.iOS, Architecture.arm64) when iOSSdk == IOSSdk.iPhoneSimulator => 'aarch64-apple-ios-sim',
+  (OS.iOS, Architecture.arm64) => 'aarch64-apple-ios',
+  (OS.iOS, Architecture.x64) => 'x86_64-apple-ios',
   _ => null,
 };
 
-/// The target the hook builds for a user-define [define] on [os] and [architecture], or null when it builds nothing:
-/// the switch off, or a target without the light transfer
-String? plannedTarget(Object? define, OS os, Architecture architecture) =>
-    lightLinkOn(define) ? rustTargetOf(os, architecture) : null;
+/// The target the hook builds for a user-define [define] on [os] and [architecture] ([iOSSdk] on iOS), or null when it
+/// builds nothing: the switch off, or a target without the light transfer
+String? plannedTarget(Object? define, OS os, Architecture architecture, {IOSSdk? iOSSdk}) =>
+    lightLinkOn(define) ? rustTargetOf(os, architecture, iOSSdk: iOSSdk) : null;
 
 /// The file name cargo gives the library on [os]
 String libraryFileName(OS os) => switch (os) {
   OS.windows => '$vorqaluxRxLibrary.dll',
-  OS.macOS => 'lib$vorqaluxRxLibrary.dylib',
+  OS.macOS || OS.iOS => 'lib$vorqaluxRxLibrary.dylib',
   _ => 'lib$vorqaluxRxLibrary.so',
 };
 
-/// The key of a built library in the cache
-String cacheKey({required String pin, required String toolchain, required String target}) =>
-    '$vorqaluxRxLibrary-$pin-$toolchain-$target-r$buildRecipe';
+/// The key of a built library in the cache; an iOS build ([iOSSdk] given) adds its SDK, its iOS and [iosBuildRecipe],
+/// so that the keys of the other targets stay as they were
+String cacheKey({required String pin, required String toolchain, required String target, IOSSdk? iOSSdk}) =>
+    iOSSdk == null
+    ? '$vorqaluxRxLibrary-$pin-$toolchain-$target-r$buildRecipe'
+    : '$vorqaluxRxLibrary-$pin-$toolchain-$target-${iOSSdk.type}$iosDeploymentTarget-ios$iosBuildRecipe';
 
 /// The channel of a rust-toolchain.toml
 String toolchainChannel(String toml) {
@@ -89,7 +108,8 @@ String _ndkTriple(String target) => target == 'armv7-linux-androideabi' ? 'armv7
 
 /// The environment of cargo: the release profile without line tables and stripped; for Android the NDK's clang of the
 /// app's lowest API as linker and C compiler, its llvm-ar and the 16 KiB page flags; for macOS the lowest version of
-/// the app. [ndkBin] is the folder of the NDK's clang, [windowsHost] adds the .cmd of the NDK's scripts on Windows.
+/// the app; for iOS (device and simulators) the Runner's [iosDeploymentTarget]. [ndkBin] is the folder of the NDK's
+/// clang, [windowsHost] adds the .cmd of the NDK's scripts on Windows.
 Map<String, String> cargoEnvironment({
   required String target,
   String? ndkBin,
@@ -118,6 +138,9 @@ Map<String, String> cargoEnvironment({
   }
   if (target.endsWith('-apple-darwin') && macOSVersion != null) {
     environment['MACOSX_DEPLOYMENT_TARGET'] = '$macOSVersion.0';
+  }
+  if (target.contains('-apple-ios')) {
+    environment['IPHONEOS_DEPLOYMENT_TARGET'] = iosDeploymentTarget;
   }
   return environment;
 }
@@ -159,7 +182,13 @@ Future<void> buildVorqaluxRx(BuildInput input, BuildOutputBuilder output) async 
   }
   // The switch is read first: a build without the light transfer needs neither the submodule nor Rust
   final code = input.config.code;
-  final target = plannedTarget(input.userDefines[lightLinkDefine], code.targetOS, code.targetArchitecture);
+  final iOSSdk = code.targetOS == OS.iOS ? code.iOS.targetSdk : null;
+  final target = plannedTarget(
+    input.userDefines[lightLinkDefine],
+    code.targetOS,
+    code.targetArchitecture,
+    iOSSdk: iOSSdk,
+  );
   if (target == null) {
     return;
   }
@@ -186,7 +215,7 @@ Future<void> buildVorqaluxRx(BuildInput input, BuildOutputBuilder output) async 
     output.dependencies.add(pinFile.uri);
   }
   final fileName = libraryFileName(code.targetOS);
-  final key = cacheKey(pin: pin, toolchain: toolchain, target: target);
+  final key = cacheKey(pin: pin, toolchain: toolchain, target: target, iOSSdk: iOSSdk);
   final cached = _cacheFolder() == null ? null : File('${_cacheFolder()}/$key/$fileName');
   final built = File.fromUri(input.outputDirectory.resolve(fileName));
 
