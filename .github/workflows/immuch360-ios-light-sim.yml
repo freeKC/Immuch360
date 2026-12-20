@@ -10,7 +10,8 @@ name: Immuch360 iOS Send by light in the simulator
 # element starts only on a trusted tap), the screen is recorded until the automatic stop, and VORQALUX's
 # receive_states rebuilds the file from the recording with the SHA-256 the app sent; a build whose vorqalux_rx.framework
 # is taken out starts, says notLoaded, and still shows the page. A third job runs the page on every iOS runtime of the
-# image: the oldest where it runs is the WebKit floor (lightSendMinIos). Runs on the push of the branches of the light
+# image, and a fourth on those of the Xcode 26 image of the 360° player's simulator workflow (macos-15): the oldest
+# where it runs is the WebKit floor (lightSendMinIos). Runs on the push of the branches of the light
 # transfer's iOS lots and of a release branch (a workflow that is not on the default branch cannot be dispatched), and
 # by hand. It builds code that may come from branches, so it reads the repository only, keeps no token in the checkout
 # and uses no secret, under the rules of .github/desktop/check_workflow.py (check_workflow.py --workflow
@@ -141,15 +142,24 @@ jobs:
           echo "RECEIVE_STATES=$examples/release/examples/receive_states" >> "$GITHUB_ENV"
           echo "CASES=$cases" >> "$GITHUB_ENV"
 
-      - name: ffmpeg and idb (idb_companion from Homebrew, fb-idb from pip)
+      # idb 1.8.0 from its release (Homebrew refuses the formula of a tap it does not trust): the companion's archive,
+      # checked by its SHA-256, and the client's wheel of the same release
+      - name: ffmpeg and idb (idb_companion and fb-idb of idb's release 1.8.0)
         if: ${{ matrix.job != 'floor' }}
         run: |
           brew install ffmpeg > /dev/null && ffmpeg -version | head -1
-          brew tap facebook/fb > /dev/null && brew install idb-companion > /dev/null
+          release=https://github.com/meta/idb/releases/download/v1.8.0
+          companion="$RUNNER_TEMP/idb-companion"
+          mkdir -p "$companion"
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/idb-companion.tar.gz" "$release/idb-companion.macos-arm64.tar.gz"
+          echo "0c6712efea15926e163160bce2295c02a01dd26b2e488089536e2f18028c4c3a  $RUNNER_TEMP/idb-companion.tar.gz" | shasum -a 256 -c -
+          tar -xzf "$RUNNER_TEMP/idb-companion.tar.gz" -C "$companion"
           python3 -m venv "$RUNNER_TEMP/idb"
-          "$RUNNER_TEMP/idb/bin/pip" install --quiet fb-idb
+          "$RUNNER_TEMP/idb/bin/pip" install --quiet "$release/fb_idb-1.8.0-py3-none-any.whl"
           echo "$RUNNER_TEMP/idb/bin" >> "$GITHUB_PATH"
-          "$RUNNER_TEMP/idb/bin/idb" --help > /dev/null && which idb_companion
+          echo "$companion" >> "$GITHUB_PATH"
+          "$companion/idb_companion" --version
+          "$RUNNER_TEMP/idb/bin/idb" --help > /dev/null
 
       - name: Send by light in the simulator (${{ matrix.job }})
         if: ${{ matrix.job != 'floor' }}
@@ -174,3 +184,105 @@ jobs:
             ${{ runner.temp }}/out/*.json
             ${{ runner.temp }}/out/*-sample
           retention-days: 7
+
+  # The floor again on the image of the 360° player's simulator workflow, whose Xcode 26 has older iOS runtimes than
+  # Xcode 27's image (27.0 to 27.2 only): the page's WebKit on iOS 18 and 26
+  floor-older:
+    name: Send by light in the iOS simulator (floor, Xcode 26 image)
+    runs-on: macos-15
+    timeout-minutes: 150
+    env:
+      XCODE_VERSION: '26.3'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Xcode, and the simulator runtimes of the image
+        run: |
+          xcode="/Applications/Xcode_$XCODE_VERSION.app"
+          if [ ! -d "$xcode" ]; then
+            echo "::error::No Xcode $XCODE_VERSION on this runner image: set XCODE_VERSION to one its readme lists"
+            ls /Applications | grep "^Xcode" || true
+            exit 1
+          fi
+          sudo xcode-select -s "$xcode/Contents/Developer"
+          xcodebuild -version
+          xcrun simctl list runtimes
+
+      - name: Install mise
+        uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2.4.4
+        with:
+          install: false
+          cache: true
+
+      - name: Install toolchains (Flutter 3.47.2, Java 21, OpenAPI generator)
+        run: |
+          mise install node java "npm:@openapitools/openapi-generator-cli"
+          cd mobile && mise install
+          mise exec -- flutter --version
+
+      - name: The OpenAPI generator's jar from the cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/immuch360-openapi-generator
+          key: openapi-generator-jar-${{ hashFiles('open-api/openapitools.json') }}
+
+      - name: The OpenAPI generator's jar where the generator looks for it
+        run: |
+          python3 .github/desktop/openapi_generator_jar.py --cache ~/.cache/immuch360-openapi-generator \
+            --cli "$(mise where npm:@openapitools/openapi-generator-cli)"
+
+      - name: Flutter dependencies and code generation
+        run: |
+          mise //mobile:install:ci
+          mise //mobile:codegen
+
+      - name: Metal toolchain of the Xcode (compiles the Spatial shaders)
+        run: xcodebuild -downloadComponent MetalToolchain || echo "no separate Metal toolchain for this Xcode"
+
+      - name: Light transfer on
+        run: bash .github/ios/light_steps.sh prepare on
+
+      - name: The WebKit floor of the light page (every iOS runtime of the image)
+        timeout-minutes: 100
+        run: python3 .github/ios/light_sim.py floor --out "$RUNNER_TEMP/out"
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: ios-light-sim-floor-xcode-26
+          path: |
+            ${{ runner.temp }}/out/*.log
+            ${{ runner.temp }}/out/*.png
+          retention-days: 7
+
+  # M6's probe (plan of 20 December 2026), way 2: VORQALUX's prelinked static library of reception, built, measured,
+  # linked into a small program and loaded in the simulator; way 1 is the app's own build above. Of the lot's first
+  # days only: removed once the way is chosen
+  m6-probe:
+    name: M6 probe, way 2 (the prelinked static library)
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      XCODE_VERSION: '27.2'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Xcode
+        run: |
+          xcode="/Applications/Xcode_$XCODE_VERSION.app"
+          if [ ! -d "$xcode" ]; then
+            echo "::error::No Xcode $XCODE_VERSION on this runner image: set XCODE_VERSION to one its readme lists"
+            exit 1
+          fi
+          sudo xcode-select -s "$xcode/Contents/Developer"
+          xcodebuild -version
+          rustup --version
+
+      - name: Way 2 built, measured, linked and loaded
+        run: |
+          bash .github/ios/light_steps.sh prepare on
+          bash .github/ios/m6_probe.sh "$RUNNER_TEMP/m6"
