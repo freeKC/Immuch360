@@ -520,6 +520,15 @@ class LightReceiveSession extends ChangeNotifier {
       if (_closed || _phase != LightReceivePhase.offer) {
         return;
       }
+      // The consent goes only to the offer the library still holds: the sender may have stopped meanwhile
+      final pending = receiver.pendingOffer();
+      if (pending == null || _hex(pending.sessionId) != _hex(current.offer.sessionId)) {
+        if (identical(_offer, current)) {
+          _offer = null;
+          _set(LightReceivePhase.searching);
+        }
+        return;
+      }
       if (!fresh.canReceive) {
         _offer = fresh;
         _set(LightReceivePhase.offer);
