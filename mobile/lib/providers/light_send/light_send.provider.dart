@@ -43,7 +43,9 @@ final lightSendOfferedProvider = Provider<bool>((ref) {
 }, dependencies: [lightSendBuiltProvider, lightSendIosProvider, splatDeviceClassProvider]);
 
 /// The light page of iPhone and iPad (LightPageViewController, a WKWebView), null elsewhere
-final lightPageHostProvider = Provider<PigeonLightPageHost?>((ref) => CurrentPlatform.isIOS ? PigeonLightPageHost() : null);
+final lightPageHostProvider = Provider<PigeonLightPageHost?>(
+  (ref) => CurrentPlatform.isIOS ? PigeonLightPageHost() : null,
+);
 
 /// The web view that shows the page: the window host of the computers, SplatViewerActivity on Android, the light page
 /// on iPhone and iPad

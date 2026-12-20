@@ -398,6 +398,8 @@ void main() {
     await tester.tap(find.text(t.cancel));
     await until(tester, () => media.released.length == 1);
     expect(service.sent, isEmpty);
+    // The warning's closing animation ends before the next sending asks again
+    await tester.pumpAndSettle();
     // Read, then the sheet cancelled
     unawaited(iphone.send(context, photo));
     await until(tester, () => key('light_send_long_warning').evaluate().isNotEmpty);
@@ -408,6 +410,7 @@ void main() {
     await tester.tap(key('light_send_cancel'));
     await until(tester, () => media.released.length == 2);
     expect(service.sent, isEmpty);
+    await tester.pumpAndSettle();
     // Continue: the page, once
     unawaited(iphone.send(context, photo));
     await until(tester, () => key('light_send_sheet').evaluate().isNotEmpty);

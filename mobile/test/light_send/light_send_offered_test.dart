@@ -79,10 +79,7 @@ void main() {
   test('on iPhone and iPad the host is the light page, a WKWebView of its own', () {
     final page = PigeonLightPageHost(listen: false);
     final container = ProviderContainer(
-      overrides: [
-        splatViewerHostProvider.overrideWithValue(null),
-        lightPageHostProvider.overrideWithValue(page),
-      ],
+      overrides: [splatViewerHostProvider.overrideWithValue(null), lightPageHostProvider.overrideWithValue(page)],
     );
     addTearDown(container.dispose);
     expect(container.read(lightSendHostProvider), same(page));
