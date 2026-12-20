@@ -1,20 +1,34 @@
-// Files shared to the app ("Share to", lot VQ1): a settings file opens the restore page and is never uploaded; another
-// .json file is no media: refused in one line, never uploaded; photos and videos go on to the upload page as before.
+// Files shared to the app ("Share to", lot VQ1): a settings file opens the restore page and is never uploaded, also at
+// a cold start (lot VQ3-ANDROID-RX); another .json file is no media: refused in one line, never uploaded; photos and
+// videos go on to the upload page as before.
 
 import 'dart:async';
 import 'dart:io';
 
 import 'package:auto_route/auto_route.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:immich_mobile/constants/locales.dart';
 import 'package:immich_mobile/domain/models/settings_file/settings_file.dart';
+import 'package:immich_mobile/generated/codegen_loader.g.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/models/upload/share_intent_attachment.model.dart';
+import 'package:immich_mobile/presentation/pages/settings_file/settings_file_import.page.dart';
 import 'package:immich_mobile/providers/asset_viewer/share_intent_upload.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/tv.provider.dart';
+import 'package:immich_mobile/providers/settings_file/settings_file.provider.dart';
+import 'package:immich_mobile/providers/settings_file/settings_file_io.dart';
 import 'package:immich_mobile/routing/router.dart';
+import 'package:immich_mobile/services/api.service.dart';
+import 'package:immich_mobile/services/auth.service.dart';
 import 'package:immich_mobile/services/foreground_upload.service.dart';
+import 'package:immich_mobile/services/local_auth.service.dart';
+import 'package:immich_mobile/services/secure_storage.service.dart';
 import 'package:immich_mobile/services/share_intent_service.dart';
 import 'package:immich_mobile/services/toast.service.dart';
+import 'package:immich_mobile/utils/fallback_localizations.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:path/path.dart' as p;
 
@@ -25,6 +39,57 @@ class _MockUpload extends Mock implements ForegroundUploadService {}
 class _MockShareIntent extends Mock implements ShareIntentService {}
 
 class _FakeRoute extends Fake implements PageRouteInfo<dynamic> {}
+
+class _MockApi extends Mock implements ApiService {}
+
+class _MockAuth extends Mock implements AuthService {}
+
+class _MockSecureStorage extends Mock implements SecureStorageService {}
+
+class _MockLocalAuth extends Mock implements LocalAuthService {}
+
+/// The app's router kept to its splash page and the tabs: the splash gives way to the tabs after its first frame, as
+/// the app's splash page does at a cold start
+class _ColdStartRouter extends AppRouter {
+  _ColdStartRouter() : super(_MockApi(), _MockAuth(), _MockSecureStorage(), _MockLocalAuth());
+
+  late final List<AutoRoute> _coldStartRoutes = [
+    AutoRoute(
+      path: '/',
+      initial: true,
+      page: PageInfo(
+        SplashScreenRoute.name,
+        builder: (_) {
+          WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(replacePath('/tabs')));
+          return const Scaffold(body: Text('splash'));
+        },
+      ),
+    ),
+    AutoRoute(
+      path: '/tabs',
+      page: PageInfo(TabShellRoute.name, builder: (_) => const Scaffold(body: Text('tabs'))),
+    ),
+  ];
+
+  @override
+  List<AutoRoute> get routes => _coldStartRoutes;
+}
+
+class _SignedOut extends Fake implements SettingsFileService {
+  @override
+  bool get isSignedIn => false;
+}
+
+class _NoFiles extends Fake implements SettingsFileIo {
+  @override
+  bool get canPick => true;
+
+  @override
+  bool get canSave => true;
+
+  @override
+  bool get canShare => true;
+}
 
 /// The tabs, the first page of the app: a settings file's page is pushed over it
 class _Tabs extends Fake implements RouteData {
@@ -112,5 +177,55 @@ void main() {
     expect(toasts.errors, isEmpty);
     verifyNever(() => router.push<Object?>(any()));
     expect(attachments, isEmpty);
+  });
+
+  testWidgets('shared while the app starts: the restore page stays once the splash has given way to the tabs', (
+    tester,
+  ) async {
+    final cold = _ColdStartRouter();
+    final starting = ShareIntentUploadStateNotifier(cold, _MockUpload(), _MockShareIntent(), toasts: toasts);
+    addTearDown(starting.dispose);
+    await tester.pumpWidget(
+      EasyLocalization(
+        supportedLocales: locales.values.toList(),
+        path: translationsPath,
+        startLocale: locales.values.first,
+        fallbackLocale: locales.values.first,
+        saveLocale: false,
+        useFallbackTranslations: true,
+        assetLoader: const CodegenLoader(),
+        child: ProviderScope(
+          overrides: [
+            settingsFileServiceProvider.overrideWithValue(_SignedOut()),
+            settingsFileIoProvider.overrideWithValue(_NoFiles()),
+            tvModeProvider.overrideWithValue(false),
+          ],
+          child: Builder(
+            builder: (context) => MaterialApp.router(
+              localizationsDelegates: [...context.localizationDelegates, ...fallbackLocalizationDelegates],
+              supportedLocales: context.supportedLocales,
+              locale: context.locale,
+              routerConfig: cold.config(),
+            ),
+          ),
+        ),
+      ),
+    );
+    for (var i = 0; i < 20 && find.text('splash').evaluate().isEmpty; i++) {
+      await tester.pump();
+    }
+    expect(find.text('splash'), findsOneWidget);
+    // The splash page is on screen and has asked for the tabs: the file comes now, as at a cold start
+    starting.onSharedMedia([
+      attachment(
+        'immuch360-settings.json',
+        '{"format": "${SettingsFile.formatName}"}',
+        ShareIntentAttachmentType.video,
+      ),
+    ]);
+    await tester.pumpAndSettle();
+    expect(cold.current.name, TabShellRoute.name);
+    expect(find.byType(SettingsFileImportPage), findsOneWidget);
+    expect(toasts.errors, isEmpty);
   });
 }

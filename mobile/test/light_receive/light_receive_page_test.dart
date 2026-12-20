@@ -40,6 +40,7 @@ void main() {
   late FakeCamera camera;
   late LightReceiveChoices choices;
   late List<(LightLanded, LightReceivedType)> opened;
+  late List<LightStoredSession> stored;
   int? free;
   final t = StaticTranslations.instance;
 
@@ -49,6 +50,7 @@ void main() {
     camera = FakeCamera();
     choices = LightReceiveChoices(() async => File(p.join(temp.path, 'light_receive.json')));
     opened = [];
+    stored = [];
     free = 64 << 30;
   });
 
@@ -57,7 +59,7 @@ void main() {
   List<Override> overrides({bool backupTakesAlbum = false}) => [
     lightReceiveSessionProvider.overrideWithValue(
       () async => LightReceiveSession(
-        store: FakeStore(receiver),
+        store: FakeStore(receiver)..stored = stored,
         camera: camera,
         landing: _Landing(),
         storeRoot: p.join(temp.path, 'store'),
@@ -81,13 +83,13 @@ void main() {
     expect(finder, findsOneWidget);
   }
 
-  LightOffer offerOf(String name, int size) => LightOffer(
+  LightOffer offerOf(String name, int size, {bool resumable = false}) => LightOffer(
     sessionId: Uint8List.fromList(List.generate(32, (i) => i)),
     fileSha256: Uint8List(32),
     fileSize: size,
     chunkCount: 1,
     name: name,
-    resumable: false,
+    resumable: resumable,
   );
 
   Future<void> pumpPage(WidgetTester tester, {bool backupTakesAlbum = false}) async {
@@ -202,5 +204,32 @@ void main() {
     expect(find.text(t.light_receive_album_help), findsOneWidget);
     await pumpPage(tester, backupTakesAlbum: true);
     expect(find.text(t.light_receive_backup_takes_album), findsOneWidget);
+  });
+
+  testWidgets('a resumable offer says how far it went, without a percentage while nothing is checked yet', (
+    tester,
+  ) async {
+    for (final (verified, title) in [
+      (0, t.light_receive_offer_resume_name(name: 'film.mp4')),
+      (430, t.light_receive_offer_resume(name: 'film.mp4', percent: '43')),
+    ]) {
+      receiver.offer = offerOf('film.mp4', 1000, resumable: true);
+      stored = [
+        LightStoredSession(
+          id: receiver.offer!.sessionId,
+          name: 'film.mp4',
+          fileSize: 1000,
+          verifiedBytes: verified,
+          finalized: false,
+          modified: DateTime.now(),
+        ),
+      ];
+      await pumpPage(tester);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text(title), findsOneWidget, reason: '$verified bytes checked');
+      expect(find.textContaining('(0 %)'), findsNothing);
+      // The next case on a new page, with its own reception
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 }

@@ -44,8 +44,13 @@ class FakeReceiver implements LightReceiverPort {
   @override
   LightOffer? pendingOffer() => confirmed == null ? offer : null;
 
+  int confirms = 0;
+
   @override
-  void confirm(Uint8List sessionId) => confirmed = sessionId;
+  void confirm(Uint8List sessionId) {
+    confirms++;
+    confirmed = sessionId;
+  }
 
   @override
   LightProgress progress() => LightProgress(
@@ -122,6 +127,9 @@ class FakeCamera extends LightCameraApi {
   int? startedWith;
   int stops = 0;
 
+  /// When set, start answers only once it completes, as Camera2 takes a moment to open
+  Completer<void>? opening;
+
   @override
   Future<bool> hasCamera() async => true;
 
@@ -134,6 +142,7 @@ class FakeCamera extends LightCameraApi {
   @override
   Future<LightCameraStart> start(int handle) async {
     startedWith = handle;
+    await opening?.future;
     return LightCameraStart(
       status: status,
       textureId: null,
@@ -436,9 +445,8 @@ void main() {
     final reception = session();
     await reception.start();
     expect(reception.cameraStart!.slow, isTrue);
-    await Future<void>.delayed(const Duration(milliseconds: 20));
+    await until(() => reception.warm, 'the warm line');
     expect(reception.showHints, isFalse);
-    expect(reception.warm, isTrue);
     now = now.add(const Duration(seconds: 15));
     await until(() => reception.showHints, 'the hints');
     receiver.symbols = 3;
@@ -520,5 +528,33 @@ void main() {
     expect(receiver.destroyed, isTrue);
     expect(library.deleted, isEmpty);
     unawaited(reception.close());
+  });
+
+  test('the page left while the camera opens: the camera that opens afterwards is stopped at once', () async {
+    final opening = Completer<void>();
+    camera.opening = opening;
+    final reception = session();
+    final starting = reception.start();
+    await until(() => camera.startedWith != null, 'the camera asked to start');
+    // The user goes back while Camera2 opens
+    await reception.close();
+    expect(receiver.destroyed, isTrue);
+    expect(camera.stops, 0);
+    opening.complete();
+    await starting;
+    expect(camera.stops, 1, reason: 'a camera that answers after the page is gone is stopped');
+    expect(reception.phase, isNot(LightReceivePhase.searching));
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(camera.stops, 1);
+  });
+
+  test('two quick taps on Receive confirm the offer once', () async {
+    receiver.offer = offerOf('photo.jpg', 1000);
+    final reception = session();
+    await reception.start();
+    await until(() => reception.phase == LightReceivePhase.offer, 'the offer');
+    await Future.wait([reception.receive(), reception.receive()]);
+    expect(receiver.confirms, 1);
+    expect(reception.phase, LightReceivePhase.receiving);
   });
 }

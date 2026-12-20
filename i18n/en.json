@@ -3188,6 +3188,7 @@
   "light_receive_offer_no_space": "Not enough space: receiving it needs {needed}, and {free} is free.",
   "light_receive_offer_program": "This is a program or an installer. Open it only if you trust the person who sent it.",
   "light_receive_offer_resume": "Continue receiving {name} ({percent} %)?",
+  "light_receive_offer_resume_name": "Continue receiving {name}?",
   "light_receive_offer_title": "Receive?",
   "light_receive_offer_too_large": "This file is {fileSize}. By light, files up to 100 MiB can be received.",
   "light_receive_progress": "{done} of {fileSize} checked",

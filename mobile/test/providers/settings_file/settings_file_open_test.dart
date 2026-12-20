@@ -150,4 +150,36 @@ void main() {
     expect(find.text('restore'), findsOneWidget);
     expect(real.current.name, TabShellRoute.name);
   });
+
+  testWidgets('at a warm start over a page pushed above the tabs, the wait ends at once', (tester) async {
+    // The app already open in Settings, an album or the viewer: the tabs are under that page, and the restore page
+    // goes over it without waiting
+    final real = RootStackRouter.build(
+      routes: [
+        AutoRoute(
+          path: '/',
+          initial: true,
+          page: PageInfo(TabShellRoute.name, builder: (_) => const Scaffold(body: Text('tabs'))),
+        ),
+        AutoRoute(
+          path: '/settings',
+          page: PageInfo(SettingsRoute.name, builder: (_) => const Scaffold(body: Text('settings'))),
+        ),
+      ],
+    );
+    await tester.pumpWidget(MaterialApp.router(routerConfig: real.config()));
+    await tester.pumpAndSettle();
+    unawaited(real.pushPath('/settings'));
+    await tester.pumpAndSettle();
+    expect(find.text('settings'), findsOneWidget);
+    var done = false;
+    unawaited(untilAppFirstPage(real).then((_) => done = true));
+    var waited = 0;
+    while (!done && waited < 10000) {
+      await tester.pump(const Duration(milliseconds: 50));
+      waited += 50;
+    }
+    expect(done, isTrue);
+    expect(waited, lessThan(500), reason: 'the tabs are already there: no wait');
+  });
 }
