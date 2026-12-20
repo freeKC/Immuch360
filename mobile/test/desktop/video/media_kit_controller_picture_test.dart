@@ -444,6 +444,46 @@ void main() {
       DriverUpscalingProbe.cardKey = () async => 'card';
     });
 
+    test('another card than NVIDIA: the NVIDIA app is neither read nor said, the driver asked as before', () {
+      const key = '8086:a788:31.0.101.5333:Intel(R) UHD Graphics';
+      fakeAsync((async) {
+        var reads = 0;
+        NvidiaAppSetting.reader = (device) async {
+          reads++;
+          return VendorAppSetting.on;
+        };
+        final level = Logger.root.level;
+        Logger.root.level = Level.ALL;
+        final lines = <String>[];
+        final subscription = Logger.root.onRecord
+            .where((record) => record.loggerName == 'NvidiaAppSetting')
+            .listen((record) => lines.add(record.message));
+        DriverUpscalingProbe.cardKey = () async => key;
+        var probes = 0;
+        DriverUpscalingProbe.runner = (key) async {
+          probes++;
+          return DriverProbeResult(key: key, upscaler: DriverUpscaler.intel);
+        };
+        final video = controller();
+        video.setPictureView((width: 1920, height: 1080));
+        load(async, video, '$_bridge/small.mp4');
+        final engine = made.single..hwdec.value = 'd3d11va';
+        async.elapse(MediaKitVideoPlayerController.pictureDelay * 6);
+        async.flushMicrotasks();
+        expect(reads, 0, reason: 'no reading of the NVIDIA app for another card');
+        expect(lines, isEmpty, reason: 'no line of the NVIDIA app for another card');
+        expect(probes, 1);
+        expect(engine.appliedPicture.filter, isNotNull);
+        expect(video.picture.value?.plan.upscaler, DriverUpscaler.intel);
+        expect(video.picture.value?.plan.driverOff, isNull);
+        unawaited(subscription.cancel());
+        Logger.root.level = level;
+        video.dispose();
+        async.flushMicrotasks();
+      });
+      DriverUpscalingProbe.cardKey = () async => 'card';
+    });
+
     // The Windows session of 1 Dec 2026 (store/m2/release-57/video-viewer.md item 7): a fresh profile with RTX Video
     // Super Resolution on in the NVIDIA app showed "Not now: it needs RTX Video Super Resolution turned on in the
     // NVIDIA app". A reading that failed (reg.exe slow at the first run of a copy just extracted) was taken for off and
