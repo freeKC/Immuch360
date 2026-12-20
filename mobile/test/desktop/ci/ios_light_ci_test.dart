@@ -46,7 +46,8 @@ ScriptRun _steps(List<String> arguments, {Map<String, String> environment = cons
     _bash!,
     [p.join(_ios, 'light_steps.sh'), ...arguments],
     workingDirectory: repositoryRoot,
-    environment: environment,
+    // The files of the CI job that runs these tests are never written: only those a test gives
+    environment: {'GITHUB_ENV': '', 'CM_ENV': '', ...environment},
   );
   return ScriptRun(run.exitCode, '${run.stdout}${run.stderr}');
 }
