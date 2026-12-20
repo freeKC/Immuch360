@@ -384,6 +384,8 @@ class _OfferCard extends StatelessWidget {
     final theme = Theme.of(context);
     final warningStyle = theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error);
     final resumed = offer.resumedBytes;
+    // The library checks whole chunks: a file of one chunk stays at 0 % until its end, said without a percentage
+    final percent = resumed != null && offer.size > 0 ? (resumed * 100 ~/ offer.size).clamp(0, 99) : 0;
     final block = offer.block;
     return Card(
       key: const Key('light_receive_offer'),
@@ -394,12 +396,11 @@ class _OfferCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              offer.resumable && resumed != null && offer.size > 0
-                  ? t.light_receive_offer_resume(
-                      name: offer.name,
-                      percent: (resumed * 100 ~/ offer.size).clamp(0, 99).toString(),
-                    )
-                  : t.light_receive_offer_title,
+              !offer.resumable || resumed == null
+                  ? t.light_receive_offer_title
+                  : percent > 0
+                  ? t.light_receive_offer_resume(name: offer.name, percent: percent.toString())
+                  : t.light_receive_offer_resume_name(name: offer.name),
               key: const Key('light_receive_offer_title'),
               style: theme.textTheme.titleMedium,
             ),

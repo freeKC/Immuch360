@@ -49,10 +49,11 @@ Future<void> untilAppFirstPage(RootStackRouter router, {Duration timeout = const
   // The router's stack says the first page before its navigator has built it: a page pushed in between would sit on
   // the splash's page and go with it (an "Open with" or "Share to" at a cold start, seen on an emulator, lot
   // VQ3-ANDROID-RX: the navigator still showed the splash page when the stack already said the tabs). Then until the
-  // navigator's own top page is the first page, looked at every 50 ms for 5 s at most (frames may not come yet)
+  // navigator's own pages hold the first page, looked at every 50 ms for 5 s at most (frames may not come yet). Held
+  // anywhere in its pages, not only on top: at a warm start Settings, an album or the viewer may be above the tabs
   for (var look = 0; look < 100; look++) {
     final navigator = router.navigatorKey.currentState;
-    if (navigator == null || (navigator.widget.pages.isNotEmpty && first(navigator.widget.pages.last.name))) {
+    if (navigator == null || navigator.widget.pages.any((page) => first(page.name))) {
       return;
     }
     await Future<void>.delayed(const Duration(milliseconds: 50));

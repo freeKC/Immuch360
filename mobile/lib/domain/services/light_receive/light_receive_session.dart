@@ -320,6 +320,7 @@ class LightReceiveSession extends ChangeNotifier {
   Timer? _timer;
   bool _cameraOn = false;
   bool _busy = false;
+  bool _confirming = false;
   bool _closed = false;
   bool _consented = false;
   bool _readSomething = false;
@@ -359,6 +360,17 @@ class LightReceiveSession extends ChangeNotifier {
       return;
     }
     final started = await camera.start(_receiver!.handle);
+    if (_closed) {
+      // The page was left while the camera opened: close() found it off and closed the receiver, so it is stopped here
+      if (started.status == LightCameraStatus.started) {
+        try {
+          await camera.stop();
+        } catch (error) {
+          _log.info('The camera did not stop cleanly: $error');
+        }
+      }
+      return;
+    }
     _cameraStatus = started.status;
     if (started.status != LightCameraStatus.started) {
       _log.info('The camera did not start: ${started.status.name}');
@@ -494,20 +506,33 @@ class LightReceiveSession extends ChangeNotifier {
   Future<void> receive() async {
     final receiver = _receiver;
     final current = _offer;
-    if (receiver == null || current == null || _phase != LightReceivePhase.offer || !current.canReceive) {
+    if (_confirming ||
+        receiver == null ||
+        current == null ||
+        _phase != LightReceivePhase.offer ||
+        !current.canReceive) {
       return;
     }
-    final fresh = await _viewOf(current.offer);
-    if (!fresh.canReceive) {
+    // A second tap while the free space is read again confirms nothing more
+    _confirming = true;
+    try {
+      final fresh = await _viewOf(current.offer);
+      if (_closed || _phase != LightReceivePhase.offer) {
+        return;
+      }
+      if (!fresh.canReceive) {
+        _offer = fresh;
+        _set(LightReceivePhase.offer);
+        return;
+      }
+      receiver.confirm(current.offer.sessionId);
+      _consented = true;
       _offer = fresh;
-      _set(LightReceivePhase.offer);
-      return;
+      _samples.clear();
+      _set(LightReceivePhase.receiving);
+    } finally {
+      _confirming = false;
     }
-    receiver.confirm(current.offer.sessionId);
-    _consented = true;
-    _offer = fresh;
-    _samples.clear();
-    _set(LightReceivePhase.receiving);
   }
 
   /// The user's Refuse: this offer is not shown again in this reception
