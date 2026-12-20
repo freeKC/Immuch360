@@ -29,15 +29,19 @@ class LightLinkAndroid {
   }
 
   /// Debug builds only: Kotlin reads the PGM states of [folder] (P5, 8 bits) in the order of their names and hands each
-  /// to the receiver [handle] through RxNative.nativeSubmitFrame, from a direct ByteBuffer, as the camera thread will;
+  /// to the receiver [handle] through RxNative.nativeSubmitFrame, from a direct ByteBuffer, as the camera thread does;
   /// one state in [dropEvery] is left out (0 keeps them all), the first at [dropOffset], so that a camera that misses
-  /// other states at each lap of the sender's carousel is played by a new offset at each lap. A frame the library's
-  /// queue refuses is offered again
+  /// other states at each lap of the sender's carousel is played by a new offset at each lap. Without [hold], each state
+  /// is one frame and a frame the library's queue refuses is offered again. With [hold], the states are fed like a
+  /// camera, through the camera's own path (LightFrameSink): each state held over [hold] frames, frames [intervalMs]
+  /// apart on their clock and in time, a refused frame lost and counted; [stopStates] ends it early
   static Future<LightLinkReplay?> submitStates(
     int handle,
     String folder, {
     int dropEvery = 0,
     int dropOffset = 0,
+    int hold = 0,
+    int intervalMs = 50,
   }) async {
     if (!lightLinkBuilt) {
       return null;
@@ -47,6 +51,8 @@ class LightLinkAndroid {
       'folder': folder,
       'dropEvery': dropEvery,
       'dropOffset': dropOffset,
+      'hold': hold,
+      'intervalMs': intervalMs,
     });
     if (answer == null) {
       return null;
@@ -57,5 +63,22 @@ class LightLinkAndroid {
       queueFull: answer['queueFull'] ?? 0,
       dropped: answer['dropped'] ?? 0,
     );
+  }
+
+  /// Debug builds only: the replay of [submitStates] that runs ends at its next frame
+  static Future<void> stopStates() async {
+    if (!lightLinkBuilt) {
+      return;
+    }
+    await channel.invokeMethod<void>('stopStates');
+  }
+
+  /// Debug builds only: the receiving camera takes frames from 640 x 480 up, for the wiring test of an emulator's camera
+  /// (1280 x 720 at most); a phone's camera is held to 1920 x 1080 and more
+  static Future<void> allowSmallCamera() async {
+    if (!lightLinkBuilt) {
+      return;
+    }
+    await channel.invokeMethod<void>('allowSmallCamera');
   }
 }

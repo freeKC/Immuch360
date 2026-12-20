@@ -120,9 +120,9 @@ class MainActivity : FlutterFragmentActivity() {
     // (MpvPlayers of src/quest; nothing in src/phone)
     MediaDecoderTypes.attach(messenger)
     MpvPlayers.register(flutterEngine, this)
-    // The light transfer's receiving core (VORQALUX), in the phone flavour of a build with the switch on only
-    // (LightLink of src/lightlink; nothing in src/nolightlink)
-    LightLink.register(flutterEngine)
+    // The light transfer's receiving core (VORQALUX) and the camera of Receive by light, in the phone flavour of a build
+    // with the switch on only (LightLink of src/lightlink; src/nolightlink answers that there is no camera)
+    LightLink.register(flutterEngine, this)
     // DJI link diagnostics: a DJI remote controller plugged in as a USB accessory, read and counted. Nothing is sent
     // to an aircraft from here; the page is where the pilot sees what arrives.
     DjiLinkApi.setUp(messenger, DjiLinkApiImpl(this))
@@ -168,6 +168,8 @@ class MainActivity : FlutterFragmentActivity() {
     CameraLiveApi.setUp(flutterEngine.dartExecutor.binaryMessenger, null)
     DjiLinkApi.setUp(flutterEngine.dartExecutor.binaryMessenger, null)
     DjiLinkController.detachEvents()
+    // The camera of Receive by light stops with its engine
+    LightLink.unregister(flutterEngine)
     AppHealth.detach()
     stickPaging?.dispose()
     stickPaging = null
