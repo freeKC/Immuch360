@@ -53,21 +53,27 @@ def simctl_json(*what: str) -> dict:
 
 
 def ios_runtimes() -> list:
-    """The available iOS runtimes of the image, oldest first: (version tuple, identifier, name)"""
+    """The available iOS runtimes of the image, oldest first: (version tuple, identifier, name, device types). A runtime
+    of one device only (com.apple.CoreSimulator.SimRuntime.iOS-27-2-iPhone19-4 on the Xcode 27 image) is left out"""
     found = []
     for runtime in simctl_json('runtimes')['runtimes']:
-        if runtime.get('platform') == 'iOS' and runtime.get('isAvailable'):
+        general = re.search(r'\.SimRuntime\.iOS-\d+-\d+$', runtime.get('identifier', ''))
+        if runtime.get('platform') == 'iOS' and runtime.get('isAvailable') and general:
             version = tuple(int(part) for part in runtime['version'].split('.'))
             found.append((version, runtime['identifier'], runtime['name'], runtime.get('supportedDeviceTypes', [])))
     return sorted(found)
 
 
 def device_type(runtime: tuple, family: str) -> str:
-    """A device type of [family] the runtime supports: the newest one listed (the last), so a current screen"""
+    """A device type of [family] the runtime supports: the newest common model listed (an "iPhone 17", an "iPad Pro"),
+    else the newest of any kind"""
     types = [kind for kind in runtime[3] if kind.get('productFamily') == family]
     if not types:
         raise SystemExit(f'no {family} device type for {runtime[2]}')
-    return types[-1]['identifier']
+    common = [kind for kind in types if re.match(r'^(iPhone \d+( Pro)?|iPad Pro|iPad Air)\b', kind.get('name', ''))]
+    chosen = (common or types)[-1]
+    say(f'{family}: {chosen.get("name")} ({len(types)} {family} types on {runtime[2]})')
+    return chosen['identifier']
 
 
 class Simulator:
@@ -89,8 +95,11 @@ class Simulator:
             result = run(['xcrun', 'simctl', 'privacy', self.udid, action, service, bundle])
             say(f'privacy {action} {service}: {result.returncode} {result.stderr.strip()}')
 
-    def screenshot(self, path: pathlib.Path) -> None:
-        run(['xcrun', 'simctl', 'io', self.udid, 'screenshot', str(path)])
+    def screenshot(self, path: pathlib.Path) -> bool:
+        taken = run(['xcrun', 'simctl', 'io', self.udid, 'screenshot', str(path)])
+        if taken.returncode != 0:
+            say(f'screenshot {path.name}: {taken.returncode} {taken.stderr.strip()[:300]}')
+        return taken.returncode == 0 and path.exists()
 
     def shutdown(self) -> None:
         run(['xcrun', 'simctl', 'shutdown', self.udid])
@@ -153,13 +162,23 @@ def idb(udid: str, *arguments: str) -> subprocess.CompletedProcess:
     return run(['idb', *arguments, '--udid', udid], timeout=120)
 
 
-def find_button(udid: str, labels: tuple, out: pathlib.Path, name: str) -> tuple | None:
+def _elements(tree) -> list:
+    """Every element of idb's tree, the nested children included"""
+    found = []
+    for element in tree if isinstance(tree, list) else [tree]:
+        if isinstance(element, dict):
+            found.append(element)
+            found += _elements(element.get('children') or [])
+    return found
+
+
+def find_in_tree(udid: str, labels: tuple, out: pathlib.Path, name: str) -> tuple | None:
     """The centre of the first element whose label is one of [labels] in idb's tree of the screen, in points"""
-    for attempt in range(10):
-        described = idb(udid, 'ui', 'describe-all')
+    for attempt in range(3):
+        described = idb(udid, 'ui', 'describe-all', '--nested')
         (out / f'{name}-tree-{attempt}.json').write_text(described.stdout or described.stderr, encoding='utf-8')
         try:
-            elements = json.loads(described.stdout)
+            elements = _elements(json.loads(described.stdout))
         except json.JSONDecodeError:
             elements = []
         for element in elements:
@@ -169,6 +188,55 @@ def find_button(udid: str, labels: tuple, out: pathlib.Path, name: str) -> tuple
                 return frame['x'] + frame['width'] / 2, frame['y'] + frame['height'] / 2
         time.sleep(1.5)
     return None
+
+
+def _box(pixels: list) -> tuple | None:
+    if len(pixels) < 30:
+        return None
+    xs = [x for x, _ in pixels]
+    ys = [y for _, y in pixels]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def find_on_screen(simulator: 'Simulator', which: str, scale: float, out: pathlib.Path) -> tuple | None:
+    """The centre of the element's Start (its blue, #2f55d4, vorqalux-sender.js L395) or of "Choose another file" (the
+    text of a secondary button, #cfd6ff, L398, on the line of Start or below it) in a screenshot, in points"""
+    from PIL import Image  # pillow, installed by the workflow
+
+    shot = out / f'{which}-find.png'
+    if not simulator.screenshot(shot):
+        return None
+    image = Image.open(shot).convert('RGB')
+    width, height = image.size
+    data = image.load()
+
+    def near(colour: tuple, rgb: tuple, tolerance: int) -> bool:
+        return all(abs(a - b) <= tolerance for a, b in zip(colour, rgb))
+
+    blue = [(x, y) for y in range(0, height, 2) for x in range(0, width, 2) if near(data[x, y], (47, 85, 212), 14)]
+    start = _box(blue)
+    say(f'{which}: Start box {start} in a {width}x{height} screenshot')
+    if start is None:
+        return None
+    if which == 'start':
+        return (start[0] + start[2]) / 2 / scale, (start[1] + start[3]) / 2 / scale
+    left, top, right, bottom = start
+    for band in ((top - 12, bottom + 12, right + 4, width), (bottom + 4, min(height, bottom + 400), 0, width)):
+        text = [(x, y) for y in range(max(0, band[0]), min(height, band[1]))
+                for x in range(band[2], band[3]) if near(data[x, y], (207, 214, 255), 30)]
+        box = _box(text)
+        if box is not None:
+            say(f'{which}: text box {box}')
+            return (box[0] + box[2]) / 2 / scale, (box[1] + box[3]) / 2 / scale
+    return None
+
+
+def find_button(simulator: 'Simulator', labels: tuple, which: str, scale: float, out: pathlib.Path) -> tuple | None:
+    """idb's accessibility tree first, the colours of the element in a screenshot then"""
+    point = find_in_tree(simulator.udid, labels, out, which)
+    if point is None:
+        point = find_on_screen(simulator, which, scale, out)
+    return point
 
 
 def tap(udid: str, point: tuple) -> None:
@@ -222,8 +290,10 @@ def part_page(simulator: Simulator, out: pathlib.Path, receive_states: str) -> l
         return ['the page never said READY']
     time.sleep(2)
     simulator.screenshot(out / 'ready.png')
+    screens = test.found(r'LIGHT_SIM SCREEN (\{.*\})')
+    scale = float(json.loads(screens[0].group(1)).get('scale', 3.0)) if screens else 3.0
     # "Choose another file": the element calls its hidden file input, which the page script answers
-    choose = find_button(simulator.udid, ('Choose another file',), out, 'choose')
+    choose = find_button(simulator, ('Choose another file',), 'choose', scale, out)
     say(f'"Choose another file" at {choose}')
     if choose is None:
         problems.append('idb found no "Choose another file"')
@@ -234,7 +304,7 @@ def part_page(simulator: Simulator, out: pathlib.Path, receive_states: str) -> l
             simulator.screenshot(out / 'chooser.png')
         else:
             problems.append('no chooser event after the tap')
-    start = find_button(simulator.udid, ('Start',), out, 'start')
+    start = find_button(simulator, ('Start',), 'start', scale, out)
     say(f'"Start" at {start}')
     if start is None:
         test.finish(30)
@@ -304,25 +374,32 @@ def part_missing(simulator: Simulator, out: pathlib.Path) -> list:
     installed = run(['xcrun', 'simctl', 'install', simulator.udid, str(app)])
     if installed.returncode != 0:
         return [f'install failed: {installed.stderr}']
+    # A debug app started without flutter writes its prints to the unified log, not to its console
     log = out / 'missing.log'
     with open(log, 'w', encoding='utf-8') as handle:
-        launch = subprocess.Popen(['xcrun', 'simctl', 'launch', '--console-pty', '--terminate-running-process',
-                                   simulator.udid, bundle], stdout=handle, stderr=subprocess.STDOUT)
-        end = time.time() + 600
+        stream = subprocess.Popen(['xcrun', 'simctl', 'spawn', simulator.udid, 'log', 'stream', '--style', 'compact',
+                                   '--level', 'debug', '--predicate', 'eventMessage CONTAINS "LIGHT_SIM"'],
+                                  stdout=handle, stderr=subprocess.STDOUT)
+        time.sleep(3)
+        launched = run(['xcrun', 'simctl', 'launch', '--terminate-running-process', simulator.udid, bundle])
+        say(f'launched: {launched.returncode} {launched.stdout.strip()} {launched.stderr.strip()[:200]}')
+        end = time.time() + 900
         text = ''
         while time.time() < end:
-            time.sleep(2)
+            time.sleep(3)
             text = log.read_text(encoding='utf-8', errors='replace')
-            if 'LIGHT_SIM MISSING OK' in text or 'Some tests failed' in text or launch.poll() is not None:
+            if 'LIGHT_SIM MISSING OK' in text or 'LIGHT_SIM CLOSED' in text:
                 break
+        time.sleep(3)
+        text = log.read_text(encoding='utf-8', errors='replace')
         simulator.screenshot(out / 'missing.png')
         alive = run(['xcrun', 'simctl', 'spawn', simulator.udid, 'launchctl', 'list'])
         running = bundle in alive.stdout
-        launch.send_signal(signal.SIGINT)
+        stream.send_signal(signal.SIGINT)
         try:
-            launch.wait(timeout=30)
+            stream.wait(timeout=30)
         except subprocess.TimeoutExpired:
-            launch.kill()
+            stream.kill()
     for line in text.splitlines():
         if 'LIGHT_SIM' in line:
             say('  ' + line[line.index('LIGHT_SIM'):])
@@ -341,7 +418,9 @@ def command_run(args) -> int:
     runtimes = ios_runtimes()
     for runtime in runtimes:
         say(f'runtime {runtime[2]} ({runtime[1]})')
-    newest = runtimes[-1]
+    # The newest runtime for this family: an image may also hold a runtime of one device only (iOS 27.2 iPhone19-4)
+    newest = [runtime for runtime in runtimes if any(kind.get('productFamily') == args.family for kind in runtime[3])][-1]
+    say(f'{args.family} on {newest[2]}')
     simulator = Simulator(f'vq5-light-{args.family}', device_type(newest, args.family), newest[1], out)
     problems = []
     try:
@@ -369,7 +448,10 @@ def command_floor(args) -> int:
     out.mkdir(parents=True, exist_ok=True)
     results = []
     for runtime in ios_runtimes():
-        name = '.'.join(str(part) for part in runtime[0])
+        if not any(kind.get('productFamily') == 'iPhone' for kind in runtime[3]):
+            continue
+        # The identifier's tail: two runtimes of one version (a runtime of one device) keep their own logs
+        name = runtime[1].rsplit('.', 1)[-1]
         simulator = Simulator(f'vq5-floor-{name}', device_type(runtime, 'iPhone'), runtime[1], out)
         simulator.privacy(debug_bundle())
         try:
@@ -380,7 +462,7 @@ def command_floor(args) -> int:
             simulator.shutdown()
         runs = code == 0 and bool(test.found(r'LIGHT_SIM READY'))
         results.append((runtime[0], runs))
-        say(f'iOS {name}: the page {"runs" if runs else "does NOT run"} (exit {code})')
+        say(f'{runtime[2]}: the page {"runs" if runs else "does NOT run"} (exit {code})')
     working = [version for version, runs in results if runs]
     say('WebKit floor: ' + ('.'.join(str(part) for part in working[0]) if working else 'none of the runtimes'))
     return 0 if working else 1

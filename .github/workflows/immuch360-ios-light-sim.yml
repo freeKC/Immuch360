@@ -155,7 +155,7 @@ jobs:
           echo "0c6712efea15926e163160bce2295c02a01dd26b2e488089536e2f18028c4c3a  $RUNNER_TEMP/idb-companion.tar.gz" | shasum -a 256 -c -
           tar -xzf "$RUNNER_TEMP/idb-companion.tar.gz" -C "$companion"
           python3 -m venv "$RUNNER_TEMP/idb"
-          "$RUNNER_TEMP/idb/bin/pip" install --quiet "$release/fb_idb-1.8.0-py3-none-any.whl"
+          "$RUNNER_TEMP/idb/bin/pip" install --quiet "$release/fb_idb-1.8.0-py3-none-any.whl" pillow
           echo "$RUNNER_TEMP/idb/bin" >> "$GITHUB_PATH"
           echo "$companion" >> "$GITHUB_PATH"
           "$companion/idb_companion" --version
@@ -166,7 +166,8 @@ jobs:
         timeout-minutes: 100
         run: |
           python3 -m http.server 8971 --bind 127.0.0.1 --directory "$CASES" > "$RUNNER_TEMP/http.log" 2>&1 &
-          python3 .github/ios/light_sim.py run --family "${{ matrix.job }}" --out "$RUNNER_TEMP/out" \
+          # The driver with idb's Python, which has pillow for the screenshots
+          "$RUNNER_TEMP/idb/bin/python" .github/ios/light_sim.py run --family "${{ matrix.job }}" --out "$RUNNER_TEMP/out" \
             --states http://127.0.0.1:8971 --receive-states "$RECEIVE_STATES"
 
       - name: The WebKit floor of the light page (every iOS runtime of the image)
@@ -244,8 +245,19 @@ jobs:
       - name: Light transfer on
         run: bash .github/ios/light_steps.sh prepare on
 
+      # Older runtimes than the image's, downloaded from Apple by this Xcode when it can (each a few GB): the page's
+      # WebKit on iOS 17 and 16 too, for a lower floor
+      - name: The iOS 17.5 and 16.4 simulator runtimes, when this Xcode can download them
+        timeout-minutes: 40
+        continue-on-error: true
+        run: |
+          for version in 17.5 16.4; do
+            xcodebuild -downloadPlatform iOS -buildVersion "$version" || echo "iOS $version: not downloaded"
+          done
+          xcrun simctl list runtimes
+
       - name: The WebKit floor of the light page (every iOS runtime of the image)
-        timeout-minutes: 100
+        timeout-minutes: 120
         run: python3 .github/ios/light_sim.py floor --out "$RUNNER_TEMP/out"
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
