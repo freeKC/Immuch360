@@ -211,6 +211,8 @@ void main() {
     expect(sent.texts['sending'], t.light_send_bar_sending(name: '{name}'));
     expect(sent.texts['stopsIn'], contains('{time}'));
     expect(sent.texts['keep'], t.light_send_bar_keep);
+    // A phone answers the element's "Choose another file" with nothing: the bar says where to choose it (M8)
+    expect(sent.texts['chooserRefused'], t.light_send_bar_chooser_refused);
     expect(sent.existed, isTrue);
     expect(await tester.runAsync(store.warningRead), isTrue);
     await until(tester, () => find.text(t.light_send_sent_for(time: '2:10')).evaluate().isNotEmpty);

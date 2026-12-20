@@ -26,6 +26,12 @@ class _MockShareIntent extends Mock implements ShareIntentService {}
 
 class _FakeRoute extends Fake implements PageRouteInfo<dynamic> {}
 
+/// The tabs, the first page of the app: a settings file's page is pushed over it
+class _Tabs extends Fake implements RouteData {
+  @override
+  String get name => TabShellRoute.name;
+}
+
 class _Toasts extends ToastService {
   final errors = <String>[];
   final infos = <String>[];
@@ -62,6 +68,7 @@ void main() {
     when(() => router.navigatorKey).thenReturn(navigator);
     when(() => router.removeWhere(any())).thenReturn(false);
     when(() => router.push<Object?>(any())).thenAnswer((_) async => null);
+    when(() => router.stackData).thenReturn([_Tabs()]);
     toasts = _Toasts();
     notifier = ShareIntentUploadStateNotifier(router, _MockUpload(), _MockShareIntent(), toasts: toasts);
     attachments = const [];

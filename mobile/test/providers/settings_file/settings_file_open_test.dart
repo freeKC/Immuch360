@@ -2,8 +2,10 @@
 // an Immuch360 settings file, 4 MiB at most, opens the restore page with its text, as from the welcome page when no
 // session is open; anything else is refused in one line and opens nothing.
 
+import 'dart:async';
 import 'dart:io';
 
+import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/domain/models/settings_file/settings_file.dart';
@@ -103,5 +105,49 @@ void main() {
     final watch = Stopwatch()..start();
     await untilAppFirstPage(router, timeout: const Duration(milliseconds: 50));
     expect(watch.elapsedMilliseconds, lessThan(5000));
+  });
+
+  testWidgets('at a cold start the restore page stays: pushed once the splash has given way to the first page', (
+    tester,
+  ) async {
+    // As the splash page does: its route replaced by the tabs after its first frame. The router says "tabs" before
+    // its navigator has built them: a page pushed in between sits on the splash's page and goes with it (lot
+    // VQ3-ANDROID-RX, "Open with" and "Share to" of a settings file at a cold start, run on an emulator)
+    late RootStackRouter real;
+    real = RootStackRouter.build(
+      routes: [
+        AutoRoute(
+          path: '/',
+          initial: true,
+          page: PageInfo(
+            SplashScreenRoute.name,
+            builder: (_) {
+              WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(real.replacePath('/tabs')));
+              return const Scaffold(body: Text('splash'));
+            },
+          ),
+        ),
+        AutoRoute(
+          path: '/tabs',
+          page: PageInfo(TabShellRoute.name, builder: (_) => const Scaffold(body: Text('tabs'))),
+        ),
+      ],
+    );
+    await tester.pumpWidget(MaterialApp.router(routerConfig: real.config()));
+    // Pushed as soon as the wait ends, as openSettingsFileFromOutside does
+    var pushed = false;
+    unawaited(
+      untilAppFirstPage(real).then((_) {
+        pushed = true;
+        unawaited(real.navigatorKey.currentState!.push(MaterialPageRoute<void>(builder: (_) => const Text('restore'))));
+      }),
+    );
+    for (var i = 0; i < 20 && !pushed; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(pushed, isTrue);
+    await tester.pumpAndSettle();
+    expect(find.text('restore'), findsOneWidget);
+    expect(real.current.name, TabShellRoute.name);
   });
 }

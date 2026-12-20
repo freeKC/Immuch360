@@ -42,4 +42,14 @@ class SplatViewerRulesTest {
     assertTrue(SplatViewerRules.canShow(96, ""))
     assertFalse(SplatViewerRules.canShow(90, "splat"))
   }
+
+  @Test
+  fun `the light page answers "Choose another file" with nothing and says so, the splat viewer keeps the WebView's answer`() {
+    assertEquals(
+      "window.immuchChooserRefused && window.immuchChooserRefused()",
+      SplatViewerRules.chooserRefusedScript(SplatViewerRules.PURPOSE_LIGHT),
+    )
+    assertEquals(null, SplatViewerRules.chooserRefusedScript(""))
+    assertEquals(null, SplatViewerRules.chooserRefusedScript("splat"))
+  }
 }
