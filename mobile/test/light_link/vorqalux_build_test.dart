@@ -58,7 +58,10 @@ void main() {
       expect(plannedTarget(true, OS.iOS, Architecture.x64, iOSSdk: IOSSdk.iPhoneSimulator), 'x86_64-apple-ios');
       expect(plannedTarget(false, OS.iOS, Architecture.arm64, iOSSdk: IOSSdk.iPhoneSimulator), isNull);
       // The SDK says nothing to the other systems
-      expect(plannedTarget(true, OS.android, Architecture.arm64, iOSSdk: IOSSdk.iPhoneSimulator), 'aarch64-linux-android');
+      expect(
+        plannedTarget(true, OS.android, Architecture.arm64, iOSSdk: IOSSdk.iPhoneSimulator),
+        'aarch64-linux-android',
+      );
     });
 
     test("the app's pubspec keeps it off: the store builds never get it by default", () {
@@ -165,8 +168,18 @@ void main() {
         expect(environment['CARGO_PROFILE_RELEASE_STRIP'], 'symbols');
         expect(environment.containsKey('MACOSX_DEPLOYMENT_TARGET'), isFalse);
       }
-      expect(cargoEnvironment(target: 'aarch64-apple-darwin', macOSVersion: 13).containsKey('IPHONEOS_DEPLOYMENT_TARGET'), isFalse);
-      expect(cargoEnvironment(target: 'aarch64-linux-android', ndkBin: '/ndk/bin', androidApi: 26).containsKey('IPHONEOS_DEPLOYMENT_TARGET'), isFalse);
+      expect(
+        cargoEnvironment(target: 'aarch64-apple-darwin', macOSVersion: 13).containsKey('IPHONEOS_DEPLOYMENT_TARGET'),
+        isFalse,
+      );
+      expect(
+        cargoEnvironment(
+          target: 'aarch64-linux-android',
+          ndkBin: '/ndk/bin',
+          androidApi: 26,
+        ).containsKey('IPHONEOS_DEPLOYMENT_TARGET'),
+        isFalse,
+      );
     });
 
     test("the Runner's iOS is the one the library is built for", () {

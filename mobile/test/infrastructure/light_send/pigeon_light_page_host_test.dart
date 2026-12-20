@@ -10,11 +10,10 @@ import 'package:immich_mobile/infrastructure/light_send/pigeon_light_page_host.d
 import 'package:immich_mobile/platform/light_page_api.g.dart';
 
 class _Api extends LightPageHostApi {
-  _Api({this.fails = false, this.version = '26.2', this.scale = 3, this.nativeScale = 3});
+  _Api({this.fails = false, this.version = '26.2', this.nativeScale = 3});
 
   final bool fails;
   final String version;
-  final double scale;
   final double nativeScale;
   final opened = <(String, int, bool)>[];
   int closes = 0;
@@ -34,7 +33,7 @@ class _Api extends LightPageHostApi {
   Future<LightPageScreen> screen() async => fails
       ? throw Exception('no screen')
       : LightPageScreen(
-          scale: scale,
+          scale: 3,
           nativeScale: nativeScale,
           nativeWidth: 1170,
           nativeHeight: 2532,

@@ -23,6 +23,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
@@ -161,7 +162,9 @@ Future<void> _page(WidgetTester tester, {required Duration hold, required bool d
     try {
       await Future.any([
         Future.wait([prepared.future, planned.future]),
-        run.then((outcome) => throw StateError('the page closed before the element took the file: ${outcome.end.name}')),
+        run.then(
+          (outcome) => throw StateError('the page closed before the element took the file: ${outcome.end.name}'),
+        ),
       ]).timeout(const Duration(seconds: 120));
       _say('READY');
       if (driven) {
@@ -210,7 +213,9 @@ void main() {
     expect(source, isNotNull, reason: '$_states/$_case.bin');
     final states = <({int width, int height, Uint8List luma})>[];
     while (true) {
-      final state = await tester.runAsync(() => _fetch(client, '$_case/state_${'${states.length}'.padLeft(6, '0')}.pgm'));
+      final state = await tester.runAsync(
+        () => _fetch(client, '$_case/state_${'${states.length}'.padLeft(6, '0')}.pgm'),
+      );
       if (state == null) {
         break;
       }

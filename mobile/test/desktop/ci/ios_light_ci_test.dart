@@ -37,7 +37,9 @@ final String? _bash = () {
   }
 }();
 
-final Object _skip = skipCiScripts == false && _bash == null ? 'no bash to run .github/ios/light_steps.sh' : skipCiScripts;
+final Object _skip = skipCiScripts == false && _bash == null
+    ? 'no bash to run .github/ios/light_steps.sh'
+    : skipCiScripts;
 
 ScriptRun _steps(List<String> arguments, {Map<String, String> environment = const {}}) {
   final run = Process.runSync(
@@ -90,10 +92,7 @@ void main() {
       final root = fixtureTree({'pubspec.yaml': _pubspec.replaceFirst('light_link: false', 'light_link: true')});
       final pubspec = p.join(root.path, 'pubspec.yaml');
       final githubEnv = File(p.join(root.path, 'github_env'))..writeAsStringSync('');
-      var run = _steps(
-        ['prepare', 'off'],
-        environment: {'LIGHT_STEPS_PUBSPEC': pubspec, 'GITHUB_ENV': githubEnv.path},
-      );
+      var run = _steps(['prepare', 'off'], environment: {'LIGHT_STEPS_PUBSPEC': pubspec, 'GITHUB_ENV': githubEnv.path});
       expect(run.exitCode, 0, reason: '$run');
       expect(File(pubspec).readAsStringSync(), _pubspec);
       expect(githubEnv.readAsStringSync(), 'LIGHT_LINK_DEFINE=\n');
@@ -110,13 +109,10 @@ void main() {
     }, skip: _skip);
 
     test('check: an iOS app with the light transfer, one without it, and neither taken for the other', () {
-      final root = fixtureTree({
-        ..._app('on/Runner.app', light: true),
-        ..._app('off/Runner.app', light: false),
-      });
+      final root = fixtureTree({..._app('on/Runner.app', light: true), ..._app('off/Runner.app', light: false)});
       final on = p.join(root.path, 'on', 'Runner.app');
       final off = p.join(root.path, 'off', 'Runner.app');
-      var run = _steps(['check', 'on', on]);
+      final run = _steps(['check', 'on', on]);
       expect(run.exitCode, 0, reason: '$run');
       expect(run.output, contains('vorqalux_rx.framework/'));
       expect(run.output, contains('compiled Dart with the light transfer 1 of 1'));
@@ -165,7 +161,9 @@ void main() {
         'rx.txt': '_free\n_fstat\n_malloc\n_stat\n',
         'boot.txt': '_mach_absolute_time\n_memcpy\n',
         'space.txt': '_statfs\n',
-        'runner.txt': r'_OBJC_CLASS_$_NSUserDefaults' '\n_objc_msgSend\n',
+        'runner.txt':
+            r'_OBJC_CLASS_$_NSUserDefaults'
+            '\n_objc_msgSend\n',
       });
       var run = _checks([
         'reasons',
@@ -177,11 +175,17 @@ void main() {
         'Runner=${p.join(root.path, 'runner.txt')}',
       ]);
       expect(run.exitCode, 0, reason: '$run');
-      expect(run.output, contains('vorqalux_rx: required reason APIs NSPrivacyAccessedAPICategoryFileTimestamp (_fstat _stat)'));
+      expect(
+        run.output,
+        contains('vorqalux_rx: required reason APIs NSPrivacyAccessedAPICategoryFileTimestamp (_fstat _stat)'),
+      );
       expect(run.output, contains('NSPrivacyAccessedAPICategoryUserDefaults'));
       run = _checks(['reasons', '--manifest', manifest, '--nm-output', 'x=${p.join(root.path, 'boot.txt')}']);
       expect(run.exitCode, 1);
-      expect(run.output, contains('NOT declared: NSPrivacyAccessedAPICategorySystemBootTime, called by x: _mach_absolute_time'));
+      expect(
+        run.output,
+        contains('NOT declared: NSPrivacyAccessedAPICategorySystemBootTime, called by x: _mach_absolute_time'),
+      );
       run = _checks(['reasons', '--manifest', manifest, '--nm-output', 'x=${p.join(root.path, 'space.txt')}']);
       expect(run.exitCode, 1, reason: 'free space is declared by the lot that reads it (VQ5-IOS-RX)');
     }, skip: skipCiScripts);
@@ -210,20 +214,31 @@ void main() {
   });
 
   test("the Runner's privacy manifest: no tracking, no data collected, the reasons of the app's code and libraries", () {
-    final manifest = File(p.join(repositoryRoot, 'mobile', 'ios', 'Runner', 'PrivacyInfo.xcprivacy')).readAsStringSync();
+    final manifest = File(
+      p.join(repositoryRoot, 'mobile', 'ios', 'Runner', 'PrivacyInfo.xcprivacy'),
+    ).readAsStringSync();
     expect(manifest, contains('<key>NSPrivacyTracking</key>\n\t<false/>'));
     expect(manifest, contains('<key>NSPrivacyTrackingDomains</key>\n\t<array/>'));
     expect(manifest, contains('<key>NSPrivacyCollectedDataTypes</key>\n\t<array/>'));
-    final categories = RegExp(
-      r'<string>(NSPrivacyAccessedAPICategory\w+)</string>\s*<key>NSPrivacyAccessedAPITypeReasons</key>\s*<array>(.*?)</array>',
-      dotAll: true,
-    ).allMatches(manifest).map((match) => (match.group(1), RegExp(r'<string>([^<]+)</string>').allMatches(match.group(2)!).map((m) => m.group(1)).toList()));
+    final categories =
+        RegExp(
+              r'<string>(NSPrivacyAccessedAPICategory\w+)</string>\s*<key>NSPrivacyAccessedAPITypeReasons</key>\s*<array>(.*?)</array>',
+              dotAll: true,
+            )
+            .allMatches(manifest)
+            .map(
+              (match) =>
+                  '${match.group(1)}: '
+                  '${[for (final reason in RegExp(r'<string>([^<]+)</string>').allMatches(match.group(2)!)) reason.group(1)].join(' ')}',
+            );
     expect(categories.toList(), [
-      ('NSPrivacyAccessedAPICategoryFileTimestamp', ['C617.1']),
-      ('NSPrivacyAccessedAPICategoryUserDefaults', ['CA92.1', '1C8F.1']),
+      'NSPrivacyAccessedAPICategoryFileTimestamp: C617.1',
+      'NSPrivacyAccessedAPICategoryUserDefaults: CA92.1 1C8F.1',
     ]);
     // In the Runner target's resources, so that it lands at the root of the app
-    final project = File(p.join(repositoryRoot, 'mobile', 'ios', 'Runner.xcodeproj', 'project.pbxproj')).readAsStringSync();
+    final project = File(
+      p.join(repositoryRoot, 'mobile', 'ios', 'Runner.xcodeproj', 'project.pbxproj'),
+    ).readAsStringSync();
     expect(project, contains('/* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile;'));
     final resources = project.substring(project.indexOf('97C146EC1CF9000F007C117D /* Resources */ = {'));
     expect(resources.substring(0, resources.indexOf('};')), contains('/* PrivacyInfo.xcprivacy in Resources */,'));
@@ -250,7 +265,11 @@ void main() {
       expect(check, contains('bash .github/ios/light_steps.sh check "\${{ matrix.light }}" "\$app"'));
       expect(check, contains('python3 .github/ios/ios_app_checks.py plist "\$app"'));
       expect(check, contains('python3 .github/ios/ios_app_checks.py reasons --manifest'));
-      for (final path in ['mobile/packages/immuch_vorqalux/**', '.github/desktop/light_link_switch.py', '.github/ios/**']) {
+      for (final path in [
+        'mobile/packages/immuch_vorqalux/**',
+        '.github/desktop/light_link_switch.py',
+        '.github/ios/**',
+      ]) {
         expect(check, contains("      - '$path'"), reason: path);
       }
       // The triggers stay: a release branch and by hand
