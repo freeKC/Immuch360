@@ -268,33 +268,3 @@ jobs:
             ${{ runner.temp }}/out/*.log
             ${{ runner.temp }}/out/*.png
           retention-days: 7
-
-  # M6's probe (plan of 20 December 2026), way 2: VORQALUX's prelinked static library of reception, built, measured,
-  # linked into a small program and loaded in the simulator; way 1 is the app's own build above. Of the lot's first
-  # days only: removed once the way is chosen
-  m6-probe:
-    name: M6 probe, way 2 (the prelinked static library)
-    runs-on: xcode-27
-    timeout-minutes: 60
-    env:
-      XCODE_VERSION: '27.2'
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Xcode
-        run: |
-          xcode="/Applications/Xcode_$XCODE_VERSION.app"
-          if [ ! -d "$xcode" ]; then
-            echo "::error::No Xcode $XCODE_VERSION on this runner image: set XCODE_VERSION to one its readme lists"
-            exit 1
-          fi
-          sudo xcode-select -s "$xcode/Contents/Developer"
-          xcodebuild -version
-          rustup --version
-
-      - name: Way 2 built, measured, linked and loaded
-        run: |
-          bash .github/ios/light_steps.sh prepare on
-          bash .github/ios/m6_probe.sh "$RUNNER_TEMP/m6"
