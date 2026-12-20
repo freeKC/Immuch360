@@ -36,6 +36,13 @@ const lightReceiveHintsAfter = Duration(seconds: 15);
 /// From this thermal status on (Android's PowerManager.THERMAL_STATUS_MODERATE), the page says the phone is warm
 const lightReceiveWarmStatus = 2;
 
+/// How long a start waits for a stop of the same camera still in progress: the camera answers busy until its last
+/// capture is released, and Android stops it off the main thread in up to about 3 s
+const lightReceiveStopWait = Duration(seconds: 4);
+
+/// The stop in progress of each camera, for the next start to wait for (a page closed then opened again at once)
+final _cameraStops = Expando<Future<void>>('light camera stops');
+
 /// The receiver's calls a reception makes: [LightReceiver] of immuch_vorqalux, a fake in the tests
 abstract interface class LightReceiverPort {
   int get handle;
@@ -358,15 +365,16 @@ class LightReceiveSession extends ChangeNotifier {
       await _receiver?.destroy();
       return;
     }
+    // A page closed just before may still be stopping the camera
+    await _stopInProgress();
+    if (_closed) {
+      return;
+    }
     final started = await camera.start(_receiver!.handle);
     if (_closed) {
       // The page was left while the camera opened: close() found it off and closed the receiver, so it is stopped here
       if (started.status == LightCameraStatus.started) {
-        try {
-          await camera.stop();
-        } catch (error) {
-          _log.info('The camera did not stop cleanly: $error');
-        }
+        await _stop();
       }
       return;
     }
@@ -598,11 +606,33 @@ class LightReceiveSession extends ChangeNotifier {
       return;
     }
     _cameraOn = false;
+    await _stop();
+  }
+
+  /// Stops the camera (its error only logged); the next start of the same camera waits for this
+  Future<void> _stop() {
+    final stopping = _stopQuietly();
+    _cameraStops[camera] = stopping;
+    return stopping;
+  }
+
+  Future<void> _stopQuietly() async {
     try {
       await camera.stop();
     } catch (error) {
       _log.info('The camera did not stop cleanly: $error');
     }
+  }
+
+  Future<void> _stopInProgress() async {
+    final stopping = _cameraStops[camera];
+    if (stopping == null) {
+      return;
+    }
+    await stopping.timeout(
+      lightReceiveStopWait,
+      onTimeout: () => _log.info('The camera still stops after ${lightReceiveStopWait.inSeconds} s: started anyway'),
+    );
   }
 
   Future<void> _release() async {
