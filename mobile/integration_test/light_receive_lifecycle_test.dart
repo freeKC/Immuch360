@@ -1,10 +1,12 @@
 // Receive by light in the whole app on an Android emulator (lot VQ3-ANDROID-RX, follow-up of 18 December 2026; never on
 // a device of the owner), in a debug build of the phone flavour with the light transfer on: the page "Receive by light"
 // films with the emulator's back camera; Home sends the app to the background, where the page stops the camera; back
-// in the foreground, the page films again by itself, without a tap. Wiring only: the emulated scene carries no signal.
+// in the foreground, the page films again by itself, without a tap. Then the system takes the camera while the page
+// films: the page says it with Retry, and Retry films again. Wiring only: the emulated scene carries no signal.
 //
 // The host grants the camera (pm grant), presses Home when the test says LIGHT_RECEIVE HOME, then brings the app back
-// with its launcher intent; it takes a screenshot on LIGHT_RECEIVE BACK and keeps the log of the camera:
+// with its launcher intent; on LIGHT_RECEIVE IDLE it runs "cmd media.camera set-uid-state <package> idle", on
+// LIGHT_RECEIVE LOST "reset-uid-state"; it takes screenshots and keeps the log of the camera:
 //
 //   flutter test integration_test/light_receive_lifecycle_test.dart -d <emulator> --flavor phone \
 //     --dart-define=IMMUCH360_LIGHT_LINK=true --dart-define=LIGHT_RECEIVE_CAMERA=true
@@ -34,7 +36,7 @@ void main() {
   binding.framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
 
   testWidgets(
-    'Home stops the camera of the page; back in the foreground, the page films again by itself',
+    'Home stops the camera of the page, back in the foreground it films again by itself; a camera taken, Retry',
     (tester) async {
       final camera = LightCameraApi();
       // The emulator's camera gives less than 1920 x 1080: wiring only, the floor lowered (debug builds only)
@@ -100,6 +102,23 @@ void main() {
       expect(find.byKey(const Key('light_receive_retry')), findsNothing, reason: 'no tap needed');
       _say('BACK filming again, frames ${(await camera.counts()).frames}');
       for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+
+      // The system takes the camera from the app in the foreground (the host sets the app's uid idle, as Android does
+      // to an app in the background): Camera2's onError reaches the page through lost(), which says it with Retry
+      _say('IDLE');
+      final retry = find.byKey(const Key('light_receive_retry'));
+      await pumpUntil(tester, () => retry.evaluate().isNotEmpty, reason: 'the lost camera said with Retry');
+      expect(find.text(StaticTranslations.instance.light_receive_camera_failed), findsOneWidget);
+      _say('LOST said with Retry');
+      // The host gives the camera back (reset-uid-state) within a few seconds
+      await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 8)));
+      await tester.tap(retry);
+      await pumpUntil(tester, () => looking.evaluate().isNotEmpty, reason: 'the camera films after Retry');
+      await pumpUntil(tester, () async => (await camera.counts()).frames > 30, reason: 'frames after Retry');
+      _say('RETRY filming again, frames ${(await camera.counts()).frames}');
+      for (var i = 0; i < 10; i++) {
         await tester.pump(const Duration(milliseconds: 100));
       }
       _say('DONE');
