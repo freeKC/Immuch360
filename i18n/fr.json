@@ -3164,7 +3164,7 @@
   "light_send_anyway": "Envoyer quand même",
   "light_send_bar_keep": "Continuer l'envoi",
   "light_send_bar_ready_computer": "Envoi par la lumière : {name}. Échap ferme cette fenêtre.",
-  "light_send_bar_ready_iphone": "Envoi par la lumière : {name}. Balayez vers le bas pour fermer cette page.",
+  "light_send_bar_ready_iphone": "{name}. Balayez vers le bas pour fermer.",
   "light_send_bar_ready_phone": "Envoi par la lumière : {name}. Retour ferme cette page.",
   "light_send_bar_sending": "Envoi de {name}",
   "light_send_bar_stops_in": "S'arrête tout seul dans {time}",

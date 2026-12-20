@@ -3171,7 +3171,7 @@
   "light_send_anyway": "Send anyway",
   "light_send_bar_keep": "Keep sending",
   "light_send_bar_ready_computer": "Send by light: {name}. Esc closes this window.",
-  "light_send_bar_ready_iphone": "Send by light: {name}. Swipe down to close this page.",
+  "light_send_bar_ready_iphone": "{name}. Swipe down to close.",
   "light_send_bar_ready_phone": "Send by light: {name}. Back closes this page.",
   "light_send_bar_sending": "Sending {name}",
   "light_send_bar_stops_in": "Stops by itself in {time}",
