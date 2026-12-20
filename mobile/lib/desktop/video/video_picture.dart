@@ -241,9 +241,9 @@ enum DriverOff {
   /// held back
   vendorApp,
 
-  /// On by default with an NVIDIA card whose NVIDIA app setting could not be read (VendorAppSetting.unread: reg.exe
-  /// refused or too slow): the driver is not asked before it is read, so nothing is said of it, neither "Not now" nor
-  /// the driver being asked
+  /// On by default with an NVIDIA card whose NVIDIA app setting could not be read (VendorAppSetting.unread: the
+  /// registry refused or too slow): the driver is not asked before it is read, so nothing is said of it, neither "Not
+  /// now" nor the driver being asked
   vendorAppUnread,
 
   /// mpv or the driver refused it for this video
