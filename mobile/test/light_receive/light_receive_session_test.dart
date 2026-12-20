@@ -557,4 +557,71 @@ void main() {
     expect(receiver.confirms, 1);
     expect(reception.phase, LightReceivePhase.receiving);
   });
+
+  /// A reception whose free space answers only once [held] completes, when the test sets it
+  LightReceiveSession heldSpace(Completer<void>? Function() held) {
+    final made = LightReceiveSession(
+      store: library,
+      camera: camera,
+      landing: LightFolderLanding(mediaFolder: album, fileFolder: downloads),
+      storeRoot: store.path,
+      freeBytes: (_) async {
+        await held()?.future;
+        return free;
+      },
+      now: () => now,
+      tick: const Duration(milliseconds: 1),
+    );
+    addTearDown(made.close);
+    return made;
+  }
+
+  test('the page closed while Receive reads the free space: nothing is confirmed', () async {
+    receiver.offer = offerOf('photo.jpg', 1000);
+    Completer<void>? held;
+    final reception = heldSpace(() => held);
+    await reception.start();
+    await until(() => reception.phase == LightReceivePhase.offer, 'the offer');
+    final gate = Completer<void>();
+    held = gate;
+    final receiving = reception.receive();
+    await reception.close();
+    gate.complete();
+    await receiving;
+    expect(receiver.confirms, 0);
+  });
+
+  test('Refuse while Receive reads the free space: nothing is confirmed, the camera goes on looking', () async {
+    receiver.offer = offerOf('photo.jpg', 1000);
+    Completer<void>? held;
+    final reception = heldSpace(() => held);
+    await reception.start();
+    await until(() => reception.phase == LightReceivePhase.offer, 'the offer');
+    final gate = Completer<void>();
+    held = gate;
+    final receiving = reception.receive();
+    reception.refuse();
+    gate.complete();
+    await receiving;
+    expect(receiver.confirms, 0);
+    expect(reception.phase, LightReceivePhase.searching);
+  });
+
+  test('the offer gone from the library while Receive reads the free space: nothing is confirmed for it', () async {
+    receiver.offer = offerOf('photo.jpg', 1000);
+    Completer<void>? held;
+    final reception = heldSpace(() => held);
+    await reception.start();
+    await until(() => reception.phase == LightReceivePhase.offer, 'the offer');
+    final gate = Completer<void>();
+    held = gate;
+    final receiving = reception.receive();
+    // The sender stopped: the library drops its offer by itself
+    receiver.offer = null;
+    gate.complete();
+    await receiving;
+    expect(receiver.confirms, 0, reason: 'never a consent for an offer the library no longer holds');
+    expect(reception.phase, LightReceivePhase.searching);
+    expect(reception.offer, isNull);
+  });
 }
