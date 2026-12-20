@@ -173,7 +173,7 @@ void main() {
             case LightSendError():
               errors.add(event);
               _say('ERROR ${event.where} ${event.message}');
-            case LightSendKeep() || LightSendClose():
+            case LightSendKeep() || LightSendClose() || LightSendChooser():
               _say('EVENT ${event.runtimeType}');
           }
         },

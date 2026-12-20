@@ -1,6 +1,7 @@
 // One sending by light from start to end (lot VQ1): the session registered on the media bridge, the page shown by the
 // web view of this device (LightSendHost: the window of a computer, SplatViewerActivity with its light purpose on
-// Android), the automatic stop counted from what the element says, the session gone once the page closed.
+// Android, LightPageViewController on iPhone and iPad), the automatic stop counted from what the element says, the
+// session gone once the page closed.
 
 import 'dart:async';
 import 'dart:io';
@@ -16,17 +17,19 @@ import 'package:logging/logging.dart';
 final _log = Logger('LightSend');
 
 /// The web view that shows the page of a sending: a window of its own, maximized, on a computer; SplatViewerActivity
-/// full screen with the light purpose on Android phones and tablets
+/// full screen with the light purpose on Android phones and tablets; LightPageViewController full screen on iPhone and
+/// iPad (lot VQ5-IOS-SEND)
 abstract interface class LightSendHost {
-  /// Shows [pageUrl] titled [title] and completes with how it ended once its window or screen is gone; on Android
-  /// [raiseBrightness] raises the window's brightness while it shows
+  /// Shows [pageUrl] titled [title] and completes with how it ended once its window or screen is gone; on the phones
+  /// [raiseBrightness] raises the brightness while it shows
   Future<SplatHostClosed> openLight(Uri pageUrl, {required String title, required bool raiseBrightness});
 
   /// Closes the page (Esc in it, an error of the element, the app closing); nothing when none is open
   Future<void> close();
 
   /// What the system says of the display scale before the page opens (D19 of the plan: desktop_webview_window's
-  /// displayScale on a computer), null where there is nothing to read (Android)
+  /// displayScale on a computer, UIScreen's scale and native scale on iPhone and iPad), null where there is nothing to
+  /// read (Android)
   Future<Map<Object?, Object?>?> displayScale();
 }
 
@@ -136,6 +139,8 @@ class LightSendService {
           }
         case LightSendClose():
           unawaited(_host.close());
+        case LightSendChooser():
+          _log.info('Another file was asked in the page: the bar says to choose it in the app');
         case LightSendPrepared() || LightSendPlan():
           break;
       }

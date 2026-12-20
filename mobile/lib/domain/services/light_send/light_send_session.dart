@@ -70,6 +70,7 @@ sealed class LightSendEvent {
     'error' => LightSendError('${json['where']}', '${json['message']}'),
     'keep' => const LightSendKeep(),
     'close' => const LightSendClose(),
+    'chooser' => const LightSendChooser(),
     _ => null,
   };
 }
@@ -145,6 +146,13 @@ final class LightSendKeep extends LightSendEvent {
 /// Esc while nothing is sent: the window closes
 final class LightSendClose extends LightSendEvent {
   const LightSendClose();
+}
+
+/// "Choose another file" of the element, or a file dropped on the page, answered by the phone's host with M8's line
+/// instead of the system's picker (the page script of the iPhone's host, lot VQ5-IOS-SEND): the file is chosen in the
+/// app, where its limit, its sheet and its estimate apply
+final class LightSendChooser extends LightSendEvent {
+  const LightSendChooser();
 }
 
 /// What the app asks of the page, which reads it every 500 ms: [stops] grows by one at each stop asked (the automatic

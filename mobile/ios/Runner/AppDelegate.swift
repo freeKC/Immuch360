@@ -31,6 +31,11 @@ import native_video_player
     AppHealthChannel.register(messenger: messenger)
     // The document picker of Restore of the settings file: the app's engine only, it needs a scene
     DocumentPickerChannel.register(messenger: messenger)
+    // The page of Send by light (a WKWebView full screen): the app's engine only, it shows a view controller
+    LightPageHostApiSetup.setUp(
+      binaryMessenger: messenger,
+      api: LightPageApiImpl(events: LightPageEvents(binaryMessenger: messenger))
+    )
   }
 
   public static func registerPlugins(with registry: FlutterPluginRegistry, messenger: FlutterBinaryMessenger) {

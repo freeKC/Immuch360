@@ -1,7 +1,8 @@
 // Send by light from the viewer (lot VQ1, plan of 17 December 2026, section 3.1): the file fetched as Share fetches
 // it (an item of the server is downloaded first, with its progress and Cancel), the long warning the first time on
 // this device, the sheet, then the page until it closes, and the files fetched let go. A computer reaches it from its
-// Share menu (desktop_share.dart), an Android phone or tablet from the viewer's menu (send_by_light.action.dart).
+// Share menu (desktop_share.dart), an Android phone or tablet, an iPhone or an iPad from the viewer's menu
+// (send_by_light.action.dart).
 
 import 'dart:async';
 import 'dart:io';
@@ -16,6 +17,7 @@ import 'package:immich_mobile/domain/services/light_send/light_send_service.dart
 import 'package:immich_mobile/domain/services/light_send/light_send_store.dart';
 import 'package:immich_mobile/extensions/platform_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
+import 'package:immich_mobile/infrastructure/light_send/pigeon_light_page_host.dart';
 import 'package:immich_mobile/infrastructure/splat/pigeon_splat_viewer_host.dart';
 import 'package:immich_mobile/presentation/widgets/light_send/light_send_sheet.dart';
 import 'package:immich_mobile/providers/light_send/light_send.provider.dart';
@@ -66,6 +68,11 @@ class LightSendFlow {
     final navigator = Navigator.of(context, rootNavigator: true);
     final host = this.host;
     if (host is PigeonSplatViewerHost && await host.webViewMajorVersion() < lightSendMinWebView) {
+      snackbar.error(t.light_send_no_webview);
+      return;
+    }
+    // iPhone and iPad: the WebKit of an iOS older than lightSendMinIos cannot run the page
+    if (host is PigeonLightPageHost && !await host.showsPage()) {
       snackbar.error(t.light_send_no_webview);
       return;
     }
@@ -124,6 +131,8 @@ class LightSendFlow {
           texts: {
             'ready': computer
                 ? t.light_send_bar_ready_computer(name: '{name}')
+                : host is PigeonLightPageHost
+                ? t.light_send_bar_ready_iphone(name: '{name}')
                 : t.light_send_bar_ready_phone(name: '{name}'),
             'sending': t.light_send_bar_sending(name: '{name}'),
             'stopsIn': t.light_send_bar_stops_in(time: '{time}'),
@@ -156,7 +165,9 @@ class LightSendFlow {
     final zone = lightSendZone(size.width.round(), size.height.round(), ratio);
     final rate = lightSendCalculatedKiBs(zone.width, zone.height);
     final reducedMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    final scale = computer ? lightScaleOf(await host.displayScale()) : null;
+    // A computer's display scale, or UIScreen's on iPhone and iPad; Android gives the page its device pixels
+    final reading = await host.displayScale();
+    final scale = computer || reading != null ? lightScaleOf(reading) : null;
     _log.info('Display ${size.width.round()}x${size.height.round()} at $ratio, scale $scale, ${rate.round()} KiB/s');
     return LightSendFacts(
       name: p.basename(file.path),
@@ -167,6 +178,7 @@ class LightSendFlow {
       hasSmallerCopy: smaller,
       reducedMotion: reducedMotion,
       scale: scale,
+      iphone: host is PigeonLightPageHost,
       raiseBrightness: computer || await store.raiseBrightness(),
     );
   }
