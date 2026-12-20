@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  The privacy manifest of Immuch360 (the Runner target; lot VQ5-IOS-SEND, plan of 20 December 2026). No tracking, no
+  tracking domain, and no data collected by the developer: the app talks only to the servers its user signs in to.
+  The required reason APIs that the app's own code and its Rust libraries call, each with its reason:
+  - FileTimestamp, C617.1: the Rust libraries read the metadata of files inside the app's container (stat and fstat
+    in "nm -u" of vorqalux_rx, the store of the light transfer's receiving library, and of native_core_ffi);
+  - UserDefaults, CA92.1: the app's own settings (UserDefaults.standard: the language of a video's audio track, the
+    callback of the background worker); 1C8F.1: the defaults of the app group the app shares with its widget and its
+    share extension (the server addresses and headers, URLSessionManager.swift).
+  The Rust libraries' undefined symbols are checked against this file by .github/ios/ios_app_checks.py in the free
+  iOS compile check, which fails on a category called and not declared. The plugins and Flutter carry their own
+  manifests.
+-->
+<plist version="1.0">
+<dict>
+	<key>NSPrivacyTracking</key>
+	<false/>
+	<key>NSPrivacyTrackingDomains</key>
+	<array/>
+	<key>NSPrivacyCollectedDataTypes</key>
+	<array/>
+	<key>NSPrivacyAccessedAPITypes</key>
+	<array>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryFileTimestamp</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>C617.1</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryUserDefaults</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>CA92.1</string>
+				<string>1C8F.1</string>
+			</array>
+		</dict>
+	</array>
+</dict>
+</plist>
