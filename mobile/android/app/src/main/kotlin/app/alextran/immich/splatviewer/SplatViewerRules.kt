@@ -44,4 +44,13 @@ object SplatViewerRules {
 
   /** The purpose of a sending by light */
   const val PURPOSE_LIGHT = "light"
+
+  /**
+   * What the page of [purpose] runs when its web content asks for a file chooser, or null to leave the chooser to the
+   * WebView. The page of a sending by light: VORQALUX's element shows "Choose another file" whatever no-picker says, but
+   * on a phone the file is chosen in the app, whose limit, sheet and estimate apply to it; the chooser is answered with
+   * nothing and the page's bar says so (light.js, window.immuchChooserRefused, plan of 20 December 2026, M8)
+   */
+  fun chooserRefusedScript(purpose: String): String? =
+    if (purpose == PURPOSE_LIGHT) "window.immuchChooserRefused && window.immuchChooserRefused()" else null
 }

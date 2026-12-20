@@ -129,6 +129,8 @@ class LightSendFlow {
             'stopsIn': t.light_send_bar_stops_in(time: '{time}'),
             'untilStop': t.light_send_bar_until_stop,
             'keep': t.light_send_bar_keep,
+            // What the bar says when a phone answers the element's "Choose another file" with nothing (light.js)
+            'chooserRefused': t.light_send_bar_chooser_refused,
           },
         );
         switch (outcome.end) {

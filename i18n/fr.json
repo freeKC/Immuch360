@@ -3197,6 +3197,7 @@
   "light_receive_warm": "Le téléphone chauffe : la caméra peut ralentir.",
   "light_send_anyone": "Toute personne qui peut filmer cet écran peut recevoir le fichier.",
   "light_send_anyway": "Envoyer quand même",
+  "light_send_bar_chooser_refused": "Pour envoyer un autre fichier, fermez cette page et choisissez-le dans Immuch360.",
   "light_send_bar_keep": "Continuer l'envoi",
   "light_send_bar_ready_computer": "Envoi par la lumière : {name}. Échap ferme cette fenêtre.",
   "light_send_bar_ready_phone": "Envoi par la lumière : {name}. Retour ferme cette page.",

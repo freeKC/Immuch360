@@ -3204,6 +3204,7 @@
   "light_receive_warm": "The phone is warm: the camera may slow down.",
   "light_send_anyone": "Anyone who can film this screen can receive the file.",
   "light_send_anyway": "Send anyway",
+  "light_send_bar_chooser_refused": "To send another file, close this and choose it in Immuch360.",
   "light_send_bar_keep": "Keep sending",
   "light_send_bar_ready_computer": "Send by light: {name}. Esc closes this window.",
   "light_send_bar_ready_phone": "Send by light: {name}. Back closes this page.",

@@ -4,12 +4,14 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.view.View
 import android.view.WindowManager
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -74,6 +76,9 @@ class SplatViewerActivity : ComponentActivity() {
   /** The folder of the session the WebView is kept to */
   private var prefix = ""
 
+  /** The purpose of the page shown: [SplatViewerRules.PURPOSE_LIGHT] or the splat viewer's (empty) */
+  private var purpose = ""
+
   @SuppressLint("SetJavaScriptEnabled")
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -85,7 +90,7 @@ class SplatViewerActivity : ComponentActivity() {
       return
     }
     title = intent.getStringExtra(EXTRA_TITLE) ?: ""
-    val purpose = intent.getStringExtra(EXTRA_PURPOSE) ?: ""
+    purpose = intent.getStringExtra(EXTRA_PURPOSE) ?: ""
     val major = SplatViewerRules.majorOf(WebView.getCurrentWebViewPackage()?.versionName)
     if (!SplatViewerRules.canShow(major, purpose)) {
       Log.w(TAG, "Android System WebView $major cannot show the page ($purpose)")
@@ -134,7 +139,21 @@ class SplatViewerActivity : ComponentActivity() {
       mediaPlaybackRequiresUserGesture = true
       setGeolocationEnabled(false)
     }
-    view.webChromeClient = WebChromeClient()
+    view.webChromeClient =
+      object : WebChromeClient() {
+        // "Choose another file" of the light page: answered with nothing, and the page's bar says where to choose it
+        // (SplatViewerRules.chooserRefusedScript); the splat viewer keeps the WebView's own answer
+        override fun onShowFileChooser(
+          webView: WebView,
+          filePathCallback: ValueCallback<Array<Uri>>,
+          fileChooserParams: FileChooserParams,
+        ): Boolean {
+          val script = SplatViewerRules.chooserRefusedScript(purpose) ?: return false
+          filePathCallback.onReceiveValue(null)
+          webView.evaluateJavascript(script, null)
+          return true
+        }
+      }
     view.webViewClient =
       object : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -184,6 +203,7 @@ class SplatViewerActivity : ComponentActivity() {
     setIntent(intent)
     viewing = intent.getLongExtra(EXTRA_VIEWING, 0L)
     title = intent.getStringExtra(EXTRA_TITLE) ?: ""
+    purpose = intent.getStringExtra(EXTRA_PURPOSE) ?: ""
     prefix = SplatViewerRules.prefixOf(url)
     if (SplatViewerRules.allows(prefix, url)) view.loadUrl(url) else finishWith("error")
   }
