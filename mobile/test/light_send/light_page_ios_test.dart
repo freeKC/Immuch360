@@ -72,10 +72,21 @@ void main() {
     expect(script, contains('return click.call(this);'));
     expect(script, contains('HTMLInputElement.prototype.showPicker'));
     // A file dropped on the page: stopped at the window, before the element's own listener
-    expect(script, contains("window.addEventListener('dragover',"));
-    expect(script, contains("window.addEventListener('drop',"));
-    expect(script, contains('event.stopImmediatePropagation();'));
-    expect(script, contains('event.preventDefault();'));
+    // Each handler on its own: in capture, the browser's own handling prevented, the element's listener never reached
+    String handler(String type) {
+      final at = script.indexOf("window.addEventListener('$type', (event) => {");
+      expect(at, greaterThan(0), reason: type);
+      return script.substring(at, script.indexOf('}, true);', at) + '}, true);'.length);
+    }
+
+    for (final type in ['dragover', 'drop']) {
+      final body = handler(type);
+      expect(body, contains('if (!files(event)) return;'), reason: type);
+      expect(body, contains('event.preventDefault();'), reason: type);
+      expect(body, contains('event.stopImmediatePropagation();'), reason: type);
+    }
+    expect(handler('drop'), contains('refuse();'));
+    expect(handler('dragover'), isNot(contains('refuse();')));
     // M8's line where the page has it (light.js of lot VQ3-ANDROID-RX), and the app told
     expect(script, contains("if (typeof window.immuchChooserRefused === 'function') window.immuchChooserRefused();"));
     expect(script, contains("JSON.stringify({ type: 'chooser' })"));
