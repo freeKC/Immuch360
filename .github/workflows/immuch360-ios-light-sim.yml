@@ -8,16 +8,17 @@ name: Immuch360 iOS Send by light in the simulator
 # VORQALUX's send_states, built at the pin; the light page in the WKWebView of LightPageViewController takes a 20 KiB
 # file, "Choose another file" is tapped by idb and answered by the host's page script, Start is tapped by idb (the
 # element starts only on a trusted tap), the screen is recorded until the automatic stop, and VORQALUX's
-# receive_states rebuilds the file from the recording with the SHA-256 the app sent; a build whose vorqalux_rx.framework
-# is taken out starts, says notLoaded, and still shows the page. Two more jobs run the page on older runtimes that
-# Xcode 26 downloads on the image of the 360° player's simulator workflow (macos-15), one runtime each: the oldest where
-# it runs is the WebKit floor (lightSendMinIos). The runtimes 18.5 to 26.2 of that image ran the page in run
-# 50676218457. A job over every runtime of the xcode-27 image never ended, twice (runs 50687470880 and 50701469717), and
-# added nothing to the iPhone and iPad jobs: there is none. Runs on the push of the branches of the light
-# transfer's iOS lots and of a release branch (a workflow that is not on the default branch cannot be dispatched), and
-# by hand. It builds code that may come from branches, so it reads the repository only, keeps no token in the checkout
-# and uses no secret, under the rules of .github/desktop/check_workflow.py (check_workflow.py --workflow
-# .github/workflows/immuch360-ios-light-sim.yml).
+# receive_states rebuilds the file from the recording with the SHA-256 the app sent; a page that fails while it is still
+# coming closes at once, idb's swipe down closes a page, and idb's Home button during a sending closes it with nothing
+# shown again on the return; a build whose vorqalux_rx.framework is taken out starts, says notLoaded, and still shows
+# the page. Two more jobs run the page on older runtimes that Xcode 26 downloads on the image of the 360° player's
+# simulator workflow (macos-15), one runtime each: the oldest where it runs is the WebKit floor (lightSendMinIos). The
+# runtimes 18.5 to 26.2 of that image ran the page in run 50676218457. A job over every runtime of the xcode-27 image
+# never ended, twice (runs 50687470880 and 50701469717), and added nothing to the iPhone and iPad jobs: there is none.
+# Runs on the push of the branches of the light transfer's iOS lots and of a release branch (a workflow that is not on
+# the default branch cannot be dispatched), and by hand. It builds code that may come from branches, so it reads the
+# repository only, keeps no token in the checkout and uses no secret, under the rules of
+# .github/desktop/check_workflow.py (check_workflow.py --workflow .github/workflows/immuch360-ios-light-sim.yml).
 
 on:
   push:

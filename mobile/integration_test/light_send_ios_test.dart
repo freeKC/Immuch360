@@ -12,10 +12,13 @@
 //   picker) and Start (a trusted tap: the element starts only on one) while the simulator's screen is recorded, and the
 //   page stays open until the automatic stop or LIGHT_SEND_HOLD_SECONDS; the recording is decoded by VORQALUX's
 //   receive_states outside the app;
+// - "close": a page that fails while UIKit still presents it (a URL its folder refuses): the closing comes at once and
+//   the next page opens; then a page closed by the driver's swipe down ("user"), then a sending closed by the app
+//   leaving the screen (the driver's Home button: "background"), and nothing of the page back on the return;
 // - "missing": a build whose vorqalux_rx.framework the driver took out: the library is notLoaded, and the light page
 //   still opens and takes its file (sending needs no library);
-// - "floor": the light page alone on the iOS runtime a floor job downloaded: whether its WebKit runs the page (the CSP's
-//   'wasm-unsafe-eval', the module Worker), for the oldest iOS that shows it (lightSendMinIos).
+// - "floor": the light page alone on the iOS runtime a floor job downloaded: whether its WebKit runs the page (the
+//   CSP's 'wasm-unsafe-eval', the module Worker), for the oldest iOS that shows it (lightSendMinIos).
 //
 // Lines for the driver begin with LIGHT_SIM; nothing here clicks in the page.
 
@@ -31,6 +34,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/domain/services/light_send/light_send_service.dart';
 import 'package:immich_mobile/domain/services/light_send/light_send_session.dart';
 import 'package:immich_mobile/domain/services/media_bridge.service.dart';
+import 'package:immich_mobile/domain/services/splat_viewer_host.dart';
 import 'package:immich_mobile/infrastructure/light_send/pigeon_light_page_host.dart';
 import 'package:immuch_vorqalux/immuch_vorqalux.dart';
 import 'package:integration_test/integration_test.dart';
@@ -82,8 +86,9 @@ Future<Uint8List?> _fetch(HttpClient client, String path) async {
 }
 
 /// The page of a sending in the WKWebView with a file of [bytes] bytes, until [hold] once the element took it; what the
-/// page says, on LIGHT_SIM lines
-Future<void> _page(WidgetTester tester, {required Duration hold, required bool driven}) async {
+/// page says, on LIGHT_SIM lines. With [closedBy] ("SWIPE" or "HOME"), the page is left to the driver once it is ready
+/// ("HOME": once the driver's Start began a sending), which closes it from outside the app.
+Future<void> _page(WidgetTester tester, {required Duration hold, required bool driven, String? closedBy}) async {
   final host = PigeonLightPageHost();
   final reading = await host.displayScale();
   _say('SCREEN ${jsonEncode(reading)}');
@@ -167,7 +172,16 @@ Future<void> _page(WidgetTester tester, {required Duration hold, required bool d
         ),
       ]).timeout(const Duration(seconds: 120));
       _say('READY');
-      if (driven) {
+      if (closedBy != null) {
+        if (closedBy == 'HOME') {
+          // The driver taps Start, then leaves the app during the sending
+          _say('HOME START');
+          await sending.future.timeout(const Duration(minutes: 3));
+          _say('SENDING');
+        }
+        _say('$closedBy NOW');
+        await run.timeout(const Duration(minutes: 5));
+      } else if (driven) {
         // The driver taps "Choose another file" now: the page script answers it
         await chooser.future.timeout(const Duration(minutes: 3));
         _say('CHOOSER REFUSED');
@@ -186,7 +200,7 @@ Future<void> _page(WidgetTester tester, {required Duration hold, required bool d
   expect(errors, isEmpty);
   expect((await planned.future).ok, isTrue);
   expect(outcome.end, LightSendEnd.closed);
-  if (driven) {
+  if (driven || closedBy == 'HOME') {
     expect(outcome.sent, greaterThan(Duration.zero));
   }
 }
@@ -283,6 +297,33 @@ void main() {
   testWidgets("the light page on this simulator's iOS: its WebKit runs the page", (tester) async {
     await _page(tester, hold: Duration.zero, driven: false);
   }, skip: _part != 'floor');
+
+  testWidgets('the page closes: failed as it comes, swiped down, the app leaving the screen during a sending', (
+    tester,
+  ) async {
+    // A URL whose last segment climbs out of its folder: LightPageRules refuses it in viewDidLoad, while UIKit still
+    // presents the page; the closing must come at once, and the page must leave
+    final host = PigeonLightPageHost();
+    final early = await tester.runAsync(
+      () => host
+          .openLight(Uri.parse('http://127.0.0.1:9/early/0123456789abcdef/..'), title: 'early', raiseBrightness: false)
+          .timeout(const Duration(seconds: 30), onTimeout: () => SplatHostClosed.stalled),
+    );
+    _say('EARLY ${early!.name}');
+    expect(early, SplatHostClosed.error, reason: 'stalled: the closing never came');
+    await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 3)));
+    // The page that failed is gone: the next one opens in a page of its own and runs
+    await _page(tester, hold: Duration.zero, driven: false);
+    _say('EARLY GONE');
+    await _page(tester, hold: Duration.zero, driven: false, closedBy: 'SWIPE');
+    _say('SWIPE OK');
+    await _page(tester, hold: Duration.zero, driven: false, closedBy: 'HOME');
+    // Timers stop while the app is suspended: this line comes once the app is back on the screen
+    await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 8)));
+    _say('RETURNED');
+    await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 8)));
+    _say('HOME OK');
+  }, skip: _part != 'close');
 
   testWidgets('without its library the app runs: notLoaded, and the light page still sends', (tester) async {
     final status = lightLinkStatus();
