@@ -305,7 +305,10 @@ void main() {
       ).allMatches(sim).map((match) => match.group(0)!).toList();
       expect(floors, hasLength(1));
       expect(floors.single, contains('--only "\${{ matrix.older }}"'));
-      expect(sim, contains("        older: ['16.4', '17.5']"));
+      expect(
+        sim,
+        contains('''        older: \${{ fromJSON(inputs.floor_164_six && '["16.4"]' || '["16.4", "17.5"]') }}'''),
+      );
       // The step of the floor gives the driver more time than the driver gives one runtime: it always reports
       final step = sim.substring(sim.indexOf('- name: The WebKit floor of the light page (iOS'));
       final minutes = int.parse(RegExp(r'timeout-minutes: (\d+)').firstMatch(step)!.group(1)!);
@@ -320,6 +323,37 @@ void main() {
       expect(seconds[0], inInclusiveRange(330, 900));
       expect(seconds[1], inInclusiveRange(1500, 3000));
       expect(seconds[0] + seconds[1], lessThan(minutes * 60 - 300), reason: 'the step allows $minutes minutes');
+    }, skip: skipCiScripts);
+
+    // Integration of 21 December 2026: the iOS 16.4 job failed some of the time (run 50760855751). By hand, the
+    // workflow runs that job alone six times at once, the proof that its page plans its frame every time; a push runs
+    // every job once, as before
+    test('the simulator workflow by hand: the iOS 16.4 floor job alone, six times, never cancelling a whole run', () {
+      final sim = workflow('immuch360-ios-light-sim.yml').replaceAll('\r\n', '\n');
+      expect(sim, contains('      floor_164_six:\n'));
+      final input = sim.substring(sim.indexOf('      floor_164_six:\n'));
+      expect(
+        input.substring(0, input.indexOf('\n      ', 20)),
+        allOf(contains('type: boolean'), contains('default: false')),
+      );
+      expect(
+        sim,
+        contains("        round: \${{ fromJSON(inputs.floor_164_six && '[1, 2, 3, 4, 5, 6]' || '[1]') }}"),
+      );
+      // The iPhone and iPad jobs do not run with it
+      final light = sim.substring(sim.indexOf('\n  light:\n'), sim.indexOf('\n  floor-older:\n'));
+      expect(light, contains('!inputs.floor_164_six'));
+      // Each round keeps its own logs, and a run of the six never cancels a whole run of the branch (nor the reverse)
+      expect(
+        sim,
+        contains('name: ios-light-sim-floor-xcode-26-ios-\${{ matrix.older }}-round-\${{ matrix.round }}'),
+      );
+      expect(
+        sim,
+        contains(
+          "  group: \${{ github.workflow }}-\${{ github.ref }}-\${{ inputs.floor_164_six && 'floor-164-six' || 'all' }}",
+        ),
+      );
     }, skip: skipCiScripts);
 
     test('light_sim.py floor takes one runtime, named: without --only it is refused before any simulator', () {
