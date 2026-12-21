@@ -290,5 +290,51 @@ void main() {
       expect(sim, contains('bash .github/ios/light_steps.sh prepare on'));
       expect(sim, isNot(contains('secrets.')));
     }, skip: skipCiScripts);
+
+    // Runs 50687470880 and 50701469717: a "floor" job over every runtime of the xcode-27 image never ended (killed at
+    // its 150 minutes, no log kept). The iPhone and iPad jobs run the page on that image; the floor is one older
+    // runtime a job, on the Xcode 26 image.
+    test('the simulator workflow: iPhone and iPad on the Xcode of the check, the floor one runtime a job', () {
+      final sim = workflow('immuch360-ios-light-sim.yml');
+      expect(sim, contains("        job: ['iPhone', 'iPad']\n"));
+      expect(sim, isNot(contains("'floor']")));
+      expect(sim, isNot(contains("matrix.job == 'floor'")));
+      expect(sim, isNot(contains("matrix.job != 'floor'")));
+      final floors = RegExp(r'light_sim\.py floor\b.*').allMatches(sim).map((match) => match.group(0)!).toList();
+      expect(floors, hasLength(1));
+      expect(floors.single, contains('--only "\${{ matrix.older }}"'));
+      expect(sim, contains("        older: ['16.4', '17.5']"));
+      // The step of the floor gives the driver more time than the driver gives one runtime: it always reports
+      final step = sim.substring(sim.indexOf('- name: The WebKit floor of the light page (iOS'));
+      final minutes = int.parse(RegExp(r'timeout-minutes: (\d+)').firstMatch(step)!.group(1)!);
+      final limits = Process.runSync(python!.first, [
+        ...python!.skip(1),
+        '-c',
+        'import sys; sys.path.insert(0, sys.argv[1]); import light_sim; '
+            'print(light_sim.FLOOR_BOOT_SECONDS, light_sim.FLOOR_TEST_SECONDS)',
+        _ios,
+      ]);
+      expect(limits.exitCode, 0, reason: '${limits.stderr}');
+      final seconds = '${limits.stdout}'.trim().split(' ').map(int.parse).toList();
+      // The first boot of a downloaded runtime took 5 min 15 s (iOS 16.4), the build and the page 17 min (run 50701469717)
+      expect(seconds[0], inInclusiveRange(330, 900));
+      expect(seconds[1], inInclusiveRange(1500, 3000));
+      expect(seconds[0] + seconds[1], lessThan(minutes * 60 - 300), reason: 'the step allows $minutes minutes');
+    }, skip: skipCiScripts);
+
+    test('light_sim.py floor takes one runtime, named: without --only it is refused before any simulator', () {
+      final out = Directory.systemTemp.createTempSync('light-sim-floor-');
+      addTearDown(() => out.deleteSync(recursive: true));
+      final run = Process.runSync(python!.first, [
+        ...python!.skip(1),
+        p.join(_ios, 'light_sim.py'),
+        'floor',
+        '--out',
+        out.path,
+      ], workingDirectory: repositoryRoot);
+      expect(run.exitCode, 2, reason: '${run.stdout}${run.stderr}');
+      expect('${run.stderr}', contains('--only'));
+      expect(out.listSync(), isEmpty);
+    }, skip: skipCiScripts);
   });
 }

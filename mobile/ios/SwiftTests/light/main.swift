@@ -64,6 +64,27 @@ test("the page script answers a file input and a dropped file, and never clicks"
   check(!script.contains("dispatchEvent"), "the script makes no event")
 }
 
+/// The listener of [type] in the page script, from its addEventListener to its "}, true);"
+func handler(_ script: String, _ type: String) -> String {
+  guard let start = script.range(of: "window.addEventListener('\(type)', (event) => {"),
+    let end = script.range(of: "}, true);", range: start.upperBound..<script.endIndex)
+  else { return "" }
+  return String(script[start.lowerBound..<end.upperBound])
+}
+
+test("a dragged or dropped file stops at the window, in capture, before the element's own listener") {
+  let script = LightPageRules.chooserScript
+  for type in ["dragover", "drop"] {
+    let body = handler(script, type)
+    check(!body.isEmpty, "\(type): its listener in capture")
+    check(body.contains("if (!files(event)) return;"), "\(type): files only")
+    check(body.contains("event.preventDefault();"), "\(type): the browser's handling prevented")
+    check(body.contains("event.stopImmediatePropagation();"), "\(type): the element never reached")
+  }
+  check(handler(script, "drop").contains("refuse();"), "a drop is answered")
+  check(!handler(script, "dragover").contains("refuse();"), "a drag over the page is not")
+}
+
 test("the view controller: the script at document start, the screen given back, the page closed in the background") {
   guard CommandLine.arguments.count > 1,
     let controller = try? String(contentsOfFile: CommandLine.arguments[1], encoding: .utf8)
@@ -83,6 +104,29 @@ test("the view controller: the script at document start, the screen given back, 
   check(controller.contains(".nonPersistent()"), "nothing kept between sendings")
   check(!controller.contains("WKScriptMessageHandler"), "the page talks to the app over HTTP only")
   check(!controller.contains("evaluateJavaScript"), "the host never drives the page")
+}
+
+test("the view controller: a closing while the page is still coming, a page asked of a closing one, VoiceOver") {
+  guard CommandLine.arguments.count > 1,
+    let controller = try? String(contentsOfFile: CommandLine.arguments[1], encoding: .utf8)
+  else {
+    check(false, "run.sh passes the path of LightPageViewController.swift")
+    return
+  }
+  // UIKit ignores a dismiss during the presentation and never calls its completion: Flutter told at once, the page
+  // dismissed once it shows
+  check(controller.contains("if !appeared {"), "a closing before the page appeared")
+  check(controller.contains("leaveWhenShown = true"))
+  check(controller.contains("appeared = true"))
+  check(controller.contains("if leaveWhenShown {"), "viewDidAppear dismisses the page closed while it came")
+  // A page asked of a closing page ends at once instead of loading in no web view
+  let show = controller.range(of: "func show(url: URL, prefix: String, viewing: Int64) {").map {
+    String(controller[$0.upperBound...].prefix(400))
+  } ?? ""
+  check(show.contains("guard !closed else {"), "show(url:) of a closed page")
+  check(show.contains("onCloseOf(viewing, LightPageRules.closedError)"), "the new viewing ends with an error")
+  // VoiceOver's escape (two fingers, a Z) closes the page as the swipe does
+  check(controller.contains("override func accessibilityPerformEscape() -> Bool {"))
 }
 
 // MARK: - Run
