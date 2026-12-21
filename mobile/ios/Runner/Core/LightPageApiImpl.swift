@@ -21,7 +21,14 @@ final class LightPageApiImpl: LightPageHostApi {
       page.show(url: url, prefix: prefix, viewing: viewing)
       return
     }
-    guard let presenter = topViewController(), !presenter.isBeingDismissed else {
+    // UIKit refuses a presentation over a view controller that is being presented or dismissed, or whose view is in no
+    // window, and then the page never loads: the open ends at once instead of never
+    guard let presenter = topViewController(),
+      LightPageRules.presentable(
+        beingPresented: presenter.isBeingPresented,
+        beingDismissed: presenter.isBeingDismissed,
+        inWindow: presenter.viewIfLoaded?.window != nil)
+    else {
       tell(LightPageRules.closedError, viewing)
       return
     }

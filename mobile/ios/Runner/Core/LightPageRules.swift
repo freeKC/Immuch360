@@ -24,6 +24,13 @@ enum LightPageRules {
     return segments.count >= 4 ? prefix : nil
   }
 
+  /// Whether UIKit takes a page presented over the top view controller now: not while that one is being presented or
+  /// dismissed, nor when its view is in no window. A presentation UIKit refuses never loads the page, so the open of
+  /// LightPageApiImpl would never end; it ends at once with an error instead (review 2 of the lot, note 3)
+  static func presentable(beingPresented: Bool, beingDismissed: Bool, inWindow: Bool) -> Bool {
+    !beingPresented && !beingDismissed && inWindow
+  }
+
   /// Whether [url] may load in the page of [prefix]: the session's own files only, no dot segment written or encoded
   /// that would climb out of the folder (splatViewerAllows of the Dart side, SplatViewerRules.allows of Android)
   static func allows(prefix: String, url: String) -> Bool {
