@@ -1,7 +1,7 @@
 // Unit tests of the rules of the light page of iPhone and iPad (Runner/Core/LightPageRules.swift, lot VQ5-IOS-SEND):
 // the folder of the session the WKWebView is kept to, the URLs that may load in it, and the page script that answers
 // VORQALUX's "Choose another file"; compiled with that file by run.sh (swiftc, no simulator). The tests also read the
-// text of LightPageViewController.swift, whose UIKit and WebKit only an iOS build compiles.
+// text of LightPageViewController.swift and LightPageApiImpl.swift, whose UIKit and WebKit only an iOS build compiles.
 
 import Foundation
 
@@ -119,6 +119,13 @@ test("the view controller: a closing while the page is still coming, a page aske
   check(controller.contains("leaveWhenShown = true"))
   check(controller.contains("appeared = true"))
   check(controller.contains("if leaveWhenShown {"), "viewDidAppear dismisses the page closed while it came")
+  // Review 2, R10: the dismiss itself, under that test, in viewDidAppear
+  let appear = controller.range(of: "override func viewDidAppear(_ animated: Bool) {").map { start in
+    String(controller[start.upperBound...]).components(separatedBy: "\n  override func ")[0]
+  } ?? ""
+  let early = appear.range(of: "if leaveWhenShown {").map { String(appear[$0.upperBound...].prefix(200)) } ?? ""
+  check(
+    early.contains("leaveWhenShown = false\n      dismiss(animated: false)\n      return"), "the early page dismissed")
   // A page asked of a closing page ends at once instead of loading in no web view
   let show = controller.range(of: "func show(url: URL, prefix: String, viewing: Int64) {").map {
     String(controller[$0.upperBound...].prefix(400))
@@ -146,6 +153,34 @@ test("the page loads once its web view has a size, never in viewDidLoad") {
   check(controller.contains("override func viewDidLayoutSubviews() {"))
   check(controller.contains("web.bounds.width >= 1, web.bounds.height >= 1"), "loads once the web view is sized")
   check(controller.contains("pendingURL = url"), "a page asked before the first load replaces it")
+}
+
+// Review 2, note 3: UIKit refuses to present over a view controller that is itself being presented or dismissed, or
+// whose view is in no window; the page then never loads and Dart's openLight never ends
+test("a page is presented only where UIKit takes it; elsewhere the open ends at once with an error") {
+  check(LightPageRules.presentable(beingPresented: false, beingDismissed: false, inWindow: true), "a settled screen")
+  check(!LightPageRules.presentable(beingPresented: true, beingDismissed: false, inWindow: true), "being presented")
+  check(!LightPageRules.presentable(beingPresented: false, beingDismissed: true, inWindow: true), "being dismissed")
+  check(!LightPageRules.presentable(beingPresented: false, beingDismissed: false, inWindow: false), "in no window")
+  guard CommandLine.arguments.count > 2,
+    let api = try? String(contentsOfFile: CommandLine.arguments[2], encoding: .utf8)
+  else {
+    check(false, "run.sh passes the path of LightPageApiImpl.swift")
+    return
+  }
+  // LightPageApiImpl.open asks the rule of the top view controller before it presents, and ends the open otherwise
+  let open = api.range(of: "func open(pageUrl: String, viewing: Int64, raiseBrightness: Bool) throws {").map {
+    String(api[$0.upperBound...]).components(separatedBy: "\n  func ")[0]
+  } ?? ""
+  let rule = open.range(of: "LightPageRules.presentable(")
+  let present = open.range(of: "presenter.present(page, animated: true)")
+  check(rule != nil && present != nil && rule!.lowerBound < present!.lowerBound, "the rule before the present")
+  check(open.contains("beingPresented: presenter.isBeingPresented"))
+  check(open.contains("beingDismissed: presenter.isBeingDismissed"))
+  check(open.contains("inWindow: presenter.viewIfLoaded?.window != nil"))
+  let refused = rule.map { String(open[$0.upperBound...].prefix(400)) } ?? ""
+  check(
+    refused.contains("else {\n      tell(LightPageRules.closedError, viewing)\n      return"), "ended with an error")
 }
 
 // MARK: - Run
