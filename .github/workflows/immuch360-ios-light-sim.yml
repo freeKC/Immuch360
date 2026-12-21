@@ -16,7 +16,8 @@ name: Immuch360 iOS Send by light in the simulator
 # runtimes 18.5 to 26.2 of that image ran the page in run 50676218457. A job over every runtime of the xcode-27 image
 # never ended, twice (runs 50687470880 and 50701469717), and added nothing to the iPhone and iPad jobs: there is none.
 # Runs on the push of the branches of the light transfer's iOS lots and of a release branch (a workflow that is not on
-# the default branch cannot be dispatched), and by hand. It builds code that may come from branches, so it reads the
+# the default branch cannot be dispatched), and by hand; by hand with floor_164_six, the iOS 16.4 floor job alone runs
+# six times at once (the page's first plan failed there some of the time before 21 December 2026). It builds code that may come from branches, so it reads the
 # repository only, keeps no token in the checkout and uses no secret, under the rules of
 # .github/desktop/check_workflow.py (check_workflow.py --workflow .github/workflows/immuch360-ios-light-sim.yml).
 
@@ -38,6 +39,12 @@ on:
       - '.github/workflows/immuch360-ios-light-sim.yml'
   workflow_dispatch:
     inputs:
+      # The iOS 16.4 floor job alone, six times at once: the proof that the light page plans its frame every time there
+      # (it failed some of the time before the follow-up of 21 December 2026, run 50760855751)
+      floor_164_six:
+        description: Only the floor job of iOS 16.4, six times at once (the proof of the light page's first plan)
+        type: boolean
+        default: false
       # TEMPORARY (21 December 2026, the build host unreachable): named tests of the lot's follow-up on Linux, at the
       # commits given; removed before the follow-up's last runs
       lot_tests:
@@ -53,7 +60,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # A run of the six floor jobs never cancels a whole run of the branch, nor the reverse
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.floor_164_six && 'floor-164-six' || 'all' }}
   cancel-in-progress: true
 
 env:
@@ -65,7 +73,7 @@ env:
 jobs:
   light:
     name: Send by light in the iOS simulator (${{ matrix.job }})
-    if: ${{ !inputs.lot_tests }}
+    if: ${{ !inputs.lot_tests && !inputs.floor_164_six }}
     # The image of the iOS compile check: Xcode 27, the SDK of the paid build
     runs-on: xcode-27
     timeout-minutes: 150
@@ -197,14 +205,15 @@ jobs:
   # Xcode 27's image has (27.0 to 27.2 only): the page's WebKit on one older runtime each job downloads from Apple (two
   # of them filled the runner's disk on 21 December 2026), the only runtime the job runs (light_sim.py floor --only)
   floor-older:
-    name: Send by light in the iOS simulator (floor, Xcode 26 image, iOS ${{ matrix.older }})
+    name: Send by light in the iOS simulator (floor, Xcode 26 image, iOS ${{ matrix.older }}, round ${{ matrix.round }})
     if: ${{ !inputs.lot_tests }}
     runs-on: macos-15
     timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
-        older: ['16.4', '17.5']
+        older: ${{ fromJSON(inputs.floor_164_six && '["16.4"]' || '["16.4", "17.5"]') }}
+        round: ${{ fromJSON(inputs.floor_164_six && '[1, 2, 3, 4, 5, 6]' || '[1]') }}
     env:
       XCODE_VERSION: '26.3'
     steps:
@@ -273,7 +282,7 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:
-          name: ios-light-sim-floor-xcode-26-ios-${{ matrix.older }}
+          name: ios-light-sim-floor-xcode-26-ios-${{ matrix.older }}-round-${{ matrix.round }}
           path: |
             ${{ runner.temp }}/out/*.log
             ${{ runner.temp }}/out/*.png
