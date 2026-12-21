@@ -20,6 +20,10 @@ final class LightPageViewController: UIViewController, WKNavigationDelegate, UIG
   private var idleTimerBefore = false
   /// The screen kept on (and its brightness raised): given back at the close
   private var screenTaken = false
+  /// The page has appeared: before that, UIKit is still presenting it
+  private var appeared = false
+  /// Closed while it was still being presented: dismissed as soon as it appears
+  private var leaveWhenShown = false
 
   /// The viewing shown, told back with its closing
   private(set) var viewing: Int64
@@ -103,6 +107,12 @@ final class LightPageViewController: UIViewController, WKNavigationDelegate, UIG
 
   override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
+    appeared = true
+    if leaveWhenShown {
+      leaveWhenShown = false
+      dismiss(animated: false)
+      return
+    }
     guard !closed, !screenTaken else { return }
     screenTaken = true
     idleTimerBefore = UIApplication.shared.isIdleTimerDisabled
@@ -120,6 +130,11 @@ final class LightPageViewController: UIViewController, WKNavigationDelegate, UIG
 
   /// Another page while this one shows: this viewing ends as the user's, and the web view loads the new one
   func show(url: URL, prefix: String, viewing: Int64) {
+    guard !closed else {
+      // This page is already leaving and has no web view: the new viewing ends at once, and may be asked again
+      onCloseOf(viewing, LightPageRules.closedError)
+      return
+    }
     let previous = self.viewing
     self.prefix = prefix
     self.viewing = viewing
@@ -138,6 +153,12 @@ final class LightPageViewController: UIViewController, WKNavigationDelegate, UIG
 
   @objc private func swipedDown() {
     finish(LightPageRules.closedByUser)
+  }
+
+  /// VoiceOver's escape (a Z drawn with two fingers): VoiceOver takes a one finger swipe for itself
+  override func accessibilityPerformEscape() -> Bool {
+    finish(LightPageRules.closedByUser)
+    return true
   }
 
   @objc private func leftScreen() {
@@ -178,7 +199,12 @@ final class LightPageViewController: UIViewController, WKNavigationDelegate, UIG
     }
     let viewing = self.viewing
     let tell: () -> Void = { [weak self] in self?.onCloseOf(viewing, reason) }
-    if presentingViewController != nil {
+    if !appeared {
+      // Still being presented (the page failed at once): UIKit ignores a dismiss during a presentation and never calls
+      // its completion, so Flutter is told now and the page leaves as soon as it appears
+      leaveWhenShown = true
+      onCloseOf(viewing, reason)
+    } else if presentingViewController != nil {
       // Without animation when the app leaves the screen: it may be suspended before an animation ends
       dismiss(animated: reason != LightPageRules.closedInBackground, completion: tell)
     } else {
