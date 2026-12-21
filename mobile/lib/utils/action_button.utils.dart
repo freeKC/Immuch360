@@ -70,7 +70,8 @@ enum ActionButtonType {
   share,
   shareLink,
   cast,
-  // "Send by light" next to "Play on…", on Android phones and tablets of the builds that carry it (lot VQ1)
+  // "Send by light" next to "Play on…", on Android phones and tablets (lot VQ1), iPhones and iPads (lot VQ5) of the
+  // builds that carry it
   sendByLight,
   setAlbumCover,
   similarPhotos,
