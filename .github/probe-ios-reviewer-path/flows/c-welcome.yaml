@@ -1,0 +1,103 @@
+# Probe: the welcome page's own buttons on a fresh install (Restore settings from a file, Connect a TV or computer).
+appId: com.aprogsys.immuch360.dev.debug
+---
+- launchApp
+- repeat:
+    times: 12
+    while:
+      notVisible: "(?s)Use without a server.*"
+    commands:
+      - runFlow:
+          when:
+            visible: "Allow"
+          commands:
+            - tapOn:
+                text: "Allow"
+                retryTapIfNoChange: false
+      - extendedWaitUntil:
+          visible: "(?s)Use without a server.*"
+          timeout: 15000
+          optional: true
+- extendedWaitUntil:
+    visible: "Allow"
+    timeout: 6000
+    optional: true
+- runFlow:
+    when:
+      visible: "Allow"
+    commands:
+      - tapOn:
+          text: "Allow"
+          retryTapIfNoChange: false
+- takeScreenshot: c01-welcome
+- tapOn:
+    text: "(?s).*Restore settings from a file.*"
+    optional: true
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: "(?s).*Choose a file.*"
+    timeout: 10000
+    optional: true
+- takeScreenshot: c02-restore
+- tapOn:
+    text: "(?s).*Choose a file.*"
+    optional: true
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: "Cancel"
+    timeout: 15000
+    optional: true
+- takeScreenshot: c03-picker
+- tapOn:
+    text: "Cancel"
+    optional: true
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: "never shown 0f3a"
+    timeout: 5000
+    optional: true
+- takeScreenshot: c04-after-picker
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: "(?s).*Connect a TV or computer.*"
+    timeout: 30000
+    optional: true
+- tapOn:
+    text: "(?s).*Connect a TV or computer.*"
+    optional: true
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: "never shown 0f3a"
+    timeout: 6000
+    optional: true
+- takeScreenshot: c05-connect-tv
+- tapOn:
+    text: "(?s).*Scan the code.*"
+    optional: true
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: "(Allow|OK)"
+    timeout: 6000
+    optional: true
+- runFlow:
+    when:
+      visible: "(Allow|OK)"
+    commands:
+      - tapOn:
+          text: "(Allow|OK)"
+          retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: "never shown 0f3a"
+    timeout: 6000
+    optional: true
+- takeScreenshot: c06-scanner
+- tapOn:
+    text: "Cancel"
+    optional: true
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: "never shown 0f3a"
+    timeout: 8000
+    optional: true
+- takeScreenshot: c07-end

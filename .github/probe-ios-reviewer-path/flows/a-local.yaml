@@ -1,0 +1,112 @@
+# Probe: "Use without a server" on a fresh install, as the App Review notes say: the photo prompt answered, the
+# timeline, two photos opened (the library holds a 48 MP photo and a 360 photo), background and back, a cold relaunch.
+appId: com.aprogsys.immuch360.dev.debug
+---
+- launchApp
+- repeat:
+    times: 12
+    while:
+      notVisible: "(?s)Use without a server.*"
+    commands:
+      - runFlow:
+          when:
+            visible: "Allow"
+          commands:
+            - tapOn:
+                text: "Allow"
+                retryTapIfNoChange: false
+      - extendedWaitUntil:
+          visible: "(?s)Use without a server.*"
+          timeout: 15000
+          optional: true
+- extendedWaitUntil:
+    visible: "Allow"
+    timeout: 6000
+    optional: true
+- runFlow:
+    when:
+      visible: "Allow"
+    commands:
+      - tapOn:
+          text: "Allow"
+          retryTapIfNoChange: false
+- takeScreenshot: a01-welcome
+- tapOn:
+    text: "(?s)Use without a server.*"
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: "(?s).*(Allow Full Access|Allow Access to All Photos|Continue).*"
+    timeout: 15000
+    optional: true
+- takeScreenshot: a02-photo-prompt
+- tapOn:
+    text: "(?s).*Continue.*"
+    optional: true
+    retryTapIfNoChange: false
+- tapOn:
+    text: "(?s).*(Allow Full Access|Allow Access to All Photos).*"
+    optional: true
+    retryTapIfNoChange: false
+- tapOn:
+    text: "(?s).*(Allow Full Access|Allow Access to All Photos).*"
+    optional: true
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: "(?s).*Library.*"
+    timeout: 120000
+    optional: true
+- extendedWaitUntil:
+    visible: "never shown 0f3a"
+    timeout: 45000
+    optional: true
+- takeScreenshot: a03-timeline
+- tapOn:
+    point: "${TILE1}"
+- extendedWaitUntil:
+    visible: "never shown 0f3a"
+    timeout: 15000
+    optional: true
+- takeScreenshot: a04-photo1
+- swipe:
+    start: "50%,40%"
+    end: "50%,90%"
+    duration: 500
+- extendedWaitUntil:
+    visible: "never shown 0f3a"
+    timeout: 5000
+    optional: true
+- tapOn:
+    point: "${TILE2}"
+- extendedWaitUntil:
+    visible: "never shown 0f3a"
+    timeout: 15000
+    optional: true
+- takeScreenshot: a05-photo2
+- swipe:
+    start: "50%,40%"
+    end: "50%,90%"
+    duration: 500
+- extendedWaitUntil:
+    visible: "never shown 0f3a"
+    timeout: 5000
+    optional: true
+- takeScreenshot: a06-back
+- pressKey: Home
+- extendedWaitUntil:
+    visible: "never shown 0f3a"
+    timeout: 15000
+    optional: true
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible: "never shown 0f3a"
+    timeout: 15000
+    optional: true
+- takeScreenshot: a07-resumed
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: "never shown 0f3a"
+    timeout: 40000
+    optional: true
+- takeScreenshot: a08-second-launch

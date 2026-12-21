@@ -1,0 +1,135 @@
+name: Probe iOS reviewer path (3.4.10 against 3.4.9)
+
+# Temporary probe: what the App Review notes tell a reviewer to do on a first launch, driven by Maestro on a new iPhone
+# and a new iPad of the newest iOS runtime, for 3.4.10 (88d1398fed, tag v3.4.10-61) and 3.4.9 (ae9b87a2aa, tag
+# ios-v3.4.9-59) as the control: the welcome page's buttons, "Use without a server" with a photo library (a 48 MP photo,
+# a 360 photo), "Connect to an Immich server" with demo.immich.app, background and back, a cold relaunch. Runs on the
+# push of its own branch when its own files change only. No secret, no token in the checkout.
+
+on:
+  push:
+    branches: ['probe-ios-first-launch']
+    paths:
+      - '.github/workflows/probe-ios-reviewer-path.yml'
+      - '.github/probe-ios-reviewer-path/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  MISE_YES: '1'
+  MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+  HOMEBREW_NO_AUTO_UPDATE: '1'
+  MAESTRO_CLI_NO_ANALYTICS: '1'
+
+jobs:
+  reviewer-path:
+    name: Reviewer path ${{ matrix.version }}
+    runs-on: xcode-27
+    timeout-minutes: 200
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: '3.4.10'
+            sha: 88d1398fed8963157f3623698da6077fa166a7de
+          - version: '3.4.9'
+            sha: ae9b87a2aa22b254a8c6c21d5795eb9bea236326
+    env:
+      XCODE_VERSION: '27.2'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.sha }}
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: _probe
+          persist-credentials: false
+
+      - name: Probe tools out of the checkout
+        run: |
+          mv _probe "$RUNNER_TEMP/probe"
+          git log -1 --format='%H %s'
+          grep -n -A2 'user_defines' mobile/pubspec.yaml || echo "no hooks user_defines in this pubspec (no light transfer)"
+
+      - name: Xcode with the iOS 27 SDK
+        run: |
+          xcode="/Applications/Xcode_$XCODE_VERSION.app"
+          if [ ! -d "$xcode" ]; then
+            echo "::error::No Xcode $XCODE_VERSION on this runner image"
+            ls /Applications | grep "^Xcode" || true
+            exit 1
+          fi
+          sudo xcode-select -s "$xcode/Contents/Developer"
+          xcodebuild -version
+          xcrun simctl list runtimes
+
+      - name: Install mise
+        uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2.4.4
+        with:
+          install: false
+          cache: true
+
+      - name: Install toolchains
+        run: |
+          mise install node java "npm:@openapitools/openapi-generator-cli"
+          cd mobile && mise install
+          mise exec -- flutter --version
+
+      - name: The OpenAPI generator's jar from the cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/immuch360-openapi-generator
+          key: openapi-generator-jar-${{ hashFiles('open-api/openapitools.json') }}
+
+      - name: The OpenAPI generator's jar where the generator looks for it
+        run: |
+          python3 "$RUNNER_TEMP/probe/.github/desktop/openapi_generator_jar.py" \
+            --cache ~/.cache/immuch360-openapi-generator \
+            --cli "$(mise where npm:@openapitools/openapi-generator-cli)"
+
+      - name: Flutter dependencies and code generation
+        run: |
+          mise //mobile:install:ci
+          mise //mobile:codegen
+
+      - name: Metal toolchain of the Xcode
+        run: xcodebuild -downloadComponent MetalToolchain
+
+      - name: iOS simulator build (debug)
+        working-directory: mobile
+        run: |
+          mise exec -- flutter build ios --simulator --debug
+          ls -d build/ios/iphonesimulator/*.app
+
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Maestro
+        run: |
+          curl -fsSL --retry 4 "https://get.maestro.mobile.dev" | bash
+          "$HOME/.maestro/bin/maestro" --version
+
+      - name: Reviewer path in clean simulators
+        continue-on-error: true
+        timeout-minutes: 120
+        run: |
+          app=$(ls -d mobile/build/ios/iphonesimulator/*.app | head -1)
+          python3 "$RUNNER_TEMP/probe/.github/probe-ios-reviewer-path/reviewer_path.py" --app "$app" \
+            --flows "$RUNNER_TEMP/probe/.github/probe-ios-reviewer-path/flows" \
+            --media "$RUNNER_TEMP/review-media" --out "$RUNNER_TEMP/out"
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: reviewer-path-${{ matrix.version }}
+          path: ${{ runner.temp }}/out
+          retention-days: 3
