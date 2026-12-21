@@ -55,6 +55,10 @@ on:
         description: 'TEMPORARY: the Dart test files of mobile run at each of those commits'
         type: string
         default: ''
+      mutations:
+        description: 'TEMPORARY: after them, the reverts the new tests of the follow-up must catch, at the last commit'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -373,3 +377,36 @@ jobs:
             (cd mobile && mise exec -- flutter analyze) && echo "ANALYZE clean" || { echo "ANALYZE issues"; status=1; }
           fi
           exit $status
+
+      # TEMPORARY: each revert made alone at the last commit, the test that must catch it run, the file put back
+      - name: The reverts the new tests must catch (temporary)
+        if: ${{ always() && inputs.mutations }}
+        run: |
+          python3 - <<'PY'
+          import pathlib, subprocess
+          swift = ('swiftc -swift-version 5 -O -o "$RUNNER_TEMP/mutant-tests" mobile/ios/Runner/Core/LightPageRules.swift '
+                   'mobile/ios/SwiftTests/light/main.swift && "$RUNNER_TEMP/mutant-tests" '
+                   'mobile/ios/Runner/Core/LightPageViewController.swift mobile/ios/Runner/Core/LightPageApiImpl.swift')
+          node = 'node --test mobile/test/light_page_js/'
+          mutants = [
+              ('R10 viewDidAppear without the dismiss of the early page', 'mobile/ios/Runner/Core/LightPageViewController.swift',
+               'leaveWhenShown = false\n      dismiss(animated: false)\n', 'leaveWhenShown = false\n', swift),
+              ('R5 the floor simulator without FLOOR_BOOT_SECONDS', '.github/ios/light_sim.py',
+               ',\n                              boot_seconds=FLOOR_BOOT_SECONDS)', ')',
+               'cd mobile && mise exec -- flutter test test/desktop/ci/ios_light_ci_test.dart --plain-name "gives its simulator"'),
+              ('N2 presented whatever UIKit says', 'mobile/ios/Runner/Core/LightPageRules.swift',
+               '!beingPresented && !beingDismissed && inWindow', 'true', swift),
+          ]
+          for name, path, old, new, command in mutants:
+              file = pathlib.Path(path)
+              text = file.read_text()
+              if old not in text:
+                  print(f'MUTANT {name}: its text is not in {path}')
+                  continue
+              file.write_text(text.replace(old, new, 1))
+              try:
+                  code = subprocess.run(command, shell=True).returncode
+              finally:
+                  file.write_text(text)
+              print(f'MUTANT {name}: ' + ('caught' if code != 0 else 'NOT caught'))
+          PY
