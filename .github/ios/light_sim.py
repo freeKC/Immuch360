@@ -12,10 +12,10 @@ outside the app what a user does, so that nothing in the app or the page clicks 
       second: each 50 ms state is in one at least) and VORQALUX's receive_states, built at the pin, rebuilds the file,
       whose SHA-256 must be the one the app printed; part "missing": the app built for the simulator, its
       vorqalux_rx.framework moved out of it, signed again, launched: notLoaded, and the page still takes its file.
-  light_sim.py floor --out DIR
-      Part "floor" on every iOS runtime of the image, oldest first, an iPhone each: whether the page runs there (the
-      element takes the file and plans its frame) or not. The lowest one where it runs is the WebKit floor of the
-      notes (lightSendMinIos).
+  light_sim.py floor --out DIR [--only VERSION]
+      Part "floor" on every iOS runtime of the image (or on the one of VERSION, a runtime the job downloaded), oldest
+      first, an iPhone each: whether the page runs there (the element takes the file and plans its frame) or not. The
+      lowest one where it runs is the WebKit floor of the notes (lightSendMinIos).
 
 Each step prints what it saw; every log, the screenshots and a few frames are kept under DIR for the artifact.
 """
@@ -450,6 +450,8 @@ def command_floor(args) -> int:
     for runtime in ios_runtimes():
         if not any(kind.get('productFamily') == 'iPhone' for kind in runtime[3]):
             continue
+        if args.only and '.'.join(str(part) for part in runtime[0][:len(args.only.split('.'))]) != args.only:
+            continue
         # The identifier's tail: two runtimes of one version (a runtime of one device) keep their own logs
         name = runtime[1].rsplit('.', 1)[-1]
         simulator = Simulator(f'vq5-floor-{name}', device_type(runtime, 'iPhone'), runtime[1], out)
@@ -478,6 +480,7 @@ def main(argv=None) -> int:
     run_parser.add_argument('--receive-states', required=True)
     floor_parser = sub.add_parser('floor')
     floor_parser.add_argument('--out', required=True)
+    floor_parser.add_argument('--only', help='one iOS version (16.4): the runtime a job downloaded')
     args = parser.parse_args(argv)
     return command_run(args) if args.command == 'run' else command_floor(args)
 

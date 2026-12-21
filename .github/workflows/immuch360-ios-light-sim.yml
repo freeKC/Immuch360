@@ -10,8 +10,9 @@ name: Immuch360 iOS Send by light in the simulator
 # element starts only on a trusted tap), the screen is recorded until the automatic stop, and VORQALUX's
 # receive_states rebuilds the file from the recording with the SHA-256 the app sent; a build whose vorqalux_rx.framework
 # is taken out starts, says notLoaded, and still shows the page. A third job runs the page on every iOS runtime of the
-# image, and a fourth on those of the Xcode 26 image of the 360° player's simulator workflow (macos-15): the oldest
-# where it runs is the WebKit floor (lightSendMinIos). Runs on the push of the branches of the light
+# image, and two more on older runtimes that Xcode 26 downloads on the image of the 360° player's simulator workflow
+# (macos-15): the oldest where it runs is the WebKit floor (lightSendMinIos). The runtimes 18.5 to 26.2 of that image
+# ran the page in run 50676218457. Runs on the push of the branches of the light
 # transfer's iOS lots and of a release branch (a workflow that is not on the default branch cannot be dispatched), and
 # by hand. It builds code that may come from branches, so it reads the repository only, keeps no token in the checkout
 # and uses no secret, under the rules of .github/desktop/check_workflow.py (check_workflow.py --workflow
@@ -187,11 +188,16 @@ jobs:
           retention-days: 7
 
   # The floor again on the image of the 360° player's simulator workflow, whose Xcode 26 has older iOS runtimes than
-  # Xcode 27's image (27.0 to 27.2 only): the page's WebKit on iOS 18 and 26
+  # Xcode 27's image (27.0 to 27.2 only): the page's WebKit on iOS 18 and 26 of the image, and on one older runtime
+  # each job downloads from Apple (two of them filled the runner's disk on 21 December 2026)
   floor-older:
-    name: Send by light in the iOS simulator (floor, Xcode 26 image)
+    name: Send by light in the iOS simulator (floor, Xcode 26 image, iOS ${{ matrix.older }})
     runs-on: macos-15
     timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        older: ['16.4', '17.5']
     env:
       XCODE_VERSION: '26.3'
     steps:
@@ -245,25 +251,22 @@ jobs:
       - name: Light transfer on
         run: bash .github/ios/light_steps.sh prepare on
 
-      # Older runtimes than the image's, downloaded from Apple by this Xcode when it can (each a few GB): the page's
-      # WebKit on iOS 17 and 16 too, for a lower floor
-      - name: The iOS 17.5 and 16.4 simulator runtimes, when this Xcode can download them
+      # An older runtime than the image's, downloaded from Apple by this Xcode (a few GB): the page's WebKit there
+      - name: The iOS ${{ matrix.older }} simulator runtime
         timeout-minutes: 40
-        continue-on-error: true
         run: |
-          for version in 17.5 16.4; do
-            xcodebuild -downloadPlatform iOS -buildVersion "$version" || echo "iOS $version: not downloaded"
-          done
+          xcodebuild -downloadPlatform iOS -buildVersion "${{ matrix.older }}"
           xcrun simctl list runtimes
+          df -h "$RUNNER_TEMP" | tail -1
 
-      - name: The WebKit floor of the light page (every iOS runtime of the image)
-        timeout-minutes: 120
-        run: python3 .github/ios/light_sim.py floor --out "$RUNNER_TEMP/out"
+      - name: The WebKit floor of the light page (iOS ${{ matrix.older }})
+        timeout-minutes: 60
+        run: python3 .github/ios/light_sim.py floor --only "${{ matrix.older }}" --out "$RUNNER_TEMP/out"
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:
-          name: ios-light-sim-floor-xcode-26
+          name: ios-light-sim-floor-xcode-26-ios-${{ matrix.older }}
           path: |
             ${{ runner.temp }}/out/*.log
             ${{ runner.temp }}/out/*.png
