@@ -24,6 +24,9 @@ final class LightPageViewController: UIViewController, WKNavigationDelegate, UIG
   private var appeared = false
   /// Closed while it was still being presented: dismissed as soon as it appears
   private var leaveWhenShown = false
+  /// The page to load once the web view has its size: a page laid out in a web view of no size plans a frame of 1 x 1
+  /// px, and the element never plans again (iOS 16.4 simulator, run 50724533118)
+  private var pendingURL: URL?
 
   /// The viewing shown, told back with its closing
   private(set) var viewing: Int64
@@ -102,6 +105,16 @@ final class LightPageViewController: UIViewController, WKNavigationDelegate, UIG
       finish(LightPageRules.closedError)
       return
     }
+    pendingURL = url
+    view.setNeedsLayout()
+  }
+
+  override func viewDidLayoutSubviews() {
+    super.viewDidLayoutSubviews()
+    guard let url = pendingURL, !closed, let web = webView,
+      web.bounds.width >= 1, web.bounds.height >= 1
+    else { return }
+    pendingURL = nil
     web.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData))
   }
 
@@ -141,6 +154,11 @@ final class LightPageViewController: UIViewController, WKNavigationDelegate, UIG
     onCloseOf(previous, LightPageRules.closedByUser)
     guard LightPageRules.allows(prefix: prefix, url: url.absoluteString) else {
       finish(LightPageRules.closedError)
+      return
+    }
+    if pendingURL != nil {
+      // The first page has not loaded yet: this one loads instead, once the web view has its size
+      pendingURL = url
       return
     }
     webView?.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData))
