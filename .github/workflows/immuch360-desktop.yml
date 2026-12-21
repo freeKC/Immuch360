@@ -385,6 +385,11 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+      # The page of Send by light (lot VQ1; follow-up of VQ5-IOS-SEND, 21 December 2026) run in Node with a fake web
+      # view: VORQALUX's element gets the file once a rendering update gave it its box
+      - name: The light page of Send by light, in Node
+        run: node --test mobile/test/light_page_js/*.test.mjs
+
       # relief-v1 is written once, in Python: the Dart of the computers and the Kotlin of the Quest meet its fixture
       - name: The golden fixture of relief-v1 is what its script writes
         run: python3 .github/desktop/ai/make_relief_golden.py --check
