@@ -3218,7 +3218,7 @@
   "light_send_reduced_motion": "Votre appareil demande moins d'animations. Cet écran clignote vite.",
   "light_send_scale_advice": "Si la mise à l'échelle de l'affichage n'est ni 100 % ni 200 %, choisissez l'une des deux : les autres échelles brouillent le signal.",
   "light_send_scale_hint": "Réglez la mise à l'échelle de l'affichage sur 100 % ou 200 % pour envoyer par la lumière. À cette échelle, l'écran brouille le signal.",
-  "light_send_scale_hint_iphone": "Le zoom de l'écran agrandit l'affichage, ce qui brouille le signal. Pour envoyer par la lumière, choisissez Par défaut dans Réglages, Luminosité et affichage, Zoom de l'écran.",
+  "light_send_scale_hint_iphone": "Cet écran agrandit ou réduit ce que l'app dessine (zoom de l'écran, ou l'écran d'un modèle Plus), ce qui brouille le signal. Si le zoom de l'écran est activé, choisissez Par défaut dans Réglages, Luminosité et affichage.",
   "light_send_sent_for": "Envoyé pendant {time}",
   "light_send_smaller": "Envoyer la copie plus petite",
   "light_send_title": "Envoyer par la lumière",

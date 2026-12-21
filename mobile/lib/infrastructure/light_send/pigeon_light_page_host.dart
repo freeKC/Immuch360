@@ -13,10 +13,10 @@ import 'package:logging/logging.dart';
 final _log = Logger('LightPageViewController');
 
 /// The oldest iOS whose WebKit shows the page (its CSP keyword 'wasm-unsafe-eval', VORQALUX's module Worker): the
-/// lowest simulator runtime of the free CI runners where the page ran (immuch360-ios-light-sim.yml, run 50676218457 of
-/// 20 December 2026: iOS 18.5, 18.6, 26.0.1 to 26.2 and 27; nothing older on the runners' images). Below it, "This device
-/// has no web view recent enough to send by light."
-const lightSendMinIos = (major: 18, minor: 5);
+/// lowest simulator runtime of the free CI runners where the page ran (immuch360-ios-light-sim.yml: iOS 16.4 downloaded
+/// by Xcode 26.3, then 18.5, 18.6, 26.0.1 to 26.2 and 27.2, runs of 20 and 21 December 2026). Below it, "This device has
+/// no web view recent enough to send by light."
+const lightSendMinIos = (major: 16, minor: 4);
 
 /// Whether iOS [version] ("18.6", "26.2.1") is [lightSendMinIos] or later; a version that cannot be read is not
 bool lightPageSystemShows(String version) {
