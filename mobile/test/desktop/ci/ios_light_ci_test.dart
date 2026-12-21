@@ -356,6 +356,54 @@ void main() {
       );
     }, skip: skipCiScripts);
 
+    // Review 2 of the lot, R5: the floor's limits are only worth something if command_floor hands them to the simulator
+    // and to the test; driven here with a fake simulator and a fake flutter test, on a fake iOS 16.4 runtime
+    test('light_sim.py floor gives its simulator FLOOR_BOOT_SECONDS and its test FLOOR_TEST_SECONDS', () {
+      final out = Directory.systemTemp.createTempSync('light-sim-floor-limits-');
+      addTearDown(() => out.deleteSync(recursive: true));
+      const drive = '''
+import argparse, sys
+sys.path.insert(0, sys.argv[1])
+import light_sim
+seen = {}
+class Simulator:
+    def __init__(self, name, kind, runtime, out, boot_seconds=900):
+        seen['boot'] = boot_seconds
+        self.udid = 'FAKE'
+    def privacy(self, bundle):
+        pass
+    def screenshot(self, path):
+        return False
+    def shutdown(self):
+        pass
+class FlutterTest:
+    def __init__(self, udid, part, log, extra):
+        seen['part'] = part
+    def finish(self, seconds):
+        seen['test'] = seconds
+        return 0
+    def found(self, pattern):
+        return ['LIGHT_SIM READY']
+light_sim.Simulator = Simulator
+light_sim.FlutterTest = FlutterTest
+light_sim.debug_bundle = lambda: 'fake.bundle.debug'
+light_sim.ios_runtimes = lambda: [((16, 4), 'com.apple.CoreSimulator.SimRuntime.iOS-16-4', 'iOS 16.4',
+                                   [{'productFamily': 'iPhone', 'name': 'iPhone 8 Plus', 'identifier': 'iPhone-8-Plus'}])]
+code = light_sim.command_floor(argparse.Namespace(out=sys.argv[2], only='16.4'))
+print('SEEN', code, seen.get('part'), seen.get('boot'), light_sim.FLOOR_BOOT_SECONDS, seen.get('test'),
+      light_sim.FLOOR_TEST_SECONDS)
+''';
+      final run = Process.runSync(python!.first, [...python!.skip(1), '-B', '-c', drive, _ios, out.path]);
+      expect(run.exitCode, 0, reason: '${run.stdout}${run.stderr}');
+      final seen = '${run.stdout}'.split('\n').firstWhere((line) => line.startsWith('SEEN '), orElse: () => '');
+      final fields = seen.trim().split(' ');
+      expect(fields, hasLength(7), reason: '${run.stdout}');
+      // Exit 0 (the page ran), the floor part, then each limit as the driver holds it
+      expect(fields.sublist(1, 3), ['0', 'floor']);
+      expect(fields[3], fields[4], reason: 'the simulator boots within FLOOR_BOOT_SECONDS');
+      expect(fields[5], fields[6], reason: 'the build and the page within FLOOR_TEST_SECONDS');
+    }, skip: skipCiScripts);
+
     test('light_sim.py floor takes one runtime, named: without --only it is refused before any simulator', () {
       final out = Directory.systemTemp.createTempSync('light-sim-floor-');
       addTearDown(() => out.deleteSync(recursive: true));
