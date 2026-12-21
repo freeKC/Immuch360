@@ -388,7 +388,7 @@ jobs:
           swift = ('swiftc -swift-version 5 -O -o "$RUNNER_TEMP/mutant-tests" mobile/ios/Runner/Core/LightPageRules.swift '
                    'mobile/ios/SwiftTests/light/main.swift && "$RUNNER_TEMP/mutant-tests" '
                    'mobile/ios/Runner/Core/LightPageViewController.swift mobile/ios/Runner/Core/LightPageApiImpl.swift')
-          node = 'node --test mobile/test/light_page_js/'
+          node = 'node --test mobile/test/light_page_js/*.test.mjs'
           mutants = [
               ('R10 viewDidAppear without the dismiss of the early page', 'mobile/ios/Runner/Core/LightPageViewController.swift',
                'leaveWhenShown = false\n      dismiss(animated: false)\n', 'leaveWhenShown = false\n', swift),
