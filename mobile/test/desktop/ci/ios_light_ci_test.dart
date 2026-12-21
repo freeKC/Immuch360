@@ -333,7 +333,8 @@ void main() {
       expect(sim, contains('      floor_164_six:\n'));
       final input = sim.substring(sim.indexOf('      floor_164_six:\n'));
       expect(
-        input.substring(0, input.indexOf('\n      ', 20)),
+        // Its name, description, type and default
+        input.split('\n').take(4).join('\n'),
         allOf(contains('type: boolean'), contains('default: false')),
       );
       expect(
