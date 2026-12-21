@@ -397,6 +397,10 @@ jobs:
                'cd mobile && mise exec -- flutter test test/desktop/ci/ios_light_ci_test.dart --plain-name "gives its simulator"'),
               ('N2 presented whatever UIKit says', 'mobile/ios/Runner/Core/LightPageRules.swift',
                '!beingPresented && !beingDismissed && inWindow', 'true', swift),
+              ('P1 the file to the element before its box', 'mobile/assets/light_page/light.js',
+               'if (!(await elementSized)) {', 'if (false) {', node),
+              ('P2 a failed plan without its size', 'mobile/assets/light_page/light.js',
+               "name === 'plan' && !detail.ok ? { ...detail, sized, box: box() } : detail", 'detail', node),
           ]
           for name, path, old, new, command in mutants:
               file = pathlib.Path(path)
