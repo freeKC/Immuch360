@@ -31,6 +31,96 @@ function post(type, fields = {}) {
     .then(() => true, () => false);
 }
 
+// PROBE (temporary, follow-up of 21 December 2026): the order of the events that lead to a plan of 1 x 1 px. Each
+// line goes to the app as a "plan" event with ok false and a "probe" field (the integration test prints it)
+let probeN = 0;
+let probeFrames = 0;
+const probeBox = (element) => {
+  if (!element) return null;
+  const r = element.getBoundingClientRect();
+  return [Math.round(r.width * 100) / 100, Math.round(r.height * 100) / 100];
+};
+function probe(what, extra = {}) {
+  let canvas = null;
+  try {
+    canvas = sender.shadowRoot && sender.shadowRoot.querySelector('canvas');
+  } catch (error) {
+    canvas = null;
+  }
+  const vv = window.visualViewport;
+  post('plan', {
+    ok: false,
+    probe: what,
+    n: ++probeN,
+    t: Math.round(performance.now()),
+    win: [window.innerWidth, window.innerHeight],
+    doc: [document.documentElement.clientWidth, document.documentElement.clientHeight],
+    vv: vv ? [vv.width, vv.height, vv.scale] : null,
+    dpr: window.devicePixelRatio,
+    vis: document.visibilityState,
+    ready: document.readyState,
+    host: probeBox(sender),
+    canvas: probeBox(canvas),
+    buffer: canvas ? [canvas.width, canvas.height] : null,
+    phys: Array.isArray(sender._phys) ? [...sender._phys] : null,
+    exact: sender._exactBox,
+    state: sender._state,
+    raf: probeFrames,
+    ...extra,
+  });
+}
+probe('script');
+(() => {
+  const frame = () => {
+    probeFrames += 1;
+    if (probeFrames === 1) probe('first-frame');
+    if (performance.now() < 120000) requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+  let canvas = null;
+  try {
+    canvas = sender.shadowRoot && sender.shadowRoot.querySelector('canvas');
+  } catch (error) {
+    canvas = null;
+  }
+  const size = (entry) => [Math.round(entry.contentRect.width * 100) / 100, Math.round(entry.contentRect.height * 100) / 100];
+  new ResizeObserver((entries) => probe('ro-host', { size: size(entries[entries.length - 1]) })).observe(sender);
+  if (canvas) {
+    new ResizeObserver((entries) => {
+      const e = entries[entries.length - 1];
+      const d = e.devicePixelContentBoxSize && e.devicePixelContentBoxSize[0];
+      probe('ro-canvas', { size: size(e), device: d ? [d.inlineSize, d.blockSize] : null });
+    }).observe(canvas);
+  }
+  if (typeof sender._onResize === 'function') {
+    const onResize = sender._onResize;
+    sender._onResize = function (entries) {
+      const e = entries[entries.length - 1];
+      const d = e.devicePixelContentBoxSize && e.devicePixelContentBoxSize[0];
+      probe('el-resize-in', { size: size(e), device: d ? [d.inlineSize, d.blockSize] : null });
+      const result = onResize.call(this, entries);
+      probe('el-resize-out', { planTimer: !!this._planTimer });
+      return result;
+    };
+  }
+  if (typeof sender._requestPlan === 'function') {
+    const requestPlan = sender._requestPlan;
+    sender._requestPlan = function () {
+      probe('el-plan', { engine: !!this._engine, zone: typeof this._zone === 'function' ? this._zone() : null });
+      return requestPlan.call(this);
+    };
+  }
+  document.addEventListener('visibilitychange', () => probe('visibility'));
+  window.addEventListener('resize', () => probe('window-resize'));
+  window.addEventListener('pageshow', () => probe('pageshow'));
+  window.addEventListener('load', () => probe('load'));
+  sender.addEventListener('vorqalux-plan', (event) => probe('plan-event', { detailOk: (event.detail || {}).ok }));
+  sender.addEventListener('vorqalux-state', (event) => probe('state-event', { to: (event.detail || {}).state }));
+  for (const at of [250, 500, 1000, 2000, 3000, 5000, 8000, 12000, 20000, 30000, 45000, 60000, 90000]) {
+    setTimeout(() => probe('tick'), at);
+  }
+})();
+
 function clock(seconds) {
   const s = Math.max(0, Math.round(seconds));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
