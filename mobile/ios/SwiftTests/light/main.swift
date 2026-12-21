@@ -129,6 +129,25 @@ test("the view controller: a closing while the page is still coming, a page aske
   check(controller.contains("override func accessibilityPerformEscape() -> Bool {"))
 }
 
+test("the page loads once its web view has a size, never in viewDidLoad") {
+  guard CommandLine.arguments.count > 1,
+    let controller = try? String(contentsOfFile: CommandLine.arguments[1], encoding: .utf8)
+  else {
+    check(false, "run.sh passes the path of LightPageViewController.swift")
+    return
+  }
+  // A page laid out in a web view of no size plans a frame of 1 x 1 px, and the element never plans again (iOS 16.4
+  // simulator, run 50724533118)
+  let didLoad = controller.range(of: "override func viewDidLoad() {").map { start in
+    String(controller[start.upperBound...]).components(separatedBy: "\n  override func ")[0]
+  } ?? ""
+  check(!didLoad.isEmpty, "viewDidLoad")
+  check(!didLoad.contains(".load("), "no load before the web view has its size")
+  check(controller.contains("override func viewDidLayoutSubviews() {"))
+  check(controller.contains("web.bounds.width >= 1, web.bounds.height >= 1"), "loads once the web view is sized")
+  check(controller.contains("pendingURL = url"), "a page asked before the first load replaces it")
+}
+
 // MARK: - Run
 
 for (name, body) in tests {
