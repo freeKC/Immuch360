@@ -1,0 +1,384 @@
+// .github/ios-first-launch/first_launch.py, the job "First launch" of the iOS check: the parts that need no simulator,
+// on the shapes the probes of the rejection of App Store 3.4.10 met on 21 December 2026 (the newest iPhone told apart
+// by the order of a listing, tap points at fixed percentages that fell between the tiles, the iPad's window switcher
+// read for the app, crash reports of the system's services among those of a new simulator).
+
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+
+import 'ci_scripts.dart';
+
+const _script = '../ios-first-launch/first_launch.py';
+const _bundle = 'com.aprogsys.immuch360.dev.debug';
+
+Map<String, Object?> _kind(String name, String family) => {
+  'name': name,
+  'identifier': 'com.apple.CoreSimulator.SimDeviceType.${name.replaceAll(RegExp(r'[^A-Za-z0-9]+'), '-')}',
+  'productFamily': family,
+};
+
+Map<String, Object?> _runtime(String version, String build, List<Map<String, Object?>> kinds) => {
+  'name': 'iOS $version',
+  'version': version,
+  'buildversion': build,
+  'platform': 'iOS',
+  'isAvailable': true,
+  'identifier': 'com.apple.CoreSimulator.SimRuntime.iOS-${version.replaceAll('.', '-')}-$build',
+  'supportedDeviceTypes': kinds,
+};
+
+/// The runtimes of the xcode-27 image as the probe listed them: 27.0, 27.1, 27.2 and a second 27.2 for one device only
+List<Map<String, Object?>> _runtimes() {
+  final phones = [
+    _kind('iPhone 16 Pro', 'iPhone'),
+    _kind('iPhone 17', 'iPhone'),
+    _kind('iPhone 17 Pro', 'iPhone'),
+    _kind('iPhone 17 Pro Max', 'iPhone'),
+    _kind('iPhone Air', 'iPhone'),
+  ];
+  final pads = [
+    _kind('iPad (A16)', 'iPad'),
+    _kind('iPad Air 13-inch (M3)', 'iPad'),
+    _kind('iPad Pro 13-inch (M4)', 'iPad'),
+    _kind('iPad Pro 13-inch (M5)', 'iPad'),
+  ];
+  return [
+    _runtime('27.0', '24A434', [...phones, ...pads]),
+    _runtime('27.1', '24A94425', [...phones, ...pads]),
+    _runtime('27.2', '24B8117', [...phones, ...pads]),
+    _runtime('27.2', '24B91016s', [_kind('iPhone Duo', 'iPhone')]),
+  ];
+}
+
+/// A hierarchy of Maestro: a root of [width] x [height] points holding [children] (bounds and text)
+Map<String, Object?> _tree(int width, int height, List<(String, String)> children, {String root = 'Immuch360-Debug'}) => {
+  'attributes': {'accessibilityText': root, 'bounds': '[0,0][$width,$height]'},
+  'children': [
+    for (final (bounds, text) in children)
+      {
+        'attributes': {'accessibilityText': text, 'bounds': bounds},
+        'children': <Object>[],
+      },
+  ],
+};
+
+/// The status bar of the iPad in the probe's hierarchies
+const _status = [
+  ('[25,7][82,24]', '12:17\u202fPM'),
+  ('[92,7][169,24]', 'Mon Dec 21'),
+  ('[955,8][973,24]', 'SSID, 3 of 3 Wi-Fi bars 3 of 3 Wi-Fi bars'),
+  ('[977,9][1006,22]', 'Not charging 100% battery power'),
+];
+
+/// A 32 bit BMP of [width] x [height] pixels, white, with [magenta] rectangles (left, top, right, bottom) in the colour
+/// of the generated photo
+Uint8List _bmp(int width, int height, {List<(int, int, int, int)> magenta = const []}) {
+  final data = ByteData(54 + width * height * 4);
+  data
+    ..setUint8(0, 0x42)
+    ..setUint8(1, 0x4D)
+    ..setUint32(2, 54 + width * height * 4, Endian.little)
+    ..setUint32(10, 54, Endian.little)
+    ..setUint32(14, 40, Endian.little)
+    ..setInt32(18, width, Endian.little)
+    ..setInt32(22, height, Endian.little)
+    ..setUint16(26, 1, Endian.little)
+    ..setUint16(28, 32, Endian.little)
+    ..setUint32(30, 0, Endian.little);
+  for (var y = 0; y < height; y++) {
+    for (var x = 0; x < width; x++) {
+      final inside = magenta.any((r) => x >= r.$1 && x < r.$3 && y >= r.$2 && y < r.$4);
+      // Bottom-up rows, BGRA
+      final at = 54 + ((height - 1 - y) * width + x) * 4;
+      data
+        ..setUint8(at, inside ? 0xF8 : 0xFF)
+        ..setUint8(at + 1, inside ? 0x06 : 0xFF)
+        ..setUint8(at + 2, inside ? 0xFA : 0xFF)
+        ..setUint8(at + 3, 0xFF);
+    }
+  }
+  return data.buffer.asUint8List();
+}
+
+/// A crash report (.ips) as macOS writes them: a JSON header line, then the JSON body
+String _ips(Map<String, Object?> header, Map<String, Object?> body) => '${jsonEncode(header)}\n${jsonEncode(body)}\n';
+
+void main() {
+  final folders = <Directory>[];
+
+  Directory tree(Map<String, String> files) {
+    final root = fixtureTree(files);
+    folders.add(root);
+    return root;
+  }
+
+  tearDown(() {
+    for (final folder in folders) {
+      if (folder.existsSync()) {
+        folder.deleteSync(recursive: true);
+      }
+    }
+    folders.clear();
+  });
+
+  group('first_launch.py pick', () {
+    Map<String, Object?> pick(List<Map<String, Object?>> runtimes) {
+      final root = tree({'runtimes.json': jsonEncode({'runtimes': runtimes})});
+      final run = runCiScript(_script, ['pick', '--runtimes', p.join(root.path, 'runtimes.json')]);
+      expect(run.exitCode, 0, reason: '$run');
+      return jsonDecode(run.output) as Map<String, Object?>;
+    }
+
+    test('the newest iPhone NN Pro and iPad Pro 13-inch on the newest runtime that has them', () {
+      final chosen = pick(_runtimes());
+      expect(chosen['iphone'], containsPair('device', 'iPhone 17 Pro'));
+      expect(chosen['iphone'], containsPair('runtime', 'iOS 27.2'));
+      expect(chosen['iphone'], containsPair('build', '24B8117'));
+      expect(chosen['ipad'], containsPair('device', 'iPad Pro 13-inch (M5)'));
+      expect(chosen['ipad'], containsPair('build', '24B8117'));
+    });
+
+    test('the same devices whatever the order of the listing (the probe got an iPhone Duo in one job)', () {
+      final reversed = _runtimes().reversed.map((r) {
+        final copy = Map<String, Object?>.of(r);
+        copy['supportedDeviceTypes'] = (r['supportedDeviceTypes']! as List).reversed.toList();
+        return copy;
+      }).toList();
+      expect(pick(reversed), pick(_runtimes()));
+    });
+  }, skip: skipCiScripts);
+
+  group('first_launch.py screen and tile', () {
+    String write(Directory root, String name, Object tree) {
+      final path = p.join(root.path, name);
+      File(path).writeAsStringSync(jsonEncode(tree));
+      return path;
+    }
+
+    ScriptRun screen(Object hierarchy) {
+      final root = tree({});
+      return runCiScript(_script, ['screen', '--hierarchy', write(root, 'h.json', hierarchy)]);
+    }
+
+    test('tells the iPad window switcher (what the probe read when the welcome texts were "missing") from the app', () {
+      final switcher = _tree(1032, 1376, [
+        ('[0,0][1032,1376]', 'SBSwitcherWindow:Main'),
+        ('[0,0][1032,1376]', 'AppSwitcherContentView'),
+        ('[0,0][1032,1376]', 'Immuch360-Debug card:$_bundle:sceneID:$_bundle-default'),
+        ..._status,
+        ('[1012,1356][1052,1396]', 'Bottom Right Resize Immuch360-Debug resize-grabber'),
+      ], root: '');
+      expect(screen(switcher).output.trim(), 'switcher');
+
+      final welcome = _tree(1032, 1376, [
+        ('[36,751][407,805]', 'Your media. Any screen. Every perspective.'),
+        ('[439,487][996,590]', 'Use without a server\nThe photos and videos of this device.'),
+        ('[439,852][996,900]', 'Restore settings from a file'),
+        ..._status,
+      ]);
+      expect(screen(welcome).output.trim(), 'app');
+
+      // The iPhone on its native launch screen: the app's name and the status bar only
+      final launch = _tree(402, 874, [
+        ('[52,22][95,42]', '11:56\u202fAM'),
+        ('[288,25][307,38]', 'No signal Cellular'),
+        ('[339,26][366,39]', 'Not charging 100% battery power'),
+      ]);
+      expect(screen(launch).output.trim(), 'empty');
+    });
+
+    test('the tile under the first day header from the hierarchy, or where the photo is on the screenshot', () {
+      final root = tree({});
+      final timeline = _tree(1032, 1376, [
+        ('[0,88][1032,224]', 'December\nMon, Dec 21, 2026'),
+        ('[0,1276][258,1356]', 'Photos\nTab 1 of 4'),
+        ..._status,
+      ]);
+      final hierarchy = write(root, 'timeline.json', timeline);
+      final byHeader = runCiScript(_script, ['tile', '--hierarchy', hierarchy]);
+      expect(byHeader.exitCode, 0, reason: '$byHeader');
+      expect(byHeader.output.trim(), '40,264');
+
+      // A screenshot at half the scale of the points: the photo from 100 to 200 pixels across and 300 to 400 down, read
+      // in cells of 8 pixels (from 104 to 200 and 304 to 400 whole), so its middle at 152,352 pixels, 304,704 points
+      final shot = p.join(root.path, 'shot.bmp');
+      File(shot).writeAsBytesSync(_bmp(516, 688, magenta: [(100, 300, 200, 400)]));
+      final byColour = runCiScript(_script, ['tile', '--hierarchy', hierarchy, '--screenshot', shot]);
+      expect(byColour.exitCode, 0, reason: '$byColour');
+      expect(byColour.output.trim(), '304,704');
+
+      final nothing = runCiScript(_script, ['tile', '--hierarchy', write(root, 'empty.json', _tree(402, 874, _status))]);
+      expect(nothing.exitCode, 1, reason: '$nothing');
+    });
+
+    test('the viewer shows the generated photo when its colour fills the middle of the screen', () {
+      final root = tree({});
+      final shown = p.join(root.path, 'viewer.bmp');
+      File(shown).writeAsBytesSync(_bmp(300, 600, magenta: [(0, 200, 300, 420)]));
+      final run = runCiScript(_script, ['photo', '--screenshot', shown]);
+      expect(run.exitCode, 0, reason: '$run');
+      expect(run.output, contains('100 % of the middle is the photo: shown'));
+
+      final blank = p.join(root.path, 'blank.bmp');
+      File(blank).writeAsBytesSync(_bmp(300, 600));
+      final none = runCiScript(_script, ['photo', '--screenshot', blank]);
+      expect(none.exitCode, 1, reason: '$none');
+      expect(none.output, contains('0 % of the middle is the photo: not shown'));
+    });
+  }, skip: skipCiScripts);
+
+  group('first_launch.py reports and verdict', () {
+    final appCrash = _ips(
+      {'app_name': 'Immuch360-Debug', 'name': 'Runner', 'bundleID': _bundle, 'bug_type': '309'},
+      {'exception': {'type': 'EXC_BAD_ACCESS'}},
+    );
+    final jetsam = _ips(
+      {'bug_type': '298', 'name': 'JetsamEvent'},
+      {
+        'processes': [
+          {'name': 'Runner', 'coalition': _bundle, 'reason': 'per-process-limit'},
+        ],
+      },
+    );
+    final daemon = _ips({'app_name': 'intelligencetasksd', 'name': 'intelligencetasksd', 'bug_type': '309'}, {});
+
+    test('the reports of the app are told from those of the services of a new simulator', () {
+      final root = tree({
+        'reports/Runner-2026-12-21-120000.ips': appCrash,
+        'reports/JetsamEvent-2026-12-21-120100.ips': jetsam,
+        'reports/intelligencetasksd-2026-12-21-120200.ips': daemon,
+      });
+      final run = runCiScript(_script, [
+        'reports',
+        '--dir',
+        p.join(root.path, 'reports'),
+        '--bundle',
+        _bundle,
+        '--executable',
+        'Runner',
+      ]);
+      expect(run.exitCode, 1, reason: '$run');
+      expect(run.output, contains('crash: Runner-2026-12-21-120000.ips'));
+      expect(run.output, contains('killed: JetsamEvent-2026-12-21-120100.ips'));
+      expect(run.output, contains('other: intelligencetasksd-2026-12-21-120200.ips'));
+
+      final quiet = tree({'reports/intelligencetasksd-2026-12-21-120200.ips': daemon});
+      final none = runCiScript(_script, [
+        'reports',
+        '--dir',
+        p.join(quiet.path, 'reports'),
+        '--bundle',
+        _bundle,
+        '--executable',
+        'Runner',
+      ]);
+      expect(none.exitCode, 0, reason: '$none');
+    });
+
+    /// A run's results: idle and path green on both devices from [start], demo after them; [pathOk] false makes a step
+    /// of the iPad's path fail, [demoOk] false one of the demo
+    Map<String, Object?> results(double start, {bool pathOk = true, bool demoOk = true}) {
+      Map<String, Object?> phase(String name, String family, double from, bool ok) => {
+        'phase': name,
+        'family': family,
+        'start': from,
+        'end': from + 100,
+        'ok': ok,
+        'bundle': _bundle,
+        'executable': 'Runner',
+        'steps': [
+          {'step': 'a step', 'ok': ok, 'alive': ok, 'note': ok ? 'fine' : 'NOT RUNNING 20 s after the launch'},
+        ],
+      };
+      return {
+        'started': start,
+        'devices': [
+          {'family': 'iphone', 'device': 'iPhone 17 Pro', 'runtime': 'iOS 27.2', 'udid': 'A'},
+          {'family': 'ipad', 'device': 'iPad Pro 13-inch (M5)', 'runtime': 'iOS 27.2', 'udid': 'B'},
+        ],
+        'phases': [
+          phase('idle', 'iphone', start, true),
+          phase('idle', 'ipad', start + 200, true),
+          phase('path', 'iphone', start + 400, true),
+          phase('path', 'ipad', start + 600, pathOk),
+          phase('demo', 'iphone', start + 800, demoOk),
+          phase('demo', 'ipad', start + 1000, true),
+        ],
+      };
+    }
+
+    ScriptRun verdict(Map<String, Object?> results, {Map<String, double> reports = const {}}) {
+      final root = tree({'out/results.json': jsonEncode(results), 'reports/.keep': ''});
+      for (final entry in reports.entries) {
+        final file = File(p.join(root.path, 'reports', entry.key))
+          ..writeAsStringSync(entry.key.startsWith('Runner') ? appCrash : daemon);
+        file.setLastModifiedSync(DateTime.fromMillisecondsSinceEpoch((entry.value * 1000).round()));
+      }
+      // The job summary of the workflow that runs the tests stays out of it
+      return runCiScript(
+        _script,
+        ['verdict', '--out', p.join(root.path, 'out'), '--reports', p.join(root.path, 'reports')],
+        environment: {'GITHUB_STEP_SUMMARY': ''},
+      );
+    }
+
+    test('green when every step passed and only the services of the simulators left reports', () {
+      final start = DateTime.now().millisecondsSinceEpoch / 1000 - 5000;
+      final run = verdict(results(start), reports: {'logd-2026-12-21.ips': start + 450});
+      expect(run.exitCode, 0, reason: '$run');
+      expect(run.output, contains('it cannot clear the release build on a real iPhone or iPad'));
+      expect(run.output, contains('of the app: 0 crash, 0 killed by the system'));
+    });
+
+    test("fails on a crash report of the app during the reviewer's path, or on a failed step", () {
+      final start = DateTime.now().millisecondsSinceEpoch / 1000 - 5000;
+      final crash = verdict(results(start), reports: {'Runner-2026-12-21-1.ips': start + 450});
+      expect(crash.exitCode, 1, reason: '$crash');
+      expect(crash.output, contains('crash: Runner-2026-12-21-1.ips (path iphone) FAILS THE JOB'));
+
+      final step = verdict(results(start, pathOk: false));
+      expect(step.exitCode, 1, reason: '$step');
+      expect(step.output, contains('NOT RUNNING 20 s after the launch'));
+    });
+
+    test('a crash or a failed step while signed in to demo.immich.app is reported and does not fail the job', () {
+      final start = DateTime.now().millisecondsSinceEpoch / 1000 - 5000;
+      final run = verdict(results(start, demoOk: false), reports: {'Runner-2026-12-21-2.ips': start + 850});
+      expect(run.exitCode, 0, reason: '$run');
+      expect(run.output, contains('crash: Runner-2026-12-21-2.ips (demo iphone) (reported only)'));
+    });
+  }, skip: skipCiScripts);
+
+  group('this repository', () {
+    final workflow = File(p.join(repositoryRoot, '.github', 'workflows', 'immuch360-ios-check.yml'));
+
+    test('the iOS check runs the first launch job on release branches, and says its limit', () {
+      final text = workflow.readAsStringSync();
+      expect(text, contains("branches: ['release-*']"));
+      expect(text, contains('  first-launch:\n'));
+      expect(text, contains('(debug build, not a release build on a device)'));
+      expect(text, contains('it cannot clear the release build on a real iPhone or iPad'));
+      expect(text, contains("- '.github/ios-first-launch/**'"));
+      for (final phase in ['prepare', 'idle', 'path', 'demo', 'verdict', 'cleanup']) {
+        expect(text, contains('.github/ios-first-launch/first_launch.py $phase '), reason: phase);
+      }
+      final demo = text.substring(text.indexOf('Sign in to demo.immich.app'));
+      expect(demo.substring(0, demo.indexOf('run:')), contains('continue-on-error: true'));
+    });
+
+    test('the iOS check archives as the paid build does and keeps its symbols with the same command', () {
+      final text = workflow.readAsStringSync();
+      expect(text, contains('-archivePath build/ios/xcarchive/'));
+      expect(
+        text,
+        contains('keep_ios_symbols.py keep --archives mobile/build/ios/xcarchive \\\n            --out mobile/build/ios/symbols'),
+      );
+      final run = runCiScript('check_workflow.py', ['--workflow', workflow.path]);
+      expect(run.exitCode, 0, reason: '$run');
+    });
+  }, skip: skipCiScripts);
+}
