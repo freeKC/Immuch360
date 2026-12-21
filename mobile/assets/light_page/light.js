@@ -25,6 +25,42 @@ let keepAsked = false;
 // or a sending starts
 let chooserRefused = false;
 
+// The element plans its frame when it takes the file, on the area its own ResizeObserver measured, and a resize
+// observer answers only at a rendering update of the web view. On a slow web view the file was read and prepared
+// before the first one (the iOS 16.4 simulator, 21 December 2026: the page's script ran, the element took the file and
+// planned on "surface 1 × 1 px", the first rendering update came later, and the element only planned again at that
+// resize; the page could send only once one came). So the element gets the file once this page's own observer saw its
+// box: that answer comes in the same rendering update as the element's own, after it (observers answer in the order
+// they were made, and the element made its own when it was defined, before this script ran). Without a box after
+// SIZE_WAIT_MS, an error line says so and the element gets the file anyway: it plans again at its first resize.
+const SIZE_WAIT_MS = 10000;
+// A box smaller than this holds no frame (the element needs some 518 x 291 physical pixels): not a size yet
+const MIN_BOX_PX = 16;
+// Whether a rendering update gave the element its box (told with a plan that fails, for the next failure)
+let sized = false;
+const elementSized = new Promise((resolve) => {
+  let timer = null;
+  const observer = new ResizeObserver((entries) => {
+    const rect = entries[entries.length - 1].contentRect;
+    if (rect.width < MIN_BOX_PX || rect.height < MIN_BOX_PX) return;
+    sized = true;
+    observer.disconnect();
+    clearTimeout(timer);
+    resolve(true);
+  });
+  observer.observe(sender);
+  timer = setTimeout(() => {
+    observer.disconnect();
+    resolve(sized);
+  }, SIZE_WAIT_MS);
+});
+
+/** The element's box in CSS pixels, rounded */
+function box() {
+  const rect = sender.getBoundingClientRect();
+  return [Math.round(rect.width), Math.round(rect.height)];
+}
+
 function post(type, fields = {}) {
   const body = JSON.stringify({ type, ...fields });
   return fetch('events', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, cache: 'no-store' })
@@ -71,7 +107,8 @@ for (const name of ['plan', 'start', 'stop', 'state', 'error']) {
       if (ACTIVE.has(state)) chooserRefused = false;
       showBar();
     }
-    post(name, detail);
+    // A plan that fails says whether the element had a size, and its box: what would explain the next failure
+    post(name, name === 'plan' && !detail.ok ? { ...detail, sized, box: box() } : detail);
   });
 }
 
@@ -147,6 +184,15 @@ async function start() {
   } catch (error) {
     post('error', { where: 'file', message: `${error && error.message}` });
     return;
+  }
+  if (!(await elementSized)) {
+    const [width, height] = box();
+    const seconds = SIZE_WAIT_MS / 1000;
+    post('error', {
+      where: 'size',
+      message: `no size from the web view in ${seconds} s (element ${width} x ${height} CSS px, `
+        + `${document.visibilityState})`,
+    });
   }
   try {
     await sender.prepare(file, texts.name);
