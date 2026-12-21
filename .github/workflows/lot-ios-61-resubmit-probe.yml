@@ -1,0 +1,124 @@
+name: Probe IOS-61-RESUBMIT (tests red then green, suite, analyze, format)
+
+# Temporary probe of lot IOS-61-RESUBMIT, on its own branch, started by its own push only: the new tests of
+# mobile/test/desktop/ci at the commits before their code (red) and at the head (green), and at the head and the base
+# 88d1398fed the analysis and the whole mobile suite (the steps of the job "Analyze, mobile suite, plugin baseline"
+# of immuch360-desktop.yml, without the native fakes on both sides). No secret, no token kept.
+
+on:
+  push:
+    branches: ['lot-ios-61-resubmit-probe']
+    paths: ['.github/workflows/lot-ios-61-resubmit-probe.yml']
+
+permissions:
+  contents: read
+
+env:
+  MISE_YES: '1'
+  MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+
+jobs:
+  probe:
+    name: ${{ matrix.label }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: base 88d1398fed (suite and analysis)
+            sha: 88d1398fed8963157f3623698da6077fa166a7de
+            mode: full
+          - label: red 1, the tests alone (20d8098549)
+            sha: 20d8098549d62fbed21e0a373f6546ab816e43e1
+            mode: new
+          - label: red 2, keep_ios_symbols.py without codemagic.yaml (9a539abd6c)
+            sha: 9a539abd6c7b04a89fdccbcd4747c2a9f71dab47
+            mode: new
+          - label: red 3, first_launch.py without the workflow (f58e68d065)
+            sha: f58e68d065d7fa2c7b4bd4b6f9823369b1c9ce89
+            mode: new
+          - label: head (new tests, suite, analysis, format)
+            sha: a1c820245ce49c5e016ab8dc4cda898b6926a052
+            mode: head
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.sha }}
+          persist-credentials: false
+
+      - name: The commit
+        run: git log -1 --format='%H %s' | cut -c1-200
+
+      - name: Install mise
+        uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2.4.4
+        with:
+          install: false
+          cache: true
+
+      - name: Install toolchains
+        run: |
+          mise install node java "npm:@openapitools/openapi-generator-cli"
+          cd mobile && mise install
+          mise exec -- flutter --version
+
+      - name: The OpenAPI generator's jar from the cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/immuch360-openapi-generator
+          key: openapi-generator-jar-${{ hashFiles('open-api/openapitools.json') }}
+
+      - name: The OpenAPI generator's jar where the generator looks for it
+        run: |
+          python3 .github/desktop/openapi_generator_jar.py --cache ~/.cache/immuch360-openapi-generator \
+            --cli "$(mise where npm:@openapitools/openapi-generator-cli)"
+
+      - name: Dependencies and code generation
+        run: |
+          mise //mobile:install:ci
+          mise //mobile:codegen
+
+      - name: The new tests
+        if: ${{ matrix.mode != 'full' }}
+        working-directory: mobile
+        continue-on-error: ${{ matrix.mode == 'new' }}
+        run: |
+          mise exec -- flutter test test/desktop/ci/ios_symbols_test.dart test/desktop/ci/ios_first_launch_test.dart \
+            --reporter expanded
+
+      - name: Format of the new test files (and the formatted files kept)
+        if: ${{ matrix.mode == 'head' }}
+        working-directory: mobile
+        run: |
+          mkdir -p "$RUNNER_TEMP/formatted"
+          status=0
+          mise exec -- dart format --output=none --set-exit-if-changed test/desktop/ci/ios_symbols_test.dart \
+            test/desktop/ci/ios_first_launch_test.dart || status=$?
+          mise exec -- dart format test/desktop/ci/ios_symbols_test.dart test/desktop/ci/ios_first_launch_test.dart
+          cp test/desktop/ci/ios_symbols_test.dart test/desktop/ci/ios_first_launch_test.dart "$RUNNER_TEMP/formatted/"
+          git diff --stat
+          exit $status
+
+      - name: Upload the formatted files
+        if: ${{ matrix.mode == 'head' && !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: formatted
+          path: ${{ runner.temp }}/formatted
+          retention-days: 3
+
+      - name: Analyze
+        if: ${{ matrix.mode != 'new' && !cancelled() }}
+        working-directory: mobile
+        run: |
+          git checkout -- test/desktop/ci || true
+          mise exec -- flutter analyze
+
+      - name: The whole suite
+        if: ${{ matrix.mode != 'new' && !cancelled() }}
+        working-directory: mobile
+        run: mise exec -- flutter test 2>&1 | tee "$RUNNER_TEMP/suite.log" | tail -400; test ${PIPESTATUS[0]} -eq 0
+
+      - name: The counts of the suite
+        if: ${{ matrix.mode != 'new' && !cancelled() }}
+        run: tail -c 3000 "$RUNNER_TEMP/suite.log" | tr '\r' '\n' | grep -E '^[0-9]+:[0-9]+ \+[0-9]+' | tail -3
