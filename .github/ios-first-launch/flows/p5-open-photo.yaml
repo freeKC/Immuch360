@@ -1,0 +1,15 @@
+# A photo opened in the viewer: POINT is the place of its tile, read by first_launch.py from the screen (the
+# generated photo's colour) or from Maestro's hierarchy (under the first day header), never a fixed place.
+appId: ${APP_ID}
+---
+- tapOn:
+    point: "${POINT}"
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: "Share"
+    timeout: 45000
+- extendedWaitUntil:
+    visible: "never shown, a pause 3e1b"
+    timeout: 15000
+    optional: true
+- takeScreenshot: p5-viewer

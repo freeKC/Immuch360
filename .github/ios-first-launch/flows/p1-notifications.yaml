@@ -1,0 +1,16 @@
+# The first launch of a fresh install (started by first_launch.py with simctl, so that Maestro grants no permission
+# itself): the notification prompt answered "Allow" when it shows. The welcome page is then read by first_launch.py.
+appId: ${APP_ID}
+---
+- extendedWaitUntil:
+    visible: "Allow"
+    timeout: 30000
+    optional: true
+- runFlow:
+    when:
+      visible: "Allow"
+    commands:
+      - tapOn:
+          text: "Allow"
+          retryTapIfNoChange: false
+- takeScreenshot: p1-after-notification-prompt

@@ -1,0 +1,25 @@
+# The welcome page's "Restore settings from a file": its page, then "Choose a file" opens the Files picker, which is
+# cancelled. Every step must pass.
+appId: ${APP_ID}
+---
+- tapOn:
+    text: "(?s).*Restore settings from a file.*"
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: "(?s).*Choose a file.*"
+    timeout: 30000
+- takeScreenshot: p2-restore-page
+- tapOn:
+    text: "(?s).*Choose a file.*"
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: "Cancel"
+    timeout: 30000
+- takeScreenshot: p2-file-picker
+- tapOn:
+    text: "Cancel"
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: "(?s).*Choose a file.*"
+    timeout: 30000
+- takeScreenshot: p2-picker-cancelled

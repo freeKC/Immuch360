@@ -1,0 +1,50 @@
+# The other way the review notes give: "Connect to an Immich server", demo.immich.app and its public demo account. A
+# server that is not ours: the job reports this step and never fails on it.
+appId: ${APP_ID}
+---
+- runFlow:
+    when:
+      visible: "Allow"
+    commands:
+      - tapOn:
+          text: "Allow"
+          retryTapIfNoChange: false
+- tapOn:
+    text: "(?s).*Connect to an Immich server.*"
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: "Server Endpoint URL"
+    timeout: 60000
+- tapOn: "Server Endpoint URL"
+- inputText: "https://demo.immich.app"
+- pressKey: Enter
+- tapOn:
+    text: "Next"
+    optional: true
+- extendedWaitUntil:
+    visible: "Login"
+    timeout: 90000
+- takeScreenshot: demo-login
+- tapOn: "Email(\\s.*)?"
+- inputText: "demo@immich.app"
+- tapOn: "Password"
+- inputText: "demo"
+- pressKey: Enter
+- tapOn:
+    text: "Login"
+    optional: true
+- extendedWaitUntil:
+    notVisible: "Login"
+    timeout: 120000
+    optional: true
+- tapOn:
+    text: "Not Now"
+    optional: true
+- runFlow:
+    when:
+      visible: "(?s).*(Allow Full Access|Allow Access to All Photos).*"
+    commands:
+      - tapOn:
+          text: "(?s).*(Allow Full Access|Allow Access to All Photos).*"
+          retryTapIfNoChange: false
+- takeScreenshot: demo-after-sign-in

@@ -1,0 +1,31 @@
+# The welcome page's "Connect a TV or computer": its page opens; the camera prompt, if any, answered "Allow" (the
+# simulator has no camera).
+appId: ${APP_ID}
+---
+- tapOn:
+    text: "(?s).*Connect a TV or computer.*"
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: "(?s).*(Allow|OK|Scan|code).*"
+    timeout: 20000
+    optional: true
+- takeScreenshot: p3-connect-tv
+- runFlow:
+    when:
+      visible: "(?s).*Scan the code.*"
+    commands:
+      - tapOn:
+          text: "(?s).*Scan the code.*"
+          retryTapIfNoChange: false
+- runFlow:
+    when:
+      visible: "(Allow|OK)"
+    commands:
+      - tapOn:
+          text: "(Allow|OK)"
+          retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: "never shown, a pause 3e1b"
+    timeout: 5000
+    optional: true
+- takeScreenshot: p3-scanner
