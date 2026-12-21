@@ -136,8 +136,8 @@ test("the page loads once its web view has a size, never in viewDidLoad") {
     check(false, "run.sh passes the path of LightPageViewController.swift")
     return
   }
-  // A page laid out in a web view of no size plans a frame of 1 x 1 px, and the element never plans again (iOS 16.4
-  // simulator, run 50724533118)
+  // The element's first layout is the screen's; once, on the iOS 16.4 simulator (run 50724533118), a page loaded before
+  // the web view had a size planned a frame of 1 x 1 px and never planned again
   let didLoad = controller.range(of: "override func viewDidLoad() {").map { start in
     String(controller[start.upperBound...]).components(separatedBy: "\n  override func ")[0]
   } ?? ""

@@ -24,8 +24,9 @@ final class LightPageViewController: UIViewController, WKNavigationDelegate, UIG
   private var appeared = false
   /// Closed while it was still being presented: dismissed as soon as it appears
   private var leaveWhenShown = false
-  /// The page to load once the web view has its size: a page laid out in a web view of no size plans a frame of 1 x 1
-  /// px, and the element never plans again (iOS 16.4 simulator, run 50724533118)
+  /// The page to load once the web view has its size, so that the element's first layout is the screen's. Its first
+  /// plan may still say 1 x 1 px before its resize observer answers, and it plans again; once, on the iOS 16.4
+  /// simulator (run 50724533118), it did not, with the page loaded before the web view had a size
   private var pendingURL: URL?
 
   /// The viewing shown, told back with its closing
