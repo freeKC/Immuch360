@@ -56,8 +56,18 @@ final class LightPageViewController: UIViewController, WKNavigationDelegate, UIG
   override var prefersHomeIndicatorAutoHidden: Bool { true }
   override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { .bottom }
 
+  /// PROBE (temporary, follow-up of 21 December 2026): the page's milestones in the unified log
+  private func probe(_ what: String) {
+    let web = webView.map { "\(Int($0.bounds.width))x\(Int($0.bounds.height))" } ?? "none"
+    NSLog(
+      "LIGHTPROBE \(String(format: "%.3f", ProcessInfo.processInfo.systemUptime)) \(what) view \(Int(view.bounds.width))x"
+        + "\(Int(view.bounds.height)) web \(web) window \(view.window != nil) state "
+        + "\(UIApplication.shared.applicationState.rawValue)")
+  }
+
   override func viewDidLoad() {
     super.viewDidLoad()
+    probe("viewDidLoad")
     view.backgroundColor = .black
 
     let configuration = WKWebViewConfiguration()
@@ -112,15 +122,35 @@ final class LightPageViewController: UIViewController, WKNavigationDelegate, UIG
 
   override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
+    probe("viewDidLayoutSubviews pending \(pendingURL != nil)")
     guard let url = pendingURL, !closed, let web = webView,
       web.bounds.width >= 1, web.bounds.height >= 1
     else { return }
     pendingURL = nil
+    probe("load")
     web.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData))
+  }
+
+  override func viewWillAppear(_ animated: Bool) {
+    super.viewWillAppear(animated)
+    probe("viewWillAppear")
+  }
+
+  func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+    probe("didStartProvisionalNavigation")
+  }
+
+  func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+    probe("didCommit")
+  }
+
+  func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+    probe("didFinish")
   }
 
   override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
+    probe("viewDidAppear")
     appeared = true
     if leaveWhenShown {
       leaveWhenShown = false

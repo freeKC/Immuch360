@@ -35,7 +35,10 @@ final class LightPageApiImpl: LightPageHostApi {
     let page = LightPageViewController(url: url, prefix: prefix, viewing: viewing, raiseBrightness: raiseBrightness)
     page.onClose = { [weak self] reason, viewing in self?.tell(reason, viewing) }
     current = page
-    presenter.present(page, animated: true)
+    NSLog("LIGHTPROBE \(String(format: "%.3f", ProcessInfo.processInfo.systemUptime)) present")
+    presenter.present(page, animated: true) {
+      NSLog("LIGHTPROBE \(String(format: "%.3f", ProcessInfo.processInfo.systemUptime)) presented")
+    }
   }
 
   func close() throws {
