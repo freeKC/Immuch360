@@ -37,6 +37,17 @@ on:
       - '.github/ios/**'
       - '.github/workflows/immuch360-ios-light-sim.yml'
   workflow_dispatch:
+    inputs:
+      # TEMPORARY (21 December 2026, the build host unreachable): named tests of the lot's follow-up on Linux, at the
+      # commits given; removed before the follow-up's last runs
+      lot_tests:
+        description: 'TEMPORARY: commits (full SHAs, space separated) whose named tests run on Linux; nothing else runs'
+        type: string
+        default: ''
+      dart_tests:
+        description: 'TEMPORARY: the Dart test files of mobile run at each of those commits'
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -54,6 +65,7 @@ env:
 jobs:
   light:
     name: Send by light in the iOS simulator (${{ matrix.job }})
+    if: ${{ !inputs.lot_tests }}
     # The image of the iOS compile check: Xcode 27, the SDK of the paid build
     runs-on: xcode-27
     timeout-minutes: 150
@@ -186,6 +198,7 @@ jobs:
   # of them filled the runner's disk on 21 December 2026), the only runtime the job runs (light_sim.py floor --only)
   floor-older:
     name: Send by light in the iOS simulator (floor, Xcode 26 image, iOS ${{ matrix.older }})
+    if: ${{ !inputs.lot_tests }}
     runs-on: macos-15
     timeout-minutes: 150
     strategy:
@@ -265,3 +278,89 @@ jobs:
             ${{ runner.temp }}/out/*.log
             ${{ runner.temp }}/out/*.png
           retention-days: 7
+
+  # TEMPORARY (21 December 2026, the build host unreachable): at each commit of lot_tests, the page's Node tests, the
+  # Swift tests of the light page, and the Dart test files of dart_tests; at the last one, dart format (120 columns) of
+  # the Dart files changed since the integration's head and flutter analyze. Each commit's result is printed; the job
+  # fails when the last commit's tests fail. Removed before the follow-up's last runs
+  lot-tests:
+    name: The lot's tests at the commits asked (temporary)
+    if: ${{ inputs.lot_tests }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      COMMITS: ${{ inputs.lot_tests }}
+      DART_TESTS: ${{ inputs.dart_tests }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Install mise
+        uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2.4.4
+        with:
+          install: false
+          cache: true
+
+      - name: Install toolchains (Flutter 3.47.2, Java 21, OpenAPI generator)
+        run: |
+          mise install node java "npm:@openapitools/openapi-generator-cli"
+          cd mobile && mise install
+          mise exec -- flutter --version
+          node --version
+          swiftc --version
+
+      - name: The OpenAPI generator's jar from the cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/immuch360-openapi-generator
+          key: openapi-generator-jar-${{ hashFiles('open-api/openapitools.json') }}
+
+      - name: The OpenAPI generator's jar where the generator looks for it
+        run: |
+          python3 .github/desktop/openapi_generator_jar.py --cache ~/.cache/immuch360-openapi-generator \
+            --cli "$(mise where npm:@openapitools/openapi-generator-cli)"
+
+      - name: Flutter dependencies and code generation
+        run: |
+          mise //mobile:install:ci
+          mise //mobile:codegen
+
+      - name: The tests at each commit
+        run: |
+          last=
+          status=0
+          for commit in $COMMITS; do
+            git checkout --quiet --detach "$commit"
+            echo "::group::$(git log -1 --format='%h %s' | cut -c1-150)"
+            status=0
+            if ls mobile/test/light_page_js/*.test.mjs > /dev/null 2>&1; then
+              node --test mobile/test/light_page_js/*.test.mjs || status=1
+            fi
+            # One binary a commit, so that a commit whose Swift does not compile never runs the one before
+            swift_tests="$RUNNER_TEMP/light-tests-$commit"
+            swiftc -swift-version 5 -O -o "$swift_tests" mobile/ios/Runner/Core/LightPageRules.swift \
+              mobile/ios/SwiftTests/light/main.swift || status=1
+            if [ -x "$swift_tests" ]; then
+              "$swift_tests" mobile/ios/Runner/Core/LightPageViewController.swift \
+                mobile/ios/Runner/Core/LightPageApiImpl.swift || status=1
+            fi
+            if [ -n "$DART_TESTS" ]; then
+              (cd mobile && mise exec -- flutter test $DART_TESTS) || status=1
+            fi
+            echo "::endgroup::"
+            echo "RESULT $(git log -1 --format=%h): $([ $status = 0 ] && echo passed || echo FAILED)"
+            last=$commit
+          done
+          if [ -n "$last" ]; then
+            changed=$(git diff --name-only 89b96533298b6e7028dd7f486ebda54ad65917ba "$last" -- 'mobile/*.dart' \
+              | sed 's|^mobile/||')
+            echo "Dart files changed since the integration's head: $changed"
+            if [ -n "$changed" ]; then
+              (cd mobile && mise exec -- dart format --page-width 120 --output=none --set-exit-if-changed $changed) \
+                && echo "FORMAT clean" || { echo "FORMAT changed"; status=1; }
+            fi
+            (cd mobile && mise exec -- flutter analyze) && echo "ANALYZE clean" || { echo "ANALYZE issues"; status=1; }
+          fi
+          exit $status
