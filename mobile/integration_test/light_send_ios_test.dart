@@ -14,7 +14,7 @@
 //   receive_states outside the app;
 // - "missing": a build whose vorqalux_rx.framework the driver took out: the library is notLoaded, and the light page
 //   still opens and takes its file (sending needs no library);
-// - "floor": the light page alone on each iOS runtime of the image: whether its WebKit runs the page (the CSP's
+// - "floor": the light page alone on the iOS runtime a floor job downloaded: whether its WebKit runs the page (the CSP's
 //   'wasm-unsafe-eval', the module Worker), for the oldest iOS that shows it (lightSendMinIos).
 //
 // Lines for the driver begin with LIGHT_SIM; nothing here clicks in the page.

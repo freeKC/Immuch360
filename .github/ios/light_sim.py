@@ -12,10 +12,12 @@ outside the app what a user does, so that nothing in the app or the page clicks 
       second: each 50 ms state is in one at least) and VORQALUX's receive_states, built at the pin, rebuilds the file,
       whose SHA-256 must be the one the app printed; part "missing": the app built for the simulator, its
       vorqalux_rx.framework moved out of it, signed again, launched: notLoaded, and the page still takes its file.
-  light_sim.py floor --out DIR [--only VERSION]
-      Part "floor" on every iOS runtime of the image (or on the one of VERSION, a runtime the job downloaded), oldest
-      first, an iPhone each: whether the page runs there (the element takes the file and plans its frame) or not. The
-      lowest one where it runs is the WebKit floor of the notes (lightSendMinIos).
+  light_sim.py floor --out DIR --only VERSION
+      Part "floor" on the iOS runtime of VERSION (16.4: the runtime the job downloaded), on an iPhone: whether the page
+      runs there (the element takes the file and plans its frame) or not, within FLOOR_BOOT_SECONDS for the boot and
+      FLOOR_TEST_SECONDS for the build and the page, so that it reports before its step's limit. The lowest version
+      where it runs is the WebKit floor of the notes (lightSendMinIos). One runtime a job: a run over every runtime of
+      the Xcode 27 image never ended, twice (runs 50687470880 and 50701469717).
 
 Each step prints what it saw; every log, the screenshots and a few frames are kept under DIR for the artifact.
 """
@@ -36,6 +38,11 @@ import time
 MOBILE = pathlib.Path(__file__).resolve().parents[2] / 'mobile'
 TEST = 'integration_test/light_send_ios_test.dart'
 DEFINES = ['--dart-define=IMMUCH360_LIGHT_LINK=true']
+
+# The floor's runtime within the 60 minutes of its step (immuch360-ios-light-sim.yml): the first boot of a runtime the
+# job downloaded took 5 min 15 s (iOS 16.4), the build and the page 17 min (run 50701469717)
+FLOOR_BOOT_SECONDS = 600
+FLOOR_TEST_SECONDS = 2400
 
 
 def say(line: str) -> None:
@@ -77,7 +84,7 @@ def device_type(runtime: tuple, family: str) -> str:
 
 
 class Simulator:
-    def __init__(self, name: str, kind: str, runtime: str, out: pathlib.Path):
+    def __init__(self, name: str, kind: str, runtime: str, out: pathlib.Path, boot_seconds: int = 900):
         self.out = out
         created = run(['xcrun', 'simctl', 'create', name, kind, runtime])
         if created.returncode != 0:
@@ -85,7 +92,11 @@ class Simulator:
         self.udid = created.stdout.strip()
         say(f'simulator {name}: {kind} on {runtime}, {self.udid}')
         run(['xcrun', 'simctl', 'boot', self.udid])
-        booted = run(['xcrun', 'simctl', 'bootstatus', self.udid, '-b'], timeout=900)
+        try:
+            booted = run(['xcrun', 'simctl', 'bootstatus', self.udid, '-b'], timeout=boot_seconds)
+        except subprocess.TimeoutExpired:
+            self.shutdown()
+            raise SystemExit(f'the simulator did not boot in {boot_seconds} s')
         if booted.returncode != 0:
             raise SystemExit(f'the simulator did not boot: {booted.stderr}')
 
@@ -450,21 +461,24 @@ def command_floor(args) -> int:
     for runtime in ios_runtimes():
         if not any(kind.get('productFamily') == 'iPhone' for kind in runtime[3]):
             continue
-        if args.only and '.'.join(str(part) for part in runtime[0][:len(args.only.split('.'))]) != args.only:
+        if '.'.join(str(part) for part in runtime[0][:len(args.only.split('.'))]) != args.only:
             continue
         # The identifier's tail: two runtimes of one version (a runtime of one device) keep their own logs
         name = runtime[1].rsplit('.', 1)[-1]
-        simulator = Simulator(f'vq5-floor-{name}', device_type(runtime, 'iPhone'), runtime[1], out)
+        simulator = Simulator(f'vq5-floor-{name}', device_type(runtime, 'iPhone'), runtime[1], out,
+                              boot_seconds=FLOOR_BOOT_SECONDS)
         simulator.privacy(debug_bundle())
         try:
             test = FlutterTest(simulator.udid, 'floor', out / f'floor-{name}.log', [])
-            code = test.finish(3600)
+            code = test.finish(FLOOR_TEST_SECONDS)
             simulator.screenshot(out / f'floor-{name}.png')
         finally:
             simulator.shutdown()
         runs = code == 0 and bool(test.found(r'LIGHT_SIM READY'))
         results.append((runtime[0], runs))
         say(f'{runtime[2]}: the page {"runs" if runs else "does NOT run"} (exit {code})')
+    if not results:
+        say(f'no iOS {args.only} runtime with an iPhone on this image')
     working = [version for version, runs in results if runs]
     say('WebKit floor: ' + ('.'.join(str(part) for part in working[0]) if working else 'none of the runtimes'))
     return 0 if working else 1
@@ -480,7 +494,7 @@ def main(argv=None) -> int:
     run_parser.add_argument('--receive-states', required=True)
     floor_parser = sub.add_parser('floor')
     floor_parser.add_argument('--out', required=True)
-    floor_parser.add_argument('--only', help='one iOS version (16.4): the runtime a job downloaded')
+    floor_parser.add_argument('--only', required=True, help='one iOS version (16.4): the runtime the job downloaded')
     args = parser.parse_args(argv)
     return command_run(args) if args.command == 'run' else command_floor(args)
 

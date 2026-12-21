@@ -9,10 +9,11 @@ name: Immuch360 iOS Send by light in the simulator
 # file, "Choose another file" is tapped by idb and answered by the host's page script, Start is tapped by idb (the
 # element starts only on a trusted tap), the screen is recorded until the automatic stop, and VORQALUX's
 # receive_states rebuilds the file from the recording with the SHA-256 the app sent; a build whose vorqalux_rx.framework
-# is taken out starts, says notLoaded, and still shows the page. A third job runs the page on every iOS runtime of the
-# image, and two more on older runtimes that Xcode 26 downloads on the image of the 360° player's simulator workflow
-# (macos-15): the oldest where it runs is the WebKit floor (lightSendMinIos). The runtimes 18.5 to 26.2 of that image
-# ran the page in run 50676218457. Runs on the push of the branches of the light
+# is taken out starts, says notLoaded, and still shows the page. Two more jobs run the page on older runtimes that
+# Xcode 26 downloads on the image of the 360° player's simulator workflow (macos-15), one runtime each: the oldest where
+# it runs is the WebKit floor (lightSendMinIos). The runtimes 18.5 to 26.2 of that image ran the page in run
+# 50676218457. A job over every runtime of the xcode-27 image never ended, twice (runs 50687470880 and 50701469717), and
+# added nothing to the iPhone and iPad jobs: there is none. Runs on the push of the branches of the light
 # transfer's iOS lots and of a release branch (a workflow that is not on the default branch cannot be dispatched), and
 # by hand. It builds code that may come from branches, so it reads the repository only, keeps no token in the checkout
 # and uses no secret, under the rules of .github/desktop/check_workflow.py (check_workflow.py --workflow
@@ -58,7 +59,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        job: ['iPhone', 'iPad', 'floor']
+        job: ['iPhone', 'iPad']
     env:
       XCODE_VERSION: '27.2'
     steps:
@@ -127,7 +128,6 @@ jobs:
       # VORQALUX's examples at the pin, for this Mac: send_states writes the states of a 20 KiB file, receive_states
       # reads the recording back; built outside the submodule, whose files stay as the pin has them
       - name: VORQALUX's send_states and receive_states, and the states of a 20 KiB file
-        if: ${{ matrix.job != 'floor' }}
         working-directory: mobile
         run: |
           channel=$(sed -n 's/^channel = "\([^"]*\)".*/\1/p' ../native/crates/native_core_ffi/rust-toolchain.toml)
@@ -146,7 +146,6 @@ jobs:
       # idb 1.8.0 from its release (Homebrew refuses the formula of a tap it does not trust): the companion's archive,
       # checked by its SHA-256, and the client's wheel of the same release
       - name: ffmpeg and idb (idb_companion and fb-idb of idb's release 1.8.0)
-        if: ${{ matrix.job != 'floor' }}
         run: |
           brew install ffmpeg > /dev/null && ffmpeg -version | head -1
           release=https://github.com/meta/idb/releases/download/v1.8.0
@@ -163,18 +162,12 @@ jobs:
           "$RUNNER_TEMP/idb/bin/idb" --help > /dev/null
 
       - name: Send by light in the simulator (${{ matrix.job }})
-        if: ${{ matrix.job != 'floor' }}
         timeout-minutes: 100
         run: |
           python3 -m http.server 8971 --bind 127.0.0.1 --directory "$CASES" > "$RUNNER_TEMP/http.log" 2>&1 &
           # The driver with idb's Python, which has pillow for the screenshots
           "$RUNNER_TEMP/idb/bin/python" .github/ios/light_sim.py run --family "${{ matrix.job }}" --out "$RUNNER_TEMP/out" \
             --states http://127.0.0.1:8971 --receive-states "$RECEIVE_STATES"
-
-      - name: The WebKit floor of the light page (every iOS runtime of the image)
-        if: ${{ matrix.job == 'floor' }}
-        timeout-minutes: 100
-        run: python3 .github/ios/light_sim.py floor --out "$RUNNER_TEMP/out"
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
@@ -187,9 +180,9 @@ jobs:
             ${{ runner.temp }}/out/*-sample
           retention-days: 7
 
-  # The floor again on the image of the 360° player's simulator workflow, whose Xcode 26 has older iOS runtimes than
-  # Xcode 27's image (27.0 to 27.2 only): the page's WebKit on iOS 18 and 26 of the image, and on one older runtime
-  # each job downloads from Apple (two of them filled the runner's disk on 21 December 2026)
+  # The floor, on the image of the 360° player's simulator workflow, whose Xcode 26 downloads older iOS runtimes than
+  # Xcode 27's image has (27.0 to 27.2 only): the page's WebKit on one older runtime each job downloads from Apple (two
+  # of them filled the runner's disk on 21 December 2026), the only runtime the job runs (light_sim.py floor --only)
   floor-older:
     name: Send by light in the iOS simulator (floor, Xcode 26 image, iOS ${{ matrix.older }})
     runs-on: macos-15
