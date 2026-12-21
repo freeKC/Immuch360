@@ -10,7 +10,10 @@ outside the app what a user does, so that nothing in the app or the page clicks 
       screen is recorded (simctl io recordVideo) and idb taps Start (a trusted tap, the only start the element takes);
       the page stays until the automatic stop or the hold; the recording becomes 8 bit luma PGM frames (ffmpeg, 30 a
       second: each 50 ms state is in one at least) and VORQALUX's receive_states, built at the pin, rebuilds the file,
-      whose SHA-256 must be the one the app printed; part "missing": the app built for the simulator, its
+      whose SHA-256 must be the one the app printed; part "close": a page that fails while UIKit presents it closes at
+      once and the next page opens, idb swipes a ready page down (closed as "user"), then taps Start and presses Home
+      during the sending (closed as "background"), and once the app is back no element of the page shows; part
+      "missing": the app built for the simulator, its
       vorqalux_rx.framework moved out of it, signed again, launched: notLoaded, and the page still takes its file.
   light_sim.py floor --out DIR --only VERSION
       Part "floor" on the iOS runtime of VERSION (16.4: the runtime the job downloaded), on an iPhone: whether the page
@@ -139,9 +142,10 @@ class FlutterTest:
             if 'LIGHT_SIM' in line:
                 say('  ' + line.rstrip('\n')[line.index('LIGHT_SIM'):])
 
-    def wait_for(self, text: str, seconds: float) -> str | None:
+    def wait_for(self, text: str, seconds: float, after: int = 0) -> str | None:
+        """The first line with [text] from line [after] on, within [seconds]"""
         end = time.time() + seconds
-        seen = 0
+        seen = after
         while time.time() < end:
             while seen < len(self.lines):
                 line = self.lines[seen]
@@ -229,7 +233,7 @@ def find_on_screen(simulator: 'Simulator', which: str, scale: float, out: pathli
     say(f'{which}: Start box {start} in a {width}x{height} screenshot')
     if start is None:
         return None
-    if which == 'start':
+    if which.endswith('start'):
         return (start[0] + start[2]) / 2 / scale, (start[1] + start[3]) / 2 / scale
     left, top, right, bottom = start
     for band in ((top - 12, bottom + 12, right + 4, width), (bottom + 4, min(height, bottom + 400), 0, width)):
@@ -240,6 +244,21 @@ def find_on_screen(simulator: 'Simulator', which: str, scale: float, out: pathli
             say(f'{which}: text box {box}')
             return (box[0] + box[2]) / 2 / scale, (box[1] + box[3]) / 2 / scale
     return None
+
+
+def start_on_screen(simulator: 'Simulator', name: str, out: pathlib.Path) -> bool:
+    """Whether the element's Start (its blue, #2f55d4) shows in a screenshot"""
+    from PIL import Image  # pillow, installed by the workflow
+
+    shot = out / f'{name}.png'
+    if not simulator.screenshot(shot):
+        return False
+    image = Image.open(shot).convert('RGB')
+    width, height = image.size
+    data = image.load()
+    blue = [(x, y) for y in range(0, height, 2) for x in range(0, width, 2)
+            if all(abs(a - b) <= 14 for a, b in zip(data[x, y], (47, 85, 212)))]
+    return _box(blue) is not None
 
 
 def find_button(simulator: 'Simulator', labels: tuple, which: str, scale: float, out: pathlib.Path) -> tuple | None:
@@ -363,6 +382,93 @@ def part_page(simulator: Simulator, out: pathlib.Path, receive_states: str) -> l
     return problems
 
 
+def screen_points(test: FlutterTest) -> tuple:
+    """The screen of the simulator in points, from the app's SCREEN line"""
+    screens = test.found(r'LIGHT_SIM SCREEN (\{.*\})')
+    reading = json.loads(screens[0].group(1)) if screens else {}
+    native = float(reading.get('nativeScale') or reading.get('scale') or 3.0)
+    return float(reading.get('nativeWidth', 1170)) / native, float(reading.get('nativeHeight', 2532)) / native
+
+
+def part_close(simulator: Simulator, out: pathlib.Path) -> list:
+    problems = []
+    test = FlutterTest(simulator.udid, 'close', out / 'close.log', [])
+    # A page that failed while UIKit still presented it: told at once, gone, and the next page opens
+    if not test.wait_for('LIGHT_SIM EARLY GONE', 1500):
+        early = test.found(r'LIGHT_SIM EARLY (\S+)')
+        test.finish(60)
+        return [f'the page that failed as it came: {early[0].group(1) if early else "no closing"}, no next page']
+    say('a page that failed as it came: closed at once, the next one opened')
+    simulator.screenshot(out / 'close-early-next.png')
+    # A swipe down on the ready page: closed as the user's
+    if not test.wait_for('LIGHT_SIM SWIPE NOW', 300):
+        test.finish(60)
+        return problems + ['no page to swipe']
+    time.sleep(2)
+    width, height = screen_points(test)
+    since = len(test.lines)
+    closed = None
+    for duration in ('0.2', '0.1'):
+        swiped = idb(simulator.udid, 'ui', 'swipe', f'{width / 2:.0f}', f'{height * 0.25:.0f}', f'{width / 2:.0f}',
+                     f'{height * 0.75:.0f}', '--duration', duration)
+        say(f'swipe down in {duration} s: {swiped.returncode} {swiped.stderr.strip()[:200]}')
+        closed = test.wait_for('The light page closed: user', 30, after=since)
+        if closed:
+            break
+    if closed and test.wait_for('LIGHT_SIM SWIPE OK', 60, after=since):
+        say('the swipe down closed the page as the user\'s')
+    else:
+        problems.append('the swipe down did not close the page')
+    # Home during a sending: closed as "background", nothing of the page on the return
+    if not test.wait_for('LIGHT_SIM HOME START', 300, after=since):
+        test.finish(60)
+        return problems + ['no page for the Home button']
+    time.sleep(2)
+    scale = float(json.loads(test.found(r'LIGHT_SIM SCREEN (\{.*\})')[-1].group(1)).get('scale', 3.0))
+    start = find_button(simulator, ('Start',), 'close-start', scale, out)
+    if start is None:
+        test.finish(60)
+        return problems + ['idb found no Start for the Home button']
+    since = len(test.lines)
+    tap(simulator.udid, start)
+    if not test.wait_for('LIGHT_SIM SENDING', 60, after=since):
+        tap(simulator.udid, start)
+        if not test.wait_for('LIGHT_SIM SENDING', 60, after=since):
+            test.finish(60)
+            return problems + ['the element did not start before the Home button']
+    time.sleep(3)
+    since = len(test.lines)
+    home = idb(simulator.udid, 'ui', 'button', 'HOME')
+    say(f'Home button: {home.returncode} {home.stderr.strip()[:200]}')
+    if home.returncode != 0:
+        other = run(['xcrun', 'simctl', 'launch', simulator.udid, 'com.apple.mobilesafari'])
+        say(f'Safari opened over the app instead: {other.returncode} {other.stderr.strip()[:200]}')
+    time.sleep(6)
+    simulator.screenshot(out / 'close-home.png')
+    back = idb(simulator.udid, 'launch', '--foreground-if-running', debug_bundle())
+    say(f'the app back on the screen: {back.returncode} {back.stderr.strip()[:200]}')
+    if back.returncode != 0:
+        back = run(['xcrun', 'simctl', 'launch', simulator.udid, debug_bundle()])
+        say(f'the app back by simctl: {back.returncode} {back.stdout.strip()} {back.stderr.strip()[:200]}')
+    background = test.wait_for('The light page closed: background', 90, after=since)
+    say(f'closing told: {background[background.index("The light"):] if background else "none"}')
+    if not background:
+        problems.append('leaving the screen did not close the page as "background"')
+    if test.wait_for('LIGHT_SIM RETURNED', 120, after=since):
+        time.sleep(2)
+        if start_on_screen(simulator, 'close-returned', out):
+            problems.append('the page shows again after the return')
+        else:
+            say('on the return: no element of the page on the screen')
+    else:
+        problems.append('the app did not come back')
+    code = test.finish(300)
+    say(f'close part: exit {code}')
+    if code != 0:
+        problems.append(f'the close part failed (exit {code})')
+    return problems
+
+
 def part_missing(simulator: Simulator, out: pathlib.Path) -> list:
     build = run(['mise', 'exec', '--', 'flutter', 'build', 'ios', '--simulator', '--debug', '-t', TEST, *DEFINES,
                  '--dart-define=IMMUCH360_LIGHT_SIM_PART=missing'], cwd=MOBILE, timeout=3600)
@@ -444,6 +550,7 @@ def command_run(args) -> int:
         if code != 0:
             problems.append(f'the library part failed (exit {code})')
         problems += part_page(simulator, out, args.receive_states)
+        problems += part_close(simulator, out)
         problems += part_missing(simulator, out)
     finally:
         simulator.screenshot(out / 'last.png')
