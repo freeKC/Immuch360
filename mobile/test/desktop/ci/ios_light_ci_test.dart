@@ -296,7 +296,7 @@ void main() {
     // runtime a job, on the Xcode 26 image.
     test('the simulator workflow: iPhone and iPad on the Xcode of the check, the floor one runtime a job', () {
       final sim = workflow('immuch360-ios-light-sim.yml');
-      expect(sim, contains("        job: ['iPhone', 'iPad']\n"));
+      expect(sim, contains("        job: ['iPhone', 'iPad']"));
       expect(sim, isNot(contains("'floor']")));
       expect(sim, isNot(contains("matrix.job == 'floor'")));
       expect(sim, isNot(contains("matrix.job != 'floor'")));
