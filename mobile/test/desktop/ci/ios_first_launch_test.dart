@@ -55,16 +55,17 @@ List<Map<String, Object?>> _runtimes() {
 }
 
 /// A hierarchy of Maestro: a root of [width] x [height] points holding [children] (bounds and text)
-Map<String, Object?> _tree(int width, int height, List<(String, String)> children, {String root = 'Immuch360-Debug'}) => {
-  'attributes': {'accessibilityText': root, 'bounds': '[0,0][$width,$height]'},
-  'children': [
-    for (final (bounds, text) in children)
-      {
-        'attributes': {'accessibilityText': text, 'bounds': bounds},
-        'children': <Object>[],
-      },
-  ],
-};
+Map<String, Object?> _tree(int width, int height, List<(String, String)> children, {String root = 'Immuch360-Debug'}) =>
+    {
+      'attributes': {'accessibilityText': root, 'bounds': '[0,0][$width,$height]'},
+      'children': [
+        for (final (bounds, text) in children)
+          {
+            'attributes': {'accessibilityText': text, 'bounds': bounds},
+            'children': <Object>[],
+          },
+      ],
+    };
 
 /// The status bar of the iPad in the probe's hierarchies
 const _status = [
@@ -127,7 +128,9 @@ void main() {
 
   group('first_launch.py pick', () {
     Map<String, Object?> pick(List<Map<String, Object?>> runtimes) {
-      final root = tree({'runtimes.json': jsonEncode({'runtimes': runtimes})});
+      final root = tree({
+        'runtimes.json': jsonEncode({'runtimes': runtimes}),
+      });
       final run = runCiScript(_script, ['pick', '--runtimes', p.join(root.path, 'runtimes.json')]);
       expect(run.exitCode, 0, reason: '$run');
       return jsonDecode(run.output) as Map<String, Object?>;
@@ -211,7 +214,11 @@ void main() {
       expect(byColour.exitCode, 0, reason: '$byColour');
       expect(byColour.output.trim(), '304,704');
 
-      final nothing = runCiScript(_script, ['tile', '--hierarchy', write(root, 'empty.json', _tree(402, 874, _status))]);
+      final nothing = runCiScript(_script, [
+        'tile',
+        '--hierarchy',
+        write(root, 'empty.json', _tree(402, 874, _status)),
+      ]);
       expect(nothing.exitCode, 1, reason: '$nothing');
     });
 
@@ -234,7 +241,9 @@ void main() {
   group('first_launch.py reports and verdict', () {
     final appCrash = _ips(
       {'app_name': 'Immuch360-Debug', 'name': 'Runner', 'bundleID': _bundle, 'bug_type': '309'},
-      {'exception': {'type': 'EXC_BAD_ACCESS'}},
+      {
+        'exception': {'type': 'EXC_BAD_ACCESS'},
+      },
     );
     final jetsam = _ips(
       {'bug_type': '298', 'name': 'JetsamEvent'},
@@ -375,7 +384,9 @@ void main() {
       expect(text, contains('-archivePath build/ios/xcarchive/'));
       expect(
         text,
-        contains('keep_ios_symbols.py keep --archives mobile/build/ios/xcarchive \\\n            --out mobile/build/ios/symbols'),
+        contains(
+          'keep_ios_symbols.py keep --archives mobile/build/ios/xcarchive \\\n            --out mobile/build/ios/symbols',
+        ),
       );
       final run = runCiScript('check_workflow.py', ['--workflow', workflow.path]);
       expect(run.exitCode, 0, reason: '$run');

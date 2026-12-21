@@ -20,7 +20,11 @@ const _macroUuid = 'AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE';
 const _otherUuid = '9EF20645-3ED7-3D8C-9657-95F73452CF2D';
 
 /// The libraries the app's executable links in the fixtures
-const _dylibs = ['@rpath/Flutter.framework/Flutter', '/usr/lib/libSystem.B.dylib', '/System/Library/Frameworks/UIKit.framework/UIKit'];
+const _dylibs = [
+  '@rpath/Flutter.framework/Flutter',
+  '/usr/lib/libSystem.B.dylib',
+  '/System/Library/Frameworks/UIKit.framework/UIKit',
+];
 
 /// A 64 bit arm64 Mach-O file with the load commands keep_ios_symbols.py reads: its UUID, its linked libraries and
 /// rpaths, LC_BUILD_VERSION (iOS 15.0, SDK 27.2), LC_MAIN, and LC_CODE_SIGNATURE when [signed]. [filetype] 2 is an
@@ -38,10 +42,22 @@ Uint8List fakeMachO(
   List<int> padded(List<int> bytes) => [...bytes, ...List.filled((8 - bytes.length % 8) % 8, 0)];
 
   final raw = uuid.replaceAll('-', '');
-  commands.add([...u32(0x1B), ...u32(24), for (var i = 0; i < 32; i += 2) int.parse(raw.substring(i, i + 2), radix: 16)]);
+  commands.add([
+    ...u32(0x1B),
+    ...u32(24),
+    for (var i = 0; i < 32; i += 2) int.parse(raw.substring(i, i + 2), radix: 16),
+  ]);
   for (final name in dylibs) {
     final text = padded([...utf8.encode(name), 0]);
-    commands.add([...u32(0xC), ...u32(24 + text.length), ...u32(24), ...u32(2), ...u32(0x10000), ...u32(0x10000), ...text]);
+    commands.add([
+      ...u32(0xC),
+      ...u32(24 + text.length),
+      ...u32(24),
+      ...u32(2),
+      ...u32(0x10000),
+      ...u32(0x10000),
+      ...text,
+    ]);
   }
   for (final path in rpaths) {
     final text = padded([...utf8.encode(path), 0, 0, 0, 0]);
@@ -105,7 +121,11 @@ void _app(Directory root, String prefix, {String appUuid = _appUuid, bool signed
   _write(root, '$prefix/Immuch360', fakeMachO(appUuid, dylibs: _dylibs, signed: signed));
   _write(root, '$prefix/Frameworks/App.framework/Info.plist', utf8.encode(_plist({'CFBundleExecutable': 'App'})));
   _write(root, '$prefix/Frameworks/App.framework/App', fakeMachO(_dartUuid, filetype: 6, signed: signed));
-  _write(root, '$prefix/Frameworks/Flutter.framework/Info.plist', utf8.encode(_plist({'CFBundleExecutable': 'Flutter'})));
+  _write(
+    root,
+    '$prefix/Frameworks/Flutter.framework/Info.plist',
+    utf8.encode(_plist({'CFBundleExecutable': 'Flutter'})),
+  );
   _write(root, '$prefix/Frameworks/Flutter.framework/Flutter', fakeMachO(_flutterUuid, filetype: 6, signed: signed));
   _write(
     root,
@@ -182,7 +202,10 @@ void main() {
       final root = archive();
       final run = keep(root);
       expect(run.exitCode, 0, reason: '$run');
-      expect(run.output, contains('archive: Runner_1bpg4a5r.xcarchive, Applications/Immuch360.app, version 3.4.10 build 49'));
+      expect(
+        run.output,
+        contains('archive: Runner_1bpg4a5r.xcarchive, Applications/Immuch360.app, version 3.4.10 build 49'),
+      );
       expect(run.output, contains('Immuch360: UUID $_appUuid, Immuch360.app.dSYM'));
       expect(run.output, contains('Frameworks/App.framework/App: UUID $_dartUuid, App.framework.dSYM'));
       expect(run.output, contains('Frameworks/Flutter.framework/Flutter: UUID $_flutterUuid, no dSYM in the archive'));
@@ -209,7 +232,8 @@ void main() {
       expect(listing.stdout, contains('dSYMs/StructuredQueriesMacros.dSYM/Contents/Info.plist'));
 
       final manifest =
-          jsonDecode(File(p.join(symbols, 'Immuch360-3.4.10-49-symbols.json')).readAsStringSync()) as Map<String, Object?>;
+          jsonDecode(File(p.join(symbols, 'Immuch360-3.4.10-49-symbols.json')).readAsStringSync())
+              as Map<String, Object?>;
       expect(manifest['version'], '3.4.10');
       expect(manifest['build'], '49');
       expect(manifest['commit'], '88d1398fed');
@@ -234,7 +258,9 @@ void main() {
       expect(run.exitCode, 1, reason: '$run');
       expect(
         run.output,
-        contains('Immuch360.app.dSYM has UUID $_otherUuid, the binary Immuch360 has $_appUuid: not the symbols of this build'),
+        contains(
+          'Immuch360.app.dSYM has UUID $_otherUuid, the binary Immuch360 has $_appUuid: not the symbols of this build',
+        ),
       );
     });
 
@@ -342,7 +368,12 @@ void main() {
           python3 .github/desktop/keep_ios_symbols.py keep --archives mobile/build/ios/xcarchive \\
             --out mobile/build/ios/symbols --commit "\$CM_COMMIT"
 ''';
-    String codemagic({String keep = keepStep, bool keepFirst = false, String artifact = '      - mobile/build/ios/symbols/*\n', String build = ''}) {
+    String codemagic({
+      String keep = keepStep,
+      bool keepFirst = false,
+      String artifact = '      - mobile/build/ios/symbols/*\n',
+      String build = '',
+    }) {
       const archiveStep = '''
       - name: Signed archive and IPA
         script: |
@@ -393,7 +424,10 @@ $artifact    publishing:
 
       final lost = check(codemagic(artifact: ''));
       expect(lost.exitCode, 1, reason: '$lost');
-      expect(lost.output, contains('no artifact pattern of ios-testflight takes the files of mobile/build/ios/symbols'));
+      expect(
+        lost.output,
+        contains('no artifact pattern of ios-testflight takes the files of mobile/build/ios/symbols'),
+      );
     });
 
     test('fails when the build itself would change: --split-debug-info or --obfuscate', () {
