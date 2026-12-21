@@ -372,7 +372,8 @@ jobs:
             echo "Dart files changed since the integration's head: $changed"
             if [ -n "$changed" ]; then
               (cd mobile && mise exec -- dart format --page-width 120 --output=none --set-exit-if-changed $changed) \
-                && echo "FORMAT clean" || { echo "FORMAT changed"; status=1; }
+                && echo "FORMAT clean" || { echo "FORMAT changed"; status=1; \
+                (cd mobile && mise exec -- dart format --page-width 120 $changed && git diff); }
             fi
             (cd mobile && mise exec -- flutter analyze) && echo "ANALYZE clean" || { echo "ANALYZE issues"; status=1; }
           fi
