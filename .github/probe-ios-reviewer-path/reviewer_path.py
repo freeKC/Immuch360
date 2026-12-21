@@ -18,6 +18,7 @@ usage: reviewer_path.py --app APP --flows FLOWS_DIR --media MEDIA_DIR --out OUT
 
 import argparse
 import json
+import os
 import pathlib
 import shutil
 import signal
@@ -29,7 +30,10 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / 'probe-ios-
 import first_launch as fl  # noqa: E402
 
 PLAIN = ('iPhone 17 Pro', 'iPad Pro 13-inch (M5)')
-TILES = {'iPhone': ('12%,63%', '40%,63%'), 'iPad': ('12%,47%', '30%,47%')}
+TILES = {'iPhone': ('12%,34%', '37%,34%'), 'iPad': ('6%,30%', '18%,30%')}
+# Where the "Use without a server" card is when Maestro cannot read the welcome page (seen on the iPad)
+CARD = {'iPhone': '50%,44%', 'iPad': '69%,39%'}
+FLOWS = tuple(os.environ.get('PROBE_FLOWS', 'c-welcome a-local b-demo').split())
 
 
 def make_media(folder: pathlib.Path) -> list:
@@ -113,13 +117,13 @@ def device(kind_family: str, runtime: dict, app: pathlib.Path, flows: pathlib.Pa
                                   stdout=handle, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
         time.sleep(3)
         tile1, tile2 = TILES[kind_family]
-        for name in ('c-welcome', 'a-local', 'b-demo'):
+        for name in FLOWS:
             fl.run(['xcrun', 'simctl', 'terminate', sim.udid, bundle], timeout=60)
             fl.run(['xcrun', 'simctl', 'uninstall', sim.udid, bundle], timeout=300)
             installed = fl.run(['xcrun', 'simctl', 'install', sim.udid, str(app)], timeout=600)
             fl.say(f'  {name}: fresh install {installed.returncode} {installed.stderr.strip()[:200]}')
             before = {p.name for p in fl.diagnostic_reports(since)}
-            item = run_flow(sim.udid, flows / f'{name}.yaml', out, {'TILE1': tile1, 'TILE2': tile2})
+            item = run_flow(sim.udid, flows / f'{name}.yaml', out, {'TILE1': tile1, 'TILE2': tile2, 'CARD': CARD[kind_family]})
             state = fl.alive(sim.udid, bundle, executable)
             item['alive_after'] = state['running']
             item['launchctl'] = state['launchctl']

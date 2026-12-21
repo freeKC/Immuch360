@@ -1,0 +1,124 @@
+# Probe: "Use without a server" on a fresh install, then the two newest photos of the library opened in the viewer
+# (the 48 MP photo, then the 8192 x 4096 360 photo: both are originals over 25 MP, the large image queue of 3.4.10),
+# the 360 button tried, a back and forth between the two, background and back, a cold relaunch, a photo opened again.
+appId: com.aprogsys.immuch360.dev.debug
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Allow"
+    timeout: 20000
+    optional: true
+- runFlow:
+    when:
+      visible: "Allow"
+    commands:
+      - tapOn:
+          text: "Allow"
+          retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: "never shown 0f3a"
+    timeout: 8000
+    optional: true
+- takeScreenshot: d01-welcome
+# The card by its text when Maestro reads the page, else by its place (the iPad page is not in Maestro's tree)
+- runFlow:
+    when:
+      visible: "(?s)Use without a server.*"
+    commands:
+      - tapOn:
+          text: "(?s)Use without a server.*"
+          retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: "(?s).*Library.*"
+    timeout: 20000
+    optional: true
+- runFlow:
+    when:
+      notVisible: "(?s).*(Library|Photos).*"
+    commands:
+      - tapOn:
+          point: "${CARD}"
+          retryTapIfNoChange: false
+- tapOn:
+    text: "(?s).*(Allow Full Access|Allow Access to All Photos).*"
+    optional: true
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: "never shown 0f3a"
+    timeout: 45000
+    optional: true
+- takeScreenshot: d02-timeline
+- tapOn:
+    point: "${TILE1}"
+- extendedWaitUntil:
+    visible: "never shown 0f3a"
+    timeout: 20000
+    optional: true
+- takeScreenshot: d03-photo-first
+- swipe:
+    start: "80%,50%"
+    end: "10%,50%"
+    duration: 400
+- extendedWaitUntil:
+    visible: "never shown 0f3a"
+    timeout: 20000
+    optional: true
+- takeScreenshot: d04-photo-next
+- tapOn:
+    text: "(?s).*360.*"
+    optional: true
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: "never shown 0f3a"
+    timeout: 10000
+    optional: true
+- takeScreenshot: d05-360
+- swipe:
+    start: "10%,50%"
+    end: "80%,50%"
+    duration: 400
+- extendedWaitUntil:
+    visible: "never shown 0f3a"
+    timeout: 15000
+    optional: true
+- takeScreenshot: d06-photo-back
+- swipe:
+    start: "50%,40%"
+    end: "50%,90%"
+    duration: 500
+- extendedWaitUntil:
+    visible: "never shown 0f3a"
+    timeout: 5000
+    optional: true
+- tapOn:
+    point: "${TILE2}"
+- extendedWaitUntil:
+    visible: "never shown 0f3a"
+    timeout: 20000
+    optional: true
+- takeScreenshot: d07-photo-second
+- pressKey: Home
+- extendedWaitUntil:
+    visible: "never shown 0f3a"
+    timeout: 15000
+    optional: true
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible: "never shown 0f3a"
+    timeout: 15000
+    optional: true
+- takeScreenshot: d08-resumed
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: "never shown 0f3a"
+    timeout: 30000
+    optional: true
+- tapOn:
+    point: "${TILE1}"
+- extendedWaitUntil:
+    visible: "never shown 0f3a"
+    timeout: 20000
+    optional: true
+- takeScreenshot: d09-second-launch-photo
