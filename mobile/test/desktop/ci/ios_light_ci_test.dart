@@ -337,18 +337,12 @@ void main() {
         input.split('\n').take(4).join('\n'),
         allOf(contains('type: boolean'), contains('default: false')),
       );
-      expect(
-        sim,
-        contains("        round: \${{ fromJSON(inputs.floor_164_six && '[1, 2, 3, 4, 5, 6]' || '[1]') }}"),
-      );
+      expect(sim, contains("        round: \${{ fromJSON(inputs.floor_164_six && '[1, 2, 3, 4, 5, 6]' || '[1]') }}"));
       // The iPhone and iPad jobs do not run with it
       final light = sim.substring(sim.indexOf('\n  light:\n'), sim.indexOf('\n  floor-older:\n'));
       expect(light, contains('!inputs.floor_164_six'));
       // Each round keeps its own logs, and a run of the six never cancels a whole run of the branch (nor the reverse)
-      expect(
-        sim,
-        contains('name: ios-light-sim-floor-xcode-26-ios-\${{ matrix.older }}-round-\${{ matrix.round }}'),
-      );
+      expect(sim, contains('name: ios-light-sim-floor-xcode-26-ios-\${{ matrix.older }}-round-\${{ matrix.round }}'));
       expect(
         sim,
         contains(
