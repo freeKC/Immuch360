@@ -300,20 +300,19 @@ void main() {
       expect(sim, isNot(contains("'floor']")));
       expect(sim, isNot(contains("matrix.job == 'floor'")));
       expect(sim, isNot(contains("matrix.job != 'floor'")));
-      final floors = RegExp(r'light_sim\.py floor\b.*').allMatches(sim).map((match) => match.group(0)!).toList();
+      final floors = RegExp(
+        r'python3 \.github/ios/light_sim\.py floor\b.*',
+      ).allMatches(sim).map((match) => match.group(0)!).toList();
       expect(floors, hasLength(1));
       expect(floors.single, contains('--only "\${{ matrix.older }}"'));
       expect(sim, contains("        older: ['16.4', '17.5']"));
       // The step of the floor gives the driver more time than the driver gives one runtime: it always reports
       final step = sim.substring(sim.indexOf('- name: The WebKit floor of the light page (iOS'));
       final minutes = int.parse(RegExp(r'timeout-minutes: (\d+)').firstMatch(step)!.group(1)!);
-      final limits = Process.runSync(python!.first, [
-        ...python!.skip(1),
-        '-c',
-        'import sys; sys.path.insert(0, sys.argv[1]); import light_sim; '
-            'print(light_sim.FLOOR_BOOT_SECONDS, light_sim.FLOOR_TEST_SECONDS)',
-        _ios,
-      ]);
+      const read =
+          'import sys; sys.path.insert(0, sys.argv[1]); import light_sim; '
+          'print(light_sim.FLOOR_BOOT_SECONDS, light_sim.FLOOR_TEST_SECONDS)';
+      final limits = Process.runSync(python!.first, [...python!.skip(1), '-c', read, _ios]);
       expect(limits.exitCode, 0, reason: '${limits.stderr}');
       final seconds = '${limits.stdout}'.trim().split(' ').map(int.parse).toList();
       // The first boot of a downloaded runtime took 5 min 15 s (iOS 16.4), the build and the page 17 min (run 50701469717)
