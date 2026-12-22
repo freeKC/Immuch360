@@ -2,9 +2,8 @@ name: Probe insv remote iOS (temporary)
 
 # Temporary probe of 22 Dec 2026, on its own branch only (probe-insv-remote-ios), deleted after use. A raw Insta360
 # .insv served over HTTP the way an Immich server serves an original, played in the iOS simulator by the app's own 360°
-# player and by the flat viewer's player, at the App Store's 3.4.9 (ae9b87a2aa) and at the head of immuch360
-# (59b2114f35): which files and links buffer and then fail. Synthetic files only, made on the runner (media.sh). No
-# secret, no token kept in the checkout, read only.
+# player and by the flat viewer's player, at the App Store's 3.4.9 (ae9b87a2aa): which files and links buffer and then
+# fail. Synthetic files only, made on a runner (media.sh). No secret, no token kept in the checkout, read only.
 
 on:
   push:
@@ -19,14 +18,44 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  media:
+    # Run 2b: the arm64 macOS jobs of run 2 were not acquired three times and the Intel image has no Homebrew bottle of
+    # ffmpeg, so the small synthetic files are made on Linux and handed to the Intel macOS job as an artifact
+    name: synthetic media (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/insv-e3
+
+      - name: ffmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg > /dev/null
+          ffmpeg -version | head -1
+
+      - name: Synthetic media
+        env:
+          MEDIA_SET: small
+        run: bash .github/insv-e3/media.sh "$RUNNER_TEMP/media"
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: probe-insv-media-small
+          path: |
+            ${{ runner.temp }}/media/small-start.insv
+            ${{ runner.temp }}/media/small-end.insv
+          retention-days: 1
+          compression-level: 0
+
   probe:
     name: insv over HTTP, ${{ matrix.leg }}
-    # Run 1 (51074861736) ran on macos-15 with Xcode 26.3, as immuch360-ios-sphere-sim.yml: the xcode-27 label of the
-    # iOS check left both jobs of run 51047009697 unacquired twice. Run 2 was not acquired on macos-15 twice (51090348349)
-    # and the Intel image has no Homebrew bottle of ffmpeg any more (51097601578): macos-15 once more, with only the
-    # media run 2 needs
-    runs-on: macos-15
-    timeout-minutes: 170
+    needs: media
+    # macos-15-intel: acquired at once in run 51097601578, where the harness built in 45 s
+    runs-on: macos-15-intel
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -35,8 +64,6 @@ jobs:
             sha: ae9b87a2aa22b254a8c6c21d5795eb9bea236326
     env:
       XCODE_VERSION: '26.3'
-      HOMEBREW_NO_AUTO_UPDATE: '1'
-      HOMEBREW_NO_INSTALL_CLEANUP: '1'
       LEG: ${{ matrix.leg }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -77,20 +104,20 @@ jobs:
           cp .github/insv-e3/Harness.swift .github/insv-e3/Stubs.swift leg/.github/ios-sphere-sim/
           bash leg/.github/ios-sphere-sim/build.sh "$RUNNER_TEMP/build" .github/insv-e3/x5.json
 
-      - name: ffmpeg
-        run: brew install ffmpeg > /dev/null && ffmpeg -version | head -1
-
-      - name: Synthetic media
-        env:
-          MEDIA_SET: small
-        run: bash .github/insv-e3/media.sh "$RUNNER_TEMP/media"
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: probe-insv-media-small
+          path: ${{ runner.temp }}/media
 
       - name: Cases in the simulator
         env:
-          # Run 2 (the App Store's 3.4.9 only): the network alone, see run.sh, and the slow end of file again (its rule
-          # missed the moov request in run 51074861736)
-          CASES: z-warm a-vc-small-start s1-vc-small-r40 s2-vc-small-r10 s2b-vc-small-r10 s3-vc-small-r5 s3b-vc-small-r5 s4-flat-small-r5 d1b-vc-heavy-r20 e1-vc-small-tail20 e2-vc-small-tail70
-        run: bash .github/insv-e3/run.sh "$RUNNER_TEMP/build/I28Harness.app" "$RUNNER_TEMP/media" "$RUNNER_TEMP/out"
+          # Run 2b (the App Store's 3.4.9 only): the network alone with a file the simulator decodes (the control a and
+          # 40 Mbit/s above its bit rate, 10 and 5 Mbit/s below it, each twice), the flat player on it at 5 Mbit/s, and
+          # the slow end of file with the rule that holds the moov request
+          CASES: z-warm a-vc-small-start s1-vc-small-r40 s2-vc-small-r10 s2b-vc-small-r10 s3-vc-small-r5 s3b-vc-small-r5 s4-flat-small-r5 e1-vc-small-tail20 e2-vc-small-tail70
+        run: |
+          ls -la "$RUNNER_TEMP/media"
+          bash .github/insv-e3/run.sh "$RUNNER_TEMP/build/I28Harness.app" "$RUNNER_TEMP/media" "$RUNNER_TEMP/out"
 
       - name: Summary
         if: always()
@@ -104,6 +131,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:
-          name: probe-insv-${{ matrix.leg }}
+          name: probe-insv-${{ matrix.leg }}-run2b
           path: ${{ runner.temp }}/out
           retention-days: 7

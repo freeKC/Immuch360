@@ -24,7 +24,7 @@ out="$1"
 here=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$out/tmp"
 tmp="$out/tmp"
-free_gb=$(df -g "$out" | awk 'NR==2 {print $4}')
+free_gb=$(( $(df -Pk "$out" | awk 'NR==2 {print $4}') / 1048576 ))
 echo "free space: ${free_gb} GB"
 if [ "$free_gb" -ge 30 ]; then big_bytes=4500000000; elif [ "$free_gb" -ge 18 ]; then big_bytes=3000000000; else big_bytes=1500000000; fi
 x265_common="keyint=30:min-keyint=30:scenecut=0:log-level=error"
