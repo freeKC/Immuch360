@@ -158,7 +158,8 @@ void main() {
   group('first_launch.py prepare and the phases', () {
     // Shell scripts stand for xcrun, plutil, sips and Maestro: each call is written to calls.txt. xcrun lists the
     // runtimes of runtimes.json, names a new simulator UDID-<name>, and shows the app running to launchctl.
-    const xcrun = '#!/bin/sh\n'
+    const xcrun =
+        '#!/bin/sh\n'
         'echo "\$@" >> "\$(dirname "\$0")/calls.txt"\n'
         'case "\$1 \$2" in\n'
         '  "simctl list") cat "\$(dirname "\$0")/runtimes.json" ;;\n'
@@ -167,7 +168,8 @@ void main() {
         'esac\n'
         'exit 0\n';
     const plutil = '#!/bin/sh\necho \'{"CFBundleIdentifier": "com.example.app", "CFBundleExecutable": "Runner"}\'\n';
-    const sips = '#!/bin/sh\n'
+    const sips =
+        '#!/bin/sh\n'
         'echo "sips \$@" >> "\$(dirname "\$0")/calls.txt"\n'
         'while [ \$# -gt 0 ]; do [ "\$1" = --out ] && : > "\$2"; shift; done\n'
         'echo "pixelWidth: 8064"\n';
@@ -242,8 +244,8 @@ void main() {
       expect(run.exitCode, 0, reason: '$run');
       final lines = calls(root);
       oneAtATime(lines);
-      final iphone = 'UDID-first-launch-iphone';
-      final ipad = 'UDID-first-launch-ipad';
+      const iphone = 'UDID-first-launch-iphone';
+      const ipad = 'UDID-first-launch-ipad';
       expect(lines, containsAllInOrder(['simctl boot $iphone', 'simctl shutdown $iphone', 'simctl boot $ipad']));
       expect(lines, contains(startsWith('simctl addmedia $ipad ')));
       final results = jsonDecode(File(p.join(out, 'results.json')).readAsStringSync()) as Map<String, Object?>;
