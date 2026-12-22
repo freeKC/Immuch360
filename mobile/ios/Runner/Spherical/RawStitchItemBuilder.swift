@@ -24,6 +24,9 @@ struct RawStitchItem {
   let frameDuration: CMTime
   /// [0] in use, then the smaller ones the GPU valve may take
   let renderSizes: [CGSize]
+  /// The bit rate of the lens tracks, the sum of their estimated data rates in bits per second, nil when the file does
+  /// not tell: what the link must carry for the video to play without waiting (lot IOS-INSV-STALL)
+  let mediaBitrate: Double?
 }
 
 /// The size of the stitched frames: a device tier from its GPU family and memory, and a pixel rate budget
@@ -77,6 +80,8 @@ enum RawStitchItemBuilder {
     let size: CGSize
     /// False for a track the file marks disabled (tkhd flags), as the second lens of an Osmo 360 .OSV
     let enabled: Bool
+    /// Bits per second, 0 when the file does not tell
+    let dataRate: Float
   }
 
   /// [mainAsset] is the URL the player was given (or its transcoded stream), [secondAsset] the second file of a pair.
@@ -177,8 +182,16 @@ enum RawStitchItemBuilder {
       formats: sources.map { $0.format },
       frameRate: frameRate,
       frameDuration: frameDuration,
-      renderSizes: renderSizes
+      renderSizes: renderSizes,
+      mediaBitrate: Self.mediaBitrate(sources)
     )
+  }
+
+  /// The sum of the data rates of the lens tracks, nil when one of them does not tell. The two lenses of a two track
+  /// file are interleaved in it: the link carries both whatever the item reads
+  private static func mediaBitrate(_ sources: [Source]) -> Double? {
+    guard !sources.isEmpty, sources.allSatisfy({ $0.dataRate.isFinite && $0.dataRate > 0 }) else { return nil }
+    return sources.reduce(0.0) { $0 + Double($1.dataRate) }
   }
 
   /// The video composition of [instruction] at [renderSize]: the valve of the player makes another one, smaller, for
@@ -223,7 +236,8 @@ enum RawStitchItemBuilder {
     }
     let size = try await found.load(.naturalSize)
     let enabled = try await found.load(.isEnabled)
-    return Source(track: found, file: track.file, format: format, size: size, enabled: enabled)
+    let dataRate = (try? await found.load(.estimatedDataRate)) ?? 0
+    return Source(track: found, file: track.file, format: format, size: size, enabled: enabled, dataRate: dataRate)
   }
 
   /// One composition track per source from time zero, and one audio track. The tracks of one file keep the timeline

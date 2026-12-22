@@ -173,9 +173,16 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
   private var valveUsed = false
   private var heavyNoticeShown = false
   private var lastStatisticsPoll: CFTimeInterval = 0
-  // The frame count of the stitched item at the last poll and since when it has stayed so, while the player tries to
-  // play; nil while it does not (see stitchProducesNoFrame)
-  private var stitchFrameWatch: (frames: Int, since: CFTimeInterval)?
+  // Lot IOS-INSV-STALL: the ticks of the stitched item in the player, twice a second, which StitchStallRule reads; the
+  // player paused itself while the media of a remote source loads (the user still wants it to play); the bit rate
+  // AVFoundation last observed on the link of this video, kept across the items of the opening
+  private var stallTicks: [StitchTick] = []
+  private var waitingForMedia = false
+  // When the player paused itself, and whether the wait of this stall is in the log already
+  private var waitStartedAt: CFTimeInterval = 0
+  private var waitLogged = false
+  private var lastLinkBitrate: Double?
+  private var lastStalls: Int?
   private var tracksObservation: NSKeyValueObservation?
   // Links named .mp4 to local raw files, for iOS 16 and earlier: removed when the player closes
   private var temporaryLinks: [URL] = []
@@ -423,13 +430,13 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
 
     statusObservation = item.observe(\.status, options: [.new]) { [weak self] observed, _ in
       let status = observed.status
-      let reason = observed.error?.localizedDescription
+      let error = observed.error.map { $0 as NSError }
       let itemId = ObjectIdentifier(observed)
       Task { @MainActor [weak self] in
         // A late change of an item the fallback stream replaced
         guard let self, self.isCurrentItem(itemId) else { return }
         if status == .failed {
-          self.itemFailed(reason)
+          self.itemFailed(error)
         } else if status == .readyToPlay {
           self.itemReady()
         }
@@ -570,6 +577,7 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
   /// the original was in
   private func itemReady() {
     loadAudioTracks()
+    enableLensTracks()
     guard let resume = pendingResume else { return }
     pendingResume = nil
     if let time = resume.time {
@@ -583,10 +591,17 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
   }
 
   /// The original gives way to the fallback stream once, the error label shows when there is none or it fails too. A
-  /// stitched raw video moves to its next source instead, see [stitchFailed].
-  private func itemFailed(_ reason: String?) {
+  /// stitched raw video moves to its next source instead, see [stitchFailed], unless the link failed under the
+  /// original of a two track file: its composition would read the same bytes over the same link (see
+  /// [linkFailedOnOriginal]).
+  private func itemFailed(_ error: NSError?) {
+    let reason = error?.localizedDescription
     if stitched != nil {
-      stitchFailed(reason ?? "unknown error")
+      if let error, linkFailedOnOriginal(error) {
+        sourceFailed("the link failed: \(error.localizedDescription)", error: error, silent: false)
+        return
+      }
+      stitchFailed(reason ?? "unknown error", error: error)
       return
     }
     if switchToFallback(because: "the original failed: \(reason ?? "unknown error")") {
@@ -621,11 +636,14 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
   private func playbackStateChanged() {
     guard started, !closing else { return }
     let status = player.timeControlStatus
-    let paused = status == .paused
+    // Paused by the player itself while the media loads: the user sees it wait, as AVPlayer does
+    let paused = status == .paused && !waitingForMedia
     setSymbol(of: playPauseButton, to: paused ? "play.fill" : "pause.fill", pointSize: 28)
     playPauseButton.accessibilityLabel = paused ? "Play" : "Pause"
     // The fallback stream loads paused, see pendingResume; a stitched item is built before it loads
-    if (status == .waitingToPlayAtSpecifiedRate || pendingResume != nil || preparingStitch) && !failed {
+    if (status == .waitingToPlayAtSpecifiedRate || pendingResume != nil || preparingStitch || waitingForMedia)
+      && !failed
+    {
       spinner.startAnimating()
     } else {
       spinner.stopAnimating()
@@ -666,10 +684,17 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
     scheduleControlsHiding()
   }
 
-  private func showError(_ reason: String?) {
+  /// The error box, with [text] when the player knows why in words the user reads (see StitchStopWords), else the
+  /// message Flutter gave. The line of the log holds [facts] when the video is stitched (lot IOS-INSV-STALL)
+  private func showError(_ reason: String?, text: String? = nil, facts: StitchFailureFacts? = nil) {
     guard !failed, !closing else { return }
     failed = true
-    NativeLog.player("Cannot play the 360° video: \(reason ?? "unknown error")", warning: true)
+    let detail = facts.map { "; \($0.line)" } ?? ""
+    NativeLog.player("Cannot play the 360° video: \(reason ?? "unknown error")\(detail)", warning: true)
+    if let text {
+      errorLabel.text = text
+    }
+    waitingForMedia = false
     player.pause()
     spinner.stopAnimating()
     bufferingIndicator.stop()
@@ -687,8 +712,7 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
   }
 
   @objc private nonisolated func playerItemFailedToPlayToEnd(_ notification: Notification) {
-    let error = notification.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
-    let reason = error?.localizedDescription
+    let error = (notification.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error).map { $0 as NSError }
     let itemId = (notification.object as? AVPlayerItem).map { ObjectIdentifier($0) }
     Task { @MainActor [weak self] in
       guard let self else { return }
@@ -696,7 +720,7 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
       if let itemId, !self.isCurrentItem(itemId) {
         return
       }
-      self.itemFailed(reason)
+      self.itemFailed(error)
     }
   }
 
@@ -914,7 +938,10 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
     stitchAttempt = attempt
     stitchAttemptsTried.append(attempt)
     valveUsed = false
-    stitchFrameWatch = nil
+    stallTicks = []
+    waitingForMedia = false
+    waitLogged = false
+    bufferingIndicator.hold(nil)
     preparingStitch = true
     stitchGeneration += 1
     let generation = stitchGeneration
@@ -1066,16 +1093,85 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
 
   /// A source of the stitched video failed (its item could not be built, AVFoundation failed it, or a lens track
   /// stays without frames): the next source plays from where it stopped, the error label shows after the last one
-  private func stitchFailed(_ reason: String) {
+  private func stitchFailed(_ reason: String, error: NSError? = nil, verdict: StitchVerdict? = nil) {
     guard let stitched, let attempt = stitchAttempt, !preparingStitch, !failed, !closing else { return }
-    NativeLog.player("RawStitch: \(attempt) failed: \(reason)", warning: true)
+    let facts = failureFacts(error: error, verdict: verdict)
+    NativeLog.player("RawStitch: \(attempt) failed: \(reason); \(facts.line)", warning: true)
     if attempt == .original(composition: false) && stitched.spec.layout == .twoTracks {
       switchStitch(to: .original(composition: true), because: reason, format: nil)
     } else if canPlayTranscoded(stitched.spec) {
       switchStitch(to: .transcoded, because: reason, format: nil)
     } else {
-      showError(reason)
+      let text =
+        verdict == .decoderBehind
+        ? StitchStopWords.text(
+          verdict: .decoderBehind, linkBitrate: nil, mediaBitrate: nil, silent: false, labels: stereoLabels)
+        : nil
+      showError(reason, text: text, facts: facts)
     }
+  }
+
+  /// The source of the stitched video stopped sending (lot IOS-INSV-STALL): the error box says why, with both rates
+  /// when the link was measured slower than the video, and no other source is tried, since it would come over the
+  /// same link. [silent]: nothing came for a long time, the words of a server that stopped sending
+  private func sourceFailed(_ reason: String, error: NSError?, silent: Bool) {
+    guard stitched != nil, !failed, !closing else { return }
+    let facts = failureFacts(error: error, verdict: .sourceFailed)
+    if let attempt = stitchAttempt {
+      NativeLog.player("RawStitch: \(attempt) failed: \(reason); \(facts.line)", warning: true)
+    }
+    let text = StitchStopWords.text(
+      verdict: .sourceFailed, linkBitrate: facts.observedBitrate, mediaBitrate: facts.mediaBitrate, silent: silent,
+      labels: stereoLabels)
+    showError(reason, text: text, facts: facts)
+  }
+
+  /// A failure of the link (NSURLErrorDomain) on the original of a two track file read over HTTP: the composition, the
+  /// next source, reads the same bytes over the same link
+  private func linkFailedOnOriginal(_ error: NSError) -> Bool {
+    guard let stitched, stitched.spec.layout == .twoTracks, !videoUrl.isFileURL else { return false }
+    guard case .original? = stitchAttempt else { return false }
+    let underlying = error.userInfo[NSUnderlyingErrorKey] as? NSError
+    return error.domain == NSURLErrorDomain || underlying?.domain == NSURLErrorDomain
+  }
+
+  /// What the log keeps of a failure of the stitched item in the player: its clock, the end of its loaded range, what
+  /// AVFoundation observed on the link (the last measure of this opening when the item has no access log), the bit
+  /// rate of the lens tracks, the verdict, and AVFoundation's error domain and code
+  private func failureFacts(error: NSError?, verdict: StitchVerdict?) -> StitchFailureFacts {
+    let item = player.currentItem
+    let clock = item.map { $0.currentTime() }.flatMap { $0.isNumeric ? $0.seconds : nil }
+    let underlying = error?.userInfo[NSUnderlyingErrorKey] as? NSError
+    let link = item.flatMap { Self.linkMeasure($0) }
+    return StitchFailureFacts(
+      clock: clock,
+      loadedEnd: item.flatMap { Self.loadedEnd(of: $0) },
+      observedBitrate: link?.bitrate ?? lastLinkBitrate,
+      stalls: link?.stalls ?? lastStalls,
+      mediaBitrate: stitchItem?.mediaBitrate,
+      verdict: verdict,
+      errorDomain: error?.domain,
+      errorCode: error?.code,
+      underlyingDomain: underlying?.domain,
+      underlyingCode: underlying?.code)
+  }
+
+  /// The end of the loaded range of [item] that holds its clock, or of the first one after it
+  private static func loadedEnd(of item: AVPlayerItem) -> Double? {
+    let clock = item.currentTime()
+    guard clock.isNumeric else { return nil }
+    let ranges = item.loadedTimeRanges.map { $0.timeRangeValue }.sorted { $0.start < $1.start }
+    let range = ranges.first { $0.containsTime(clock) } ?? ranges.first { $0.start > clock }
+    return range.map { $0.end.seconds }.flatMap { $0.isFinite ? $0 : nil }
+  }
+
+  /// The bytes AVFoundation read for [item] so far, the bit rate it last observed and its stalls, from its access log;
+  /// nil without one (an AVMutableComposition has none)
+  private static func linkMeasure(_ item: AVPlayerItem) -> (bytes: Int64, bitrate: Double?, stalls: Int?)? {
+    guard let events = item.accessLog()?.events, let last = events.last else { return nil }
+    let bytes = events.reduce(Int64(0)) { $0 + max(0, $1.numberOfBytesTransferred) }
+    let bitrate = last.observedBitrate.isFinite && last.observedBitrate > 0 ? last.observedBitrate : nil
+    return (bytes: bytes, bitrate: bitrate, stalls: last.numberOfStalls >= 0 ? last.numberOfStalls : nil)
   }
 
   /// Leaves the item in use for [next], keeping the position and the state the user left it in (playing or paused)
@@ -1101,11 +1197,16 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
     startStitch(next)
   }
 
-  /// Direct mode: a lens track the item leaves disabled is enabled, so that the player decodes it for the compositor.
-  /// A track the file marks disabled (the second lens of an Osmo 360 .OSV) already goes through the composition, see
-  /// RawStitchItemBuilder.
+  /// Direct mode: a lens track the item leaves disabled once it is ready is enabled, so that the player decodes it for
+  /// the compositor. A track the file marks disabled (the second lens of an Osmo 360 .OSV) already goes through the
+  /// composition, see RawStitchItemBuilder. Not before the item is ready: its tracks are listed disabled while it
+  /// loads and AVFoundation enables them by itself, and a lens track enabled then never reached the compositor in the
+  /// simulator, every frame with a lens missing, while the same item left alone gave both (lot IOS-INSV-STALL,
+  /// candidate C: cases n0 and n5 of run 51137240607)
   private func enableLensTracks() {
-    guard let stitchItem, stitchItem.mode == .direct, let item = player.currentItem, item === stitchItem.item else {
+    guard let stitchItem, stitchItem.mode == .direct, let item = player.currentItem, item === stitchItem.item,
+      item.status == .readyToPlay
+    else {
       return
     }
     for track in item.tracks {
@@ -1118,14 +1219,17 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
     }
   }
 
-  /// Once a second while a stitched video is shown: an item that renders no frame, or a lens track without frames in
-  /// direct mode, moves to the next source; while it plays, a GPU slower than the frame rate lowers the render size
-  /// once
+  /// Twice a second while a stitched video is shown, the verdict of StitchStallRule on the ticks of its item (lot
+  /// IOS-INSV-STALL): a remote source still loading pauses, shows that it loads and plays on by itself, and never moves
+  /// to another source; decoders that cannot keep up move to the next source, as before; a source gone shows the error
+  /// with its reason. A lens track without frames in direct mode moves to the next source; while it plays, a GPU
+  /// slower than the frame rate lowers the render size once
   private func pollStitchStatistics(_ now: CFTimeInterval) {
-    guard stitched != nil, !preparingStitch, !failed, !closing, now - lastStatisticsPoll >= 1 else { return }
+    guard stitched != nil, !preparingStitch, !failed, !closing, now - lastStatisticsPoll >= Self.stallTickInterval
+    else { return }
     lastStatisticsPoll = now
     guard let stitchItem, let item = player.currentItem, item === stitchItem.item else {
-      stitchFrameWatch = nil
+      stallTicks = []
       return
     }
     let compositor = item.customVideoCompositor as? RawStitchCompositor
@@ -1133,9 +1237,31 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
     let snapshot =
       compositor?.statistics.snapshot()
       ?? RawStitchStatistics.Snapshot(frames: 0, meanGpuMs: 0, missingSourceStreak: 0)
-    if stitchProducesNoFrame(item, frames: snapshot.frames, now: now) {
-      stitchFailed("no stitched frame")
+    let tick = stallTick(item, stitchItem: stitchItem, frames: snapshot.frames, streak: snapshot.missingSourceStreak, now: now)
+    stallTicks.append(tick)
+    stallTicks.removeFirst(max(0, stallTicks.count - Self.stallTicksKept))
+    let context = stallContext(stitchItem)
+    let verdict = StitchStallRule.verdict(stallTicks, context: context)
+    switch verdict {
+    case .sourceFailed:
+      sourceFailed(
+        "nothing came for \(Int(StitchStallRule.deadAfter)) s", error: nil, silent: true)
       return
+    case .decoderBehind:
+      stitchFailed("no stitched frame: the decoders do not keep up", verdict: .decoderBehind)
+      return
+    case .loading:
+      waitForMedia(item, tick: tick, context: context)
+      return
+    case .playing:
+      break
+    }
+    // Playing again, paused by the user, or at the end: the label follows the player again
+    bufferingIndicator.hold(nil)
+    waitLogged = false
+    if waitingForMedia {
+      waitingForMedia = false
+      playbackStateChanged()
     }
     if stitchItem.mode == .direct && stitchItem.sourceTrackIDs.count == 2 && snapshot.missingSourceStreak >= 45 {
       stitchFailed("a lens track is not decoded")
@@ -1153,36 +1279,141 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
     item.videoComposition = RawStitchItemBuilder.videoComposition(
       instruction: stitchItem.instruction, renderSize: smaller, frameDuration: stitchItem.frameDuration)
     compositor?.statistics.reset()
-    stitchFrameWatch = nil
     NativeLog.player(
       "RawStitch: GPU \(String(format: "%.1f", snapshot.meanGpuMs)) ms per frame, render size lowered to "
         + "\(Int(smaller.width))x\(Int(smaller.height))")
   }
 
-  /// Seconds the player may try to play a stitched item without a new frame from the compositor
-  private static let stitchFrameTimeout: CFTimeInterval = 4.5
+  /// Seconds between two ticks of the stitched item, and how many the rule keeps (a minute and a half)
+  private static let stallTickInterval: CFTimeInterval = 0.5
+  private static let stallTicksKept = 180
 
-  /// Whether the player has tried to play [item] for stitchFrameTimeout seconds while the compositor's frame count
-  /// ([frames]) stayed the same: a lens track AVFoundation never decodes, or SceneKit never pulling the composed
-  /// frames, leaves the spinner or a white sphere (SceneKit's look for a player it gets no frame from, see
-  /// [bindPlayerToSphere]) with the player waiting or even playing. The clock only runs while
-  /// the item is ready, the user wants it to play and the player does (not paused by the user, the end or the
-  /// background), the app is in the foreground and enough media is loaded, so that a slow network is not taken for a
-  /// failure.
-  private func stitchProducesNoFrame(_ item: AVPlayerItem, frames: Int, now: CFTimeInterval) -> Bool {
+  /// The tick of [item] now, for StitchStallRule
+  private func stallTick(
+    _ item: AVPlayerItem, stitchItem: RawStitchItem, frames: Int, streak: Int, now: CFTimeInterval
+  ) -> StitchTick {
+    let clock = item.currentTime()
+    let duration = item.duration
+    let link = Self.linkMeasure(item)
+    if let bitrate = link?.bitrate {
+      lastLinkBitrate = bitrate
+    }
+    if let stalls = link?.stalls {
+      lastStalls = stalls
+    }
     let trying =
       item.status == .readyToPlay && pendingResume == nil && playRequested && !reachedEnd
-      && player.timeControlStatus != .paused && UIApplication.shared.applicationState == .active
-      && (item.isPlaybackLikelyToKeepUp || item.isPlaybackBufferFull)
-    guard trying else {
-      stitchFrameWatch = nil
-      return false
+      && UIApplication.shared.applicationState == .active
+    let state: StitchTick.State
+    switch player.timeControlStatus {
+    case .playing:
+      state = .playing
+    case .waitingToPlayAtSpecifiedRate:
+      state = .waiting
+    default:
+      state = .paused
     }
-    guard let watch = stitchFrameWatch, watch.frames == frames else {
-      stitchFrameWatch = (frames: frames, since: now)
-      return false
+    return StitchTick(
+      at: now,
+      state: state,
+      composition: stitchItem.mode == .composition,
+      remote: !videoUrl.isFileURL,
+      // Paused by the user, or by the player for any other reason than the media: nothing to judge
+      trying: trying && (state != .paused || waitingForMedia),
+      clock: clock.isNumeric ? clock.seconds : 0,
+      loadedEnd: Self.loadedEnd(of: item),
+      duration: duration.isNumeric ? duration.seconds : 0,
+      bytes: link?.bytes,
+      linkBitrate: link?.bitrate,
+      frames: frames,
+      missingStreak: streak)
+  }
+
+  /// The bit rate of the recording, the load of the decoders, and the link an earlier item of this opening measured
+  private func stallContext(_ stitchItem: RawStitchItem) -> StitchStallContext {
+    StitchStallContext(
+      mediaBitrate: stitchItem.mediaBitrate,
+      decoderLoad: Self.decoderLoad(formats: stitchItem.formats, frameRate: stitchItem.frameRate),
+      earlierLinkBitrate: lastLinkBitrate)
+  }
+
+  /// The pixel rate of the lens tracks over what the decoders of this device decode (VideoDecoderSupport's table),
+  /// nil for a codec outside the table
+  private static func decoderLoad(formats: [CMFormatDescription], frameRate: Float) -> Double? {
+    guard let first = formats.first,
+      let codec = VideoDecoderCodec(codecType: CMFormatDescriptionGetMediaSubType(first))
+    else { return nil }
+    let hardware = VideoDecoderSupport.verdict(for: first).hardware
+    let budget = VideoDecoderSupport.pixelRate(codec, hardware: hardware)
+    let fps = frameRate.isFinite && frameRate >= 1 ? Double(frameRate) : 30
+    let pixels = formats.reduce(0.0) {
+      let dimensions = CMVideoFormatDescriptionGetDimensions($1)
+      return $0 + Double(dimensions.width) * Double(dimensions.height)
     }
-    return now - watch.since >= Self.stitchFrameTimeout
+    return budget > 0 ? pixels * fps / budget : nil
+  }
+
+  /// The media of a remote source comes more slowly than it plays: a direct item pauses at the end of what is loaded
+  /// and plays again once StitchStallRule.resumeAhead seconds are loaded ahead (its loaded ranges are true); a
+  /// composition whose frames stopped pauses and plays again after StitchStallRule.compositionWait seconds (its
+  /// loaded ranges are not true), and pauses again if its frames do not follow. While AVFoundation waits by itself,
+  /// it is left to it. The label tells what the link brings against what the video needs once both are known. No
+  /// other source is tried: it would come over the same link
+  private func waitForMedia(_ item: AVPlayerItem, tick: StitchTick, context: StitchStallContext) {
+    if !waitLogged {
+      waitLogged = true
+      let facts = failureFacts(error: nil, verdict: .loading)
+      NativeLog.player("RawStitch: waiting for the media: \(facts.line)")
+    }
+    switch tick.state {
+    case .playing:
+      waitingForMedia = true
+      waitStartedAt = tick.at
+      player.pause()
+    case .paused where waitingForMedia:
+      let resume =
+        tick.composition
+        ? tick.at - waitStartedAt
+          >= StitchStallRule.compositionWait(
+            link: tick.linkBitrate ?? lastLinkBitrate, mediaBitrate: context.mediaBitrate)
+        : StitchStallRule.mayResume(tick)
+      if resume {
+        endWaitForMedia(play: true)
+        return
+      }
+    default:
+      break
+    }
+    bufferingIndicator.hold(loadingText(tick: tick, context: context))
+    playbackStateChanged()
+  }
+
+  /// The wait for the media is over: the label follows the player again, which plays on when [play]
+  private func endWaitForMedia(play: Bool) {
+    let paused = waitingForMedia
+    waitingForMedia = false
+    bufferingIndicator.hold(nil)
+    if play && paused && playRequested && !reachedEnd && !closing && !failed
+      && UIApplication.shared.applicationState != .background
+    {
+      player.play()
+    }
+    playbackStateChanged()
+  }
+
+  /// What the label says while the media loads: "Loading: 1.2 Mbit/s of the 6.4 Mbit/s this video needs" once both
+  /// are known, else "Buffering n%" for the seconds truly loaded ahead (a direct item), else nil (the label follows
+  /// the player)
+  private func loadingText(tick: StitchTick, context: StitchStallContext) -> String? {
+    if let link = tick.linkBitrate ?? lastLinkBitrate, let need = context.mediaBitrate, link > 0, need > 0 {
+      return stereoText("loadingRate", fallback: "Loading: {got} of the {need} this video needs")
+        .replacingOccurrences(of: "{got}", with: StitchStopWords.rate(link, labels: stereoLabels))
+        .replacingOccurrences(of: "{need}", with: StitchStopWords.rate(need, labels: stereoLabels))
+    }
+    guard !tick.composition, let loadedEnd = tick.loadedEnd else { return nil }
+    let ahead = max(0, loadedEnd - tick.clock)
+    return bufferingIndicator.bufferingText(
+      percent: BufferingIndicator.percent(bufferedAhead: ahead, target: StitchStallRule.resumeAhead))
   }
 
   // MARK: - Stabilisation
@@ -1975,6 +2206,15 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
   }
 
   @objc private func playPauseTapped() {
+    if waitingForMedia {
+      // The player paused itself while the media loads: a tap pauses for the user, who then plays again
+      waitingForMedia = false
+      bufferingIndicator.hold(nil)
+      playRequested = false
+      player.pause()
+      playbackStateChanged()
+      return
+    }
     if player.timeControlStatus == .paused {
       if reachedEnd {
         reachedEnd = false
