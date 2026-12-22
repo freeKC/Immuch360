@@ -84,12 +84,13 @@ enum StitchVerdict: String, Equatable {
 ///   played (n8).
 /// - A playing item whose compositor gives no frame for `frameTimeout` seconds: read from a local file, or a direct
 ///   item with at least `dataAhead` seconds loaded at its clock, the decoders cannot keep up (the media is there).
-///   Otherwise the clock does not tell: a composition starved at half the bit rate kept its clock still (n2, d4) and
-///   one at a quarter ran it 8 s past a still picture (n1, and run 2b s1 on Intel), as the decoder case does (E3 c1).
-///   What tells them apart is which falls shorter: the link (the bit rate of the recording over what AVFoundation
-///   observed on the link, this item's or an earlier one's) or the decoders (the pixel rate over what the device
-///   decodes). The link falling shorter is loading (n1 4.9 against 0.4, d4 42 against 14, s1 3.3 against 1.0); the
-///   decoders falling shorter, or a link measured faster than the recording, is a decoder behind (c1 1.4 against 14).
+///   Otherwise the clock does not tell: a composition starved at a quarter of the bit rate kept its clock still (n2,
+///   and d4 at a fortieth) and one at half ran it 8 s past a still picture (n1, and run 2b s1 on Intel), as the
+///   decoder case does (E3 c1). What tells them apart is which falls shorter: the link (the bit rate of the recording
+///   over what AVFoundation observed on the link, this item's or an earlier one's) or the decoders (the pixel rate
+///   over what the device decodes). The link falling shorter is loading (n1 3.5 against 0.4, n2 4.8 against 0.4, d4 42
+///   against 14, s1 3.3 against 1.0); the decoders falling shorter, or a link measured faster than the recording, is a
+///   decoder behind (c1 1.4 against 14).
 ///   With no measure of the link, a load of the decoders above 1 is a decoder behind, else loading.
 /// - A remote source with no progress at all for `deadAfter` seconds (no byte read, nothing more loaded, no frame, a
 ///   still clock) failed: in n4 the bytes stopped 10 s in and AVFoundation waited for 200 s without a word. 45 s is
