@@ -321,6 +321,7 @@ class Run:
 
     def __init__(self, out: pathlib.Path):
         self.out = out
+        self.out.mkdir(parents=True, exist_ok=True)
         self.path = out / 'results.json'
         self.data = json.loads(self.path.read_text(encoding='utf-8')) if self.path.exists() else {
             'devices': [], 'phases': [], 'started': time.time()}
@@ -513,11 +514,13 @@ def command_prepare(args) -> int:
     listing = json.loads(simctl('list', '-j', 'runtimes').stdout or '{}')
     (state.out / 'simctl-runtimes.json').write_text(json.dumps(listing, indent=1), encoding='utf-8')
     chosen = pick(listing)
+    missing = [family for family in FAMILIES if family not in chosen]
+    for family in missing:
+        say(f'::error::no {family} on the runtimes of this image')
+    if missing:
+        return 1
     photo = make_photo(state.out / 'media')
     for family in FAMILIES:
-        if family not in chosen:
-            say(f'::error::no {family} on the runtimes of this image')
-            return 1
         choice = chosen[family]
         created = simctl('create', f'first-launch-{family}', choice['type'], choice['runtime_id'])
         if created.returncode != 0:

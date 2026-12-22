@@ -159,12 +159,15 @@ jobs:
           echo "built: $app ($(du -sh "$app" | cut -f1))"
 
       # The archive of the paid build ("Signed archive and IPA" of codemagic.yaml: xcode-project build-ipa runs this
-      # xcodebuild archive from mobile/ into build/ios/xcarchive), here without signing; nothing else changes
+      # xcodebuild archive from mobile/ into build/ios/xcarchive), here without signing; nothing else changes. Under
+      # mise exec, as the build step above: the build hook of the native code calls rustup, and on this runner the
+      # mise shim of rustup refuses the hook's environment ("Config files ... are not trusted", run 50808729057);
+      # under mise exec the PATH mise sets finds the Rust toolchain's own rustup first, as during "flutter build ios"
       - name: Archive as the paid build archives, without signing
         working-directory: mobile
         run: |
           log="$RUNNER_TEMP/archive.log"
-          if ! xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner -config Release \
+          if ! mise exec -- xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner -config Release \
             -archivePath build/ios/xcarchive/Runner_check.xcarchive archive \
             -skipMacroValidation -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO > "$log" 2>&1; then
             tail -100 "$log"
@@ -201,6 +204,17 @@ jobs:
             uuid=$(dwarfdump --uuid "$binary" | awk '{print $2}')
             grep -q "$uuid" "$proof/dsym-uuids.txt" || { echo "::error::no dSYM of UUID $uuid ($binary)"; exit 1; }
           done
+          # Every binary of the app, its frameworks and its extensions: the dSYM of its UUID, or none (a framework
+          # shipped without symbols); only the executable and App.framework are required above
+          for bundle in "$app" "$app"/Frameworks/*.framework "$app"/PlugIns/*.appex; do
+            name=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$bundle/Info.plist" 2>/dev/null || true)
+            [ -n "$name" ] && [ -f "$bundle/$name" ] || continue
+            uuid=$(dwarfdump --uuid "$bundle/$name" | awk 'NR==1 {print $2}')
+            dsym=$(grep -F "$uuid" "$proof/dsym-uuids.txt" | head -1 | sed 's|.*/dSYMs/||; s|/Contents/.*||')
+            rel="${bundle#"$app"}"
+            rel="${rel#/}"
+            echo "${rel:+$rel/}$name $uuid ${dsym:-no dSYM}"
+          done | tee "$proof/binaries-dsyms.txt"
           python3 .github/desktop/keep_ios_symbols.py macho "$app/$exe" | tee "$proof/runner-macho.json"
           otool -L "$app/$exe" > "$proof/runner-otool-L.txt"
           otool -l "$app/$exe" > "$proof/runner-otool-l.txt"
