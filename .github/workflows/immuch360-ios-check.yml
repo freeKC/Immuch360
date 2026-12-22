@@ -235,6 +235,14 @@ jobs:
           echo "a symbol of the Dart code: $dart_symbol" | tee -a "$proof/atos.txt"
           cp mobile/build/ios/symbols/*.json mobile/build/ios/symbols/*.plist "$proof/"
           unzip -l mobile/build/ios/symbols/*-dSYMs.zip | tail -3 | tee "$proof/zip-listing.txt"
+          # The check ios_build61b.py runs on the paid build's IPA, here on the archived app zipped as an IPA (Payload/)
+          mkdir -p "$RUNNER_TEMP/unsigned-ipa/Payload"
+          cp -R "$app" "$RUNNER_TEMP/unsigned-ipa/Payload/"
+          (cd "$RUNNER_TEMP/unsigned-ipa" && zip -qry "$RUNNER_TEMP/unsigned.ipa" Payload)
+          python3 .github/desktop/keep_ios_symbols.py verify --dsyms mobile/build/ios/symbols/*-dSYMs.zip \
+            --ipa "$RUNNER_TEMP/unsigned.ipa" | tee "$proof/verify-ipa.txt"
+          grep -q 'is the build of these symbols' "$proof/verify-ipa.txt" \
+            || { echo "::error::keep_ios_symbols.py verify refused the archived app"; exit 1; }
 
       - name: Upload the symbols proof (no dSYM, the listings only)
         if: ${{ !cancelled() }}

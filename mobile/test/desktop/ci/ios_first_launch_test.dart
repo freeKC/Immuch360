@@ -414,6 +414,8 @@ void main() {
       );
       // Every binary of the archived app (frameworks and extensions too) read with dwarfdump against the dSYMs
       expect(text, contains(r'binaries-dsyms.txt'));
+      // The check of an IPA against the kept dSYMs (ios_build61b.py symbols) run on real binaries: the archived app
+      expect(text, contains('keep_ios_symbols.py verify --dsyms mobile/build/ios/symbols/'));
       expect(
         text,
         contains(
