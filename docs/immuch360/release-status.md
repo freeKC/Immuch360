@@ -1,6 +1,6 @@
 # Release status
 
-Where to get Immuch360 on each screen on 20 December 2026, with release 61, version 3.4.10. What each release brings is on the [Releases page](https://github.com/freeKC/Immuch360/releases) and on [immuch360.com](https://immuch360.com/releases/).
+Where to get Immuch360 on each screen on 22 December 2026, with release 61, version 3.4.10. What each release brings is on the [Releases page](https://github.com/freeKC/Immuch360/releases) and on [immuch360.com](https://immuch360.com/releases/).
 
 Back to the [README](../../README.md)
 
