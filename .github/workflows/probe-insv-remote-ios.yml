@@ -21,7 +21,9 @@ concurrency:
 jobs:
   probe:
     name: insv over HTTP, ${{ matrix.leg }}
-    runs-on: xcode-27
+    # macos-15 with Xcode 26.3, as immuch360-ios-sphere-sim.yml: the xcode-27 label of the iOS check left both jobs of
+    # run 51047009697 unacquired twice ("not acquired by Runner of type hosted even after multiple attempts")
+    runs-on: macos-15
     timeout-minutes: 170
     strategy:
       fail-fast: false
@@ -32,7 +34,7 @@ jobs:
           - leg: 'head-immuch360'
             sha: 59b2114f3570087cb46431bfb3eeaa8f70fbc96b
     env:
-      XCODE_VERSION: '27.2'
+      XCODE_VERSION: '26.3'
       HOMEBREW_NO_AUTO_UPDATE: '1'
       HOMEBREW_NO_INSTALL_CLEANUP: '1'
       LEG: ${{ matrix.leg }}
