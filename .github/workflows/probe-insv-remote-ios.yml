@@ -21,9 +21,10 @@ concurrency:
 jobs:
   probe:
     name: insv over HTTP, ${{ matrix.leg }}
-    # macos-15 with Xcode 26.3, as immuch360-ios-sphere-sim.yml: the xcode-27 label of the iOS check left both jobs of
-    # run 51047009697 unacquired twice ("not acquired by Runner of type hosted even after multiple attempts")
-    runs-on: macos-15
+    # Run 1 (51074861736) ran on macos-15 with Xcode 26.3, as immuch360-ios-sphere-sim.yml: the xcode-27 label of the
+    # iOS check left both jobs of run 51047009697 unacquired twice. Run 2 on macos-15 (51090348349) was not acquired
+    # twice either ("capacity constraints ... macOS arm64"): this one goes to the Intel image, also free and standard
+    runs-on: macos-15-intel
     timeout-minutes: 170
     strategy:
       fail-fast: false
@@ -62,6 +63,7 @@ jobs:
           sudo xcode-select -s "$xcode/Contents/Developer"
           xcodebuild -version
           xcrun simctl list runtimes
+          uname -m
           sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize
           df -h "$RUNNER_TEMP"
           (cd leg && git log -1 --format='%H %s')
