@@ -82,8 +82,9 @@ jobs:
 
       - name: Cases in the simulator
         env:
-          # Run 2 (the App Store's 3.4.9 only): the network alone, see run.sh
-          CASES: z-warm a-vc-small-start s1-vc-small-r40 s2-vc-small-r10 s2b-vc-small-r10 s3-vc-small-r5 s3b-vc-small-r5 s4-flat-small-r5 d1b-vc-heavy-r20
+          # Run 2 (the App Store's 3.4.9 only): the network alone, see run.sh, and the slow end of file again (its rule
+          # missed the moov request in run 51074861736)
+          CASES: z-warm a-vc-small-start s1-vc-small-r40 s2-vc-small-r10 s2b-vc-small-r10 s3-vc-small-r5 s3b-vc-small-r5 s4-flat-small-r5 d1b-vc-heavy-r20 e1-vc-small-tail20 e2-vc-small-tail70
         run: bash .github/insv-e3/run.sh "$RUNNER_TEMP/build/I28Harness.app" "$RUNNER_TEMP/media" "$RUNNER_TEMP/out"
 
       - name: Summary

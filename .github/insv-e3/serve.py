@@ -8,8 +8,8 @@ ETag, Last-Modified. Without the session cookie immich_access_token it answers 4
 <name> is a file of FOLDER, with optional conditions before a double dash, joined by "_":
   r<N>      the link: every byte of every connection of that name goes through one shared budget of N Mbit/s (one
             Wi-Fi or one upload link shared by all the requests the player makes)
-  tail<N>   the server is slow at the end of the file: a request whose range starts after the media data (the end of
-            the mdat box: the moov of a camera file, and its trailer) waits N seconds before its headers (a disk that
+  tail<N>   the server is slow at the end of the file: a request whose range starts in the last MiB of the media data
+            or after it (the moov of a camera file, and its trailer) waits N seconds before its headers (a disk that
             wakes up, a proxy that fetches the range)
   octet     Content-Type application/octet-stream
 Any other part only names the link: one budget per distinct set of conditions (r20_d1 and r20_d3 are two links).
@@ -156,8 +156,10 @@ class Handler(BaseHTTPRequestHandler):
         log(f'#{number} start {self.command} {path} range={rng} cookie={"yes" if authorised else "no"} ua={ua} '
             f'-> {status} {content_type} size {size}' + (f' bytes {start}-{end} ({length})' if length else ''))
         tail = conditions.get('tail')
-        if tail and status == 206 and size and mdat_end(file) and start >= mdat_end(file):
-            log(f'#{number} held {tail:.0f} s before its headers (a range after the media data)')
+        # AVFoundation asks for the moov from a 64 KiB boundary a little before the end of the mdat: a range that starts
+        # in the last MiB of the mdat or after it counts as the end of the file
+        if tail and status == 206 and size and mdat_end(file) and start >= mdat_end(file) - (1 << 20):
+            log(f'#{number} held {tail:.0f} s before its headers (a range at the end of the media data or after it)')
             time.sleep(tail)
         if status in (401, 404, 416):
             self.send_response(status)
