@@ -23,6 +23,8 @@ final class BufferingIndicator {
   private let template: String
   private weak var player: AVPlayer?
   private var timer: Timer?
+  /// What the label says while the player holds it, nil when it follows the player (see `hold`)
+  private var heldText: String?
 
   init(labels: [String: String]) {
     if let text = labels["buffering"], text.contains(Self.percentPlaceholder) {
@@ -66,7 +68,20 @@ final class BufferingIndicator {
     timer?.invalidate()
     timer = nil
     player = nil
+    heldText = nil
     view.isHidden = true
+  }
+
+  /// Shows [text] whatever the player reports, until `hold(nil)`: the 360° player paused itself while the media of a
+  /// stitched video loads, and tells what it measured (an AVMutableComposition reports its whole duration loaded)
+  func hold(_ text: String?) {
+    heldText = text
+    update()
+  }
+
+  /// "Buffering 42%" for [percent], in the words Flutter gave
+  func bufferingText(percent: Int) -> String {
+    template.replacingOccurrences(of: Self.percentPlaceholder, with: String(percent))
   }
 
   /// The part of `targetSeconds` that [bufferedAhead] seconds loaded ahead of the position fill, from 0 to 100
@@ -97,12 +112,17 @@ final class BufferingIndicator {
   }
 
   private func update() {
+    if let heldText, timer != nil {
+      label.text = heldText
+      view.isHidden = false
+      return
+    }
     guard let player, let item = player.currentItem, Self.isBuffering(player) else {
       view.isHidden = true
       return
     }
     let percent = Self.percent(bufferedAhead: Self.bufferedAhead(of: item))
-    label.text = template.replacingOccurrences(of: Self.percentPlaceholder, with: String(percent))
+    label.text = bufferingText(percent: percent)
     view.isHidden = false
   }
 }

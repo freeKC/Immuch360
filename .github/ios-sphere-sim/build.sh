@@ -16,7 +16,7 @@ mkdir -p "$src" "$app"
 for file in \
   Spherical/SphericalVideoViewController.swift Spherical/PlayerStabilization.swift Spherical/RawStitchCompositor.swift \
   Spherical/RawStitchItemBuilder.swift Spherical/RawStitchRenderer.swift Spherical/SphereLook.swift \
-  Spherical/StabilizationTable.swift Core/RawStitchSpec.swift Core/RawProjection.swift \
+  Spherical/StabilizationTable.swift Spherical/StitchStall.swift Core/RawStitchSpec.swift Core/RawProjection.swift \
   Core/DualFisheyeCalibration.swift Core/AudioTrackChooser.swift Core/BufferingIndicator.swift; do
   grep -v '^import native_video_player$' "$runner/$file" > "$src/$(basename "$file")"
 done
