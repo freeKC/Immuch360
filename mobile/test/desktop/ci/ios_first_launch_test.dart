@@ -155,6 +155,29 @@ void main() {
     });
   }, skip: skipCiScripts);
 
+  group('first_launch.py prepare', () {
+    // The first run of the job on the runner (run 50808729057, 21 December 2026) stopped at its first write: the
+    // output folder did not exist yet. A shell script stands for xcrun and lists no simulator at all.
+    test('writes into a new output folder, and stops before any simulator when the image has no iPhone or iPad', () {
+      final root = tree({
+        'bin/xcrun': '#!/bin/sh\necho "\$@" >> "\$(dirname "\$0")/calls.txt"\necho \'{"runtimes": []}\'\n',
+        'Immuch360-Debug.app/Info.plist': '',
+      });
+      Process.runSync('chmod', ['+x', p.join(root.path, 'bin', 'xcrun')]);
+      final out = p.join(root.path, 'new', 'first-launch');
+      final run = runCiScript(
+        _script,
+        ['prepare', '--app', p.join(root.path, 'Immuch360-Debug.app'), '--out', out],
+        environment: {'PATH': '${p.join(root.path, 'bin')}:${Platform.environment['PATH']}'},
+      );
+      expect(run.exitCode, 1, reason: '$run');
+      expect(run.output, isNot(contains('Traceback')));
+      expect(run.output, contains('::error::no iphone on the runtimes of this image'));
+      expect(File(p.join(out, 'simctl-runtimes.json')).existsSync(), isTrue);
+      expect(File(p.join(root.path, 'bin', 'calls.txt')).readAsLinesSync(), ['simctl list -j runtimes']);
+    });
+  }, skip: Platform.isWindows ? 'a shell script stands for xcrun' : skipCiScripts);
+
   group('first_launch.py screen and tile', () {
     String write(Directory root, String name, Object tree) {
       final path = p.join(root.path, name);
@@ -382,6 +405,12 @@ void main() {
     test('the iOS check archives as the paid build does and keeps its symbols with the same command', () {
       final text = workflow.readAsStringSync();
       expect(text, contains('-archivePath build/ios/xcarchive/'));
+      // Under mise exec, as the build step before it: the build hook of the native code calls rustup, and the
+      // runner's mise shim of rustup refused the hook's environment ("Config files ... are not trusted", run
+      // 50808729057)
+      expect(text, contains('mise exec -- xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner -config Release'));
+      // Every binary of the archived app (frameworks and extensions too) read with dwarfdump against the dSYMs
+      expect(text, contains(r'binaries-dsyms.txt'));
       expect(
         text,
         contains(
