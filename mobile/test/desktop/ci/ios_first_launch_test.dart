@@ -337,15 +337,7 @@ void main() {
       final out = p.join(root.path, 'out');
       prepared(out, both: false);
       final flows = p.relative(p.join(root.path, 'flows'), from: Directory.current.path);
-      final run = script(root, [
-        'demo',
-        '--app',
-        p.join(root.path, 'Runner.app'),
-        '--flows',
-        flows,
-        '--out',
-        out,
-      ]);
+      final run = script(root, ['demo', '--app', p.join(root.path, 'Runner.app'), '--flows', flows, '--out', out]);
       expect(run.exitCode, 0, reason: '$run');
       final results = jsonDecode(File(p.join(out, 'results.json')).readAsStringSync()) as Map<String, Object?>;
       final steps = ((results['phases']! as List).single as Map)['steps'] as List;
