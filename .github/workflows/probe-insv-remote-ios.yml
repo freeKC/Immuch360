@@ -1,0 +1,100 @@
+name: Probe insv remote iOS (temporary)
+
+# Temporary probe of 22 Dec 2026, on its own branch only (probe-insv-remote-ios), deleted after use. A raw Insta360
+# .insv served over HTTP the way an Immich server serves an original, played in the iOS simulator by the app's own 360°
+# player and by the flat viewer's player, at the App Store's 3.4.9 (ae9b87a2aa) and at the head of immuch360
+# (59b2114f35): which files and links buffer and then fail. Synthetic files only, made on the runner (media.sh). No
+# secret, no token kept in the checkout, read only.
+
+on:
+  push:
+    branches: [probe-insv-remote-ios]
+    paths: ['.github/insv-e3/**', '.github/workflows/probe-insv-remote-ios.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    name: insv over HTTP, ${{ matrix.leg }}
+    runs-on: xcode-27
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - leg: 'app-store-3.4.9'
+            sha: ae9b87a2aa22b254a8c6c21d5795eb9bea236326
+          - leg: 'head-immuch360'
+            sha: 59b2114f3570087cb46431bfb3eeaa8f70fbc96b
+    env:
+      XCODE_VERSION: '27.2'
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      HOMEBREW_NO_INSTALL_CLEANUP: '1'
+      LEG: ${{ matrix.leg }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/insv-e3
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ matrix.sha }}
+          path: leg
+          sparse-checkout: |
+            mobile/ios
+            .github/ios-sphere-sim
+
+      - name: Xcode
+        run: |
+          xcode="/Applications/Xcode_$XCODE_VERSION.app"
+          if [ ! -d "$xcode" ]; then
+            echo "::error::No Xcode $XCODE_VERSION on this runner image"
+            ls /Applications | grep "^Xcode" || true
+            exit 1
+          fi
+          sudo xcode-select -s "$xcode/Contents/Developer"
+          xcodebuild -version
+          xcrun simctl list runtimes
+          sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize
+          df -h "$RUNNER_TEMP"
+          (cd leg && git log -1 --format='%H %s')
+
+      - name: Metal toolchain
+        run: xcodebuild -downloadComponent MetalToolchain || echo "no separate Metal toolchain for this Xcode"
+
+      - name: Harness app (the player files of the leg, the probe's harness)
+        run: |
+          cp .github/insv-e3/Harness.swift .github/insv-e3/Stubs.swift leg/.github/ios-sphere-sim/
+          bash leg/.github/ios-sphere-sim/build.sh "$RUNNER_TEMP/build" .github/insv-e3/x5.json
+
+      - name: ffmpeg
+        run: brew install ffmpeg > /dev/null && ffmpeg -version | head -1
+
+      - name: Synthetic media
+        run: bash .github/insv-e3/media.sh "$RUNNER_TEMP/media"
+
+      - name: Cases in the simulator
+        run: bash .github/insv-e3/run.sh "$RUNNER_TEMP/build/I28Harness.app" "$RUNNER_TEMP/media" "$RUNNER_TEMP/out"
+
+      - name: Summary
+        if: always()
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet pillow
+          "$RUNNER_TEMP/venv/bin/python" .github/insv-e3/summarize.py "$RUNNER_TEMP/out" "$RUNNER_TEMP/media"
+          python3 .github/insv-e3/trailer.py layout "$RUNNER_TEMP"/media/*.insv > "$RUNNER_TEMP/out/media-layout.txt" || true
+          ls -la "$RUNNER_TEMP/media" >> "$RUNNER_TEMP/out/media-layout.txt" || true
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: probe-insv-${{ matrix.leg }}
+          path: ${{ runner.temp }}/out
+          retention-days: 7
