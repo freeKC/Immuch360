@@ -2,8 +2,9 @@
 // plans its frame when it takes the file, on the area its own ResizeObserver measured, and that observer answers only
 // at a rendering update of the web view. On the iOS 16.4 simulator (follow-up of 21 December 2026, the floor jobs of
 // runs 50781959820 and 50793222771), the page read and prepared the file before the web view's first rendering update:
-// the element planned on "surface 1 × 1 px", then planned again at its first resize, and on two runs no resize came in
-// two minutes. The page now hands the file over once a rendering update gave the element its box.
+// the element planned on "surface 1 × 1 px", then planned again at its first resize; in the floor jobs of runs
+// 50724533118 and 50760855751 no second plan came in two minutes. The page now hands the file over once a rendering
+// update gave the element its box.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
