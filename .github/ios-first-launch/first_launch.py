@@ -343,12 +343,23 @@ def simctl(*arguments: str, timeout: float = 300) -> subprocess.CompletedProcess
     return run(['xcrun', 'simctl', *arguments], timeout=timeout)
 
 
-def alive(udid: str, bundle: str) -> bool:
-    listing = simctl('spawn', udid, 'launchctl', 'list', timeout=60)
-    for line in listing.stdout.splitlines():
-        if bundle in line:
-            fields = line.split()
-            if fields and fields[0].isdigit():
+def alive(udid: str, bundle: str, executable: str = '') -> bool:
+    """Whether the app runs: launchd of the simulator lists it with a pid, or else its process is on the host under
+    the simulator's folder (a simulator's apps are processes of the Mac). launchctl alone gave a false "NOT RUNNING"
+    on an iPad just booted, whose screenshot showed the app (run 51079782021)"""
+    for _ in range(2):
+        listing = simctl('spawn', udid, 'launchctl', 'list', timeout=60)
+        for line in listing.stdout.splitlines():
+            if bundle in line:
+                fields = line.split()
+                if fields and fields[0].isdigit():
+                    return True
+        if listing.returncode == 0 and listing.stdout.strip():
+            break
+    if executable:
+        processes = run(['ps', '-Ao', 'args'], timeout=60)
+        for line in processes.stdout.splitlines():
+            if f'/Devices/{udid}/' in line and f'.app/{executable}' in line:
                 return True
     return False
 
@@ -453,7 +464,7 @@ class Device:
         return launched.returncode == 0
 
     def step(self, name: str, ok: bool, note: str = '', check_alive: bool = True) -> bool:
-        running = alive(self.udid, self.bundle) if check_alive else None
+        running = alive(self.udid, self.bundle, self.executable) if check_alive else None
         shot = self.out / f'{len(self.steps) + 1:02d}-{name}.bmp'
         screenshot(self.udid, shot)
         passed = ok and (running is not False)
@@ -492,8 +503,9 @@ def phase(name: str):
     def decorate(function):
         def wrapper(args) -> int:
             state = Run(pathlib.Path(args.out))
-            app = pathlib.Path(args.app) if getattr(args, 'app', None) else None
-            flows = pathlib.Path(args.flows) if getattr(args, 'flows', None) else None
+            app = pathlib.Path(args.app).resolve() if getattr(args, 'app', None) else None
+            # Absolute: Maestro runs in each flow's log folder (a relative path failed every flow, run 51079782021)
+            flows = pathlib.Path(args.flows).resolve() if getattr(args, 'flows', None) else None
             failed = False
             for record in state.data['devices']:
                 if args.family and record['family'] != args.family:
@@ -596,7 +608,7 @@ def phase_idle(device: Device) -> None:
         dead_at = None
         while time.time() - started < WAIT:
             time.sleep(SAMPLE)
-            if not alive(device.udid, device.bundle) and dead_at is None:
+            if not alive(device.udid, device.bundle, device.executable) and dead_at is None:
                 dead_at = round(time.time() - started)
         note = f'launched {launched}, running at each {SAMPLE} s check for {WAIT} s' if dead_at is None else \
             f'NOT RUNNING {dead_at} s after the launch'

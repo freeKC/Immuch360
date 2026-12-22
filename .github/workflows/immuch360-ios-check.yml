@@ -268,6 +268,9 @@ jobs:
       XCODE_VERSION: '27.2'
       # The Maestro the probes of 21 December 2026 ran (its installer reads MAESTRO_VERSION)
       MAESTRO_VERSION: '2.14.0'
+      # Maestro's driver given 5 minutes to start (milliseconds) on a simulator just booted: "iOS driver not ready in
+      # time" in run 51079782021
+      MAESTRO_DRIVER_STARTUP_TIMEOUT: '300000'
       MAESTRO_CLI_NO_ANALYTICS: '1'
       HOMEBREW_NO_AUTO_UPDATE: '1'
     steps:
