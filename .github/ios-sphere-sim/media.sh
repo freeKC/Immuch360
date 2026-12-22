@@ -11,8 +11,9 @@
 #   two640.insv      SYNTHETIC (a test pattern with noise, a hue per lens): two HEVC 640 x 640 tracks at 3 Mbit/s each,
 #                    30 fps, AAC, 12 s, moov at the end, as a two track Insta360 file is laid out: well within the
 #                    simulator's software decoder (25 Mpx/s against its 62), for the slow links of lot IOS-INSV-STALL
-#   two2880.insv     the same layout with two 2880 x 2880 tracks, 8 s: eight times what the simulator decodes in real
-#                    time, the decoder that cannot follow on a fast link
+#   two3840.insv     the same layout with two 3840 x 3840 tracks at 60 Mbit/s each, 6 s: what the simulator does not
+#                    decode in real time (two 2880 x 2880 tracks at 12 Mbit/s still played in real time on iOS 18.6,
+#                    run 51137240607), the decoder that cannot follow on a fast link
 # If that download goes away or changes, this step fails with an error that says so, and the run is red: the tests are
 # not skipped. Another public raw recording of a two-track Insta360 camera, with its rawProjection JSON written by the
 # app's Dart side in place of x5.json, is the way back.
@@ -73,7 +74,7 @@ two_track() {
 lens_segment l640a 640x640 3M 0
 lens_segment l640b 640x640 3M 120
 two_track two640.insv l640a l640b 12
-lens_segment l2880a 2880x2880 12M 0
-lens_segment l2880b 2880x2880 12M 120
-two_track two2880.insv l2880a l2880b 8
+lens_segment l3840a 3840x3840 60M 0
+lens_segment l3840b 3840x3840 60M 120
+two_track two3840.insv l3840a l3840b 6
 ls -la "$out"

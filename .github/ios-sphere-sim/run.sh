@@ -128,9 +128,10 @@ want w-vc-x5small-late-media && SHOTS="5 9 30 40" run_case w-vc-x5small-late-med
 # Lot IOS-INSV-STALL: a two track file the simulator decodes with room to spare (two640.insv, media.sh) on a fast link,
 # then on a link of half and of a quarter of its bit rate (serve.py r<N>, one link shared by every connection of the
 # case), then the same file whose source dies 10 s after its first request (dead10), and a file the simulator cannot
-# decode in real time on a fast link (two2880.insv). n5 plays the fast file with the lens tracks left as the item has
+# decode in real time on a fast link (two3840.insv). n5 plays the fast file with the lens tracks left as the item has
 # them (-noEnableLens, a switch of build.sh), n6 the stitched item without the player (candidate C: does the direct
-# mode lose a lens?)
+# mode lose a lens?); n7 and n8 play the decoder case and the quarter link the same way, for the ticks of the direct
+# mode without candidate C
 rate640=$(ffprobe -v error -show_entries format=bit_rate -of default=nw=1:nk=1 "$media/two640.insv" 2> /dev/null || echo 6300000)
 half=$(python3 -c "import sys; print(f'{int(sys.argv[1]) / 2e6:.2f}')" "$rate640")
 quarter=$(python3 -c "import sys; print(f'{int(sys.argv[1]) / 4e6:.2f}')" "$rate640")
@@ -141,12 +142,16 @@ want n1-vc-two640-half && SHOTS="5 10 20 30 45 60" run_case n1-vc-two640-half -m
   -url "$server_url/r${half}_n1--two640.insv/original"
 want n2-vc-two640-quarter && SHOTS="5 10 20 30 45 60 75 90 110" run_case n2-vc-two640-quarter -mode vc -projection x5 \
   -url "$server_url/r${quarter}_n2--two640.insv/original"
-want n3-vc-two2880-fast && SHOTS="5 10 20 30 45" run_case n3-vc-two2880-fast -mode vc -projection x5 \
-  -url "$server_url/two2880.insv/original"
+want n3-vc-two3840-fast && SHOTS="5 10 20 30 45" run_case n3-vc-two3840-fast -mode vc -projection x5 \
+  -url "$server_url/two3840.insv/original"
 want n4-vc-two640-dead && SHOTS="10 30 60 90 120 150 180 210" run_case n4-vc-two640-dead -mode vc -projection x5 \
   -url "$server_url/r${half}_dead10_n4--two640.insv/original"
 want n5-vc-two640-noenable && SHOTS="3 6 10 16 25" run_case n5-vc-two640-noenable -mode vc -projection x5 -noEnableLens \
   -url "$server_url/two640.insv/original"
+want n7-vc-two3840-noenable && SHOTS="5 10 20 30 45" run_case n7-vc-two3840-noenable -mode vc -projection x5 \
+  -noEnableLens -url "$server_url/two3840.insv/original"
+want n8-vc-two640-quarter-noenable && SHOTS="5 10 20 30 45 60 75 90 110" run_case n8-vc-two640-quarter-noenable \
+  -mode vc -projection x5 -noEnableLens -url "$server_url/r${quarter}_n8--two640.insv/original"
 want n6-probe-two640-fast && SHOTS="3 6 10 16" run_case n6-probe-two640-fast -mode probe -projection x5 \
   -url "$server_url/two640.insv/original"
 

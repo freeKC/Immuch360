@@ -33,11 +33,14 @@ OUT_DIR (the app's standard output, its system log and the screenshots). Exit 1 
   n1-vc-two640-half, n2-vc-two640-quarter  the same file over a link of half and of a quarter of its bit rate: the
                                           player waits while it loads and goes on by itself; it plays to its end with
                                           no error message, frames and clock rising
-  n3-vc-two2880-fast                     a file the simulator cannot decode in real time, fast link: it still ends in
+  n3-vc-two3840-fast                     a file the simulator cannot decode in real time, fast link: it still ends in
                                           the error message, with the words of a decoder that cannot follow
   n4-vc-two640-dead                      the source dies 10 s after its first request: the error message comes, with
                                           the words of a server that stopped sending, within the case
-  n5, n6                                 reported only: whether the direct mode gives both lenses (candidate C)
+  n0-vc-two640-fast                      also: the direct mode gives both lenses, the player does not move to the
+                                          composition (candidate C, the lens tracks enabled before the item is ready)
+  n5 to n8                               reported only: the direct mode with the lens tracks left as the item has
+                                          them, and the stitched item without the player
 
 White share: the pixels whose three channels are above 235, between 12 % and 88 % of the height (the top bar and the
 play button left out). Black share: the same with the three channels under 16.
@@ -418,11 +421,17 @@ def main():
     for case in ('n0-vc-two640-fast', 'n1-vc-two640-half', 'n2-vc-two640-quarter'):
         if case in cases:
             plays_to_end_case(case)
-    if 'n3-vc-two2880-fast' in cases:
-        ends_in_error_case('n3-vc-two2880-fast', DECODER_WORDS, 60)
+    if 'n0-vc-two640-fast' in cases:
+        lines = harness_lines('n0-vc-two640-fast') or []
+        switched = [line for line in lines if line.startswith('RawStitch: switching to ')]
+        check('n0-vc-two640-fast', 'the direct mode gives both lenses: no other source tried', not switched,
+              '; '.join(switched[:1]) or 'no switch')
+    if 'n3-vc-two3840-fast' in cases:
+        ends_in_error_case('n3-vc-two3840-fast', DECODER_WORDS, 60)
     if 'n4-vc-two640-dead' in cases:
         ends_in_error_case('n4-vc-two640-dead', SOURCE_GONE_WORDS, 200)
-    for case in ('n5-vc-two640-noenable', 'n6-probe-two640-fast', 'n0-vc-two640-fast'):
+    for case in ('n5-vc-two640-noenable', 'n6-probe-two640-fast', 'n0-vc-two640-fast', 'n7-vc-two3840-noenable',
+                 'n8-vc-two640-quarter-noenable'):
         if case in cases:
             direct_lenses(case)
     for case, failure_expected in (('a-vc-x5-http', False), ('h-vc-x5small-stall', True)):
