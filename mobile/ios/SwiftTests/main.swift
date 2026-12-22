@@ -675,7 +675,23 @@ test("every line of the 360° player reaches the log the app exports") {
   // A print stays in the system console, which a user cannot send (issue 28): NativeLog prints and keeps the line
   check(!player.contains("print("), "a print of the player is not in the log the app exports")
   check(player.contains("NativeLog.player(\"Cannot play the 360° video: "), "the failure the user sees")
-  check(player.contains("NativeLog.player(\"RawStitch: \\(attempt) failed: \\(reason)\", warning: true)"))
+  // With the facts that tell a slow link from a decoder that cannot follow (lot IOS-INSV-STALL)
+  check(player.contains("NativeLog.player(\"RawStitch: \\(attempt) failed: \\(reason); \\(facts.line)\", warning: true)"))
+}
+
+test("a stitched item read directly gets its lens tracks enabled only once it is ready (candidate C)") {
+  let arguments = CommandLine.arguments
+  guard arguments.count >= 4, let player = try? String(contentsOfFile: arguments[3], encoding: .utf8) else {
+    check(false, "run.sh passes the path of SphericalVideoViewController.swift")
+    return
+  }
+  // Enabled while the item loaded, a lens track never reached the compositor in the simulator (lot IOS-INSV-STALL,
+  // run 51137240607: n0 with the tracks enabled early lost a lens, n5 with them left alone gave both)
+  check(player.contains("item === stitchItem.item,\n      item.status == .readyToPlay"), "enableLensTracks waits for ready")
+  check(player.contains("loadAudioTracks()\n    enableLensTracks()"), "itemReady enables them")
+  // The watchdogs follow the verdict of StitchStallRule, whose words reach the error box
+  check(player.contains("StitchStallRule.verdict(stallTicks, context: context)"))
+  check(player.contains("StitchStopWords.text("))
 }
 
 // MARK: - Run
