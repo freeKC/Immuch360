@@ -106,6 +106,17 @@ want g1-vc-small10 && run_case g1-vc-small10 -mode vc -projection x5 -url "$api/
 want h1-flat-transcoded && run_case h1-flat-transcoded -mode flat -url "$api/transcoded720.mp4/video/playback"
 want h2-flat-transcoded-r5 && run_case h2-flat-transcoded-r5 -mode flat -url "$api/r5_h2--transcoded720.mp4/video/playback"
 
+# Run 2: the network alone. The small two track file (2 x 8.7 Mbit/s, which the simulator decodes in composition, cases
+# a and b) over a link above its bit rate (40 Mbit/s) and below it (10 and 5 Mbit/s), each below-case twice; the
+# flat viewer's player on it at 5 Mbit/s; and case d1 again (the 8K bit rate at 20 Mbit/s)
+want s1-vc-small-r40 && SHOTS="$mid" run_case s1-vc-small-r40 -mode vc -projection x5 -url "$api/r40_s1--small-end.insv/original"
+want s2-vc-small-r10 && SHOTS="$long" run_case s2-vc-small-r10 -mode vc -projection x5 -url "$api/r10_s2--small-end.insv/original"
+want s2b-vc-small-r10 && SHOTS="$long" run_case s2b-vc-small-r10 -mode vc -projection x5 -url "$api/r10_s2b--small-end.insv/original"
+want s3-vc-small-r5 && SHOTS="$long" run_case s3-vc-small-r5 -mode vc -projection x5 -url "$api/r5_s3--small-end.insv/original"
+want s3b-vc-small-r5 && SHOTS="$long" run_case s3b-vc-small-r5 -mode vc -projection x5 -url "$api/r5_s3b--small-end.insv/original"
+want s4-flat-small-r5 && SHOTS="$mid 120" run_case s4-flat-small-r5 -mode flat -url "$api/r5_s4--small-end.insv/video/playback"
+want d1b-vc-heavy-r20 && SHOTS="$long" run_case d1b-vc-heavy-r20 -mode vc -projection x5 -url "$api/r20_d1b--heavy.insv/original"
+
 xcrun simctl shutdown "$dev" > /dev/null 2>&1
 xcrun simctl delete "$dev" > /dev/null 2>&1
 kill "$server" 2> /dev/null

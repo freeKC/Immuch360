@@ -31,8 +31,6 @@ jobs:
         include:
           - leg: 'app-store-3.4.9'
             sha: ae9b87a2aa22b254a8c6c21d5795eb9bea236326
-          - leg: 'head-immuch360'
-            sha: 59b2114f3570087cb46431bfb3eeaa8f70fbc96b
     env:
       XCODE_VERSION: '26.3'
       HOMEBREW_NO_AUTO_UPDATE: '1'
@@ -83,6 +81,9 @@ jobs:
         run: bash .github/insv-e3/media.sh "$RUNNER_TEMP/media"
 
       - name: Cases in the simulator
+        env:
+          # Run 2 (the App Store's 3.4.9 only): the network alone, see run.sh
+          CASES: z-warm a-vc-small-start s1-vc-small-r40 s2-vc-small-r10 s2b-vc-small-r10 s3-vc-small-r5 s3b-vc-small-r5 s4-flat-small-r5 d1b-vc-heavy-r20
         run: bash .github/insv-e3/run.sh "$RUNNER_TEMP/build/I28Harness.app" "$RUNNER_TEMP/media" "$RUNNER_TEMP/out"
 
       - name: Summary
