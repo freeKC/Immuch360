@@ -287,11 +287,14 @@ final class RootViewController: UIViewController {
 /// rawVideoLabels in raw_video.provider.dart, English of i18n/en.json): check.py looks for them in the error box
 private let stallLabels: [String: String] = [
   "rawDecoderBehind": "This device cannot decode the two streams of this video in real time.",
-  "rawSlowLink": "This video needs {needed} Mbit/s and the connection delivers {measured} Mbit/s.",
-  "rawSlowLinkUnknown": "The connection is slower than this video needs.",
-  "rawSourceGone": "The server stopped sending this video.",
-  "rawHintDecoder": "Export it from the camera's app as a 360° MP4 and add that file to your library: it plays here.",
+  "rawHintDecoder":
+    "Export it from the camera's app as a 360° MP4 and add that file to your library: it plays in the 360° view.",
+  "rawSlowLink": "This video needs {need} and the connection delivers {got}.",
   "rawHintSlow": "Try again on a faster connection, or export it from the camera's app as a 360° MP4.",
+  "rawSourceGone": "The server stopped sending this video.",
+  "loadingRate": "Loading: {got} of the {need} this video needs",
+  "playbackMbps": "{value} Mbit/s",
+  "playbackKbps": "{value} kbit/s",
 ]
 
 /// What SphericalVideoApiImpl.open does with the arguments of openPanoramaVideo for a raw video of the server
