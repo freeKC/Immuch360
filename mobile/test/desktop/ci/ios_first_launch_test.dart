@@ -513,6 +513,14 @@ void main() {
       for (final phase in ['prepare', 'idle', 'path', 'demo', 'verdict', 'cleanup']) {
         expect(text, contains('.github/ios-first-launch/first_launch.py $phase '), reason: phase);
       }
+      // Queued after the release build, not beside it: the macOS jobs of this repository run about one at a time, and
+      // a job left in the queue behind the build was cancelled unstarted twice on 22 December 2026 ("The job was not
+      // acquired by Runner of type hosted even after multiple attempts", runs 51032681069 and 51068244720); it still
+      // runs when the build failed
+      final job = text.substring(text.indexOf('  first-launch:\n'));
+      final head = job.substring(0, job.indexOf('    steps:'));
+      expect(head, contains('    needs: [swift-tests, ios]\n'));
+      expect(head, contains(r"    if: ${{ !cancelled() }}"));
       final demo = text.substring(text.indexOf('Sign in to demo.immich.app'));
       expect(demo.substring(0, demo.indexOf('run:')), contains('continue-on-error: true'));
     });
