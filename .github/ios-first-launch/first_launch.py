@@ -291,13 +291,20 @@ def read_report(path: pathlib.Path) -> tuple:
 
 
 def classify(path: pathlib.Path, bundle: str, executable: str) -> str:
-    """'crash' (a report of the app's process), 'killed' (a jetsam report that names the app), 'mentions' (another
-    report that names it) or 'other'"""
+    """'crash' (a report of the app's process), 'stopped' (the app stopped by the job, simctl terminate or shutdown,
+    and slow to quit: a SIGTERM timeout of launchd, not a crash; run 51132726370), 'killed' (a jetsam report that
+    names the app), 'mentions' (another report that names it) or 'other'"""
     header, body = read_report(path)
     kind = str(header.get('bug_type', ''))
     names = {str(header.get(key, '')) for key in ('app_name', 'name', 'procName')}
     if kind != '298' and (header.get('bundleID') == bundle or executable in names or
                           path.name.startswith(f'{executable}-') or path.name.startswith(f'{executable}_')):
+        try:
+            termination = json.loads(body).get('termination') or {}
+        except ValueError:
+            termination = {}
+        if termination.get('indicator') == 'XPC_EXIT_REASON_SIGTERM_TIMEOUT':
+            return 'stopped'
         return 'crash'
     if bundle in body or bundle in json.dumps(header):
         return 'killed' if kind == '298' else 'mentions'
@@ -445,6 +452,9 @@ class Device:
                 self.log.kill()
         if self.log_handle is not None:
             self.log_handle.close()
+        # The app first, so that the shutdown does not have to stop it
+        simctl('terminate', self.udid, self.bundle, timeout=60)
+        pause(3)
         simctl('shutdown', self.udid, timeout=300)
         say(f'  {self.family}: shut down')
 
@@ -741,7 +751,7 @@ def verdict(results: dict, reports: list) -> tuple:
     bundle = next((item.get('bundle') for item in phases if item.get('bundle')), '')
     executable = next((item.get('executable') for item in phases if item.get('executable')), '')
     lines.append('')
-    counted = {'crash': 0, 'killed': 0, 'mentions': 0, 'other': 0}
+    counted = {'crash': 0, 'stopped': 0, 'killed': 0, 'mentions': 0, 'other': 0}
     for path in reports:
         kind = classify(path, bundle, executable) if bundle else 'other'
         counted[kind] += 1
@@ -757,7 +767,8 @@ def verdict(results: dict, reports: list) -> tuple:
                                                            if kind in ('crash', 'killed') else ''))
         failed = failed or blocking
     lines.append(f'- crash reports written during the run: {sum(counted.values())}; of the app: {counted["crash"]} '
-                 f'crash, {counted["killed"]} killed by the system; naming it: {counted["mentions"]}; others (system '
+                 f'crash, {counted["killed"]} killed by the system, {counted["stopped"]} stopped by the job and slow to '
+                 f'quit; naming it: {counted["mentions"]}; others (system '
                  f'services of the new simulators): {counted["other"]}')
     return lines, failed
 
