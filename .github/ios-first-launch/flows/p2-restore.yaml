@@ -1,6 +1,6 @@
 # The welcome page's "Restore settings from a file": its page, then "Choose a file" opens the Files picker, which is
 # closed again. The picker runs outside the app, so its buttons are not in Maestro's tree of the app (on iOS 27 it shows
-# a close button, no "Cancel"): it is seen open when it covers the page ("Choose a file" no longer in the tree), and
+# a close button and no Cancel button): it is seen open when it covers the page ("Choose a file" no longer in the tree), and
 # closed with the swipe down that dismisses a sheet, after which the page is back. Every step must pass.
 appId: ${APP_ID}
 ---

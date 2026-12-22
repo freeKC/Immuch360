@@ -621,8 +621,9 @@ void main() {
     // The Files picker runs outside the app: its buttons are not in Maestro's tree of the app (iOS 27 shows a close
     // button, no "Cancel": run 51132726370 waited for "Cancel" in vain while the picker was on screen)
     test('the restore flow checks the picker by the page it covers and closes it with a swipe', () {
-      final flow = File(p.join(repositoryRoot, '.github', 'ios-first-launch', 'flows', 'p2-restore.yaml'))
-          .readAsStringSync();
+      final flow = File(
+        p.join(repositoryRoot, '.github', 'ios-first-launch', 'flows', 'p2-restore.yaml'),
+      ).readAsStringSync();
       expect(flow, isNot(contains('"Cancel"')));
       expect(flow, contains('notVisible: "(?s).*Choose a file.*"'));
       expect(flow, contains('- swipe:'));
