@@ -21,6 +21,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:immich_mobile/domain/services/network_file_system.dart';
 import 'package:immich_mobile/domain/services/splat_viewer_session.dart';
+import 'package:logging/logging.dart';
 
 /// The app's page in its assets
 const lightPageAssetFolder = 'assets/light_page';
@@ -193,6 +194,10 @@ class LightSendSession implements GeneratedMedia, GeneratedMediaSink {
 
   @override
   GeneratedFile? file(String name) {
+    // PROBE (temporary, follow-up of 21 December 2026): when each file of the page is asked
+    if (name != 'control') {
+      Logger('LightSend').info('PROBE served $name');
+    }
     switch (name) {
       case 'file':
         return GeneratedFile.disk(source, 'application/octet-stream', headers: _noStore);
