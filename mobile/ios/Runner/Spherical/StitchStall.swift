@@ -52,6 +52,8 @@ struct StitchStallContext: Equatable {
   var decoderLoad: Double?
   /// The bit rate an earlier item of this opening observed on the same link (the direct item before the composition)
   var earlierLinkBitrate: Double?
+  /// The frame rate of the recording, the frames the compositor gives for each second of the clock
+  var frameRate: Double = 30
 }
 
 /// What the ticks say of the stitched item
@@ -75,6 +77,11 @@ enum StitchVerdict: String, Equatable {
 /// - A direct item whose clock reaches the end of its loaded range before the end of the recording, on a link that
 ///   falls shorter than the decoders (below), is loading: in E3 d4 the clock ran from 1.3 to 5.6 s on 1.4 s loaded,
 ///   "buffer full", and no frame came. The player pauses it there.
+/// - A playing remote item whose compositor gives less than half the frames its clock asks for (`frameShare`, over
+///   at least 3 s of clock): the resource that falls shorter (below) tells. Two 3840 x 3840 streams the simulator
+///   cannot decode gave 0.14 to 0.34 of the frames on a fast link, direct and composition (red run 51160926255, iOS
+///   26.2, n7 and n3), where 3.4.10 let them play on without a word; the quarter link gave 1.0 once AVFoundation
+///   played (n8).
 /// - A playing item whose compositor gives no frame for `frameTimeout` seconds: read from a local file, or a direct
 ///   item with at least `dataAhead` seconds loaded at its clock, the decoders cannot keep up (the media is there).
 ///   Otherwise the clock does not tell: a composition starved at half the bit rate kept its clock still (n2, d4) and
@@ -121,6 +128,11 @@ enum StitchStallRule {
     {
       return .loading
     }
+    if last.remote, let share = frameShare(ticks, frameRate: context.frameRate), share < minFrameShare {
+      // Fewer frames than the clock asks for: the clock runs ahead of the frames, which a composition also does
+      // without its media (n1), so the resource that falls shorter tells
+      return shorterResource(link: link, context: context)
+    }
     guard framesStuck(ticks) else { return .playing }
     if !last.remote {
       return .decoderBehind
@@ -148,6 +160,39 @@ enum StitchStallRule {
     guard let link, link > 0, let mediaBitrate, mediaBitrate > 0 else { return 5 }
     return min(30, max(3, compositionAhead * mediaBitrate / link))
   }
+
+  /// The share of the frames the clock asked for that the compositor gave over the last shareWindow seconds, nil with
+  /// less than shareClock seconds of clock run: about 1 while it plays, even after long waits on a slow link (n8 on
+  /// iOS 26.2: 1.01 to 1.06, n0: 1.00), 0.14 to 0.34 when the decoders do not follow (n7 and n3: two 3840 x 3840
+  /// streams at 60 Mbit/s each). A switch of item, a jump of the clock or a reset of the count ends the window
+  static func frameShare(_ ticks: [StitchTick], frameRate: Double) -> Double? {
+    guard let last = ticks.last, frameRate > 0 else { return nil }
+    var clockRun = 0.0
+    var frames = 0
+    var index = ticks.count - 1
+    while index > 0 {
+      let later = ticks[index]
+      let earlier = ticks[index - 1]
+      guard last.at - earlier.at <= shareWindow, later.trying, earlier.composition == later.composition,
+        later.frames >= earlier.frames
+      else { break }
+      let run = later.clock - earlier.clock
+      guard run < 2 else { break }
+      if run > 0 {
+        clockRun += run
+        frames += later.frames - earlier.frames
+      }
+      index -= 1
+    }
+    guard clockRun >= shareClock else { return nil }
+    return Double(frames) / (clockRun * frameRate)
+  }
+
+  /// Below this share of frames the clock runs ahead of them
+  static let minFrameShare: Double = 0.5
+  /// Seconds of ticks the share is measured over, and seconds of clock run it needs
+  static let shareWindow: Double = 12
+  static let shareClock: Double = 3
 
   /// Seconds of the recording a paused composition waits for
   static let compositionAhead: Double = 5
@@ -194,6 +239,7 @@ enum StitchStallRule {
     let decoderLoad = context.decoderLoad
     if let link, link > 0, let need = context.mediaBitrate, need > 0 {
       let linkLoad = need / link
+      // A link faster than the recording is never the cause
       return linkLoad >= 1 && linkLoad >= (decoderLoad ?? 0) ? .loading : .decoderBehind
     }
     if let decoderLoad, decoderLoad > 1 {

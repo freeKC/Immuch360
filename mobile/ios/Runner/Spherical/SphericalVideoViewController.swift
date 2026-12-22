@@ -1334,7 +1334,8 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
     StitchStallContext(
       mediaBitrate: stitchItem.mediaBitrate,
       decoderLoad: Self.decoderLoad(formats: stitchItem.formats, frameRate: stitchItem.frameRate),
-      earlierLinkBitrate: lastLinkBitrate)
+      earlierLinkBitrate: lastLinkBitrate,
+      frameRate: stitchItem.frameRate.isFinite && stitchItem.frameRate >= 1 ? Double(stitchItem.frameRate) : 30)
   }
 
   /// The pixel rate of the lens tracks over what the decoders of this device decode (VideoDecoderSupport's table),
