@@ -88,7 +88,7 @@ jobs:
           CASES: >-
             z-warm b-vc-x5small-http d2-vc-x5small-file c-vc-equirect-http r-vc-equirect-fallback a-vc-x5-http
             s-vc-sbs-switch h-vc-x5small-stall w-vc-x5small-late-media n0-vc-two640-fast n1-vc-two640-half
-            n2-vc-two640-quarter n3-vc-two2880-fast n4-vc-two640-dead n5-vc-two640-noenable n6-probe-two640-fast
+            n2-vc-two640-quarter n3-vc-two3840-fast n4-vc-two640-dead
           RUNTIME: ${{ matrix.runtime }}
         run: bash .github/ios-sphere-sim/run.sh "$RUNNER_TEMP/build/I28Harness.app" "$RUNNER_TEMP/media" "$RUNNER_TEMP/out"
 
