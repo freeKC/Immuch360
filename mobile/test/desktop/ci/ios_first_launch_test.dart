@@ -164,7 +164,8 @@ void main() {
         'case "\$1 \$2" in\n'
         '  "simctl list") cat "\$(dirname "\$0")/runtimes.json" ;;\n'
         '  "simctl create") echo "UDID-\$3" ;;\n'
-        '  "simctl spawn") [ "\$4" = launchctl ] && echo "123 0 UIKitApplication:com.example.app[1a2b][rb-legacy]" ;;\n'
+        '  "simctl spawn") [ "\$4" = launchctl ] && [ "\$FAKE_LAUNCHCTL" = none ] && exit 1\n'
+        '    [ "\$4" = launchctl ] && echo "123 0 UIKitApplication:com.example.app[1a2b][rb-legacy]" ;;\n'
         'esac\n'
         'exit 0\n';
     const plutil = '#!/bin/sh\necho \'{"CFBundleIdentifier": "com.example.app", "CFBundleExecutable": "Runner"}\'\n';
@@ -173,7 +174,20 @@ void main() {
         'echo "sips \$@" >> "\$(dirname "\$0")/calls.txt"\n'
         'while [ \$# -gt 0 ]; do [ "\$1" = --out ] && : > "\$2"; shift; done\n'
         'echo "pixelWidth: 8064"\n';
-    const maestro = '#!/bin/sh\necho "maestro \$@" >> "\$(dirname "\$0")/../../../bin/calls.txt"\necho \'{}\'\n';
+    // Maestro: the welcome page and a timeline with a day header for "hierarchy"; "test" fails as Maestro does when
+    // its flow file is not where it looks (run 51079782021: "Flow path does not exist")
+    const maestro =
+        '#!/bin/sh\n'
+        'echo "maestro \$@" >> "\$(dirname "\$0")/../../../bin/calls.txt"\n'
+        'case " \$* " in\n'
+        '  *" hierarchy "*) cat "\$(dirname "\$0")/tree.json" ;;\n'
+        '  *" test "*) for last; do :; done\n'
+        '    [ -f "\$last" ] || { echo "Flow path does not exist: \$PWD/\$last"; exit 1; } ;;\n'
+        'esac\n';
+    // A process of the app on the host, under its simulator's folder (ps -Ao args)
+    const ps =
+        '#!/bin/sh\n'
+        'echo "/Users/runner/Library/Developer/CoreSimulator/Devices/A/data/Containers/Bundle/Application/1F/Runner.app/Runner"\n';
 
     /// A folder with the four scripts, [runtimes] as the listing, and the app's Info.plist
     Directory fakes(List<Map<String, Object?>> runtimes) {
@@ -182,19 +196,31 @@ void main() {
         'bin/plutil': plutil,
         'bin/sips': sips,
         'home/.maestro/bin/maestro': maestro,
+        'home/.maestro/bin/tree.json': jsonEncode(
+          _tree(402, 874, [
+            ('[16,338][386,441]', 'Use without a server\nThe photos and videos of this device.'),
+            ('[0,88][402,224]', 'December\nMon, Dec 21, 2026'),
+            ('[0,800][100,874]', 'Photos\nTab 1 of 4'),
+          ]),
+        ),
+        'bin/ps': ps,
+        'flows/demo-sign-in.yaml': 'appId: x\n',
+        'flows/p5-open-photo.yaml': 'appId: x\n',
+        'flows/p6-home.yaml': 'appId: x\n',
         'bin/runtimes.json': jsonEncode({'runtimes': runtimes}),
         'Runner.app/Info.plist': '',
       });
-      for (final script in ['bin/xcrun', 'bin/plutil', 'bin/sips', 'home/.maestro/bin/maestro']) {
+      for (final script in ['bin/xcrun', 'bin/plutil', 'bin/sips', 'bin/ps', 'home/.maestro/bin/maestro']) {
         Process.runSync('chmod', ['+x', p.join(root.path, script)]);
       }
       return root;
     }
 
-    ScriptRun script(Directory root, List<String> arguments) => runCiScript(
+    ScriptRun script(Directory root, List<String> arguments, {Map<String, String> extra = const {}}) => runCiScript(
       _script,
       arguments,
       environment: {
+        ...extra,
         'PATH': '${p.join(root.path, 'bin')}:${Platform.environment['PATH']}',
         'HOME': p.join(root.path, 'home'),
         'FIRST_LAUNCH_WAIT': '0.3',
@@ -291,7 +317,57 @@ void main() {
         ]),
       );
     });
-  }, skip: Platform.isWindows ? 'shell scripts stand for xcrun, plutil, sips and Maestro' : skipCiScripts);
+
+    /// results.json of a prepared run with the iPhone A (and the iPad B when [both])
+    void prepared(String out, {bool both = true}) => writeFiles(Directory(out), {
+      'results.json': jsonEncode({
+        'started': 0,
+        'phases': <Object>[],
+        'devices': [
+          {'family': 'iphone', 'udid': 'A', 'device': 'iPhone 17 Pro', 'runtime': 'iOS 27.2'},
+          if (both) {'family': 'ipad', 'udid': 'B', 'device': 'iPad Pro 13-inch (M5)', 'runtime': 'iOS 27.2'},
+        ],
+      }),
+    });
+
+    // The job runs from the repository's root with --flows .github/ios-first-launch/flows, and Maestro runs in its log
+    // folder: the flows must be found from there (run 51079782021 failed every flow on "Flow path does not exist")
+    test('finds the flows given by a relative path, whatever folder Maestro runs in', () {
+      final root = fakes(_runtimes());
+      final out = p.join(root.path, 'out');
+      prepared(out, both: false);
+      final flows = p.relative(p.join(root.path, 'flows'), from: Directory.current.path);
+      final run = script(root, [
+        'demo',
+        '--app',
+        p.join(root.path, 'Runner.app'),
+        '--flows',
+        flows,
+        '--out',
+        out,
+      ]);
+      expect(run.exitCode, 0, reason: '$run');
+      final results = jsonDecode(File(p.join(out, 'results.json')).readAsStringSync()) as Map<String, Object?>;
+      final steps = ((results['phases']! as List).single as Map)['steps'] as List;
+      expect(steps.where((step) => (step as Map)['ok'] != true), isEmpty, reason: '$steps');
+      expect(calls(root), contains(contains('demo-sign-in.yaml')));
+    });
+
+    // Run 51079782021: the iPad's first idle launch read "NOT RUNNING" while its screenshot shows the app on screen;
+    // launchctl did not answer in time on the simulator just booted
+    test('takes the app for running when its process is on the host, though launchctl does not answer', () {
+      final root = fakes(_runtimes());
+      final out = p.join(root.path, 'out');
+      prepared(out, both: false);
+      final run = script(
+        root,
+        ['idle', '--app', p.join(root.path, 'Runner.app'), '--flows', p.join(root.path, 'flows'), '--out', out],
+        extra: {'FAKE_LAUNCHCTL': 'none'},
+      );
+      expect(run.exitCode, 0, reason: '$run');
+      expect(run.output, contains('idle launch 1: ok, app running True'));
+    });
+  }, skip: Platform.isWindows ? 'shell scripts stand for xcrun, plutil, sips, ps and Maestro' : skipCiScripts);
 
   group('first_launch.py screen and tile', () {
     String write(Directory root, String name, Object tree) {
@@ -521,6 +597,9 @@ void main() {
       final head = job.substring(0, job.indexOf('    steps:'));
       expect(head, contains('    needs: [swift-tests, ios]\n'));
       expect(head, contains(r"    if: ${{ !cancelled() }}"));
+      // Maestro's driver given time to start on a simulator just booted (run 51079782021: "iOS driver not ready in
+      // time, consider increasing timeout by configuring MAESTRO_DRIVER_STARTUP_TIMEOUT")
+      expect(head, contains("      MAESTRO_DRIVER_STARTUP_TIMEOUT: '"));
       final demo = text.substring(text.indexOf('Sign in to demo.immich.app'));
       expect(demo.substring(0, demo.indexOf('run:')), contains('continue-on-error: true'));
     });
