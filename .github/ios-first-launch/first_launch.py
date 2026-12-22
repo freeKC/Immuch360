@@ -10,7 +10,9 @@ device (App Store 3.4.10, build 48, passed this very run and was rejected: "The 
 On a NEW iPhone and a NEW iPad simulator of the newest iOS runtime of the image (the same models in every run, see
 pick), with one generated photo of 48 MP in the photo library (no personal file):
 
-  prepare  the simulators created and booted, the photo added, Maestro's driver started once on each
+  prepare  the simulators created, each booted in turn for the photo and Maestro's driver, then shut down: one
+           simulator runs at a time, in prepare and in each phase below (two booted for an hour starved the runner of
+           run 51032681069, which lost it)
   idle     a fresh install, then two launches without a tap, 90 s each, the app's process checked every 10 s
   path     the reviewer's path on a fresh install, each step followed by a check that the app still runs: the
            notification prompt answered "Allow"; the welcome page's "Restore settings from a file" with its file
@@ -53,8 +55,11 @@ import sys
 import time
 import zlib
 
-WAIT = 90
-SAMPLE = 10
+# The idle launch: 90 s, the app's process checked every 10 s. The tests shorten them and the pauses of the phases
+# (FIRST_LAUNCH_WAIT, FIRST_LAUNCH_SAMPLE, FIRST_LAUNCH_PAUSE_SCALE); the job never sets them
+WAIT = float(os.environ.get('FIRST_LAUNCH_WAIT') or 90)
+SAMPLE = float(os.environ.get('FIRST_LAUNCH_SAMPLE') or 10)
+PAUSE_SCALE = float(os.environ.get('FIRST_LAUNCH_PAUSE_SCALE') or 1)
 FAMILIES = ('iphone', 'ipad')
 # The model of each family: the newest "iPhone NN Pro" and the newest "iPad Pro 13-inch (Mn)" the runtimes offer,
 # chosen by their number and never by the order simctl lists them in (the probe got another iPhone in each job)
@@ -77,6 +82,10 @@ def run(command: list, timeout: float = 600, **kwargs) -> subprocess.CompletedPr
     except subprocess.TimeoutExpired as error:
         out = error.stdout if isinstance(error.stdout, str) else ''
         return subprocess.CompletedProcess(command, 124, out, f'timeout after {timeout} s')
+
+
+def pause(seconds: float) -> None:
+    time.sleep(seconds * PAUSE_SCALE)
 
 
 def version_key(text: str) -> tuple:
@@ -398,6 +407,35 @@ class Device:
         self.bundle = info.get('CFBundleIdentifier', '')
         self.executable = info.get('CFBundleExecutable', '')
         self.steps = []
+        self.log = None
+        self.log_handle = None
+
+    def start(self) -> None:
+        """Boots this device's simulator and starts the app's log (appended to app-system.log). One simulator runs at a
+        time: run 51032681069 kept the iPhone and the iPad booted for an hour and lost its runner ("The hosted runner
+        lost communication with the server"); the probes of 21 December 2026 ran one at a time"""
+        booted = simctl('boot', self.udid, timeout=600)
+        status = simctl('bootstatus', self.udid, '-b', timeout=1200)
+        say(f'  {self.family}: booted ({booted.returncode}, status {status.returncode})')
+        self.log_handle = open(self.out / 'app-system.log', 'a', encoding='utf-8')
+        self.log = subprocess.Popen(
+            ['xcrun', 'simctl', 'spawn', self.udid, 'log', 'stream', '--style', 'compact', '--level', 'debug',
+             '--predicate', f'process == "{self.executable}" OR (process == "SpringBoard" AND eventMessage '
+                            f'CONTAINS[c] "{self.bundle}")'],
+            stdout=self.log_handle, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
+
+    def stop(self) -> None:
+        """The app's log ended and the simulator shut down, before the next device boots"""
+        if self.log is not None:
+            self.log.terminate()
+            try:
+                self.log.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                self.log.kill()
+        if self.log_handle is not None:
+            self.log_handle.close()
+        simctl('shutdown', self.udid, timeout=300)
+        say(f'  {self.family}: shut down')
 
     def env(self, **extra: str) -> dict:
         return {'APP_ID': self.bundle, **extra}
@@ -447,7 +485,7 @@ class Device:
             if time.time() > deadline:
                 events.append(f'"{wanted}" not read in {round(seconds)} s')
                 return False, '; '.join(events[-6:])
-            time.sleep(8)
+            pause(8)
 
 
 def phase(name: str):
@@ -464,11 +502,14 @@ def phase(name: str):
                 started = time.time()
                 say(f'{name} on {record["device"]}, {record["runtime"]} ({record["udid"]})')
                 try:
+                    device.start()
                     function(device)
                 except Exception as error:  # noqa: BLE001 - written in the results, the other device still runs
                     device.steps.append({'step': 'error', 'ok': False, 'alive': None, 'note': repr(error)[:300],
                                          'time': time.time()})
                     say(f'  error: {error!r}')
+                finally:
+                    device.stop()
                 ok = all(step['ok'] for step in device.steps)
                 failed = failed or not ok
                 state.data['phases'].append({'phase': name, 'family': record['family'], 'start': started,
@@ -537,16 +578,9 @@ def command_prepare(args) -> int:
         warm = time.time()
         hierarchy(udid, state.out / f'warm-up-{family}.json')
         say(f'  Maestro ready in {round(time.time() - warm)} s')
-        # The app's own log for the whole job: a process of its own, ended with the job
-        info = json.loads(run(['plutil', '-convert', 'json', '-o', '-', str(pathlib.Path(args.app) / 'Info.plist')])
-                          .stdout or '{}')
-        executable = info.get('CFBundleExecutable', 'Runner')
-        (state.out / family).mkdir(parents=True, exist_ok=True)
-        log = open(state.out / family / 'app-system.log', 'w', encoding='utf-8')
-        subprocess.Popen(['xcrun', 'simctl', 'spawn', udid, 'log', 'stream', '--style', 'compact', '--level', 'debug',
-                          '--predicate', f'process == "{executable}" OR (process == "SpringBoard" AND eventMessage '
-                                         f'CONTAINS[c] "{info.get("CFBundleIdentifier", executable)}")'],
-                         stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
+        # Shut down until its phases: one simulator booted at a time (Device.start)
+        simctl('shutdown', udid, timeout=300)
+        say(f'  {family}: shut down until its phases')
         state.data['devices'].append({'family': family, 'udid': udid, **choice})
         state.save()
     return 0
@@ -568,7 +602,7 @@ def phase_idle(device: Device) -> None:
             f'NOT RUNNING {dead_at} s after the launch'
         device.step(f'idle launch {number}', launched and dead_at is None, note)
         simctl('terminate', device.udid, device.bundle, timeout=60)
-        time.sleep(5)
+        pause(5)
 
 
 @phase('path')
@@ -600,7 +634,7 @@ def phase_path(device: Device) -> None:
     if not device.step('Use without a server, photo prompt, timeline', found and code == 0 and timeline,
                        f'photo prompt {"answered Allow Full Access" if granted else "not seen"}; {note}; {note2}'):
         return
-    time.sleep(10)
+    pause(10)
     tree = hierarchy(device.udid, device.out / 'hierarchy-tiles.json')
     shot = screenshot(device.udid, device.out / 'tiles.bmp')
     point = tile_point(tree, shot)
@@ -611,7 +645,7 @@ def phase_path(device: Device) -> None:
         simctl('terminate', device.udid, device.bundle, timeout=60)
         device.launch()
         device.wait_for(TIMELINE, 240, 'timeline-granted')
-        time.sleep(10)
+        pause(10)
         tree = hierarchy(device.udid, device.out / 'hierarchy-tiles-granted.json')
         shot = screenshot(device.udid, device.out / 'tiles-granted.bmp')
         point = tile_point(tree, shot)
@@ -627,21 +661,21 @@ def phase_path(device: Device) -> None:
         share = photo_share(shot) if shot else 0.0
         if share >= 0.5:
             break
-        time.sleep(10)
+        pause(10)
     if not device.step('the 48 MP photo opened in the viewer', code == 0 and share >= 0.5,
                        f'tapped at {point[0]},{point[1]}; {round(share * 100)} % of the middle of the screen is the '
                        f'photo'):
         return
     code, _ = flow(device.udid, 'p6-home', device.flows, device.out, device.env())
     device.step('background (Home)', code == 0)
-    time.sleep(10)
+    pause(10)
     device.launch()
-    time.sleep(15)
+    pause(15)
     shot = screenshot(device.udid, device.out / 'resumed.bmp')
     share = photo_share(shot) if shot else 0.0
     device.step('back to the front', True, f'{round(share * 100)} % of the middle shows the photo')
     simctl('terminate', device.udid, device.bundle, timeout=60)
-    time.sleep(3)
+    pause(3)
     device.launch()
     timeline, note = device.wait_for(TIMELINE, 240, 'cold')
     device.step('cold relaunch, the session without a server resumed', timeline, note)
@@ -664,9 +698,9 @@ def phase_demo(device: Device) -> None:
         code, _ = flow(device.udid, 'p5-open-photo', device.flows, device.out, device.env(POINT=f'{point[0]},{point[1]}'))
         device.step('a photo of the demo server opened', code == 0, f'tapped at {point[0]},{point[1]}')
     code, _ = flow(device.udid, 'p6-home', device.flows, device.out, device.env())
-    time.sleep(10)
+    pause(10)
     device.launch()
-    time.sleep(10)
+    pause(10)
     device.step('background and back', code == 0)
     simctl('terminate', device.udid, device.bundle, timeout=60)
     device.launch()
