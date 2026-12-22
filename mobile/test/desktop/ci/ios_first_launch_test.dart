@@ -408,7 +408,10 @@ void main() {
       // Under mise exec, as the build step before it: the build hook of the native code calls rustup, and the
       // runner's mise shim of rustup refused the hook's environment ("Config files ... are not trusted", run
       // 50808729057)
-      expect(text, contains('mise exec -- xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner -config Release'));
+      expect(
+        text,
+        contains('mise exec -- xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner -config Release'),
+      );
       // Every binary of the archived app (frameworks and extensions too) read with dwarfdump against the dSYMs
       expect(text, contains(r'binaries-dsyms.txt'));
       expect(
