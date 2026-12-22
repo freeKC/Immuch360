@@ -22,9 +22,10 @@ jobs:
   probe:
     name: insv over HTTP, ${{ matrix.leg }}
     # Run 1 (51074861736) ran on macos-15 with Xcode 26.3, as immuch360-ios-sphere-sim.yml: the xcode-27 label of the
-    # iOS check left both jobs of run 51047009697 unacquired twice. Run 2 on macos-15 (51090348349) was not acquired
-    # twice either ("capacity constraints ... macOS arm64"): this one goes to the Intel image, also free and standard
-    runs-on: macos-15-intel
+    # iOS check left both jobs of run 51047009697 unacquired twice. Run 2 was not acquired on macos-15 twice (51090348349)
+    # and the Intel image has no Homebrew bottle of ffmpeg any more (51097601578): macos-15 once more, with only the
+    # media run 2 needs
+    runs-on: macos-15
     timeout-minutes: 170
     strategy:
       fail-fast: false
@@ -80,6 +81,8 @@ jobs:
         run: brew install ffmpeg > /dev/null && ffmpeg -version | head -1
 
       - name: Synthetic media
+        env:
+          MEDIA_SET: small
         run: bash .github/insv-e3/media.sh "$RUNNER_TEMP/media"
 
       - name: Cases in the simulator

@@ -17,6 +17,7 @@
 #                      60 Mbit/s and AAC, 10 s, moov at the end, trailer
 #   transcoded720.mp4  what an Immich server makes by default from such a file (the first video track, H.264, 720 x
 #                      720, moov at the start)
+# MEDIA_SET=small: only small-start, small-end, small-x4hvcc, heavy and transcoded720 (run 2)
 # Usage: media.sh OUT_DIR
 set -euo pipefail
 out="$1"
@@ -60,6 +61,7 @@ python3 "$here/trailer.py" zero-hvcc "$out/small-x4hvcc.insv"
 python3 "$here/trailer.py" append "$out/small-x4hvcc.insv" 10 raw
 
 # libx265 picks Main 10 for a 10 bit input
+if [ "${MEDIA_SET:-all}" = all ]; then
 if PIXFMT=yuv420p10le segment t0 1024x1024 8M 20 0 && PIXFMT=yuv420p10le segment t1 1024x1024 8M 20 120; then
   mux "$out/small10.insv" t0 t1 10
   python3 "$here/trailer.py" append "$out/small10.insv" 10 raw
@@ -67,11 +69,14 @@ else
   echo "::warning::no 10 bit HEVC from this ffmpeg: small10.insv not made"
 fi
 
+fi
+
 segment h0 1024x1024 100M 100 0
 segment h1 1024x1024 100M 100 120
 mux "$out/heavy.insv" h0 h1 60
 python3 "$here/trailer.py" append "$out/heavy.insv" 60 inst
 
+if [ "${MEDIA_SET:-all}" = all ]; then
 segment b0 3840x3840 100M 40 0
 segment b1 3840x3840 100M 40 120
 seg_rate=$(( $(ffprobe -v error -show_entries format=bit_rate -of default=nw=1:nk=1 "$tmp/b0.mp4") + \
@@ -91,6 +96,8 @@ ff -f lavfi -i "testsrc2=size=2880x2880:rate=30,noise=alls=30:allf=t+u" -f lavfi
   -pix_fmt yuv420p -c:a aac -b:a 128k -ac 2 -metadata:s:v "handler_name=Ambarella AVC" -f mp4 \
   "$out/VID_20241201_120000_00_001.insv"
 python3 "$here/trailer.py" append "$out/VID_20241201_120000_00_001.insv" 10 raw
+
+fi
 
 ff -f lavfi -i "testsrc2=size=720x720:rate=30" -f lavfi -i "sine=frequency=440:sample_rate=48000" -t 10 \
   -c:v libx264 -preset veryfast -b:v 3M -pix_fmt yuv420p -c:a aac -b:a 128k -ac 2 -movflags +faststart \
