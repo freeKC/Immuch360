@@ -257,6 +257,11 @@ jobs:
   first-launch:
     # A debug build in a simulator: it cannot clear the release build on a real iPhone or iPad (see the top)
     name: First launch in new iPhone and iPad simulators (debug build, not a release build on a device)
+    # Queued after the two other jobs, and run whatever their result: the macOS jobs of this repository run about one
+    # at a time, and a job left in the queue behind the release build was cancelled unstarted twice on 22 December
+    # 2026 ("not acquired by Runner of type hosted even after multiple attempts")
+    needs: [swift-tests, ios]
+    if: ${{ !cancelled() }}
     runs-on: xcode-27
     timeout-minutes: 210
     env:
