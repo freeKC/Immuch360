@@ -8,6 +8,11 @@
 #                    layout), and x5-sbs-transcoded.mp4, a copy served as its transcoded stream: a stitched video with a
 #                    next source to move to (case s), within the simulator's software decoder (up to 1920 x 1080)
 #   equirect.mp4     an equirectangular 2048 x 1024 H.264 clip, 10 s: the kind of video the iOS player is known to play
+#   two640.insv      SYNTHETIC (a test pattern with noise, a hue per lens): two HEVC 640 x 640 tracks at 3 Mbit/s each,
+#                    30 fps, AAC, 12 s, moov at the end, as a two track Insta360 file is laid out: well within the
+#                    simulator's software decoder (25 Mpx/s against its 62), for the slow links of lot IOS-INSV-STALL
+#   two2880.insv     the same layout with two 2880 x 2880 tracks, 8 s: eight times what the simulator decodes in real
+#                    time, the decoder that cannot follow on a fast link
 # If that download goes away or changes, this step fails with an error that says so, and the run is red: the tests are
 # not skipped. Another public raw recording of a two-track Insta360 camera, with its rawProjection JSON written by the
 # app's Dart side in place of x5.json, is the way back.
@@ -43,4 +48,32 @@ cp "$out/x5-sbs.insv" "$out/x5-sbs-transcoded.mp4"
 ffprobe -v error -show_entries stream=index,codec_name,width,height -of compact "$out/x5-sbs.insv"
 ffmpeg -v error -y -f lavfi -i "testsrc2=size=2048x1024:rate=30" -t 10 -c:v libx264 -preset veryfast -pix_fmt yuv420p \
   "$out/equirect.mp4"
+
+# Two lens tracks in one file (lot IOS-INSV-STALL): a two second segment per lens, looped to the length
+segments="${out%/}-segments"
+mkdir -p "$segments"
+lens_segment() {
+  local name="$1" size="$2" rate="$3" hue="$4"
+  ffmpeg -v error -y -f lavfi -i "testsrc2=size=${size}:rate=30,hue=h=${hue},noise=alls=20:allf=t+u" -t 2 \
+    -vf scale=out_range=full -pix_fmt yuv420p -color_range pc -c:v libx265 -preset ultrafast -b:v "$rate" \
+    -maxrate "$rate" -bufsize "$rate" -x265-params keyint=30:min-keyint=30:scenecut=0:log-level=error -tag:v hvc1 \
+    "$segments/$name.mp4"
+}
+two_track() {
+  local file="$1" lens0="$2" lens1="$3" seconds="$4"
+  ffmpeg -v error -y -stream_loop $(( seconds / 2 )) -i "$segments/$lens0.mp4" \
+    -stream_loop $(( seconds / 2 )) -i "$segments/$lens1.mp4" \
+    -f lavfi -i "sine=frequency=440:sample_rate=48000" -map 0:v -map 1:v -map 2:a -t "$seconds" -c:v copy -c:a aac \
+    -b:a 128k -ac 2 -tag:v hvc1 -metadata:s:v handler_name=INS.HVC -metadata:s:a handler_name=INS.AAC \
+    -disposition:v:0 default -disposition:v:1 default -f mp4 "$out/$file"
+  echo "$file: $(ffprobe -v error -show_entries format=duration,bit_rate,size -of compact "$out/$file")"
+  ffprobe -v error -show_entries stream=index,codec_name,width,height,bit_rate:stream_disposition=default -of compact \
+    "$out/$file"
+}
+lens_segment l640a 640x640 3M 0
+lens_segment l640b 640x640 3M 120
+two_track two640.insv l640a l640b 12
+lens_segment l2880a 2880x2880 12M 0
+lens_segment l2880b 2880x2880 12M 120
+two_track two2880.insv l2880a l2880b 8
 ls -la "$out"

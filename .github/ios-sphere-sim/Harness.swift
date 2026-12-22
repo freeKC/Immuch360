@@ -134,6 +134,19 @@ private func describe(player: AVPlayer) -> String {
   }
   let tracks = item.tracks.map { "\($0.assetTrack?.trackID ?? -1):\($0.assetTrack?.mediaType.rawValue ?? "?"):\($0.isEnabled ? "on" : "off")" }
   text += ", tracks \(tracks)"
+  if let error = item.error as NSError? {
+    text += ", itemError domain \(error.domain) code \(error.code)"
+  }
+  // What AVFoundation drew from the server for this item: the sum over the events of its access log, the observed bit
+  // rate and the stalls of the last one (a composition item has none)
+  if let events = item.accessLog()?.events, let last = events.last {
+    let bytes = events.reduce(Int64(0)) { $0 + max(0, $1.numberOfBytesTransferred) }
+    text += String(
+      format: ", access bytes %lld stalls %ld observedBitrate %.0f indicatedBitrate %.0f",
+      bytes, last.numberOfStalls, last.observedBitrate, last.indicatedBitrate)
+  } else {
+    text += ", access none"
+  }
   if let event = item.errorLog()?.events.last {
     text += ", errorLog \(event.errorStatusCode) \(event.errorDomain) \(event.errorComment ?? "")"
   }
@@ -156,7 +169,7 @@ private func describe(viewController: UIViewController) -> String {
       parts.append("\(label) \(child.value)")
     case "errorLabel":
       if let label = child.value as? UILabel, !label.isHidden {
-        parts.append("errorLabel shown: \(label.text ?? "")")
+        parts.append("errorLabel shown: \((label.text ?? "").replacingOccurrences(of: "\n", with: " / "))")
       }
     case "videoMaterial":
       if let material = child.value as? SCNMaterial {
@@ -165,6 +178,12 @@ private func describe(viewController: UIViewController) -> String {
     case "firstFrameCover":
       if let cover = child.value as? UIView {
         parts.append("cover \(cover.isHidden ? "hidden" : "shown")")
+      }
+    case "bufferingIndicator":
+      let pill = Mirror(reflecting: child.value).children
+      if let pillView = pill.first(where: { $0.label == "view" })?.value as? UIView {
+        let pillLabel = pill.first(where: { $0.label == "label" })?.value as? UILabel
+        parts.append(pillView.isHidden ? "pill hidden" : "pill '\(pillLabel?.text ?? "")'")
       }
     case "spinner":
       if let spinner = child.value as? UIActivityIndicatorView {
@@ -239,7 +258,9 @@ final class RootViewController: UIViewController {
     DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
       self?.start()
     }
-    timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+    // Every half second: the ticks the separation of a slow link from a slow decoder was read from (lot
+    // IOS-INSV-STALL)
+    timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
       self?.tick()
     }
   }
@@ -262,7 +283,18 @@ final class RootViewController: UIViewController {
     }
   }
 
-  /// What SphericalVideoApiImpl.open does with the arguments of openPanoramaVideo for a raw video of the server
+  /// The words of a stitched video that cannot go on, as Flutter gives them to the player (lot IOS-INSV-STALL,
+/// rawVideoLabels in raw_video.provider.dart, English of i18n/en.json): check.py looks for them in the error box
+private let stallLabels: [String: String] = [
+  "rawDecoderBehind": "This device cannot decode the two streams of this video in real time.",
+  "rawSlowLink": "This video needs {needed} Mbit/s and the connection delivers {measured} Mbit/s.",
+  "rawSlowLinkUnknown": "The connection is slower than this video needs.",
+  "rawSourceGone": "The server stopped sending this video.",
+  "rawHintDecoder": "Export it from the camera's app as a 360° MP4 and add that file to your library: it plays here.",
+  "rawHintSlow": "Try again on a faster connection, or export it from the camera's app as a 360° MP4.",
+]
+
+/// What SphericalVideoApiImpl.open does with the arguments of openPanoramaVideo for a raw video of the server
   private func openPlayer(_ url: URL) {
     var raw: RawProjection?
     if let json = projectionJson() {
@@ -282,7 +314,7 @@ final class RootViewController: UIViewController {
       closeLabel: "Close",
       errorMessage: "This video cannot be played",
       stereoLayout: .mono,
-      stereoLabels: [:],
+      stereoLabels: stallLabels,
       coverage: .full,
       raw: raw,
       motionEnabled: false,

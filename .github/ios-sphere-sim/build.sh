@@ -24,6 +24,19 @@ done
 awk 'BEGIN{skip=0} /^\/\/\/ Answers Flutter/{skip=1} skip && /^}$/{skip=0; next} !skip' \
   "$runner/Core/VideoDecoderApiImpl.swift" > "$src/VideoDecoderApiImpl.swift"
 grep -c "class VideoDecoderApiImpl" "$src/VideoDecoderApiImpl.swift" && { echo "the Pigeon class is still there"; exit 1; } || true
+# One switch of the harness, read only when the launch argument is given (lot IOS-INSV-STALL, candidate C: does the
+# direct mode lose a lens because the player enables the lens tracks of the item late?)
+python3 - "$src/SphericalVideoViewController.swift" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path).read()
+anchor = '  private func enableLensTracks() {\n'
+assert anchor in text, 'enableLensTracks not found'
+text = text.replace(anchor, anchor + '    if CommandLine.arguments.contains("-noEnableLens") {\n'
+                    '      NativeLog.player("HARNESS: the lens tracks are left as the item has them (-noEnableLens)")\n'
+                    '      return\n    }\n', 1)
+open(path, 'w').write(text)
+PY
 cp "$here/Stubs.swift" "$src/Stubs.swift"
 cp "$here/Harness.swift" "$src/main.swift"
 diff "$runner/Spherical/SphericalVideoViewController.swift" "$src/SphericalVideoViewController.swift" || true

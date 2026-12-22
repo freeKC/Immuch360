@@ -28,6 +28,17 @@ OUT_DIR (the app's standard output, its system log and the screenshots). Exit 1 
                                           ("... failed: ...", "Cannot play the 360° video") as a warning; case h
                                           always has one, case a only when the simulator's decoder falls behind
 
+  n0-vc-two640-fast                      lot IOS-INSV-STALL, a small two track file on a fast link: plays to its end,
+                                          no error message, the compositor's frames and the clock rise
+  n1-vc-two640-half, n2-vc-two640-quarter  the same file over a link of half and of a quarter of its bit rate: the
+                                          player waits while it loads and goes on by itself; it plays to its end with
+                                          no error message, frames and clock rising
+  n3-vc-two2880-fast                     a file the simulator cannot decode in real time, fast link: it still ends in
+                                          the error message, with the words of a decoder that cannot follow
+  n4-vc-two640-dead                      the source dies 10 s after its first request: the error message comes, with
+                                          the words of a server that stopped sending, within the case
+  n5, n6                                 reported only: whether the direct mode gives both lenses (candidate C)
+
 White share: the pixels whose three channels are above 235, between 12 % and 88 % of the height (the top bar and the
 play button left out). Black share: the same with the three channels under 16.
 
@@ -290,6 +301,89 @@ def log_case(case, failure_expected):
                                                                      'no failure line in the case'))
 
 
+# The words the harness gives the player for a stitched video that cannot go on (Harness.swift, stallLabels)
+DECODER_WORDS = 'cannot decode the two streams'
+SOURCE_GONE_WORDS = 'stopped sending this video'
+# two640.insv lasts 12 s (media.sh)
+TWO640_SECONDS = 12
+
+
+def time_of(text):
+    match = re.search(r', time (-?[\d.]+)', text)
+    return float(match.group(1)) if match else None
+
+
+def error_text(timed):
+    """The text of the error box at its first showing, None when it never shows"""
+    for _, text in timed:
+        match = re.search(r'errorLabel shown: (.*?)(?:; [a-zA-Z]+ |$)', text)
+        if match:
+            return match.group(1)
+    return None
+
+
+def plays_to_end_case(case):
+    """Lot IOS-INSV-STALL: the small two track file, on a fast link or a slow one, plays to its end by itself"""
+    lines = harness_lines(case)
+    if lines is None:
+        check(case, 'ran', False, 'no output')
+        return
+    timed = ticks(lines)
+    shown = error_text(timed)
+    check(case, 'no error message', shown is None, shown or 'none')
+    cannot = cannot_play(lines)
+    check(case, 'no "Cannot play the 360° video"', not cannot, '; '.join(cannot[:2]) or 'none')
+    ended = next((t for t, text in timed if 'reachedEnd true' in text), None)
+    clock = max((time_of(text) or 0 for _, text in timed), default=0)
+    check(case, 'plays to its end', ended is not None and clock >= TWO640_SECONDS - 1,
+          f'end reached at t={ended:.1f} s' if ended is not None else f'end not reached, clock {clock:.2f} s at most')
+    rises = 0
+    previous = None
+    for _, text in timed:
+        count = frames_of(text)
+        if count is not None and previous is not None and count > previous:
+            rises += 1
+        previous = count if count is not None else previous
+    check(case, 'the compositor\'s frames rise', rises >= 4, f'{rises} ticks with more frames than the one before')
+
+
+def ends_in_error_case(case, words, within):
+    """Lot IOS-INSV-STALL: a case that must still end in the error message, with [words] in it, by [within] seconds
+    after the presentation"""
+    lines = harness_lines(case)
+    if lines is None:
+        check(case, 'ran', False, 'no output')
+        return
+    timed = ticks(lines)
+    presented = presented_at(timed) or 0
+    shown_at = next((t for t, text in timed if 'errorLabel shown' in text), None)
+    check(case, f'the error message shows within {within} s', shown_at is not None and shown_at - presented <= within,
+          f'shown {shown_at - presented:.1f} s after the presentation' if shown_at is not None else 'never shown')
+    shown = error_text(timed)
+    check(case, f'the error message says "{words}"', shown is not None and words in shown, shown or 'never shown')
+
+
+def direct_lenses(case):
+    """Candidate C, reported: the most compositor frames of a direct item, and the missing streak then"""
+    lines = harness_lines(case)
+    if lines is None:
+        return
+    best = None
+    for _, text in ticks(lines):
+        if 'compositor frames' not in text:
+            continue
+        frames = frames_of(text)
+        streak = re.search(r'missing streak (\d+)', text)
+        if frames and streak:
+            best = (frames, int(streak.group(1)))
+            if 'stitchAttempt Optional' in text and 'composition: true)); stitchAttemptsTried' in text:
+                break
+    switched = [line for line in lines if line.startswith('RawStitch: switching to ')]
+    INFO.append(f'{case} (candidate C): ' + (f'last direct tick {best[0]} frames, missing streak {best[1]}'
+                                             if best else 'no compositor frames')
+                + (f'; {switched[0]}' if switched else '; no switch'))
+
+
 def pixel_buffer_errors(case):
     path = os.path.join(OUT, f'{case}.syslog')
     if not os.path.exists(path):
@@ -321,6 +415,16 @@ def main():
         stall_case('h-vc-x5small-stall')
     if 'w-vc-x5small-late-media' in cases:
         late_media_case('w-vc-x5small-late-media')
+    for case in ('n0-vc-two640-fast', 'n1-vc-two640-half', 'n2-vc-two640-quarter'):
+        if case in cases:
+            plays_to_end_case(case)
+    if 'n3-vc-two2880-fast' in cases:
+        ends_in_error_case('n3-vc-two2880-fast', DECODER_WORDS, 60)
+    if 'n4-vc-two640-dead' in cases:
+        ends_in_error_case('n4-vc-two640-dead', SOURCE_GONE_WORDS, 200)
+    for case in ('n5-vc-two640-noenable', 'n6-probe-two640-fast', 'n0-vc-two640-fast'):
+        if case in cases:
+            direct_lenses(case)
     for case, failure_expected in (('a-vc-x5-http', False), ('h-vc-x5small-stall', True)):
         if case in cases:
             log_case(case, failure_expected)

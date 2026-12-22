@@ -11,6 +11,14 @@ Range and whether the cookie came. Four test modes:
                        mdat box and goes past its end is the read of the moov box after it (AVFoundation reads the end
                        of the file in blocks of 64 KiB): it is not held
   /control/hold/N      (no cookie needed) every /api request that comes in the next N seconds waits until they end
+The link (lot IOS-INSV-STALL, from the probe of 22 Dec 2026): conditions before a double dash, joined by "_", as in
+r1.6_q--two640.insv:
+  r<N>      one link of N Mbit/s shared by every connection of that name (a token bucket over chunks of 16 KiB): a
+            Wi-Fi or an upload link slower than the file
+  dead<N>   N seconds after the first request of that name the source dies: the bodies being sent stop for good and
+            new requests get no answer at all (a server or a link gone)
+Any other part only names the link. Twice a second the bytes sent so far on each named link are logged ("meter"), so
+that what the player really drew from the link can be read against its rate.
 
 Usage: serve.py FOLDER PORT TOKEN LOG
 """
@@ -58,9 +66,73 @@ def media_payload(path):
     return None
 
 
+T0 = time.time()
+
+
 def log(line):
     with lock, open(LOG, 'a') as out:
-        out.write(line + '\n')
+        out.write(f'{time.time() - T0:9.3f} {line}\n')
+
+
+class Budget:
+    """One link of [mbit] Mbit/s shared by every connection that uses it"""
+
+    def __init__(self, mbit):
+        self.rate = mbit * 1_000_000 / 8
+        self.next_free = time.time()
+        self.lock = threading.Lock()
+
+    def take(self, size):
+        with self.lock:
+            now = time.time()
+            start = max(now, self.next_free)
+            self.next_free = start + size / self.rate
+            wait = start - now
+        if wait > 0:
+            time.sleep(wait)
+
+
+budgets = {}
+# The bytes sent on each named link, and when the first request of a name came (dead<N>)
+sent_on = {}
+first_request = {}
+
+
+def parse_conditions(name):
+    """NAME or CONDITIONS--NAME: the file name and a dict of the conditions (key: the whole conditions part)"""
+    if '--' not in name:
+        return name, {}
+    head, name = name.split('--', 1)
+    conditions = {'key': head}
+    for part in head.split('_'):
+        m = re.fullmatch(r'(r|dead)(\d+(?:\.\d+)?)', part)
+        if m:
+            conditions[m.group(1)] = float(m.group(2))
+    return name, conditions
+
+
+def is_dead(conditions):
+    after = conditions.get('dead')
+    if after is None:
+        return False
+    with lock:
+        since = first_request.get(conditions['key'])
+    return since is not None and time.time() - since >= after
+
+
+def meter():
+    last = {}
+    while True:
+        time.sleep(0.5)
+        with lock:
+            now = dict(sent_on)
+        for key, total in now.items():
+            if last.get(key) != total:
+                log(f'meter {key} sent {total}')
+        last = now
+
+
+threading.Thread(target=meter, daemon=True).start()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -105,6 +177,18 @@ class Handler(BaseHTTPRequestHandler):
         elif name and name.startswith('late-'):
             name = name[len('late-'):]
             late = True
+        conditions = {}
+        if name:
+            name, conditions = parse_conditions(name)
+        if conditions.get('key'):
+            with lock:
+                first_request.setdefault(conditions['key'], time.time())
+                sent_on.setdefault(conditions['key'], 0)
+        if is_dead(conditions):
+            # No answer at all: the client gives up when it wants to
+            log(f'{self.command} {path} range={rng}: no answer, the source is dead')
+            time.sleep(3600)
+            return
         file = os.path.join(FOLDER, name) if name else None
         if not authorised:
             status = 401
@@ -159,6 +243,10 @@ class Handler(BaseHTTPRequestHandler):
         if payload:
             with lock:
                 release = late_release.setdefault(name, time.time() + LATE_MEDIA_S)
+        budget = None
+        if conditions.get('r'):
+            with lock:
+                budget = budgets.setdefault(conditions['key'], Budget(conditions['r']))
         left = length
         pos = start
         held = False
@@ -172,7 +260,12 @@ class Handler(BaseHTTPRequestHandler):
                         left -= 1
                         time.sleep(2)
                         continue
-                    size = min(1 << 20, left)
+                    if is_dead(conditions):
+                        log(f'  {name}: the source died after {length - left} of {length} bytes of this answer')
+                        self.wfile.flush()
+                        time.sleep(3600)
+                        break
+                    size = min(16 << 10 if budget else 1 << 20, left)
                     if payload and time.time() < release:
                         if payload[0] <= pos < payload[1]:
                             if not held:
@@ -186,9 +279,14 @@ class Handler(BaseHTTPRequestHandler):
                     chunk = source.read(size)
                     if not chunk:
                         break
+                    if budget:
+                        budget.take(len(chunk))
                     self.wfile.write(chunk)
                     left -= len(chunk)
                     pos += len(chunk)
+                    if conditions.get('key'):
+                        with lock:
+                            sent_on[conditions['key']] += len(chunk)
         except (BrokenPipeError, ConnectionResetError):
             log(f'  closed by the client after {length - left} of {length} bytes' + (' (stalled)' if stall else ''))
 
@@ -199,4 +297,9 @@ class Handler(BaseHTTPRequestHandler):
         self.handle_one(False)
 
 
-ThreadingHTTPServer(('127.0.0.1', PORT), Handler).serve_forever()
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    request_queue_size = 64
+
+
+Server(('127.0.0.1', PORT), Handler).serve_forever()
