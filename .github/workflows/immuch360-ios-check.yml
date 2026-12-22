@@ -217,7 +217,8 @@ jobs:
           done | tee "$proof/binaries-dsyms.txt"
           python3 .github/desktop/keep_ios_symbols.py macho "$app/$exe" | tee "$proof/runner-macho.json"
           otool -L "$app/$exe" > "$proof/runner-otool-L.txt"
-          otool -l "$app/$exe" > "$proof/runner-otool-l.txt"
+          # Not runner-otool-l.txt: the runner's file system ignores case, and that name overwrote the -L listing
+          otool -l "$app/$exe" > "$proof/runner-otool-load-commands.txt"
           entry=$(python3 -c 'import json,sys; print(hex(0x100000000 + json.load(open(sys.argv[1]))["entryoff"]))' \
             "$proof/runner-macho.json")
           echo "entry point $entry:"
