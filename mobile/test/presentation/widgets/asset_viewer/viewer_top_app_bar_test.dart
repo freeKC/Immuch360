@@ -392,6 +392,14 @@ void main() {
         'one lens: half of the sphere stays black.',
     'rawOneLensFile': 'The file of the other lens cannot be read. One lens shows: half of the sphere stays black.',
     'rawUnstitched': 'The 360° stitching failed on this device. The video shows as the camera recorded it.',
+    // Why a stitched raw video stops for good on an iPhone (lot IOS-INSV-STALL), each with what to do: a decoder that
+    // cannot follow, a connection slower than the video with both rates, a server that stopped sending
+    'rawDecoderBehind': 'This device cannot decode the two streams of this video in real time.',
+    'rawHintDecoder':
+        "Export it from the camera's app as a 360° MP4 and add that file to your library: it plays in the 360° view.",
+    'rawSlowLink': 'This video needs {need} and the connection delivers {got}.',
+    'rawHintSlow': "Try again on a faster connection, or export it from the camera's app as a 360° MP4.",
+    'rawSourceGone': 'The server stopped sending this video.',
   };
   // The switch of the stabilisation with the camera's gyroscope, its states and its notices (issue 14)
   const englishStabilizationLabels = {

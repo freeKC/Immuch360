@@ -6,6 +6,8 @@
 # PickedFileCopy.swift) with the tests of core/main.swift, which also read the text of DocumentPickerChannel.swift.
 # Then the rules of the light page of Send by light (LightPageRules.swift) with the tests of light/main.swift, which
 # also read the text of LightPageViewController.swift and LightPageApiImpl.swift.
+# Then what the player reads of a stitched raw video that stops (Runner/Spherical/StitchStall.swift: the verdict from
+# its ticks, the words of the failure, the line of the log) with the tests of stall/main.swift.
 # On macOS with Xcode (the CI's macOS job), or anywhere a Swift toolchain with Foundation is installed.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -28,3 +30,5 @@ $compiler -swift-version 5 -O -o "$out/core-tests" "$core/NativeLog.swift" "$cor
 "$out/core-tests" "$core/DocumentPickerChannel.swift"
 $compiler -swift-version 5 -O -o "$out/light-tests" "$core/LightPageRules.swift" "$here/light/main.swift"
 "$out/light-tests" "$core/LightPageViewController.swift" "$core/LightPageApiImpl.swift"
+$compiler -swift-version 5 -O -o "$out/stall-tests" "$spherical/StitchStall.swift" "$here/stall/main.swift"
+"$out/stall-tests"
