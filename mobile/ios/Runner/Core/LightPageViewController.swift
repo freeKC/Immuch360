@@ -24,9 +24,10 @@ final class LightPageViewController: UIViewController, WKNavigationDelegate, UIG
   private var appeared = false
   /// Closed while it was still being presented: dismissed as soon as it appears
   private var leaveWhenShown = false
-  /// The page to load once the web view has its size, so that the element's first layout is the screen's. Its first
-  /// plan may still say 1 x 1 px before its resize observer answers, and it plans again; once, on the iOS 16.4
-  /// simulator (run 50724533118), it did not, with the page loaded before the web view had a size
+  /// The page to load once the web view has its size, so that the element's first layout is the screen's. The element
+  /// plans its frame on what its resize observer measured, at the web view's first rendering update: light.js hands it
+  /// the file only then (the follow-up of 21 December 2026: on the iOS 16.4 simulator the file was prepared before that
+  /// update and the element planned on 1 x 1 px)
   private var pendingURL: URL?
 
   /// The viewing shown, told back with its closing
@@ -56,18 +57,8 @@ final class LightPageViewController: UIViewController, WKNavigationDelegate, UIG
   override var prefersHomeIndicatorAutoHidden: Bool { true }
   override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { .bottom }
 
-  /// PROBE (temporary, follow-up of 21 December 2026): the page's milestones in the unified log
-  private func probe(_ what: String) {
-    let web = webView.map { "\(Int($0.bounds.width))x\(Int($0.bounds.height))" } ?? "none"
-    NSLog(
-      "LIGHTPROBE \(String(format: "%.3f", ProcessInfo.processInfo.systemUptime)) \(what) view \(Int(view.bounds.width))x"
-        + "\(Int(view.bounds.height)) web \(web) window \(view.window != nil) state "
-        + "\(UIApplication.shared.applicationState.rawValue)")
-  }
-
   override func viewDidLoad() {
     super.viewDidLoad()
-    probe("viewDidLoad")
     view.backgroundColor = .black
 
     let configuration = WKWebViewConfiguration()
@@ -122,35 +113,15 @@ final class LightPageViewController: UIViewController, WKNavigationDelegate, UIG
 
   override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
-    probe("viewDidLayoutSubviews pending \(pendingURL != nil)")
     guard let url = pendingURL, !closed, let web = webView,
       web.bounds.width >= 1, web.bounds.height >= 1
     else { return }
     pendingURL = nil
-    probe("load")
     web.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData))
-  }
-
-  override func viewWillAppear(_ animated: Bool) {
-    super.viewWillAppear(animated)
-    probe("viewWillAppear")
-  }
-
-  func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
-    probe("didStartProvisionalNavigation")
-  }
-
-  func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
-    probe("didCommit")
-  }
-
-  func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-    probe("didFinish")
   }
 
   override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
-    probe("viewDidAppear")
     appeared = true
     if leaveWhenShown {
       leaveWhenShown = false

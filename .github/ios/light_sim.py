@@ -575,29 +575,12 @@ def command_floor(args) -> int:
         simulator = Simulator(f'vq5-floor-{name}', device_type(runtime, 'iPhone'), runtime[1], out,
                               boot_seconds=FLOOR_BOOT_SECONDS)
         simulator.privacy(debug_bundle())
-        # PROBE (temporary, follow-up of 21 December 2026): the page's milestones and WebKit's errors, from the
-        # unified log
-        probe_log = out / f'floor-{name}-probe.log'
-        probe_handle = open(probe_log, 'w', encoding='utf-8')
-        probe_stream = subprocess.Popen(
-            ['xcrun', 'simctl', 'spawn', simulator.udid, 'log', 'stream', '--style', 'compact', '--level', 'debug',
-             '--predicate', 'eventMessage CONTAINS "LIGHTPROBE" OR (process BEGINSWITH "com.apple.WebKit" AND '
-             '(messageType == error OR messageType == fault)) OR eventMessage CONTAINS "WebContent"'],
-            stdout=probe_handle, stderr=subprocess.STDOUT)
         try:
             test = FlutterTest(simulator.udid, 'floor', out / f'floor-{name}.log', [])
             code = test.finish(FLOOR_TEST_SECONDS)
             simulator.screenshot(out / f'floor-{name}.png')
         finally:
-            probe_stream.terminate()
-            probe_handle.close()
             simulator.shutdown()
-        lines = probe_log.read_text(encoding='utf-8', errors='replace').splitlines()
-        say(f'PROBE {len(lines)} lines of the unified log')
-        for line in [line for line in lines if 'LIGHTPROBE' in line][:200]:
-            say('PROBE ' + line[:400])
-        for line in [line for line in lines if 'LIGHTPROBE' not in line][:150]:
-            say('PROBE-WEBKIT ' + line[:400])
         runs = code == 0 and bool(test.found(r'LIGHT_SIM READY'))
         results.append((runtime[0], runs))
         say(f'{runtime[2]}: the page {"runs" if runs else "does NOT run"} (exit {code})')
