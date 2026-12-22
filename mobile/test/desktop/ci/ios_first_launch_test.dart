@@ -398,6 +398,25 @@ void main() {
         ('[339,26][366,39]', 'Not charging 100% battery power'),
       ]);
       expect(screen(launch).output.trim(), 'empty');
+
+      // A system prompt that came after the flow that would have answered it (run 51161553943: the photo prompt on the
+      // iPhone after "Use without a server", the notification prompt on the iPad): the job answers it
+      final photos = _tree(402, 874, [
+        ('[41,300][361,620]', 'Allow \u201cImmuch360-Debug\u201d to access your photo library?'),
+        ('[57,494][345,542]', 'Select Photos'),
+        ('[57,550][345,598]', 'Allow Full Access'),
+        ('[57,606][345,654]', 'Don\u2019t Allow'),
+      ], root: ' ');
+      expect(screen(photos).output.trim(), 'prompt');
+      final notifications = _tree(1032, 1376, [
+        ('[300,500][732,700]', '\u201cImmuch360-Debug\u201d Would Like to Send You Notifications'),
+        ('[320,640][500,690]', 'Don\u2019t Allow'),
+        ('[530,640][710,690]', 'Allow'),
+        ..._status,
+      ], root: ' ');
+      expect(screen(notifications).output.trim(), 'prompt');
+      final answer = File(p.join(repositoryRoot, '.github', 'ios-first-launch', 'flows', 'answer-prompts.yaml'));
+      expect(answer.readAsStringSync(), contains('Allow Full Access'));
     });
 
     test('the tile under the first day header from the hierarchy, or where the photo is on the screenshot', () {
