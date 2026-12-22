@@ -190,7 +190,161 @@ test("a composition whose source is gone fails: its running clock is no progress
   check(StitchStallRule.verdict(coming, context: with(two640, link: 1_797_047)) == .loading, "a frame at 30 s")
 }
 
+test("decoders that do not follow two 3840 x 3840 streams: a decoder behind, direct and composition (iOS 26.2, n7, n3)") {
+  // The red run 51160926255 (iOS 26.2) of two3840.insv, 2 x 60 Mbit/s: 3.4.10 never showed the error, the video
+  // played at a third of its frames with the lens tracks left alone (n7), or through the composition (n3)
+  let two3840 = StitchStallContext(mediaBitrate: 120_000_000, decoderLoad: 14.2, earlierLinkBitrate: nil)
+  let direct = verdicts(decoderDirect262, two3840)
+  let first = direct.first { $0.verdict == .decoderBehind }
+  check(first.map { $0.at <= 16 } == true, "\(String(describing: first))")
+  check(!direct.contains { $0.verdict == .sourceFailed })
+  let composition = verdicts(decoderComposition262, with(two3840, link: 116_058_562))
+  check(composition.contains { $0.verdict == .decoderBehind }, "\(composition)")
+}
+
+test("a quarter of the bit rate with the lens tracks left alone: AVFoundation waits, then plays it all (iOS 26.2, n8)") {
+  let list = verdicts(quarterDirectNoC262, two640)
+  check(failures(list).isEmpty, "\(failures(list))")
+}
+
+test("the share of the frames the clock asks for") {
+  // Before the end, where nothing is asked of the item any more
+  let fast = StitchStallRule.frameShare(fastBaselineDirect.filter { $0.trying }, frameRate: 30)
+  check(fast.map { $0 > 0.9 } == true, "\(String(describing: fast))")
+  let quarter = StitchStallRule.frameShare(quarterDirectNoC262.filter { $0.trying }, frameRate: 30)
+  check(quarter.map { $0 > 0.9 } == true, "\(String(describing: quarter))")
+  check(StitchStallRule.frameShare(Array(decoderDirect262.prefix(26)), frameRate: 30).map { $0 < 0.5 } == true)
+  check(StitchStallRule.frameShare(Array(fastBaselineDirect.prefix(3)), frameRate: 30) == nil, "too little clock")
+}
+
 // MARK: - Ticks recorded in the simulator (tools/fixtures.py of the lot notes)
+
+/// n7-vc-two3840-noenable.out, harness time 2 to 19 s (direct), duration 6.2 s
+let decoderDirect262: [StitchTick] = [
+  tick(2.36, .waiting, comp: false, clock: 0.00, loaded: 0.0, bytes: 799403, link: 34170461, frames: 0, streak: 0),
+  tick(3.31, .playing, comp: false, clock: 0.00, loaded: 1.9, bytes: 35009195, link: 366999683, frames: 1, streak: 0),
+  tick(3.81, .playing, comp: false, clock: 0.00, loaded: 1.4, bytes: 37131389, link: 198258525, frames: 1, streak: 0),
+  tick(4.31, .playing, comp: false, clock: 0.00, loaded: 1.6, bytes: 38769789, link: 156154249, frames: 5, streak: 0),
+  tick(4.81, .playing, comp: false, clock: 0.00, loaded: 1.9, bytes: 41529766, link: 133483421, frames: 7, streak: 0),
+  tick(5.31, .playing, comp: false, clock: 0.03, loaded: 2.0, bytes: 48476582, link: 126962082, frames: 10, streak: 0),
+  tick(5.81, .playing, comp: false, clock: 0.53, loaded: 1.2, bytes: 61125030, link: 142718987, frames: 15, streak: 0),
+  tick(6.31, .playing, comp: false, clock: 1.03, loaded: 1.2, bytes: 61494866, link: 136982127, frames: 20, streak: 0),
+  tick(6.81, .waiting, comp: false, clock: 1.07, loaded: 1.1, bytes: 68596134, link: 123049132, frames: 20, streak: 0),
+  tick(7.31, .waiting, comp: false, clock: 1.07, loaded: 1.1, bytes: 75519570, link: 120075200, frames: 24, streak: 0),
+  tick(7.81, .waiting, comp: false, clock: 1.07, loaded: 1.1, bytes: 88692306, link: 132477329, frames: 24, streak: 0),
+  tick(8.31, .playing, comp: false, clock: 1.45, loaded: 2.0, bytes: 88692306, link: 132477329, frames: 27, streak: 0),
+  tick(8.84, .playing, comp: false, clock: 1.94, loaded: 2.0, bytes: 90412158, link: 112086204, frames: 30, streak: 0),
+  tick(9.80, .playing, comp: false, clock: 2.38, loaded: 2.7, bytes: 96769151, link: 104538604, frames: 37, streak: 0),
+  tick(10.31, .waiting, comp: false, clock: 2.60, loaded: 2.7, bytes: 97146450, link: 102772026, frames: 37, streak: 0),
+  tick(10.81, .waiting, comp: false, clock: 2.60, loaded: 2.8, bytes: 97605202, link: 94435299, frames: 41, streak: 0),
+  tick(11.31, .waiting, comp: false, clock: 2.60, loaded: 2.8, bytes: 98850386, link: 88792476, frames: 45, streak: 0),
+  tick(11.81, .playing, comp: false, clock: 2.67, loaded: 3.0, bytes: 102585938, link: 87907404, frames: 46, streak: 0),
+  tick(12.31, .waiting, comp: false, clock: 2.94, loaded: 3.0, bytes: 105862738, link: 85854081, frames: 53, streak: 0),
+  tick(12.81, .waiting, comp: false, clock: 2.94, loaded: 3.4, bytes: 108811858, link: 84537998, frames: 57, streak: 0),
+  tick(13.31, .playing, comp: false, clock: 3.27, loaded: 3.4, bytes: 109270610, link: 80895387, frames: 63, streak: 0),
+  tick(13.81, .waiting, comp: false, clock: 3.31, loaded: nil, bytes: 135878226, link: 96330405, frames: 63, streak: 0),
+  tick(14.30, .playing, comp: false, clock: 3.70, loaded: nil, bytes: 142431826, link: 96269948, frames: 65, streak: 0),
+  tick(14.81, .playing, comp: false, clock: 4.16, loaded: nil, bytes: 153015578, link: 99812126, frames: 65, streak: 0),
+  tick(15.30, .playing, comp: false, clock: 4.61, loaded: nil, bytes: 169596186, link: 106259375, frames: 65, streak: 0),
+  tick(15.81, .playing, comp: false, clock: 5.09, loaded: nil, bytes: 173004058, link: 104052028, frames: 65, streak: 0),
+  tick(16.31, .playing, comp: false, clock: 5.50, loaded: nil, bytes: 202363718, link: 117427894, frames: 65, streak: 0),
+  tick(16.81, .playing, comp: false, clock: 5.50, loaded: nil, bytes: 206689562, link: 116108193, frames: 65, streak: 0),
+  tick(17.31, .playing, comp: false, clock: 5.50, loaded: 6.0, bytes: 213439770, link: 117050227, frames: 65, streak: 0),
+  tick(17.81, .playing, comp: false, clock: 5.50, loaded: 6.0, bytes: 213439770, link: 117050227, frames: 68, streak: 0),
+  tick(18.31, .playing, comp: false, clock: 5.63, loaded: 6.0, bytes: 215602458, link: 109629138, frames: 71, streak: 0),
+  tick(18.81, .waiting, comp: false, clock: 5.87, loaded: 6.1, bytes: 218813722, link: 109796307, frames: 78, streak: 0),
+].map { $0.with(duration: 6.2) }
+/// n8-vc-two640-quarter-noenable.out, harness time 2 to 70 s (direct), duration 12.2 s
+let quarterDirectNoC262: [StitchTick] = [
+  tick(2.86, .waiting, comp: false, clock: 0.00, loaded: 0.0, bytes: 118704, link: 1069372, frames: 0, streak: 0),
+  tick(3.86, .waiting, comp: false, clock: 0.00, loaded: 0.0, bytes: 282544, link: 1193730, frames: 0, streak: 0),
+  tick(4.86, .waiting, comp: false, clock: 0.00, loaded: 0.1, bytes: 430000, link: 1186905, frames: 1, streak: 0),
+  tick(5.86, .waiting, comp: false, clock: 0.00, loaded: 0.2, bytes: 626608, link: 1284061, frames: 1, streak: 0),
+  tick(6.86, .waiting, comp: false, clock: 0.00, loaded: 0.6, bytes: 757680, link: 1234531, frames: 1, streak: 0),
+  tick(7.86, .waiting, comp: false, clock: 0.00, loaded: 0.9, bytes: 921520, link: 1246822, frames: 1, streak: 0),
+  tick(8.86, .waiting, comp: false, clock: 0.00, loaded: 1.1, bytes: 1101744, link: 1273911, frames: 1, streak: 0),
+  tick(9.86, .waiting, comp: false, clock: 0.00, loaded: 1.3, bytes: 1281968, link: 1294108, frames: 1, streak: 0),
+  tick(10.86, .waiting, comp: false, clock: 0.00, loaded: 1.5, bytes: 1445808, link: 1295313, frames: 1, streak: 0),
+  tick(11.86, .waiting, comp: false, clock: 0.00, loaded: 1.8, bytes: 1609648, link: 1295952, frames: 1, streak: 0),
+  tick(12.86, .waiting, comp: false, clock: 0.00, loaded: 2.0, bytes: 1773488, link: 1296584, frames: 1, streak: 0),
+  tick(13.86, .waiting, comp: false, clock: 0.00, loaded: 2.0, bytes: 1871792, link: 1280270, frames: 1, streak: 0),
+  tick(14.86, .waiting, comp: false, clock: 0.00, loaded: 2.2, bytes: 2035632, link: 1282098, frames: 1, streak: 0),
+  tick(15.86, .waiting, comp: false, clock: 0.00, loaded: 2.4, bytes: 2215856, link: 1293160, frames: 1, streak: 0),
+  tick(16.86, .waiting, comp: false, clock: 0.00, loaded: 2.7, bytes: 2379696, link: 1293948, frames: 1, streak: 0),
+  tick(17.86, .waiting, comp: false, clock: 0.00, loaded: 2.9, bytes: 2543536, link: 1294605, frames: 1, streak: 0),
+  tick(18.86, .waiting, comp: false, clock: 0.00, loaded: 3.1, bytes: 2707376, link: 1295213, frames: 1, streak: 0),
+  tick(19.86, .waiting, comp: false, clock: 0.00, loaded: 3.4, bytes: 2887600, link: 1302786, frames: 1, streak: 0),
+  tick(20.86, .waiting, comp: false, clock: 0.00, loaded: 3.6, bytes: 3035056, link: 1295688, frames: 1, streak: 0),
+  tick(21.86, .waiting, comp: false, clock: 0.00, loaded: 3.8, bytes: 3198896, link: 1296027, frames: 1, streak: 0),
+  tick(22.86, .waiting, comp: false, clock: 0.00, loaded: 4.0, bytes: 3379120, link: 1302524, frames: 1, streak: 0),
+  tick(23.86, .waiting, comp: false, clock: 0.00, loaded: 4.0, bytes: 3542960, link: 1302370, frames: 1, streak: 0),
+  tick(24.86, .waiting, comp: false, clock: 0.00, loaded: 4.3, bytes: 3706800, link: 1302118, frames: 1, streak: 0),
+  tick(25.86, .waiting, comp: false, clock: 0.00, loaded: 4.5, bytes: 3887024, link: 1307788, frames: 1, streak: 0),
+  tick(26.86, .waiting, comp: false, clock: 0.00, loaded: 4.8, bytes: 4018096, link: 1296926, frames: 1, streak: 0),
+  tick(27.86, .waiting, comp: false, clock: 0.00, loaded: 5.0, bytes: 4214704, link: 1307171, frames: 1, streak: 0),
+  tick(28.86, .waiting, comp: false, clock: 0.00, loaded: 5.2, bytes: 4362160, link: 1302198, frames: 1, streak: 0),
+  tick(29.86, .waiting, comp: false, clock: 0.00, loaded: 5.5, bytes: 4526000, link: 1302301, frames: 1, streak: 0),
+  tick(30.86, .waiting, comp: false, clock: 0.00, loaded: 5.7, bytes: 4722608, link: 1311532, frames: 1, streak: 0),
+  tick(31.86, .waiting, comp: false, clock: 0.00, loaded: 5.9, bytes: 4886448, link: 1311339, frames: 1, streak: 0),
+  tick(32.86, .waiting, comp: false, clock: 0.00, loaded: 6.0, bytes: 5066672, link: 1315352, frames: 1, streak: 0),
+  tick(33.86, .waiting, comp: false, clock: 0.00, loaded: 6.1, bytes: 5246896, link: 1319099, frames: 1, streak: 0),
+  tick(34.86, .waiting, comp: false, clock: 0.00, loaded: 6.4, bytes: 5394352, link: 1314665, frames: 1, streak: 0),
+  tick(35.86, .waiting, comp: false, clock: 0.00, loaded: 6.6, bytes: 5525424, link: 1306688, frames: 1, streak: 0),
+  tick(36.86, .waiting, comp: false, clock: 0.00, loaded: 6.9, bytes: 5705648, link: 1310430, frames: 1, streak: 0),
+  tick(37.86, .waiting, comp: false, clock: 0.00, loaded: 7.2, bytes: 5885872, link: 1313917, frames: 1, streak: 0),
+  tick(38.86, .waiting, comp: false, clock: 0.00, loaded: 7.4, bytes: 6033328, link: 1310047, frames: 1, streak: 0),
+  tick(39.86, .waiting, comp: false, clock: 0.00, loaded: 7.6, bytes: 6213552, link: 1313366, frames: 1, streak: 0),
+  tick(40.86, .waiting, comp: false, clock: 0.00, loaded: 7.8, bytes: 6361008, link: 1309762, frames: 1, streak: 0),
+  tick(41.86, .waiting, comp: false, clock: 0.00, loaded: 7.9, bytes: 6524848, link: 1309658, frames: 1, streak: 0),
+  tick(42.86, .waiting, comp: false, clock: 0.00, loaded: 8.0, bytes: 6721456, link: 1315968, frames: 1, streak: 0),
+  tick(43.86, .waiting, comp: false, clock: 0.00, loaded: 8.3, bytes: 6868912, link: 1312541, frames: 1, streak: 0),
+  tick(44.86, .waiting, comp: false, clock: 0.00, loaded: 8.5, bytes: 7065520, link: 1318424, frames: 1, streak: 0),
+  tick(45.86, .waiting, comp: false, clock: 0.00, loaded: 8.9, bytes: 7229360, link: 1318152, frames: 1, streak: 0),
+  tick(46.86, .waiting, comp: false, clock: 0.00, loaded: 9.1, bytes: 7425968, link: 1323721, frames: 1, streak: 0),
+  tick(47.86, .waiting, comp: false, clock: 0.00, loaded: 9.2, bytes: 7589808, link: 1323317, frames: 1, streak: 0),
+  tick(48.86, .waiting, comp: false, clock: 0.00, loaded: 9.6, bytes: 7786416, link: 1328571, frames: 1, streak: 0),
+  tick(49.86, .playing, comp: false, clock: 0.39, loaded: 9.9, bytes: 7933872, link: 1325316, frames: 21, streak: 0),
+  tick(50.86, .playing, comp: false, clock: 1.39, loaded: 9.9, bytes: 8130480, link: 1330113, frames: 47, streak: 0),
+  tick(51.86, .playing, comp: false, clock: 2.39, loaded: 10.0, bytes: 8310704, link: 1332287, frames: 80, streak: 0),
+  tick(52.86, .playing, comp: false, clock: 3.39, loaded: 10.2, bytes: 8458160, link: 1329120, frames: 110, streak: 0),
+  tick(53.86, .playing, comp: false, clock: 4.39, loaded: 10.5, bytes: 8605616, link: 1326148, frames: 140, streak: 0),
+  tick(54.86, .playing, comp: false, clock: 5.39, loaded: 10.8, bytes: 8753072, link: 1323266, frames: 170, streak: 0),
+  tick(55.86, .playing, comp: false, clock: 6.39, loaded: 10.9, bytes: 8916912, link: 1322783, frames: 200, streak: 0),
+  tick(56.86, .playing, comp: false, clock: 7.39, loaded: 11.2, bytes: 9113520, link: 1331426, frames: 230, streak: 0),
+  tick(57.86, .playing, comp: false, clock: 8.39, loaded: 11.4, bytes: 9293744, link: 1334113, frames: 260, streak: 0),
+  tick(58.86, .playing, comp: false, clock: 9.39, loaded: 11.4, bytes: 9473968, link: 1336772, frames: 289, streak: 0),
+  tick(59.86, .playing, comp: false, clock: 10.39, loaded: 11.6, bytes: 9703344, link: 1345601, frames: 321, streak: 0),
+  tick(60.86, .playing, comp: false, clock: 11.39, loaded: 11.8, bytes: 9899952, link: 1349520, frames: 351, streak: 0),
+  tick(61.86, .waiting, comp: false, clock: 11.74, loaded: 12.0, bytes: 10096560, link: 1355977, frames: 361, streak: 0),
+  tick(62.86, .waiting, comp: false, clock: 11.74, loaded: 12.0, bytes: 10293168, link: 1358926, frames: 361, streak: 0),
+  tick(63.86, .paused, comp: false, clock: 12.17, loaded: 12.2, bytes: 10489776, link: 1362714, frames: 361, streak: 0, trying: false),
+  tick(64.86, .paused, comp: false, clock: 12.17, loaded: 12.2, bytes: 10571696, link: 1363755, frames: 363, streak: 0, trying: false),
+  tick(65.86, .paused, comp: false, clock: 12.17, loaded: 12.2, bytes: 10571696, link: 1363755, frames: 363, streak: 0, trying: false),
+  tick(66.86, .paused, comp: false, clock: 12.17, loaded: 12.2, bytes: 10571696, link: 1363755, frames: 363, streak: 0, trying: false),
+  tick(67.86, .paused, comp: false, clock: 12.17, loaded: 12.2, bytes: 10571696, link: 1363755, frames: 363, streak: 0, trying: false),
+  tick(68.86, .paused, comp: false, clock: 12.17, loaded: 12.2, bytes: 10571696, link: 1363755, frames: 363, streak: 0, trying: false),
+  tick(69.86, .paused, comp: false, clock: 12.17, loaded: 12.2, bytes: 10571696, link: 1363755, frames: 363, streak: 0, trying: false),
+].map { $0.with(duration: 12.2) }
+/// n3-vc-two3840-fast.out, harness time 7 to 16 s (composition), duration 6.2 s
+let decoderComposition262: [StitchTick] = [
+  tick(7.84, .playing, comp: true, clock: 2.12, loaded: 6.2, bytes: nil, link: nil, frames: 0, streak: 0),
+  tick(8.34, .playing, comp: true, clock: 2.12, loaded: 6.2, bytes: nil, link: nil, frames: 0, streak: 0),
+  tick(8.84, .playing, comp: true, clock: 2.12, loaded: 6.2, bytes: nil, link: nil, frames: 0, streak: 0),
+  tick(9.34, .playing, comp: true, clock: 2.12, loaded: 6.2, bytes: nil, link: nil, frames: 0, streak: 0),
+  tick(9.86, .playing, comp: true, clock: 2.12, loaded: 6.2, bytes: nil, link: nil, frames: 2, streak: 0),
+  tick(10.35, .playing, comp: true, clock: 2.12, loaded: 6.2, bytes: nil, link: nil, frames: 4, streak: 0),
+  tick(10.84, .playing, comp: true, clock: 2.12, loaded: 6.2, bytes: nil, link: nil, frames: 7, streak: 0),
+  tick(11.34, .playing, comp: true, clock: 2.12, loaded: 6.2, bytes: nil, link: nil, frames: 9, streak: 0),
+  tick(11.84, .playing, comp: true, clock: 2.54, loaded: 6.2, bytes: nil, link: nil, frames: 16, streak: 0),
+  tick(12.34, .playing, comp: true, clock: 3.04, loaded: 6.2, bytes: nil, link: nil, frames: 21, streak: 0),
+  tick(12.84, .playing, comp: true, clock: 3.54, loaded: 6.2, bytes: nil, link: nil, frames: 23, streak: 0),
+  tick(13.34, .playing, comp: true, clock: 4.04, loaded: 6.2, bytes: nil, link: nil, frames: 23, streak: 0),
+  tick(13.84, .playing, comp: true, clock: 4.54, loaded: 6.2, bytes: nil, link: nil, frames: 23, streak: 0),
+  tick(14.34, .playing, comp: true, clock: 5.04, loaded: 6.2, bytes: nil, link: nil, frames: 23, streak: 0),
+  tick(14.84, .playing, comp: true, clock: 5.54, loaded: 6.2, bytes: nil, link: nil, frames: 23, streak: 0),
+  tick(15.34, .playing, comp: true, clock: 6.04, loaded: 6.2, bytes: nil, link: nil, frames: 24, streak: 0),
+  tick(15.84, .paused, comp: true, clock: 6.17, loaded: 6.2, bytes: nil, link: nil, frames: 24, streak: 0, trying: false),
+].map { $0.with(duration: 6.2) }
 
 /// n0-vc-two640-fast.out, harness time 4 to 16 s (composition), duration 12.2 s
 let fastBaselineComposition: [StitchTick] = [
