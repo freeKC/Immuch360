@@ -155,28 +155,141 @@ void main() {
     });
   }, skip: skipCiScripts);
 
-  group('first_launch.py prepare', () {
-    // The first run of the job on the runner (run 50808729057, 21 December 2026) stopped at its first write: the
-    // output folder did not exist yet. A shell script stands for xcrun and lists no simulator at all.
-    test('writes into a new output folder, and stops before any simulator when the image has no iPhone or iPad', () {
+  group('first_launch.py prepare and the phases', () {
+    // Shell scripts stand for xcrun, plutil, sips and Maestro: each call is written to calls.txt. xcrun lists the
+    // runtimes of runtimes.json, names a new simulator UDID-<name>, and shows the app running to launchctl.
+    const xcrun = '#!/bin/sh\n'
+        'echo "\$@" >> "\$(dirname "\$0")/calls.txt"\n'
+        'case "\$1 \$2" in\n'
+        '  "simctl list") cat "\$(dirname "\$0")/runtimes.json" ;;\n'
+        '  "simctl create") echo "UDID-\$3" ;;\n'
+        '  "simctl spawn") [ "\$4" = launchctl ] && echo "123 0 UIKitApplication:com.example.app[1a2b][rb-legacy]" ;;\n'
+        'esac\n'
+        'exit 0\n';
+    const plutil = '#!/bin/sh\necho \'{"CFBundleIdentifier": "com.example.app", "CFBundleExecutable": "Runner"}\'\n';
+    const sips = '#!/bin/sh\n'
+        'echo "sips \$@" >> "\$(dirname "\$0")/calls.txt"\n'
+        'while [ \$# -gt 0 ]; do [ "\$1" = --out ] && : > "\$2"; shift; done\n'
+        'echo "pixelWidth: 8064"\n';
+    const maestro = '#!/bin/sh\necho "maestro \$@" >> "\$(dirname "\$0")/../../../bin/calls.txt"\necho \'{}\'\n';
+
+    /// A folder with the four scripts, [runtimes] as the listing, and the app's Info.plist
+    Directory fakes(List<Map<String, Object?>> runtimes) {
       final root = tree({
-        'bin/xcrun': '#!/bin/sh\necho "\$@" >> "\$(dirname "\$0")/calls.txt"\necho \'{"runtimes": []}\'\n',
-        'Immuch360-Debug.app/Info.plist': '',
+        'bin/xcrun': xcrun,
+        'bin/plutil': plutil,
+        'bin/sips': sips,
+        'home/.maestro/bin/maestro': maestro,
+        'bin/runtimes.json': jsonEncode({'runtimes': runtimes}),
+        'Runner.app/Info.plist': '',
       });
-      Process.runSync('chmod', ['+x', p.join(root.path, 'bin', 'xcrun')]);
+      for (final script in ['bin/xcrun', 'bin/plutil', 'bin/sips', 'home/.maestro/bin/maestro']) {
+        Process.runSync('chmod', ['+x', p.join(root.path, script)]);
+      }
+      return root;
+    }
+
+    ScriptRun script(Directory root, List<String> arguments) => runCiScript(
+      _script,
+      arguments,
+      environment: {
+        'PATH': '${p.join(root.path, 'bin')}:${Platform.environment['PATH']}',
+        'HOME': p.join(root.path, 'home'),
+        'FIRST_LAUNCH_WAIT': '0.3',
+        'FIRST_LAUNCH_SAMPLE': '0.1',
+        'FIRST_LAUNCH_PAUSE_SCALE': '0',
+        'GITHUB_STEP_SUMMARY': '',
+      },
+    );
+
+    List<String> calls(Directory root) => File(p.join(root.path, 'bin', 'calls.txt')).readAsLinesSync();
+
+    /// The simulators booted at each call, from boot and shutdown, failing when two are booted at once
+    void oneAtATime(List<String> lines) {
+      final booted = <String>{};
+      for (final line in lines) {
+        final words = line.split(' ');
+        if (words.length >= 3 && words[0] == 'simctl' && words[1] == 'boot') {
+          expect(booted, isEmpty, reason: '${words[2]} booted while $booted still runs:\n${lines.join('\n')}');
+          booted.add(words[2]);
+        } else if (words.length >= 3 && words[0] == 'simctl' && words[1] == 'shutdown') {
+          booted.remove(words[2]);
+        }
+      }
+      expect(booted, isEmpty, reason: 'left booted: $booted');
+    }
+
+    // The first run of the job on the runner (run 50808729057, 21 December 2026) stopped at its first write: the
+    // output folder did not exist yet.
+    test('writes into a new output folder, and stops before any simulator when the image has no iPhone or iPad', () {
+      final root = fakes([]);
       final out = p.join(root.path, 'new', 'first-launch');
-      final run = runCiScript(
-        _script,
-        ['prepare', '--app', p.join(root.path, 'Immuch360-Debug.app'), '--out', out],
-        environment: {'PATH': '${p.join(root.path, 'bin')}:${Platform.environment['PATH']}'},
-      );
+      final run = script(root, ['prepare', '--app', p.join(root.path, 'Runner.app'), '--out', out]);
       expect(run.exitCode, 1, reason: '$run');
       expect(run.output, isNot(contains('Traceback')));
       expect(run.output, contains('::error::no iphone on the runtimes of this image'));
       expect(File(p.join(out, 'simctl-runtimes.json')).existsSync(), isTrue);
-      expect(File(p.join(root.path, 'bin', 'calls.txt')).readAsLinesSync(), ['simctl list -j runtimes']);
+      expect(calls(root), ['simctl list -j runtimes']);
     });
-  }, skip: Platform.isWindows ? 'a shell script stands for xcrun' : skipCiScripts);
+
+    // Run 51032681069 (22 December 2026) kept both simulators booted for an hour and lost its runner in the
+    // reviewer's path ("The hosted runner lost communication with the server ... starves it for CPU/Memory"); the
+    // probes of 21 December, one simulator at a time, kept theirs
+    test('prepares the iPhone, then the iPad, never two simulators booted at once', () {
+      final root = fakes(_runtimes());
+      final out = p.join(root.path, 'out');
+      final run = script(root, ['prepare', '--app', p.join(root.path, 'Runner.app'), '--out', out]);
+      expect(run.exitCode, 0, reason: '$run');
+      final lines = calls(root);
+      oneAtATime(lines);
+      final iphone = 'UDID-first-launch-iphone';
+      final ipad = 'UDID-first-launch-ipad';
+      expect(lines, containsAllInOrder(['simctl boot $iphone', 'simctl shutdown $iphone', 'simctl boot $ipad']));
+      expect(lines, contains(startsWith('simctl addmedia $ipad ')));
+      final results = jsonDecode(File(p.join(out, 'results.json')).readAsStringSync()) as Map<String, Object?>;
+      expect((results['devices']! as List).map((d) => (d as Map)['udid']), [iphone, ipad]);
+    });
+
+    test('each phase boots one simulator, starts its log, and shuts it down before the next', () {
+      final root = fakes(_runtimes());
+      final out = p.join(root.path, 'out');
+      writeFiles(Directory(out), {
+        'results.json': jsonEncode({
+          'started': 0,
+          'phases': <Object>[],
+          'devices': [
+            {'family': 'iphone', 'udid': 'A', 'device': 'iPhone 17 Pro', 'runtime': 'iOS 27.2'},
+            {'family': 'ipad', 'udid': 'B', 'device': 'iPad Pro 13-inch (M5)', 'runtime': 'iOS 27.2'},
+          ],
+        }),
+      });
+      final run = script(root, [
+        'idle',
+        '--app',
+        p.join(root.path, 'Runner.app'),
+        '--flows',
+        p.join(root.path, 'flows'),
+        '--out',
+        out,
+      ]);
+      expect(run.exitCode, 0, reason: '$run');
+      final lines = calls(root);
+      oneAtATime(lines);
+      expect(
+        lines,
+        containsAllInOrder([
+          'simctl boot A',
+          startsWith('simctl spawn A log stream'),
+          'simctl install A ${p.join(root.path, 'Runner.app')}',
+          'simctl launch A com.example.app',
+          'simctl shutdown A',
+          'simctl boot B',
+          'simctl launch B com.example.app',
+          'simctl shutdown B',
+        ]),
+      );
+    });
+  }, skip: Platform.isWindows ? 'shell scripts stand for xcrun, plutil, sips and Maestro' : skipCiScripts);
 
   group('first_launch.py screen and tile', () {
     String write(Directory root, String name, Object tree) {
