@@ -460,6 +460,15 @@ void main() {
       },
     );
     final daemon = _ips({'app_name': 'intelligencetasksd', 'name': 'intelligencetasksd', 'bug_type': '309'}, {});
+    // The report iOS writes when the job itself stops the app (simctl terminate or shutdown) and the app takes too long
+    // to quit: run 51132726370, at the end of the iPad's demo phase
+    final stopped = _ips(
+      {'app_name': 'Immuch360-Debug', 'name': 'Immuch360-Debug', 'bundleID': _bundle, 'bug_type': '309'},
+      {
+        'exception': {'type': 'EXC_CRASH', 'signal': 'SIGKILL'},
+        'termination': {'namespace': 'LIBXPC', 'indicator': 'XPC_EXIT_REASON_SIGTERM_TIMEOUT'},
+      },
+    );
 
     test('the reports of the app are told from those of the services of a new simulator', () {
       final root = tree({
@@ -480,6 +489,19 @@ void main() {
       expect(run.output, contains('crash: Runner-2026-12-21-120000.ips'));
       expect(run.output, contains('killed: JetsamEvent-2026-12-21-120100.ips'));
       expect(run.output, contains('other: intelligencetasksd-2026-12-21-120200.ips'));
+
+      final stop = tree({'reports/Immuch360-Debug-2026-12-22-200848.ips': stopped});
+      final halted = runCiScript(_script, [
+        'reports',
+        '--dir',
+        p.join(stop.path, 'reports'),
+        '--bundle',
+        _bundle,
+        '--executable',
+        'Runner',
+      ]);
+      expect(halted.exitCode, 0, reason: '$halted');
+      expect(halted.output, contains('stopped: Immuch360-Debug-2026-12-22-200848.ips'));
 
       final quiet = tree({'reports/intelligencetasksd-2026-12-21-120200.ips': daemon});
       final none = runCiScript(_script, [
@@ -594,6 +616,16 @@ void main() {
       expect(head, contains("      MAESTRO_DRIVER_STARTUP_TIMEOUT: '"));
       final demo = text.substring(text.indexOf('Sign in to demo.immich.app'));
       expect(demo.substring(0, demo.indexOf('run:')), contains('continue-on-error: true'));
+    });
+
+    // The Files picker runs outside the app: its buttons are not in Maestro's tree of the app (iOS 27 shows a close
+    // button, no "Cancel": run 51132726370 waited for "Cancel" in vain while the picker was on screen)
+    test('the restore flow checks the picker by the page it covers and closes it with a swipe', () {
+      final flow = File(p.join(repositoryRoot, '.github', 'ios-first-launch', 'flows', 'p2-restore.yaml'))
+          .readAsStringSync();
+      expect(flow, isNot(contains('"Cancel"')));
+      expect(flow, contains('notVisible: "(?s).*Choose a file.*"'));
+      expect(flow, contains('- swipe:'));
     });
 
     test('the iOS check archives as the paid build does and keeps its symbols with the same command', () {
