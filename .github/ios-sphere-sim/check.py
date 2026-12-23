@@ -33,9 +33,10 @@ OUT_DIR (the app's standard output, its system log and the screenshots). Exit 1 
   n1-vc-two640-half, n2-vc-two640-quarter  the same file over a link of half and of a quarter of its bit rate: the
                                           player waits while it loads and goes on by itself; it plays to its end with
                                           no error message, frames and clock rising
-  n3-vc-two3840-fast                     a file the simulator cannot decode in real time, fast link: some of its
-                                          frames come, so it plays on as 3.4.10 did (no error message), and the notice
-                                          gives the words of a decoder that cannot follow; the log keeps the verdict
+  n3-vc-two3840-fast                     a file the simulator cannot decode in real time, fast link: while some of
+                                          its frames come it plays on, with the notice of a decoder that cannot follow
+                                          and the verdict in the log; it may end in the error with those words only
+                                          where 3.4.10 ended, after 4.5 s with no new frame
   n4-vc-two640-dead                      the source dies 10 s after its first request: the error message comes, with
                                           the words of a server that stopped sending, within the case
   n0-vc-two640-fast                      also: the direct mode gives both lenses, the player does not move to the
@@ -370,19 +371,54 @@ def ends_in_error_case(case, words, within):
         check(case, f'the error message says "{part}"', shown is not None and part in shown, shown or 'never shown')
 
 
+# 3.4.10's watchdog: no new frame for 4.5 s. The harness ticks every 0.5 s, not at the player's own ticks
+STUCK_SECONDS = 4.5 - 0.6
+
+
+def stuck_before(lines, index):
+    """The seconds of harness ticks of the item before lines[index] whose compositor frames did not change"""
+    count = first = last = None
+    for line in reversed(lines[:index]):
+        if line.startswith('RawStitch: composition,') or line.startswith('RawStitch: direct,'):
+            break
+        match = re.match(r'HARNESS t=([\d.]+) .*compositor frames (\d+)', line)
+        if not match:
+            continue
+        at, frames = float(match.group(1)), int(match.group(2))
+        if count is None:
+            count, first, last = frames, at, at
+        elif frames == count:
+            first = at
+        else:
+            break
+    return 0 if last is None else last - first
+
+
 def plays_on_with_notice_case(case, words):
     """Follow-up of 23 Dec of the lot IOS-INSV-STALL: decoders that give some of the frames, fewer than the clock asks,
-    on a fast link: the video plays on as 3.4.10 did, the notice says [words], the log keeps the verdict"""
+    on a fast link: the video plays on with the notice [words], the log keeps the verdict; a source ends (the next
+    one, or the error box with [words]) only after 4.5 s with no new frame, where 3.4.10's watchdog ended"""
     lines = harness_lines(case)
     if lines is None:
         check(case, 'ran', False, 'no output')
         return
     timed = ticks(lines)
-    shown = error_text(timed)
-    check(case, 'no error message', shown is None, shown or 'none')
-    notices = [match.group(1) for _, text in timed for match in [re.search(r"message '(.*?)'(?:; |$)", text)] if match]
-    noticed = next((text for text in notices if words in text), None)
-    check(case, f'the notice says "{words}"', noticed is not None, noticed or '; '.join(sorted(set(notices))) or 'none')
+    shown_at = next((t for t, text in timed if 'errorLabel shown' in text), None)
+    notices = [(t, match.group(1)) for t, text in timed for match in [re.search(r"message '(.*?)'(?:; |$)", text)]
+               if match]
+    noticed = next(((t, text) for t, text in notices if words in text), None)
+    check(case, f'the notice says "{words}" while it plays, before any error message',
+          noticed is not None and (shown_at is None or noticed[0] < shown_at),
+          (f'at t={noticed[0]:.1f} s: {noticed[1]}' if noticed else '; '.join(sorted({n for _, n in notices})) or 'none')
+          + (f'; error message at t={shown_at:.1f} s' if shown_at is not None else '; no error message'))
+    ended = [(line, stuck_before(lines, index)) for index, line in enumerate(lines)
+             if line.startswith('RawStitch: original') and ' failed: no stitched frame' in line]
+    check(case, 'a source ends only after 4.5 s with no new frame (3.4.10\'s watchdog)',
+          all(stuck >= STUCK_SECONDS for _, stuck in ended),
+          '; '.join(f'{line[:60]} after {stuck:.1f} s with no new frame' for line, stuck in ended) or 'no source ended')
+    if shown_at is not None:
+        shown = error_text(timed)
+        check(case, f'the error message says "{words}"', shown is not None and words in shown, shown or 'never shown')
     logged = [line for line in lines if line.startswith('RawStitch: the decoders do not keep up, playing on: ')]
     check(case, 'the log line keeps the verdict "decoder behind" and the share of the frames',
           any('verdict decoder behind' in line and '% of the frames' in line for line in logged),
