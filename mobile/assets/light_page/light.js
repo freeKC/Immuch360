@@ -6,6 +6,14 @@
 // another file"): its name goes in the bar and its size to the app, whose automatic stop counts on it. On a phone the
 // file is chosen in the app (its limit, its sheet and its estimate apply to it): the phone answers the element's file
 // chooser with nothing and calls window.immuchChooserRefused(), and the bar says where to choose another file.
+//
+// On a TV (light.json says `tv`, lot VQ-TV-SEND) the remote is the only way in: the page keeps to the TV's safe area
+// (light.css), the arrows move the focus through the bar's button and the element's own buttons and speed choices (Left
+// and Right on a speed choose the other, as for any group of radio buttons), OK presses the button focused (the web
+// view's own activation: Start still takes only the user's own press, nothing here clicks), and the
+// focus goes by itself to the button the element offers next (Start, Stop, Start again). "Choose another file" is
+// hidden there: a TV has no files of its own to choose, the file comes from the app's viewer. The first plan tells the
+// app the web view's size and pixel ratio, for its log.
 
 const sender = document.getElementById('sender');
 const status = document.getElementById('status');
@@ -24,6 +32,8 @@ let keepAsked = false;
 // "Choose another file" answered with nothing by the phone: the bar says to choose it in the app, until a file is taken
 // or a sending starts
 let chooserRefused = false;
+// A TV, driven by its remote (light.json)
+let tv = false;
 
 // The element plans its frame when it takes the file, on the area its own ResizeObserver measured, and a resize
 // observer answers only at a rendering update of the web view. On a slow web view the file was read and prepared
@@ -96,6 +106,125 @@ function showBar() {
   }
   if (status.textContent !== line) status.textContent = line;
   keep.hidden = !offerKeep;
+  if (tv) ensureFocus();
+}
+
+// ---- The remote of a TV
+
+// What the element's shadow root gets on a TV: no "Choose another file", and focus rings a room away can see
+const TV_ELEMENT_CSS = `[data-act="choose"] { display: none !important; }
+button:focus-visible, input:focus-visible { outline: 4px solid #ffd34d !important; outline-offset: 3px; }
+input[type="radio"] { width: 20px; height: 20px; vertical-align: middle; }`;
+
+/** The control that has the focus, inside the element's shadow root too */
+function focused() {
+  const active = document.activeElement;
+  if (active === sender && sender.shadowRoot) return sender.shadowRoot.activeElement;
+  return active;
+}
+
+/** One of the controls of the page: the bar's button, or a button or a speed choice of the element */
+function isControl(control) {
+  if (!control) return false;
+  if (control === keep) return true;
+  const root = sender.shadowRoot;
+  return !!root && root.contains(control) && (control.tagName === 'BUTTON' || control.type === 'radio');
+}
+
+/** A control the remote can reach: a button or a speed choice, shown, enabled, not the chooser (never the page's
+ * body, where the focus rests when no control has it) */
+function reachable(control) {
+  if (!isControl(control) || control.disabled || control.hidden) return false;
+  if (control.dataset && control.dataset.act === 'choose') return false;
+  return control.getClientRects().length > 0;
+}
+
+/** The controls in the order of the page: the bar's button, then the element's (its Stop, then its panel) */
+function controls() {
+  const inside = sender.shadowRoot ? [...sender.shadowRoot.querySelectorAll('button, input')] : [];
+  return [keep, ...inside.filter((control) => control.tagName === 'BUTTON' || control.type === 'radio')]
+    .filter(reachable);
+}
+
+/** The button the element offers next: Stop while it sends, else Start, Start again, or Cancel while it reads */
+function offered() {
+  const inside = sender.shadowRoot ? [...sender.shadowRoot.querySelectorAll('button, input')] : [];
+  for (const wanted of ['stop', 'start', 'resume', 'cancel']) {
+    const control = inside.find((c) => (wanted === 'stop' ? c.classList.contains('stop') : c.dataset.act === wanted));
+    if (control && !control.hidden && control.getClientRects().length > 0) return control;
+  }
+  return null;
+}
+
+/** Nothing reachable has the focus: the button offered next takes it once the element enables it, else the first */
+function ensureFocus() {
+  if (reachable(focused())) return;
+  const next = offered();
+  if (next) {
+    // The element enables Start a second after it shows it: the focus waits for it rather than land elsewhere
+    if (!next.disabled) next.focus();
+    return;
+  }
+  const first = controls()[0];
+  if (first) first.focus();
+}
+
+/** The arrows: the previous or the next control, never past the first or the last */
+function move(step) {
+  const list = controls();
+  const at = list.indexOf(focused());
+  if (at < 0) {
+    ensureFocus();
+    if (!reachable(focused()) && list.length) list[step > 0 ? 0 : list.length - 1].focus();
+    return;
+  }
+  const target = list[Math.min(list.length - 1, Math.max(0, at + step))];
+  if (target) target.focus();
+}
+
+const ARROWS = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 };
+
+window.addEventListener('keydown', (event) => {
+  if (!tv) return;
+  const step = ARROWS[event.key];
+  const control = focused();
+  // Left and Right on a speed choose the other one, as the web view does for any group of radio buttons; Up and Down
+  // leave the group
+  if (step && control && control.type === 'radio' && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) return;
+  if (step) {
+    event.preventDefault();
+    move(step);
+    return;
+  }
+  if (event.key === 'Enter' && !reachable(control)) ensureFocus();
+});
+
+/** The page on a TV: its safe area, the element's chooser hidden and its focus rings */
+function becomeTv() {
+  tv = true;
+  document.documentElement.setAttribute('data-tv', '');
+  const root = sender.shadowRoot;
+  if (root && typeof CSSStyleSheet === 'function') {
+    try {
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(TV_ELEMENT_CSS);
+      root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
+    } catch (error) {
+      post('error', { where: 'tv', message: `${error && error.message}` });
+    }
+  }
+}
+
+/** What a TV's web view gives the page, for the app's log at the first plan */
+function view() {
+  const [boxWidth, boxHeight] = box();
+  return {
+    cssWidth: window.innerWidth,
+    cssHeight: window.innerHeight,
+    dpr: window.devicePixelRatio,
+    boxWidth,
+    boxHeight,
+  };
 }
 
 for (const name of ['plan', 'start', 'stop', 'state', 'error']) {
@@ -107,8 +236,11 @@ for (const name of ['plan', 'start', 'stop', 'state', 'error']) {
       if (ACTIVE.has(state)) chooserRefused = false;
       showBar();
     }
-    // A plan that fails says whether the element had a size, and its box: what would explain the next failure
-    post(name, name === 'plan' && !detail.ok ? { ...detail, sized, box: box() } : detail);
+    // A plan that fails says whether the element had a size, and its box: what would explain the next failure. On a
+    // TV every plan also says what the web view gives the page
+    let fields = name === 'plan' && !detail.ok ? { ...detail, sized, box: box() } : detail;
+    if (name === 'plan' && tv) fields = { ...fields, view: view() };
+    post(name, fields);
   });
 }
 
@@ -176,6 +308,7 @@ async function start() {
   showBar();
   poll();
   await customElements.whenDefined('vorqalux-sender');
+  if (texts.tv === true) becomeTv();
   let file;
   try {
     const response = await fetch('file', { cache: 'no-store' });

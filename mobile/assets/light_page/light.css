@@ -11,3 +11,11 @@ body { display: flex; flex-direction: column; font: 15px/1.4 system-ui, -apple-s
 #keep[hidden] { display: none; }
 vorqalux-sender { flex: 0 0 auto; width: 100%; height: calc(100vh - 48px); height: calc(100dvh - 48px);
   --vorqalux-reserved-height: 48px; }
+/* A TV (lot VQ-TV-SEND): the page keeps to the safe area of the TV guidelines, 48 x 27 CSS px on each side of its
+   960 x 540, as the app does (TvShell.overscan), so that a TV that cuts the edges of the picture cuts neither the
+   frame nor a focus ring; the bar a little larger for a screen seen from across the room, its button ringed when the
+   remote is on it. */
+:root[data-tv] body { box-sizing: border-box; padding: 27px 48px; font-size: 18px; }
+:root[data-tv] vorqalux-sender { height: calc(100vh - 102px); height: calc(100dvh - 102px);
+  --vorqalux-reserved-height: 102px; }
+:root[data-tv] #keep:focus-visible { outline: 4px solid #ffd34d; outline-offset: 3px; }
