@@ -11,13 +11,17 @@
 // * a program or an installer is named as such on the offer (D21);
 // * an interrupted reception is offered again by the library as resumable: the offer says how far it went;
 // * sessions older than [lightReceiveKeepSessions] are deleted when a reception starts;
-// * after the check, the file is moved out by its content (light_receive_landing.dart) and its session deleted.
+// * after the check, the file is moved out by its content (light_receive_landing.dart) and its session deleted;
+// * in settings mode (lot VQ6-SETTINGS-LIGHT: Restore settings, Receive by light) nothing lands: the checked file is
+//   read into memory, its session deleted, and the page opens it with the code it showed; an offer larger than a
+//   settings file is refused.
 
 import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:immich_mobile/domain/services/light_receive/light_receive_landing.dart';
+import 'package:immich_mobile/domain/services/settings_file/settings_light.dart';
 import 'package:immich_mobile/platform/light_camera_api.g.dart';
 import 'package:immuch_vorqalux/immuch_vorqalux.dart';
 import 'package:logging/logging.dart';
@@ -217,6 +221,9 @@ enum LightOfferBlock {
 
   /// The store's drive has less free space than lightReceiveDiskNeeded of its size
   noSpace,
+
+  /// In settings mode: larger than a settings file can be ([settingsLightMaxBytes])
+  notSettings,
 }
 
 /// Why a reception failed
@@ -282,6 +289,9 @@ class LightReceiveSession extends ChangeNotifier {
   final DateTime Function() _now;
   final Duration tick;
 
+  /// Settings mode, set by the page before [start]: nothing lands, the checked file is read into [receivedText]
+  bool settings = false;
+
   LightReceivePhase _phase = LightReceivePhase.starting;
   LightReceivePhase get phase => _phase;
 
@@ -322,6 +332,14 @@ class LightReceiveSession extends ChangeNotifier {
 
   LightReceiveFailure? _failure;
   LightReceiveFailure? get failure => _failure;
+
+  String? _receivedText;
+
+  /// In settings mode, the checked file, read into memory and never landed (the phase is then landed)
+  String? get receivedText => _receivedText;
+
+  /// The camera read something of a signal: a symbol or a session (the settings mode hides its code from then on)
+  bool get readSomething => _readSomething;
 
   LightReceiverPort? _receiver;
   Timer? _timer;
@@ -565,7 +583,7 @@ class LightReceiveSession extends ChangeNotifier {
   }
 
   /// What the page shows of this reception, to tell it only when that changes
-  Object _shown() => (_phase, _offer, _progress?.verifiedBytes, _hints, _warm, _rate?.round());
+  Object _shown() => (_phase, _offer, _progress?.verifiedBytes, _hints, _warm, _rate?.round(), _readSomething);
 
   Future<void> _lookForOffer(LightReceiverPort receiver) async {
     final pending = receiver.pendingOffer();
@@ -598,7 +616,9 @@ class LightReceiveSession extends ChangeNotifier {
       offer: offer,
       needed: lightReceiveDiskNeeded(offer.fileSize),
       free: free,
-      block: lightOfferBlockOf(offer.fileSize, free),
+      block: settings && offer.fileSize > settingsLightMaxBytes
+          ? LightOfferBlock.notSettings
+          : lightOfferBlockOf(offer.fileSize, free),
       resumedBytes: stored?.verifiedBytes,
     );
   }
@@ -673,6 +693,10 @@ class LightReceiveSession extends ChangeNotifier {
       return;
     }
     final file = File(path);
+    if (settings) {
+      await _readSettings(receiver, offer, file);
+      return;
+    }
     final type = await lightReceivedTypeOfFile(file);
     final landed = await landing.land(file, name: lightLandingName(offer.name, type), type: type);
     _log.info('A file received by light, ${type.kind.name}, landed: ${landed.status.name}');
@@ -692,6 +716,37 @@ class LightReceiveSession extends ChangeNotifier {
     }
     _landed = landed;
     _landedType = type;
+    _set(LightReceivePhase.landed);
+  }
+
+  /// Settings mode: the checked file read into memory, then its session and the file itself deleted; nothing lands
+  Future<void> _readSettings(LightReceiverPort receiver, LightOffer offer, File file) async {
+    String? text;
+    try {
+      text = await file.readAsString();
+    } catch (error) {
+      _log.warning('The settings received by light could not be read: ${error.runtimeType}');
+    }
+    await _release();
+    try {
+      await store.deleteSession(storeRoot, offer.sessionId);
+    } catch (error) {
+      _log.info('The session of the settings received by light could not be deleted: $error');
+    }
+    try {
+      if (file.existsSync()) {
+        file.deleteSync();
+      }
+    } catch (error) {
+      _log.info('The settings file received by light could not be deleted from the store: ${error.runtimeType}');
+    }
+    if (text == null) {
+      _failure = LightReceiveFailure.notVerified;
+      _set(LightReceivePhase.failed);
+      return;
+    }
+    _log.info('Settings received by light: ${text.length} characters, kept in memory only');
+    _receivedText = text;
     _set(LightReceivePhase.landed);
   }
 
