@@ -2,6 +2,12 @@
 // shared to the app: the file (the system picker, or a network share set up in the app), its passphrase when it holds
 // accounts, a preview of what it holds, merge or replace, then a report of what was restored and what was not.
 // Nothing is written before the user taps Restore.
+//
+// Where Receive by light is offered, "Receive by light" films the screen of another Immuch360 device (lot
+// VQ6-SETTINGS-LIGHT): the receive page gives the file back with the code it showed, which opens it here without the
+// passphrase prompt and is never stored; the preview then reads the level from the content. After a restore whose
+// sign in is a session the other device made for this one, the report says that signing out there signs this device
+// out too, with "Sign in with my password" (plan of 17 December 2026, D20).
 
 import 'dart:async';
 
@@ -11,16 +17,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/settings_file/settings_file.dart';
+import 'package:immich_mobile/domain/models/store.model.dart';
 import 'package:immich_mobile/domain/services/network_file_system.dart';
 import 'package:immich_mobile/domain/services/settings_file/settings_file_crypto.dart';
+import 'package:immich_mobile/domain/services/settings_file/settings_light.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/datetime_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
+import 'package:immich_mobile/presentation/pages/light_receive/light_receive.page.dart';
 import 'package:immich_mobile/presentation/pages/settings_file/settings_file_share.page.dart';
 import 'package:immich_mobile/providers/infrastructure/tv.provider.dart';
+import 'package:immich_mobile/providers/light_receive/light_receive.provider.dart';
 import 'package:immich_mobile/providers/settings_file/settings_file.provider.dart';
 import 'package:immich_mobile/providers/settings_file/settings_file_io.dart';
 import 'package:immich_mobile/providers/settings_file/settings_file_share_io.dart';
+import 'package:immich_mobile/providers/settings_file/settings_light.provider.dart';
 import 'package:immich_mobile/routing/router.dart';
 import 'package:immich_mobile/widgets/forms/login/sign_in_completion.dart';
 import 'package:logging/logging.dart';
@@ -36,7 +47,10 @@ Future<void> openSettingsFileImport(BuildContext context, {String? text, bool fr
     );
 
 class SettingsFileImportPage extends HookConsumerWidget {
-  const SettingsFileImportPage({super.key, this.initialText, this.fromWelcome = false});
+  const SettingsFileImportPage({super.key, this.initialText, this.fromWelcome = false, this.code});
+
+  /// The code the receive page showed for [initialText], received by light: it opens the file, and is never stored
+  final String? code;
 
   /// The text of a file shared to the app, read already
   final String? initialText;
@@ -108,10 +122,37 @@ class SettingsFileImportPage extends HookConsumerWidget {
       }
     }
 
+    /// A file received by light: opened with the code of the receive page, without the passphrase prompt
+    Future<void> openWithCode(String code) async {
+      final sealed = file.value;
+      if (sealed == null || !sealed.isEncrypted) {
+        return;
+      }
+      working.value = true;
+      try {
+        final opened = await openSettingsFile(sealed, passphrase: normalizeSettingsLightCode(code) ?? '');
+        if (context.mounted) {
+          content.value = opened;
+        }
+      } catch (e) {
+        if (context.mounted) {
+          error.value = e;
+        }
+      } finally {
+        if (context.mounted) {
+          working.value = false;
+        }
+      }
+    }
+
     useEffect(() {
       final text = initialText;
       if (text != null) {
         read(text);
+        final light = code;
+        if (light != null) {
+          unawaited(openWithCode(light));
+        }
       }
       return null;
     }, const []);
@@ -233,7 +274,12 @@ class SettingsFileImportPage extends HookConsumerWidget {
     final List<Widget> children;
     final Widget action;
     if (report.value != null) {
-      children = [SettingsFileReportView(report: report.value!)];
+      // A sign in made for this device by the other one (it names itself there): D20's card, once
+      final child =
+          code != null &&
+          report.value!.accountRestored &&
+          (content.value?.pairing.containsKey(StoreKey.pairingSignedInBy.name) ?? false);
+      children = [if (child) const SettingsLightChildCard(), SettingsFileReportView(report: report.value!)];
       action = FilledButton(
         key: const Key('settings_file_finish'),
         focusNode: finishFocus,
@@ -251,6 +297,7 @@ class SettingsFileImportPage extends HookConsumerWidget {
           file: file.value!,
           content: content.value!,
           signedIn: ref.read(settingsFileServiceProvider).isSignedIn,
+          level: code == null ? null : settingsLevelOfContent(content.value!),
           mode: mode.value,
           onMode: working.value ? null : (value) => mode.value = value,
         ),
@@ -260,6 +307,15 @@ class SettingsFileImportPage extends HookConsumerWidget {
         onPressed: working.value ? null : () => unawaited(restore()),
         child: Text(context.t.settings_file_restore),
       );
+    } else if ((file.value?.isEncrypted ?? false) && code != null) {
+      // Received by light: opened with its code, the passphrase is never asked
+      children = [
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Center(child: working.value ? const CircularProgressIndicator() : const SizedBox.shrink()),
+        ),
+      ];
+      action = const SizedBox.shrink();
     } else if (file.value?.isEncrypted ?? false) {
       children = [
         Text(context.t.settings_file_enter_passphrase, style: context.textTheme.bodyLarge),
@@ -285,6 +341,7 @@ class SettingsFileImportPage extends HookConsumerWidget {
       );
     } else {
       final canPick = io.canPick && systemPicker;
+      final byLight = ref.watch(lightReceiveOfferedProvider);
       children = [
         Text(context.t.settings_file_import_subtitle, style: context.textTheme.bodyLarge),
         if (!io.canPick) ...[
@@ -297,6 +354,15 @@ class SettingsFileImportPage extends HookConsumerWidget {
         runSpacing: 12,
         alignment: WrapAlignment.end,
         children: [
+          if (byLight)
+            OutlinedButton.icon(
+              key: const Key('settings_file_receive_light'),
+              icon: const Icon(Icons.flare_rounded),
+              onPressed: working.value
+                  ? null
+                  : () => unawaited(openSettingsLightReceivePage(context, fromWelcome: fromWelcome)),
+              label: Text(context.t.light_receive_title),
+            ),
           if (hasShares)
             OutlinedButton.icon(
               key: const Key('settings_file_choose_share'),
@@ -367,10 +433,15 @@ class SettingsFilePreview extends StatelessWidget {
     required this.signedIn,
     required this.mode,
     required this.onMode,
+    this.level,
   });
 
   final SettingsFile file;
   final SettingsFileContent content;
+
+  /// The level read from the content (a file received by light, whose sealed header always says accounts); the
+  /// header's otherwise
+  final SettingsFileLevel? level;
 
   /// This install is signed in to a server: the file's account is not used
   final bool signedIn;
@@ -399,7 +470,10 @@ class SettingsFilePreview extends StatelessWidget {
         ),
         const SizedBox(height: 4),
         Text(
-          file.level == SettingsFileLevel.accounts ? t.settings_file_level_accounts : t.settings_file_level_settings,
+          (level ?? file.level) == SettingsFileLevel.accounts
+              ? t.settings_file_level_accounts
+              : t.settings_file_level_settings,
+          key: const Key('settings_file_preview_level'),
           style: context.textTheme.titleMedium,
         ),
         const SizedBox(height: 12),
@@ -497,6 +571,101 @@ class SettingsFilePreview extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// D20: this device is signed in with a session the other device made for it, which ends with that device's own;
+/// "Sign in with my password" gives it a session of its own and deletes the one it got
+class SettingsLightChildCard extends HookConsumerWidget {
+  const SettingsLightChildCard({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = context.t;
+    final done = useState(false);
+    final working = useState(false);
+    final problem = useState<String?>(null);
+
+    Future<void> signIn() async {
+      final password = await _askPassword(context);
+      if (password == null || !context.mounted) {
+        return;
+      }
+      working.value = true;
+      problem.value = null;
+      final result = await ref.read(settingsLightOwnSignInProvider)(password);
+      if (!context.mounted) {
+        return;
+      }
+      working.value = false;
+      switch (result) {
+        case SettingsLightOwnSignInResult.signedIn:
+          done.value = true;
+        case SettingsLightOwnSignInResult.wrongPassword:
+          problem.value = t.pairing_web_bad_credentials;
+        case SettingsLightOwnSignInResult.failed:
+          problem.value = t.scaffold_body_error_occurred;
+      }
+    }
+
+    return Card(
+      key: const Key('settings_light_child_card'),
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(done.value ? t.settings_light_own_sign_in_done : t.settings_light_child_card),
+            if (problem.value != null) ...[
+              const SizedBox(height: 8),
+              Text(problem.value!, style: TextStyle(color: context.colorScheme.error)),
+            ],
+            if (!done.value) ...[
+              const SizedBox(height: 12),
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: OutlinedButton(
+                  key: const Key('settings_light_own_sign_in'),
+                  onPressed: working.value ? null : () => unawaited(signIn()),
+                  child: Text(t.settings_light_own_sign_in),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  static Future<String?> _askPassword(BuildContext context) {
+    // Left to the garbage collector: disposed while the dialog closes, its field would still read it
+    final controller = TextEditingController();
+    return showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        key: const Key('settings_light_password_dialog'),
+        title: Text(dialogContext.t.settings_light_own_sign_in),
+        content: TextField(
+          key: const Key('settings_light_password'),
+          controller: controller,
+          obscureText: true,
+          autocorrect: false,
+          enableSuggestions: false,
+          autofocus: true,
+          onSubmitted: (value) => Navigator.of(dialogContext).pop(value),
+          decoration: InputDecoration(labelText: dialogContext.t.password, border: const OutlineInputBorder()),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: Text(dialogContext.t.cancel)),
+          FilledButton(
+            key: const Key('settings_light_password_continue'),
+            onPressed: () => Navigator.of(dialogContext).pop(controller.text),
+            child: Text(dialogContext.t.continue$),
+          ),
+        ],
+      ),
     );
   }
 }

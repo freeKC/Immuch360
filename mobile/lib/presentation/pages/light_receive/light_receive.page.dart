@@ -12,6 +12,12 @@
 //
 // The camera is stopped while the app is in the background and starts again by itself when it comes back; a camera
 // that could not start, or was lost (taken by another app or by the system), is said with Retry.
+//
+// Settings mode (lot VQ6-SETTINGS-LIGHT, from Restore settings): the page makes a one-time code and shows it large, to
+// be typed on the device that sends; the code is hidden as soon as the camera reads something of a signal. The file
+// received is never landed: it is opened in memory with that code, then the restore page takes it with the code
+// (never stored). A file sealed with another code, or not sealed at all, is refused, and the same code is kept for a
+// new try.
 
 import 'dart:async';
 import 'dart:math';
@@ -23,9 +29,11 @@ import 'package:immich_mobile/domain/models/album/local_album.model.dart';
 import 'package:immich_mobile/domain/services/light_receive/light_receive_ios_landing.dart';
 import 'package:immich_mobile/domain/services/light_receive/light_receive_landing.dart';
 import 'package:immich_mobile/domain/services/light_receive/light_receive_session.dart';
+import 'package:immich_mobile/domain/services/settings_file/settings_light.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/platform/light_camera_api.g.dart';
+import 'package:immich_mobile/presentation/pages/settings_file/settings_file_import.page.dart';
 import 'package:immich_mobile/providers/infrastructure/album.provider.dart';
 import 'package:immich_mobile/providers/light_receive/light_receive.provider.dart';
 import 'package:immich_mobile/utils/bytes_units.dart';
@@ -50,8 +58,22 @@ final lightReceiveBackupTakesAlbumProvider = Provider<bool>((ref) {
 Future<void> openLightReceivePage(BuildContext context) =>
     Navigator.of(context, rootNavigator: true).push(MaterialPageRoute<void>(builder: (_) => const LightReceivePage()));
 
+/// Opens the page in settings mode (Restore settings, Receive by light) above [context]
+Future<void> openSettingsLightReceivePage(BuildContext context, {bool fromWelcome = false}) => Navigator.of(
+  context,
+).push(MaterialPageRoute<void>(builder: (_) => LightReceivePage(settings: true, fromWelcome: fromWelcome)));
+
 class LightReceivePage extends ConsumerStatefulWidget {
-  const LightReceivePage({super.key});
+  const LightReceivePage({super.key, this.settings = false, this.fromWelcome = false, this.code});
+
+  /// Settings mode: see the top of this file
+  final bool settings;
+
+  /// Settings mode opened from the welcome screen: the restore page that follows knows it
+  final bool fromWelcome;
+
+  /// Settings mode: the code of a try before, kept for this one; a new code otherwise
+  final String? code;
 
   @override
   ConsumerState<LightReceivePage> createState() => _LightReceivePageState();
@@ -62,6 +84,12 @@ class _LightReceivePageState extends ConsumerState<LightReceivePage> with Widget
   bool _sharp = false;
   bool _askingSharp = false;
   bool _opened = false;
+
+  /// Settings mode: the code this device shows, held in memory only
+  late final String _code = widget.code ?? newSettingsLightCode();
+
+  /// Settings mode: why the file received did not open
+  SettingsLightError? _settingsError;
 
   @override
   void initState() {
@@ -77,6 +105,7 @@ class _LightReceivePageState extends ConsumerState<LightReceivePage> with Widget
       await session.close();
       return;
     }
+    session.settings = widget.settings;
     session.addListener(_changed);
     setState(() => _session = session);
     if (_inBackground(WidgetsBinding.instance.lifecycleState)) {
@@ -108,6 +137,12 @@ class _LightReceivePageState extends ConsumerState<LightReceivePage> with Widget
       return;
     }
     setState(() {});
+    final text = session.receivedText;
+    if (widget.settings && session.phase == LightReceivePhase.landed && text != null && !_opened) {
+      _opened = true;
+      unawaited(_openSettings(text));
+      return;
+    }
     final landed = session.landed;
     final type = session.landedType;
     if (session.phase == LightReceivePhase.landed &&
@@ -119,6 +154,27 @@ class _LightReceivePageState extends ConsumerState<LightReceivePage> with Widget
       _opened = true;
       unawaited(_openViewer(landed, type));
     }
+  }
+
+  /// Settings mode: the file opened with the code, then the restore page in place of this one, given the code
+  Future<void> _openSettings(String text) async {
+    try {
+      await openSettingsFromLight(text, _code);
+    } on SettingsLightException catch (error) {
+      _log.info('Settings received by light, not opened: ${error.error.name}');
+      if (mounted) {
+        setState(() => _settingsError = error.error);
+      }
+      return;
+    }
+    if (!mounted) {
+      return;
+    }
+    await Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (_) => SettingsFileImportPage(initialText: text, code: _code, fromWelcome: widget.fromWelcome),
+      ),
+    );
   }
 
   Future<void> _openViewer(LightLanded landed, LightReceivedType type) async {
@@ -217,6 +273,12 @@ class _LightReceivePageState extends ConsumerState<LightReceivePage> with Widget
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (widget.settings && _showsCode(session, phase)) _CodeCard(code: _code),
+              if (widget.settings && (session?.readSomething ?? false) && filming)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(t.settings_light_receive_code_hidden, key: const Key('settings_light_code_hidden')),
+                ),
               if (filming || phase == LightReceivePhase.starting) ...[
                 _Preview(start: session?.cameraStart, sharp: _sharp),
                 SwitchListTile(
@@ -230,7 +292,9 @@ class _LightReceivePageState extends ConsumerState<LightReceivePage> with Widget
               if (session != null) ..._body(context, session),
               const SizedBox(height: 16),
               Text(
-                ref.watch(lightReceiveBackupTakesAlbumProvider)
+                widget.settings
+                    ? t.settings_light_receive_help
+                    : ref.watch(lightReceiveBackupTakesAlbumProvider)
                     ? t.light_receive_backup_takes_album
                     : ref.watch(lightReceiveIosProvider)
                     ? t.light_receive_album_help_ios
@@ -243,6 +307,17 @@ class _LightReceivePageState extends ConsumerState<LightReceivePage> with Widget
         ),
       ),
     );
+  }
+
+  /// The code shows until the camera reads something of a signal, and again when the file did not open
+  bool _showsCode(LightReceiveSession? session, LightReceivePhase phase) {
+    if (_settingsError != null) {
+      return true;
+    }
+    if (session?.readSomething ?? false) {
+      return false;
+    }
+    return phase == LightReceivePhase.starting || phase == LightReceivePhase.searching;
   }
 
   List<Widget> _body(BuildContext context, LightReceiveSession session) {
@@ -318,6 +393,38 @@ class _LightReceivePageState extends ConsumerState<LightReceivePage> with Widget
             child: Center(child: CircularProgressIndicator()),
           ),
           line('light_receive_status', t.light_receive_checking),
+        ];
+      case LightReceivePhase.landed when widget.settings:
+        final error = _settingsError;
+        if (error == null) {
+          return [
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Center(child: CircularProgressIndicator()),
+            ),
+            line('light_receive_status', t.light_receive_checking),
+          ];
+        }
+        return [
+          line('settings_light_error', switch (error) {
+            SettingsLightError.wrongCode => t.settings_light_wrong_code,
+            SettingsLightError.clearFile => t.settings_light_clear_file,
+            SettingsLightError.newerVersion => t.settings_file_newer_version,
+            SettingsLightError.notASettingsFile => t.settings_file_not_a_settings_file,
+            SettingsLightError.damaged => t.settings_file_damaged,
+          }, style: warningStyle),
+          Padding(
+            padding: const EdgeInsets.only(top: 16),
+            child: FilledButton(
+              key: const Key('settings_light_again'),
+              onPressed: () => Navigator.of(context).pushReplacement(
+                MaterialPageRoute<void>(
+                  builder: (_) => LightReceivePage(settings: true, fromWelcome: widget.fromWelcome, code: _code),
+                ),
+              ),
+              child: Text(t.settings_light_receive_again),
+            ),
+          ),
         ];
       case LightReceivePhase.landed:
         final landed = session.landed!;
@@ -427,6 +534,47 @@ class _KeptActionsState extends ConsumerState<_KeptActions> {
             label: Text(t.share),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Settings mode: the code to type on the other device, large
+class _CodeCard extends StatelessWidget {
+  const _CodeCard({required this.code});
+
+  final String code;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.t;
+    return Card(
+      key: const Key('settings_light_code_card'),
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(t.settings_light_receive_code_title, style: context.textTheme.titleMedium),
+            const SizedBox(height: 8),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                formatSettingsLightCode(code),
+                key: const Key('settings_light_receive_code'),
+                style: context.textTheme.displaySmall?.copyWith(
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                  fontFamily: 'monospace',
+                  letterSpacing: 4,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(t.settings_light_receive_code_help, key: const Key('settings_light_receive_code_help')),
+          ],
+        ),
       ),
     );
   }
@@ -552,6 +700,7 @@ class _OfferCard extends StatelessWidget {
                     needed: formatBytes(offer.needed),
                     free: formatBytes(offer.free ?? 0),
                   ),
+                  LightOfferBlock.notSettings => t.settings_light_offer_not_settings(fileSize: formatBytes(offer.size)),
                 },
                 key: const Key('light_receive_block'),
                 style: warningStyle,
