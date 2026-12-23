@@ -18,6 +18,7 @@ import 'package:immich_mobile/providers/infrastructure/settings.provider.dart';
 import 'package:immich_mobile/providers/pairing/paired_screen_check.provider.dart';
 import 'package:immich_mobile/providers/permission.provider.dart';
 import 'package:immich_mobile/providers/server_info.provider.dart';
+import 'package:immich_mobile/providers/settings_file/settings_light.provider.dart';
 import 'package:immich_mobile/providers/websocket.provider.dart';
 import 'package:logging/logging.dart';
 
@@ -118,6 +119,8 @@ class AppLifeCycleNotifier extends StateNotifier<AppLifeCycleEnum> {
       await _ref.read(serverInfoProvider.notifier).getServerVersion();
       // A big screen a phone signed in: back to its sign-in page if the phone signed it out meanwhile
       unawaited(_ref.read(pairedScreenCheckProvider).check());
+      // Settings by light: the sessions made for other devices, unused for a day, deleted on a recent server
+      unawaited(_ref.read(settingsLightChildrenProvider.notifier).cleanUp());
     }
   }
 
