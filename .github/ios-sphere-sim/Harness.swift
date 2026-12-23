@@ -191,7 +191,8 @@ private func describe(viewController: UIViewController) -> String {
       }
     case "messageLabel":
       if let label = child.value as? UILabel, let text = label.text, !text.isEmpty {
-        parts.append("message '\(text)'")
+        // On one line, as the error box: the notice of decoders behind has a second line, what to do
+        parts.append("message '\(text.replacingOccurrences(of: "\n", with: " / "))'")
       }
     default:
       continue

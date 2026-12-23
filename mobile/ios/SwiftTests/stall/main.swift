@@ -323,16 +323,80 @@ test("a composition whose source is gone fails: its running clock is no progress
   check(StitchStallRule.verdict(coming, context: with(two640, link: 1_797_047)) == .loading, "a frame at 30 s")
 }
 
-test("decoders that do not follow two 3840 x 3840 streams: a decoder behind, direct and composition (iOS 26.2, n7, n3)") {
-  // The red run 51160926255 (iOS 26.2) of two3840.insv, 2 x 60 Mbit/s: 3.4.10 never showed the error, the video
-  // played at a third of its frames with the lens tracks left alone (n7), or through the composition (n3)
+test("decoders that give a third of the frames of two 3840 x 3840 streams: it plays on, the user is told (iOS 26.2, n7, n3)") {
+  // The red run 51160926255 (iOS 26.2) of two3840.insv, 2 x 60 Mbit/s, at the head the lot started from (3.4.10's
+  // player): it never showed the error, the video played at a third of its frames with the lens tracks left alone (n7),
+  // or through the composition (n3, 24 frames over 6 s of clock, to its end). So it plays on, choppy, with the notice
+  // of a decoder behind (the follow-up of 23 Dec: no new error where 3.4.10 played on)
   let two3840 = StitchStallContext(mediaBitrate: 120_000_000, decoderLoad: 14.2, earlierLinkBitrate: nil)
   let direct = verdicts(decoderDirect262, two3840)
-  let first = direct.first { $0.verdict == .decoderBehind }
+  let first = direct.first { $0.verdict == .decoderSlow }
   check(first.map { $0.at <= 16 } == true, "\(String(describing: first))")
-  check(!direct.contains { $0.verdict == .sourceFailed })
+  check(failures(direct).isEmpty, "\(failures(direct))")
   let composition = verdicts(decoderComposition262, with(two3840, link: 116_058_562))
-  check(composition.contains { $0.verdict == .decoderBehind }, "\(composition)")
+  check(composition.contains { $0.verdict == .decoderSlow }, "\(composition)")
+  check(failures(composition).isEmpty, "\(failures(composition))")
+}
+
+/// Ticks every 0.5 s of a direct item playing on a link of [link] bits per second, 10 s loaded ahead, whose compositor
+/// gives [share] of the frames of a recording at [frameRate]
+func shareTicks(_ range: Range<Int>, share: Double, frameRate: Double, link: Double) -> [StitchTick] {
+  var ticks: [StitchTick] = []
+  for index in range {
+    let at = Double(index) * 0.5
+    let frames = Int(at * frameRate * share)
+    let next = tick(
+      at, .playing, comp: false, clock: at, loaded: at + 10, bytes: index * 20_000_000, link: link, frames: frames,
+      streak: 0)
+    ticks.append(next.with(duration: 600))
+  }
+  return ticks
+}
+
+test("decoders that give some of the frames on a fast link: it plays on with the notice, as 3.4.10 did (A3)") {
+  // Review 1 note 4 and review 2 note 2: 45 % of the frames of an X4 8K on a link faster than the video (a GPU or a
+  // decoder slower than the clock, Low Power Mode); 3.4.10 played on, choppy
+  func share(_ share: Double, link: Double = 400e6, frameRate: Double = 30) -> StitchVerdict {
+    let ticks = shareTicks(0..<16, share: share, frameRate: frameRate, link: link)
+    var context = x4iPhone14
+    context.frameRate = frameRate
+    return StitchStallRule.verdict(ticks, context: context)
+  }
+  check(share(0.45) == .decoderSlow, "45 %: \(share(0.45))")
+  check(share(0.2) == .decoderSlow, "20 %: \(share(0.2))")
+  check(share(0.6) == .playing, "60 %: \(share(0.6))")
+  // A recording at 120 fps whose frames the device composes at 30 a second
+  check(share(0.25, frameRate: 120) == .decoderSlow, "120 fps: \(share(0.25, frameRate: 120))")
+  // The link a little slower than the video is still the shorter resource: loading, as before (review 1, A4)
+  check(share(0.3, link: 166e6) == .loading, "A4: \(share(0.3, link: 166e6))")
+}
+
+test("no stitched frame at all for frameTimeout seconds is still the error 3.4.10 showed, after the notice or not") {
+  // 45 % of the frames for 7.5 s, then none while the clock runs on 10 s loaded ahead: 3.4.10's watchdog (no frame
+  // for 4.5 s while it keeps up) ended there, so does the rule
+  var ticks = shareTicks(0..<16, share: 0.45, frameRate: 30, link: 400e6)
+  check(StitchStallRule.verdict(ticks, context: x4iPhone14) == .decoderSlow, "while some frames come")
+  let frozen = ticks[ticks.count - 1].frames
+  for var next in shareTicks(16..<30, share: 0.45, frameRate: 30, link: 400e6) {
+    next.frames = frozen
+    ticks.append(next)
+  }
+  let list = verdicts(ticks, x4iPhone14)
+  let failed = list.first { $0.verdict == .decoderBehind }
+  check(failed.map { abs($0.at - 7.5 - StitchStallRule.frameTimeout) <= 0.5 } == true, "\(String(describing: failed))")
+  check(!list.contains { $0.verdict == .sourceFailed })
+  // The same through a composition (an X3 pair from the server): its frames stop, the error comes
+  let pair = StitchStallContext(mediaBitrate: 120_000_000, decoderLoad: 0.47, earlierLinkBitrate: 400e6)
+  let composition = ticks.map {
+    var copy = $0
+    copy.composition = true
+    copy.bytes = nil
+    copy.linkBitrate = nil
+    copy.loadedEnd = 600
+    return copy
+  }
+  check(StitchStallRule.verdict(Array(composition.prefix(16)), context: pair) == .decoderSlow, "composition, some frames")
+  check(StitchStallRule.verdict(composition, context: pair) == .decoderBehind, "composition, no frame for 6.5 s")
 }
 
 test("a quarter of the bit rate with the lens tracks left alone: AVFoundation waits, then plays it all (iOS 26.2, n8)") {
@@ -883,6 +947,19 @@ test("a decoder that cannot follow a video of one stream does not speak of two (
     "\(String(describing: inFrench))")
 }
 
+test("decoders behind that play on: the notice says why and what to do, in the user's language (follow-up of 23 Dec)") {
+  let two = StitchStopWords.text(
+    verdict: .decoderSlow, linkBitrate: 400_000_000, mediaBitrate: 200_000_000, silent: false, labels: english)
+  check(
+    two
+      == "This device cannot decode the two streams of this video in real time.\nExport it from the camera's app as "
+      + "a 360° MP4 and add that file to your library: it plays in the 360° view.", "\(String(describing: two))")
+  let one = StitchStopWords.text(
+    verdict: .decoderSlow, linkBitrate: nil, mediaBitrate: nil, silent: false, twoStreams: false, labels: french)
+  check(one?.hasPrefix("Cet appareil ne parvient pas à décoder cette vidéo en temps réel.\nExportez-la") == true,
+    "\(String(describing: one))")
+}
+
 test("a source that failed on a slow link gives both rates") {
   let text = StitchStopWords.text(
     verdict: .sourceFailed, linkBitrate: 4_500_000, mediaBitrate: 192_400_000, silent: false, labels: english)
@@ -961,6 +1038,19 @@ test("the failure line holds what tells a slow link from a decoder, and no name"
     empty.line
       == "time unknown, nothing loaded at the clock, link unknown, stalls unknown, media rate unknown, verdict none, "
       + "no AVFoundation error", empty.line)
+}
+
+test("the line of decoders behind that play on keeps the verdict and the share of the frames (follow-up of 23 Dec)") {
+  var facts = StitchFailureFacts(
+    clock: 4.5, loadedEnd: 14.5, observedBitrate: 400_000_000, stalls: 0, mediaBitrate: 200_000_000,
+    verdict: .decoderSlow)
+  facts.frameShare = 0.4467
+  check(
+    facts.line
+      == "time 4.50 s, loaded to 14.50 s, link 400.0 Mbit/s, 0 stalls, media 200.0 Mbit/s, verdict decoder behind "
+      + "(playing on), 45 % of the frames, no AVFoundation error", facts.line)
+  facts.verdict = .decoderBehind
+  check(facts.line.contains("verdict decoder behind, 45 % of the frames, "), facts.line)
 }
 
 // MARK: - Run
