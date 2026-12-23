@@ -2,18 +2,23 @@ import 'package:pigeon/pigeon.dart';
 
 // Receive by light (lot VQ3-ANDROID-RX, plan of 20 December 2026, M4): the camera that films the other screen and the
 // landing of the file once checked, behind the receive page, which is the same on every platform. One definition for
-// both phones: the Kotlin output now (src/lightlink of the phone flavour with the light transfer, a stub in
-// src/nolightlink that has no camera), the Swift output with the iPhone's lot (VQ5-IOS-RX), so that no Swift file is
-// compiled before something registers it.
+// both phones: the Kotlin output (src/lightlink of the phone flavour with the light transfer, a stub in src/nolightlink
+// that has no camera), and the Swift output of the iPhone and iPad (lot VQ5-IOS-RX): Runner/Core/LightCapture.swift
+// answers LightCameraApi with AVFoundation; LightLandingApi has no Swift side (the iPhone lands in Dart, through Photos
+// and the "Save to Files" sheet of light_receive_ios_api.dart), so its generated protocol is never registered there.
 //
 // The camera hands each frame's luminance plane straight to VORQALUX's receiving library on its own thread, by the
-// handle of the receiver Dart opened (com.vorqalux.sdk.internal.RxNative on Android): frames never cross into Dart. A
-// second, smaller output feeds the preview texture of the page.
+// handle of the receiver Dart opened (com.vorqalux.sdk.internal.RxNative on Android, vqrx_submit_frame through the
+// address Dart gives on iOS): frames never cross into Dart. A second, smaller output feeds the preview texture of the
+// page.
 @ConfigurePigeon(
   PigeonOptions(
     dartOut: 'lib/platform/light_camera_api.g.dart',
     kotlinOut: 'android/app/src/main/kotlin/app/alextran/immich/lightlink/LightCamera.g.kt',
     kotlinOptions: KotlinOptions(package: 'app.alextran.immich.lightlink'),
+    swiftOut: 'ios/Runner/Core/LightCamera.g.swift',
+    // PigeonError is already declared by Messages.g.swift in the same Runner target
+    swiftOptions: SwiftOptions(includeErrorClass: false),
     dartOptions: DartOptions(),
     dartPackageName: 'immich_mobile',
   ),
@@ -105,9 +110,23 @@ enum LightLandStatus {
   failed,
 }
 
+/// Where a received file went on iPhone and iPad (null on Android, where [LightLanded.path] says it)
+enum LightLandPlace {
+  /// In Photos, in the album "Immuch360" (full access to Photos)
+  album,
+
+  /// In Photos without an album: the access the user gave lets the app add photos but not find or make an album
+  /// (limited or add-only access)
+  photos,
+
+  /// Kept in the app, under its Application Support folder, until the user saves it to Files or shares it: any file
+  /// that is not a photo or a video, or a photo or a video when Photos is refused
+  kept,
+}
+
 /// Where a received file went
 class LightLanded {
-  const LightLanded({required this.status, required this.name, this.path, this.assetId});
+  const LightLanded({required this.status, required this.name, this.path, this.assetId, this.place});
 
   final LightLandStatus status;
 
@@ -115,8 +134,11 @@ class LightLanded {
   final String name;
   final String? path;
 
-  /// The id of the photo or video in the device's gallery
+  /// The id of the photo or video in the device's gallery (Photos' local identifier on iOS)
   final String? assetId;
+
+  /// iPhone and iPad: where it went; null on Android
+  final LightLandPlace? place;
 }
 
 @HostApi()
@@ -131,7 +153,8 @@ abstract class LightCameraApi {
   @async
   bool requestPermission();
 
-  /// Opens the back camera and hands every frame to the receiver [handle] of the light transfer library
+  /// Opens the back camera and hands every frame to the receiver [handle] of the light transfer library (on iOS through
+  /// the address of vqrx_submit_frame that Dart gave first, LightReceiveIosApi.useSubmitFunction)
   @async
   LightCameraStart start(int handle);
 
@@ -147,7 +170,8 @@ abstract class LightCameraApi {
 
   LightCameraCounts counts();
 
-  /// How warm the device is: 0 (none) to 6 (shutdown), Android's PowerManager scale; -1 where the system does not say
+  /// How warm the device is: 0 (none) to 6 (shutdown), Android's PowerManager scale (iOS: nominal 0, fair 1, serious 3,
+  /// critical 4); -1 where the system does not say
   int thermalStatus();
 }
 
