@@ -70,6 +70,8 @@ PHOTO_SIZE = (8064, 6048)
 WELCOME = 'Use without a server'
 TIMELINE = 'Tab 1 of 4'
 SWITCHER = ('SBSwitcherWindow', 'AppSwitcherContentView')
+# The system prompts of the path: photos and notifications (answered by flows/answer-prompts.yaml when they come late)
+PROMPTS = ('Allow Full Access', 'Allow Access to All Photos', 'Would Like to Send You Notifications')
 
 
 def say(text: str) -> None:
@@ -154,12 +156,15 @@ def screen_size(tree: dict) -> tuple:
 
 
 def screen_state(tree: dict) -> dict:
-    """What the hierarchy shows: 'switcher' when the system's window switcher holds the screen, 'app' when the app's
-    own texts are there (beyond its name and the status bar), else 'empty' (the launch screen, or no tree)"""
+    """What the hierarchy shows: 'switcher' when the system's window switcher holds the screen, 'prompt' when a system
+    prompt of photos or notifications is up, 'app' when the app's own texts are there (beyond its name and the status
+    bar), else 'empty' (the launch screen, or no tree)"""
     items = nodes(tree)
     texts = [text for *_, text, _ in items if text]
     if any(any(word in text for word in SWITCHER) for text in texts):
         return {'state': 'switcher', 'texts': texts}
+    if any(any(word in text for word in PROMPTS) for text in texts):
+        return {'state': 'prompt', 'texts': texts}
     status = re.compile(r'(battery|Wi-Fi|signal|Cellular|SSID|^\d{1,2}:\d\d|^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) )', re.I)
     width, height = screen_size(tree)
     own = [text for x0, y0, x1, y1, text, _ in items
@@ -497,7 +502,13 @@ class Device:
             if has_text(tree, wanted):
                 events.append(f'"{wanted}" read after {round(time.time() - started)} s')
                 return True, '; '.join(events)
-            if state['state'] == 'switcher':
+            if state['state'] == 'prompt' and self.flows is not None:
+                kind = 'photo' if any('Photo' in text or 'photo' in text for text in state['texts']) else 'notification'
+                code, _ = flow(self.udid, 'answer-prompts', self.flows, self.out, self.env())
+                events.append(f'a late {kind} prompt answered at {round(time.time() - started)} s (exit {code})')
+                if time.time() <= deadline:
+                    continue
+            elif state['state'] == 'switcher':
                 events.append(f'the system switcher held the screen at {round(time.time() - started)} s: app brought '
                               f'to the front')
                 self.launch()
