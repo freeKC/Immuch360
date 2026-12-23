@@ -6,7 +6,7 @@
 // viewer_top_app_bar.widget.dart), the whole way driven by the remote.
 
 import 'dart:async';
-import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -78,21 +78,8 @@ class LightSendFlow {
   Future<void> send(BuildContext context, BaseAsset asset, {ShareAssetType fileType = ShareAssetType.original}) async {
     final t = StaticTranslations.instance;
     final navigator = Navigator.of(context, rootNavigator: true);
-    final host = this.host;
-    final noWebView = tv ? t.light_send_no_webview_tv : t.light_send_no_webview;
-    final webView = host is PigeonSplatViewerHost ? await host.webViewMajorVersion() : null;
-    if (webView != null && webView < lightSendMinWebView) {
-      _log.info('Android System WebView $webView cannot show the page of Send by light (needs $lightSendMinWebView)');
-      snackbar.error(noWebView);
-      return;
-    }
-    // What the display of a TV says, for the log at the page's first plan (the service writes it)
-    final display = tv && host is PigeonSplatViewerHost
-        ? 'WebView $webView; ${await host.displayModes() ?? 'the display modes could not be read'}'
-        : null;
-    // iPhone and iPad: the WebKit of an iOS older than lightSendMinIos cannot run the page
-    if (host is PigeonLightPageHost && !await host.showsPage()) {
-      snackbar.error(t.light_send_no_webview);
+    final ready = await _ready();
+    if (!ready.ok) {
       return;
     }
     var type = fileType;
@@ -108,7 +95,14 @@ class LightSendFlow {
         if (!navigator.mounted) {
           return;
         }
-        final facts = await _facts(navigator.context, asset, file, bytes, smaller);
+        final name = p.basename(file.path);
+        final facts = await _facts(
+          navigator.context,
+          name: name,
+          bytes: bytes,
+          isVideo: asset.isVideo,
+          smaller: smaller,
+        );
         if (!navigator.mounted) {
           return;
         }
@@ -137,42 +131,18 @@ class LightSendFlow {
         if (choice != LightSendChoice.send || !navigator.mounted) {
           return;
         }
-        final lang = Localizations.localeOf(navigator.context).languageCode == 'fr' ? 'fr' : 'en';
-        final name = p.basename(file.path);
         final outcome = await service.send(
           source: file,
           name: name,
           bytes: bytes,
-          lang: lang,
+          lang: _lang(navigator.context),
           title: t.light_send_title,
           raiseBrightness: raise,
           tv: tv,
-          display: display,
-          // `{name}` filled by the page with the file the element holds, which the user may change in it
-          texts: {
-            'ready': computer
-                ? t.light_send_bar_ready_computer(name: '{name}')
-                : host is PigeonLightPageHost
-                ? t.light_send_bar_ready_iphone(name: '{name}')
-                : t.light_send_bar_ready_phone(name: '{name}'),
-            'sending': t.light_send_bar_sending(name: '{name}'),
-            'stopsIn': t.light_send_bar_stops_in(time: '{time}'),
-            'untilStop': t.light_send_bar_until_stop,
-            'keep': t.light_send_bar_keep,
-            // What the bar says when a phone answers the element's "Choose another file" with nothing (light.js)
-            'chooserRefused': t.light_send_bar_chooser_refused,
-          },
+          display: ready.display,
+          texts: _texts(t),
         );
-        switch (outcome.end) {
-          case LightSendEnd.noWebView:
-            snackbar.error(noWebView);
-          case LightSendEnd.failed:
-            snackbar.error(t.scaffold_body_error_occurred);
-          case LightSendEnd.closed when outcome.sent >= const Duration(seconds: 1):
-            snackbar.info(t.light_send_sent_for(time: lightSendClock(outcome.sent)));
-          case LightSendEnd.closed:
-            break;
-        }
+        _tell(outcome);
         return;
       } finally {
         await media.releaseShareFiles(fetched);
@@ -180,8 +150,129 @@ class LightSendFlow {
     }
   }
 
-  /// What the sheet says of [file]: its estimate on this screen, the scale of a computer's display, reduced motion
-  Future<LightSendFacts> _facts(BuildContext context, BaseAsset asset, File file, int bytes, bool smaller) async {
+  /// Sends [data], a settings file sealed with the code of the other device (lot VQ6-SETTINGS-LIGHT), held in memory
+  /// only and named [name]: the same web view checks, long warning and sheet as a photo or a video (M12: no way to the
+  /// page but through the sheet), the sheet saying what a sealed file means. [stopWhen] stops the sending (the other
+  /// device signed in). Null when the page never opened: no web view for it, or the user cancelled.
+  Future<LightSendOutcome?> sendData(
+    BuildContext context, {
+    required String name,
+    required Uint8List data,
+    Future<void>? stopWhen,
+  }) async {
+    final t = StaticTranslations.instance;
+    final navigator = Navigator.of(context, rootNavigator: true);
+    final ready = await _ready();
+    if (!ready.ok || !navigator.mounted) {
+      return null;
+    }
+    final facts = await _facts(navigator.context, name: name, bytes: data.length, isVideo: false, sealed: true);
+    if (!navigator.mounted) {
+      return null;
+    }
+    if (!await store.warningRead()) {
+      if (!navigator.mounted || !await showLightSendLongWarning(navigator.context, tv: tv)) {
+        return null;
+      }
+      await store.setWarningRead();
+    }
+    if (!navigator.mounted) {
+      return null;
+    }
+    var raise = facts.raiseBrightness;
+    final choice = await showLightSendSheet(
+      navigator.context,
+      facts,
+      onBrightness: (on) {
+        raise = on;
+        unawaited(store.setRaiseBrightness(on));
+      },
+    );
+    if (choice != LightSendChoice.send || !navigator.mounted) {
+      return null;
+    }
+    final outcome = await service.sendData(
+      data: data,
+      name: name,
+      lang: _lang(navigator.context),
+      title: t.light_send_title,
+      raiseBrightness: raise,
+      tv: tv,
+      display: ready.display,
+      texts: _texts(t),
+      stopWhen: stopWhen,
+    );
+    if (!outcome.stopped) {
+      _tell(outcome);
+    }
+    return outcome;
+  }
+
+  /// Whether the web view of this device shows the page (said when it does not), and what the display of a TV says,
+  /// for the log at the page's first plan (the service writes it)
+  Future<({bool ok, String? display})> _ready() async {
+    final t = StaticTranslations.instance;
+    final host = this.host;
+    final noWebView = tv ? t.light_send_no_webview_tv : t.light_send_no_webview;
+    final webView = host is PigeonSplatViewerHost ? await host.webViewMajorVersion() : null;
+    if (webView != null && webView < lightSendMinWebView) {
+      _log.info('Android System WebView $webView cannot show the page of Send by light (needs $lightSendMinWebView)');
+      snackbar.error(noWebView);
+      return (ok: false, display: null);
+    }
+    final display = tv && host is PigeonSplatViewerHost
+        ? 'WebView $webView; ${await host.displayModes() ?? 'the display modes could not be read'}'
+        : null;
+    // iPhone and iPad: the WebKit of an iOS older than lightSendMinIos cannot run the page
+    if (host is PigeonLightPageHost && !await host.showsPage()) {
+      snackbar.error(t.light_send_no_webview);
+      return (ok: false, display: null);
+    }
+    return (ok: true, display: display);
+  }
+
+  static String _lang(BuildContext context) => Localizations.localeOf(context).languageCode == 'fr' ? 'fr' : 'en';
+
+  /// The bar's texts, `{name}` filled by the page with the file the element holds, which the user may change in it
+  Map<String, String> _texts(Translations t) => {
+    'ready': computer
+        ? t.light_send_bar_ready_computer(name: '{name}')
+        : host is PigeonLightPageHost
+        ? t.light_send_bar_ready_iphone(name: '{name}')
+        : t.light_send_bar_ready_phone(name: '{name}'),
+    'sending': t.light_send_bar_sending(name: '{name}'),
+    'stopsIn': t.light_send_bar_stops_in(time: '{time}'),
+    'untilStop': t.light_send_bar_until_stop,
+    'keep': t.light_send_bar_keep,
+    // What the bar says when a phone answers the element's "Choose another file" with nothing (light.js)
+    'chooserRefused': t.light_send_bar_chooser_refused,
+  };
+
+  void _tell(LightSendOutcome outcome) {
+    final t = StaticTranslations.instance;
+    final noWebView = tv ? t.light_send_no_webview_tv : t.light_send_no_webview;
+    switch (outcome.end) {
+      case LightSendEnd.noWebView:
+        snackbar.error(noWebView);
+      case LightSendEnd.failed:
+        snackbar.error(t.scaffold_body_error_occurred);
+      case LightSendEnd.closed when outcome.sent >= const Duration(seconds: 1):
+        snackbar.info(t.light_send_sent_for(time: lightSendClock(outcome.sent)));
+      case LightSendEnd.closed:
+        break;
+    }
+  }
+
+  /// What the sheet says of the file [name]: its estimate on this screen, the scale of a computer's display, reduced
+  /// motion; [sealed] for a settings file sealed with the code of the other device
+  Future<LightSendFacts> _facts(
+    BuildContext context, {
+    required String name,
+    required int bytes,
+    required bool isVideo,
+    bool smaller = false,
+    bool sealed = false,
+  }) async {
     final view = View.of(context);
     final ratio = view.devicePixelRatio;
     final size = view.display.size;
@@ -193,9 +284,9 @@ class LightSendFlow {
     final scale = computer || reading != null ? lightScaleOf(reading) : null;
     _log.info('Display ${size.width.round()}x${size.height.round()} at $ratio, scale $scale, ${rate.round()} KiB/s');
     return LightSendFacts(
-      name: p.basename(file.path),
+      name: name,
       bytes: bytes,
-      isVideo: asset.isVideo,
+      isVideo: isVideo,
       computer: computer,
       estimate: lightSendEstimate(bytes, rate),
       hasSmallerCopy: smaller,
@@ -203,6 +294,7 @@ class LightSendFlow {
       scale: scale,
       iphone: host is PigeonLightPageHost,
       tv: tv,
+      sealed: sealed,
       raiseBrightness: computer || await store.raiseBrightness(),
     );
   }

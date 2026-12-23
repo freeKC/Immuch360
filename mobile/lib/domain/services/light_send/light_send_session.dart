@@ -169,23 +169,29 @@ class LightSendControl {
 }
 
 /// The generated media of one sending: [page] (from [loadLightSendPage]), [light] written as light.json, and [source]
-/// served as `file`. The events the page posts come out of [onEvent]; anything else posted is refused.
+/// served as `file`, or [data], a file built in memory and never written to disk (a settings file sent by light, lot
+/// VQ6-SETTINGS-LIGHT). The events the page posts come out of [onEvent]; anything else posted is refused.
 class LightSendSession implements GeneratedMedia, GeneratedMediaSink {
   LightSendSession({
     required this.id,
     required this._page,
     required Map<String, Object?> light,
-    required this.source,
+    this.source,
+    this.data,
     required this.control,
     required this.onEvent,
-  }) : _light = Uint8List.fromList(utf8.encode(jsonEncode(light)));
+  }) : assert((source == null) != (data == null)),
+       _light = Uint8List.fromList(utf8.encode(jsonEncode(light)));
 
   final String id;
   final Map<String, Uint8List> _page;
   final Uint8List _light;
 
   /// The file to send, on this device
-  final File source;
+  final File? source;
+
+  /// Or the bytes to send, held in memory only
+  final Uint8List? data;
   final LightSendControl control;
   final void Function(LightSendEvent event) onEvent;
 
@@ -195,7 +201,11 @@ class LightSendSession implements GeneratedMedia, GeneratedMediaSink {
   GeneratedFile? file(String name) {
     switch (name) {
       case 'file':
-        return GeneratedFile.disk(source, 'application/octet-stream', headers: _noStore);
+        final bytes = data;
+        if (bytes != null) {
+          return GeneratedFile(bytes, 'application/octet-stream', headers: _noStore);
+        }
+        return GeneratedFile.disk(source!, 'application/octet-stream', headers: _noStore);
       case 'light.json':
         return GeneratedFile(_light, splatViewerContentType(name), headers: _noStore);
       case 'control':
