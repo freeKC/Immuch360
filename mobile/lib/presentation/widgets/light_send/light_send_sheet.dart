@@ -2,7 +2,9 @@
 // long it takes, which app receives it, that anyone who films the screen can receive it, the flicker warning every
 // time (and its long text the first time on this device, in a step of its own), the line of reduced motion, the
 // display scale hint of a computer (and Display Zoom's of an iPhone or iPad), the brightness, and the 32 MB gate. Nothing flickers from here: the page opens on
-// Continue, and the sending starts only with the user's own click on Start, under the element's warning line.
+// Continue, and the sending starts only with the user's own click on Start, under the element's warning line. On a TV
+// (lot VQ-TV-SEND) its warnings speak of a screen seen from the whole room, nothing in it opens a link on the TV (the
+// receiving app goes on the phone, and a TV has no browser for the site), and the remote's focus starts on Cancel.
 
 import 'dart:async';
 
@@ -27,6 +29,7 @@ class LightSendFacts {
     this.reducedMotion = false,
     this.scale,
     this.iphone = false,
+    this.tv = false,
     this.raiseBrightness = true,
   });
 
@@ -51,6 +54,9 @@ class LightSendFacts {
 
   /// An iPhone or an iPad (lot VQ5-IOS-SEND): its scale hint names Display Zoom
   final bool iphone;
+
+  /// An Android TV or a Google TV (lot VQ-TV-SEND)
+  final bool tv;
 
   /// Phones and tablets: "Raise the brightness while sending"
   final bool raiseBrightness;
@@ -78,8 +84,9 @@ String? lightSendEstimateText(Duration? estimate, Translations t) {
       : t.light_send_estimate_seconds(count: units.count);
 }
 
-/// The long warning, the first time on this device: true once the user read it ("I understand")
-Future<bool> showLightSendLongWarning(BuildContext context) async {
+/// The long warning, the first time on this device: true once the user read it ("I understand"). A [tv] reads the
+/// text of a screen seen from the whole room, and its remote starts on Cancel, never on "I understand"
+Future<bool> showLightSendLongWarning(BuildContext context, {bool tv = false}) async {
   final t = context.t;
   final understood = await showDialog<bool>(
     context: context,
@@ -88,9 +95,9 @@ Future<bool> showLightSendLongWarning(BuildContext context) async {
       key: const Key('light_send_long_warning'),
       icon: const Icon(Icons.warning_amber_rounded),
       title: Text(t.light_send_title),
-      content: SingleChildScrollView(child: Text(t.light_send_warning_long)),
+      content: SingleChildScrollView(child: Text(tv ? t.light_send_warning_long_tv : t.light_send_warning_long)),
       actions: [
-        TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: Text(t.cancel)),
+        TextButton(autofocus: tv, onPressed: () => Navigator.of(dialogContext).pop(false), child: Text(t.cancel)),
         FilledButton(
           key: const Key('light_send_understand'),
           onPressed: () => Navigator.of(dialogContext).pop(true),
@@ -149,17 +156,19 @@ class _LightSendSheetState extends State<LightSendSheet> {
       if (estimate != null) line('light_send_estimate', estimate),
       if (fit == LightSendFit.fits) ...[
         line('light_send_receiver', t.light_send_receiver),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: TextButton.icon(
-            key: const Key('light_send_play_link'),
-            onPressed: () => _open(vorqaluxPlayPage),
-            icon: const Icon(Icons.open_in_new_rounded, size: 18),
-            label: Text(t.light_send_receiver_link),
+        // The receiving app goes on the phone that films: a TV has nothing to open it with
+        if (!facts.tv)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              key: const Key('light_send_play_link'),
+              onPressed: () => _open(vorqaluxPlayPage),
+              icon: const Icon(Icons.open_in_new_rounded, size: 18),
+              label: Text(t.light_send_receiver_link),
+            ),
           ),
-        ),
         line('light_send_anyone', t.light_send_anyone),
-        line('light_send_warning', t.light_send_warning, style: warningStyle),
+        line('light_send_warning', facts.tv ? t.light_send_warning_tv : t.light_send_warning, style: warningStyle),
         if (facts.reducedMotion) line('light_send_reduced_motion', t.light_send_reduced_motion, style: warningStyle),
         if (facts.scale == LightScale.resamples)
           line('light_send_scale_hint', facts.iphone ? t.light_send_scale_hint_iphone : t.light_send_scale_hint),
@@ -182,6 +191,8 @@ class _LightSendSheetState extends State<LightSendSheet> {
           'light_send_too_large',
           facts.computer
               ? t.light_send_too_large_computer(fileSize: lightSendSizeText(facts.bytes))
+              : facts.tv
+              ? t.light_send_too_large_tv(fileSize: lightSendSizeText(facts.bytes))
               : t.light_send_too_large_phone(fileSize: lightSendSizeText(facts.bytes)),
         ),
     ];
@@ -193,17 +204,25 @@ class _LightSendSheetState extends State<LightSendSheet> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(t.light_send_title),
-          InkWell(
-            key: const Key('light_send_with_vorqalux'),
-            onTap: () => _open(vorqaluxSite),
-            child: Text(
+          // The credit stays on a TV, as text: a TV has no browser for the site
+          if (facts.tv)
+            Text(
               t.light_send_with_vorqalux,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.primary,
-                decoration: TextDecoration.underline,
+              key: const Key('light_send_with_vorqalux'),
+              style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.primary),
+            )
+          else
+            InkWell(
+              key: const Key('light_send_with_vorqalux'),
+              onTap: () => _open(vorqaluxSite),
+              child: Text(
+                t.light_send_with_vorqalux,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.primary,
+                  decoration: TextDecoration.underline,
+                ),
               ),
             ),
-          ),
         ],
       ),
       content: ConstrainedBox(
@@ -219,6 +238,8 @@ class _LightSendSheetState extends State<LightSendSheet> {
       actions: [
         TextButton(
           key: const Key('light_send_cancel'),
+          // The remote of a TV starts here: Continue is one press away, never the first OK
+          autofocus: facts.tv,
           onPressed: () => Navigator.of(context).pop(),
           child: Text(t.cancel),
         ),

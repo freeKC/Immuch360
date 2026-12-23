@@ -1,7 +1,8 @@
 // One sending by light from start to end (lot VQ1): the session registered on the media bridge, the page shown by the
 // web view of this device (LightSendHost: the window of a computer, SplatViewerActivity with its light purpose on
 // Android, LightPageViewController on iPhone and iPad), the automatic stop counted from what the element says, the
-// session gone once the page closed.
+// session gone once the page closed. On a TV (lot VQ-TV-SEND) the page is told so, and the facts of the TV's screen go
+// to the app's log at the page's first plan.
 
 import 'dart:async';
 import 'dart:io';
@@ -77,7 +78,9 @@ class LightSendService {
 
   /// Shows [source] ([bytes] long, named [name]) by light until the page closes. [texts] are the bar's texts in the
   /// app's language ([lang], `en` or `fr` for the element: its own texts exist in those two only), with `{name}` where
-  /// the page puts the name of the file the element holds (the user may choose or drop another one on it)
+  /// the page puts the name of the file the element holds (the user may choose or drop another one on it). A [tv] gets
+  /// the page of a remote, and [display], what its WebView and its display say, goes to the log at the first plan with
+  /// what the page measured
   Future<LightSendOutcome> send({
     required File source,
     required String name,
@@ -86,6 +89,8 @@ class LightSendService {
     required Map<String, String> texts,
     required String title,
     bool raiseBrightness = true,
+    bool tv = false,
+    String? display,
     void Function(LightSendEvent event)? onEvent,
   }) async {
     await _bridge.start();
@@ -95,6 +100,7 @@ class LightSendService {
     final stop = LightAutoStop(bytes: bytes, clock: _clock);
     var noWebView = false;
     var pageFailed = false;
+    var planned = false;
 
     void update() {
       control.remaining = stop.remaining;
@@ -141,6 +147,9 @@ class LightSendService {
           unawaited(_host.close());
         case LightSendChooser():
           _log.info('Another file was asked in the page: the bar says to choose it in the app');
+        case final LightSendPlan plan when tv && !planned:
+          planned = true;
+          _log.info(lightSendTvScreenLine(plan, display));
         case LightSendPrepared() || LightSendPlan():
           break;
       }
@@ -153,7 +162,7 @@ class LightSendService {
       LightSendSession(
         id: id,
         page: page,
-        light: {'v': 1, 'lang': lang, 'name': name, 'size': bytes, 'title': title, ...texts},
+        light: {'v': 1, 'lang': lang, 'name': name, 'size': bytes, 'title': title, ...texts, if (tv) 'tv': true},
         source: source,
         control: control,
         onEvent: handle,
@@ -180,4 +189,39 @@ class LightSendService {
       _bridge.unregisterGenerated(id);
     }
   }
+}
+
+/// The line of the app's log at the first plan of a page on a TV: what its web view gives the page (CSS pixels, the
+/// pixel ratio, the element's box and its device pixels), the frame the element planned, then [display] (the WebView's
+/// version and the display's mode and modes)
+String lightSendTvScreenLine(LightSendPlan plan, String? display) {
+  final view = plan.fields['view'];
+  String number(Object? value) => switch (value) {
+    final int whole => '$whole',
+    final double real when real == real.roundToDouble() => '${real.round()}',
+    final num real => '$real',
+    _ => '?',
+  };
+  final facts = <String>[];
+  if (view is Map) {
+    final dpr = view['dpr'];
+    final width = view['boxWidth'];
+    final height = view['boxHeight'];
+    final device = dpr is num && width is num && height is num
+        ? '${(width * dpr).round()}x${(height * dpr).round()} device px'
+        : 'device px unknown';
+    facts.add(
+      'web view ${number(view['cssWidth'])}x${number(view['cssHeight'])} CSS px at devicePixelRatio ${number(dpr)}, '
+      'the element ${number(width)}x${number(height)} CSS px, $device',
+    );
+  } else {
+    facts.add('the page told nothing of its web view');
+  }
+  facts.add(
+    plan.ok
+        ? 'frame ${number(plan.fields['frameWidth'])}x${number(plan.fields['frameHeight'])} '
+              '(module ${number(plan.fields['module'])})'
+        : 'no frame: ${plan.fields['message']}',
+  );
+  return 'The screen of this TV at the first plan: ${facts.join(', ')}; ${display ?? 'nothing read of the display'}';
 }

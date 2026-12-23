@@ -181,8 +181,8 @@ enum ActionButtonType {
       // Immuch360: "Play on..." (cast.action.dart), which hides itself on a TV and the Quest; an asset on this device only
       // goes to a linked screen from the phone's relay (release 53)
       ActionButtonType.cast => !CurrentPlatform.isDesktop && (context.asset.hasRemote || context.asset.hasLocal),
-      // The computers send by light from their Share menu; the action hides itself where it is not offered (a TV, the
-      // Quest, a store build)
+      // The computers send by light from their Share menu, a TV from a button of the viewer's top bar (its menu is hidden
+      // there); the action hides itself where it is not offered (the Quest, a store build)
       ActionButtonType.sendByLight => !CurrentPlatform.isDesktop && (context.asset.isImage || context.asset.isVideo),
       ActionButtonType.slideshow => true,
       // The action decides from the exif and the choices kept on the device: "View as 360°", or "Stop treating as

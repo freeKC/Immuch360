@@ -20,6 +20,7 @@ import 'package:immich_mobile/extensions/platform_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/presentation/actions/action.widget.dart';
 import 'package:immich_mobile/presentation/actions/favorite.action.dart';
+import 'package:immich_mobile/presentation/actions/send_by_light.action.dart';
 import 'package:immich_mobile/presentation/widgets/action_buttons/motion_photo_action_button.widget.dart';
 import 'package:immich_mobile/presentation/widgets/ai_immersive/relief_button.dart';
 import 'package:immich_mobile/presentation/widgets/ai_immersive/scene_button.dart';
@@ -243,6 +244,18 @@ class ViewerTopAppBar extends ConsumerWidget implements PreferredSizeWidget {
     final hasTopRotate = CurrentPlatform.isDesktop || (ref.watch(readonlyModeProvider) && !ref.watch(tvModeProvider));
     final rotateButton = hasTopRotate && canRotateInViewer(ref, asset) ? ViewerRotateIconButton(asset: asset) : null;
 
+    // "Send by light" on a TV, whose viewer has no menu (lot VQ-TV-SEND): the last of the buttons on the right, where Up
+    // of the remote goes; a phone and a tablet keep it in their menu. The action decides where it is offered.
+    final lightItem = isTv ? const SendByLightAction().create(context, ref) : null;
+    final lightButton = lightItem != null
+        ? IconButton(
+            key: const Key('tv_send_by_light'),
+            icon: Icon(lightItem.icon),
+            tooltip: lightItem.label,
+            onPressed: () => unawaited(Future.sync(lightItem.onAction)),
+          )
+        : null;
+
     final actions = <Widget>[
       if (asset.isMotionPhoto) const MotionPhotoActionButton(iconOnly: true),
       if (album != null && album.isActivityEnabled && album.isShared)
@@ -320,6 +333,7 @@ class ViewerTopAppBar extends ConsumerWidget implements PreferredSizeWidget {
                                   bigScreenButton != null ||
                                   rotateButton != null ||
                                   enhanceButton != null ||
+                                  lightButton != null ||
                                   fullScreenButton != null)
                           ? ImmichColorOverride(
                               color: Colors.white,
@@ -342,6 +356,7 @@ class ViewerTopAppBar extends ConsumerWidget implements PreferredSizeWidget {
                                     ?spatialPhotoButton,
                                     ?scenePreviewButton,
                                     ?enhanceButton,
+                                    ?lightButton,
                                     ?fullScreenButton,
                                     if (!isViewOnly) ...(isInLockedView ? lockedViewActions : actions),
                                   ],

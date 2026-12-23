@@ -11,8 +11,9 @@ import 'package:immich_mobile/providers/light_send/light_send.provider.dart';
 
 /// Immuch360: "Send by light" of the photo or video the viewer shows, next to "Play on…" (lot VQ1,
 /// light_send_flow.dart): the file shown on this screen as light for a phone with the VORQALUX app to film. Only where
-/// this build carries the light transfer and on an Android phone or tablet, an iPhone or an iPad (never a TV nor the
-/// Quest: lightSendOfferedProvider); the computers reach it from their Share menu.
+/// this build carries the light transfer and on an Android phone or tablet, an iPhone, an iPad, an Android TV or a
+/// Google TV (never the Quest: lightSendOfferedProvider); the computers reach it from their Share menu, a TV from a
+/// button of the viewer's top bar (its viewer has no menu, lot VQ-TV-SEND).
 class SendByLightAction extends ActionBuilder {
   const SendByLightAction();
 

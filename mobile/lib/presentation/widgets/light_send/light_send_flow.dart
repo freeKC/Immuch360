@@ -2,7 +2,8 @@
 // it (an item of the server is downloaded first, with its progress and Cancel), the long warning the first time on
 // this device, the sheet, then the page until it closes, and the files fetched let go. A computer reaches it from its
 // Share menu (desktop_share.dart), an Android phone or tablet, an iPhone or an iPad from the viewer's menu
-// (send_by_light.action.dart).
+// (send_by_light.action.dart), an Android TV or a Google TV from the buttons of the viewer's top bar (lot VQ-TV-SEND,
+// viewer_top_app_bar.widget.dart), the whole way driven by the remote.
 
 import 'dart:async';
 import 'dart:io';
@@ -34,8 +35,14 @@ const lightSendMinWebView = 97;
 /// What one sending works with, read from the providers when it is asked: the widget that asked may be gone once a
 /// menu closes
 class LightSendFlow {
-  LightSendFlow({required this.media, required this.service, required this.host, required this.store, bool? computer})
-    : computer = computer ?? CurrentPlatform.isDesktop;
+  LightSendFlow({
+    required this.media,
+    required this.service,
+    required this.host,
+    required this.store,
+    bool? computer,
+    this.tv = false,
+  }) : computer = computer ?? CurrentPlatform.isDesktop;
 
   /// The flow of this device, null where Send by light is not offered
   static LightSendFlow? of(WidgetRef ref) {
@@ -52,6 +59,7 @@ class LightSendFlow {
       service: service,
       host: host,
       store: ref.read(lightSendStoreProvider),
+      tv: ref.read(lightSendTvProvider),
     );
   }
 
@@ -61,16 +69,27 @@ class LightSendFlow {
   final LightSendStore store;
   final bool computer;
 
+  /// An Android TV or a Google TV (lot VQ-TV-SEND): its own lines (its web view, its warnings, what a TV can send),
+  /// no link to open on the TV, the remote's focus on Cancel first, and the page told it is a TV
+  final bool tv;
+
   /// Sends [asset] by light: its original, or its preview when [fileType] says so or when the user takes the smaller
   /// copy of a photo too large
   Future<void> send(BuildContext context, BaseAsset asset, {ShareAssetType fileType = ShareAssetType.original}) async {
     final t = StaticTranslations.instance;
     final navigator = Navigator.of(context, rootNavigator: true);
     final host = this.host;
-    if (host is PigeonSplatViewerHost && await host.webViewMajorVersion() < lightSendMinWebView) {
-      snackbar.error(t.light_send_no_webview);
+    final noWebView = tv ? t.light_send_no_webview_tv : t.light_send_no_webview;
+    final webView = host is PigeonSplatViewerHost ? await host.webViewMajorVersion() : null;
+    if (webView != null && webView < lightSendMinWebView) {
+      _log.info('Android System WebView $webView cannot show the page of Send by light (needs $lightSendMinWebView)');
+      snackbar.error(noWebView);
       return;
     }
+    // What the display of a TV says, for the log at the page's first plan (the service writes it)
+    final display = tv && host is PigeonSplatViewerHost
+        ? 'WebView $webView; ${await host.displayModes() ?? 'the display modes could not be read'}'
+        : null;
     // iPhone and iPad: the WebKit of an iOS older than lightSendMinIos cannot run the page
     if (host is PigeonLightPageHost && !await host.showsPage()) {
       snackbar.error(t.light_send_no_webview);
@@ -94,7 +113,7 @@ class LightSendFlow {
           return;
         }
         if (facts.fit == LightSendFit.fits && !await store.warningRead()) {
-          if (!navigator.mounted || !await showLightSendLongWarning(navigator.context)) {
+          if (!navigator.mounted || !await showLightSendLongWarning(navigator.context, tv: tv)) {
             return;
           }
           await store.setWarningRead();
@@ -127,6 +146,8 @@ class LightSendFlow {
           lang: lang,
           title: t.light_send_title,
           raiseBrightness: raise,
+          tv: tv,
+          display: display,
           // `{name}` filled by the page with the file the element holds, which the user may change in it
           texts: {
             'ready': computer
@@ -144,7 +165,7 @@ class LightSendFlow {
         );
         switch (outcome.end) {
           case LightSendEnd.noWebView:
-            snackbar.error(t.light_send_no_webview);
+            snackbar.error(noWebView);
           case LightSendEnd.failed:
             snackbar.error(t.scaffold_body_error_occurred);
           case LightSendEnd.closed when outcome.sent >= const Duration(seconds: 1):
@@ -181,6 +202,7 @@ class LightSendFlow {
       reducedMotion: reducedMotion,
       scale: scale,
       iphone: host is PigeonLightPageHost,
+      tv: tv,
       raiseBrightness: computer || await store.raiseBrightness(),
     );
   }
