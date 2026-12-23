@@ -17,10 +17,17 @@ outside the app what a user does, so that nothing in the app or the page clicks 
       vorqalux_rx.framework moved out of it, signed again, launched: notLoaded, and the page still takes its file.
   light_sim.py floor --out DIR --only VERSION
       Part "floor" on the iOS runtime of VERSION (16.4: the runtime the job downloaded), on an iPhone: whether the page
-      runs there (the element takes the file and plans its frame) or not, within FLOOR_BOOT_SECONDS for the boot and
-      FLOOR_TEST_SECONDS for the build and the page, so that it reports before its step's limit. The lowest version
-      where it runs is the WebKit floor of the notes (lightSendMinIos). One runtime a job: a run over every runtime of
-      the Xcode 27 image never ended, twice (runs 50687470880 and 50701469717).
+      runs there (the element takes the file and plans its frame) or not, within FLOOR_BOOT_SECONDS for the boot,
+      FLOOR_WARMUP_SECONDS for Settings and the privacy answers, FLOOR_TEST_SECONDS for the build and the page and
+      FLOOR_EVIDENCE_SECONDS for the system log, so that it reports before its step's limit. The lowest version where
+      it runs is the WebKit floor of the notes (lightSendMinIos). One runtime a job: a run over every runtime of the
+      Xcode 27 image never ended, twice (runs 50687470880 and 50701469717). Each round keeps its evidence, green or
+      red: every command with its output and exit code (commands.log), the time of each step, Settings launched and
+      shown before the app is installed (the simulator really ready), the simulator's system log of the round
+      (SpringBoard, FrontBoard, runningboard, WebKit, the app), the app's process as the Mac sees it, the crash reports
+      that name the app, a screenshot at the failure; and its verdict line says which happened: the simulator refused
+      or lost the launch, the app started and crashed, the app ran and the page stayed silent, or the page ran and
+      failed its check (floor_verdict).
 
 Each step prints what it saw; every log, the screenshots and a few frames are kept under DIR for the artifact.
 """
@@ -45,16 +52,63 @@ DEFINES = ['--dart-define=IMMUCH360_LIGHT_LINK=true']
 # The floor's runtime within the 60 minutes of its step (immuch360-ios-light-sim.yml): the first boot of a runtime the
 # job downloaded took 5 min 15 s (iOS 16.4), the build and the page 17 min (run 50701469717)
 FLOOR_BOOT_SECONDS = 600
+# Settings launched and shown, then the app's privacy answers (one of them took 87 s in run 51050874414)
+FLOOR_WARMUP_SECONDS = 300
 FLOOR_TEST_SECONDS = 2400
+# The system log of the round read back, the app stopped, the simulator shut down
+FLOOR_EVIDENCE_SECONDS = 300
+
+# A system app: its launch tells a simulator that launches apps from one that only says it booted
+SETTINGS = 'com.apple.Preferences'
+# flutter test could not start the app (run 51050874414: FBSOpenApplicationServiceErrorDomain code=4)
+LAUNCH_FAILED = ('Unable to launch', 'FBSOpenApplicationServiceErrorDomain', 'Unable to start the app')
+# The app's process ended under flutter test
+APP_LOST = ('Lost connection to device', 'Service protocol connection closed', 'the Dart VM Service was not discovered')
+TEST_FAILED = LAUNCH_FAILED + APP_LOST + ('[E]', 'TimeoutException', 'Some tests failed')
+# WebKit's own lines about the page, in the system log: what the page did before it posted anything
+WEBKIT_MILESTONES = (
+    ('didCommitLoadForFrame', 'page committed'),
+    ('didFinishDocumentLoadForFrame', 'document loaded'),
+    ('didFinishLoadForFrame', 'page loaded'),
+    ('didFailProvisionalLoadForFrame', 'load failed'),
+    ('didFailLoadForFrame', 'load failed'),
+    ('didBecomeUnresponsive', 'web process unresponsive'),
+    ('didBecomeResponsive', 'web process responsive again'),
+    ('LightPage:', 'the light page said'),
+)
+
+# Every command of a floor round, its exit code, its time and its whole output (light_sim.py floor sets it)
+TRANSCRIPT: pathlib.Path | None = None
 
 
 def say(line: str) -> None:
     print(line, flush=True)
 
 
-def run(command: list, **kwargs) -> subprocess.CompletedProcess:
-    say('$ ' + ' '.join(str(part) for part in command))
-    return subprocess.run(command, text=True, capture_output=True, **kwargs)
+def run(command: list, keep_output: bool = True, **kwargs) -> subprocess.CompletedProcess:
+    """[command], said, and written to TRANSCRIPT with its exit code, its time and its output ([keep_output] False: an
+    output kept in a file of its own). A command past its timeout is written down too, then raised"""
+    line = ' '.join(str(part) for part in command)
+    say('$ ' + line)
+    began = time.time()
+    try:
+        result = subprocess.run(command, text=True, capture_output=True, **kwargs)
+    except subprocess.TimeoutExpired as error:
+        _transcribe(line, f'timed out after {time.time() - began:.1f} s', f'{error.stdout or ""}', f'{error.stderr or ""}')
+        raise
+    stdout = result.stdout if keep_output else f'({len(result.stdout or "")} characters, kept in their own file)'
+    _transcribe(line, f'exit {result.returncode} in {time.time() - began:.1f} s', stdout or '', result.stderr or '')
+    return result
+
+
+def _transcribe(line: str, end: str, stdout: str, stderr: str) -> None:
+    if TRANSCRIPT is None:
+        return
+    with open(TRANSCRIPT, 'a', encoding='utf-8') as handle:
+        handle.write(f'{time.strftime("%Y-%m-%dT%H:%M:%S")} $ {line}\n  {end}\n')
+        for name, text in (('stdout', stdout), ('stderr', stderr)):
+            if text.strip():
+                handle.write(f'  {name}:\n' + ''.join(f'    {part}\n' for part in text.rstrip('\n').split('\n')))
 
 
 def simctl_json(*what: str) -> dict:
@@ -89,31 +143,80 @@ def device_type(runtime: tuple, family: str) -> str:
 class Simulator:
     def __init__(self, name: str, kind: str, runtime: str, out: pathlib.Path, boot_seconds: int = 900):
         self.out = out
+        # The seconds of each step, for the round's verdict
+        self.times: dict = {}
+        began = time.time()
         created = run(['xcrun', 'simctl', 'create', name, kind, runtime])
+        self.times['create'] = round(time.time() - began, 1)
         if created.returncode != 0:
             raise SystemExit(f'simctl create: {created.stderr}')
         self.udid = created.stdout.strip()
         say(f'simulator {name}: {kind} on {runtime}, {self.udid}')
+        began = time.time()
         run(['xcrun', 'simctl', 'boot', self.udid])
+        self.times['boot'] = round(time.time() - began, 1)
+        began = time.time()
         try:
             booted = run(['xcrun', 'simctl', 'bootstatus', self.udid, '-b'], timeout=boot_seconds)
         except subprocess.TimeoutExpired:
             self.shutdown()
             raise SystemExit(f'the simulator did not boot in {boot_seconds} s')
+        self.times['bootstatus'] = round(time.time() - began, 1)
+        say(f'booted: create {self.times["create"]} s, boot {self.times["boot"]} s, '
+            f'bootstatus {self.times["bootstatus"]} s')
         if booted.returncode != 0:
             raise SystemExit(f'the simulator did not boot: {booted.stderr}')
 
-    def privacy(self, bundle: str) -> None:
+    def warm_up(self, path: pathlib.Path, seconds: float) -> dict:
+        """Settings launched, shown in a screenshot and closed, before the app is installed: a simulator that says it
+        booted may not launch apps yet. {'ok', 'note'}, and the seconds of each step in times"""
+        began = time.time()
+        try:
+            launched = run(['xcrun', 'simctl', 'launch', self.udid, SETTINGS], timeout=max(30.0, seconds - 60))
+            note = f'exit {launched.returncode} {(launched.stdout + launched.stderr).strip()[:300]}'
+            ok = launched.returncode == 0
+        except subprocess.TimeoutExpired:
+            note, ok = 'no answer', False
+        self.times['settings'] = round(time.time() - began, 1)
+        time.sleep(3)
+        began = time.time()
+        shown = self.screenshot(path)
+        self.times['settings screenshot'] = round(time.time() - began, 1)
+        try:
+            run(['xcrun', 'simctl', 'terminate', self.udid, SETTINGS], timeout=60)
+        except subprocess.TimeoutExpired:
+            say('simctl terminate Settings: no answer in 60 s')
+        note = (f'Settings: simctl launch {note} after {self.times["settings"]} s, screenshot '
+                f'{path.name if shown else "NOT taken"}')
+        say(note)
+        return {'ok': ok, 'note': note}
+
+    def privacy(self, bundle: str, timeout: float | None = None) -> None:
         # No system prompt may stop a run: the camera and Photos answered before the launch
+        began = time.time()
         for action, service in (('grant', 'camera'), ('grant', 'photos'), ('grant', 'photos-add')):
-            result = run(['xcrun', 'simctl', 'privacy', self.udid, action, service, bundle])
+            result = run(['xcrun', 'simctl', 'privacy', self.udid, action, service, bundle], timeout=timeout)
             say(f'privacy {action} {service}: {result.returncode} {result.stderr.strip()}')
+        self.times['privacy'] = round(time.time() - began, 1)
 
     def screenshot(self, path: pathlib.Path) -> bool:
-        taken = run(['xcrun', 'simctl', 'io', self.udid, 'screenshot', str(path)])
+        try:
+            taken = run(['xcrun', 'simctl', 'io', self.udid, 'screenshot', str(path)], timeout=120)
+        except subprocess.TimeoutExpired:
+            say(f'screenshot {path.name}: no answer in 120 s')
+            return False
         if taken.returncode != 0:
             say(f'screenshot {path.name}: {taken.returncode} {taken.stderr.strip()[:300]}')
         return taken.returncode == 0 and path.exists()
+
+    def terminate(self, bundle: str) -> None:
+        """The app stopped before a shutdown, which would otherwise kill it and write a report that is no crash (lot
+        IOS-61-RESUBMIT, run 51132726370: XPC_EXIT_REASON_SIGTERM_TIMEOUT)"""
+        try:
+            run(['xcrun', 'simctl', 'terminate', self.udid, bundle], timeout=60)
+        except subprocess.TimeoutExpired:
+            say(f'simctl terminate {bundle}: no answer in 60 s')
+        time.sleep(3)
 
     def shutdown(self) -> None:
         run(['xcrun', 'simctl', 'shutdown', self.udid])
@@ -159,13 +262,22 @@ class FlutterTest:
             time.sleep(0.2)
         return None
 
-    def finish(self, seconds: float) -> int:
-        try:
-            code = self.process.wait(timeout=seconds)
-        except subprocess.TimeoutExpired:
+    def finish(self, seconds: float, on_line=None) -> int:
+        """The exit code of flutter test, killed after [seconds]; [on_line] sees each line as it comes"""
+        end = time.time() + seconds
+        seen = 0
+        while self.process.poll() is None and time.time() < end:
+            while on_line and seen < len(self.lines):
+                on_line(self.lines[seen])
+                seen += 1
+            time.sleep(0.5)
+        if self.process.poll() is None:
             self.process.kill()
-            code = self.process.wait()
+        code = self.process.wait()
         self.reader.join(10)
+        while on_line and seen < len(self.lines):
+            on_line(self.lines[seen])
+            seen += 1
         self.handle.close()
         return code
 
@@ -310,6 +422,259 @@ def decode(recording: pathlib.Path, out: pathlib.Path, receive_states: str, star
             shutil.copy(frame, keep / frame.name)
     match = re.search(r'SHA-256 ([0-9a-f]{64})', received.stdout)
     return match.group(1) if match else None
+
+
+def log_predicate(bundle: str) -> str:
+    """The lines of the simulator's system log a floor round keeps: SpringBoard's and runningboard's errors and every
+    line of theirs that names the app, FrontBoard, runningboard, WebKit, and the app's own lines"""
+    return ' OR '.join([
+        'subsystem BEGINSWITH "com.apple.FrontBoard"',
+        'subsystem BEGINSWITH "com.apple.runningboard"',
+        '(process == "SpringBoard" AND (messageType == error OR messageType == fault))',
+        '(process == "runningboardd" AND (messageType == error OR messageType == fault))',
+        'subsystem == "com.apple.WebKit"',
+        'process BEGINSWITH "com.apple.WebKit"',
+        f'eventMessage CONTAINS[c] "{bundle}"',
+        'eventMessage CONTAINS "LightPage"',
+        'eventMessage CONTAINS "LIGHT_SIM"',
+    ])
+
+
+class SystemLog:
+    """The simulator's system log (log stream) of the whole round, from before Settings to after the test"""
+
+    def __init__(self, udid: str, path: pathlib.Path, bundle: str):
+        self.path = path
+        self.handle = open(path, 'w', encoding='utf-8')
+        command = ['xcrun', 'simctl', 'spawn', udid, 'log', 'stream', '--style', 'compact', '--level', 'info',
+                   '--predicate', log_predicate(bundle)]
+        say('$ ' + ' '.join(command) + ' &')
+        self.process = subprocess.Popen(command, stdout=self.handle, stderr=subprocess.STDOUT,
+                                        stdin=subprocess.DEVNULL, start_new_session=True)
+
+    def stop(self) -> None:
+        self.process.terminate()
+        try:
+            self.process.wait(timeout=20)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+        self.handle.close()
+        say(f'system log of the round: {self.path.stat().st_size} bytes in {self.path.name}')
+
+
+def log_show(udid: str, since: str, path: pathlib.Path, bundle: str, seconds: float) -> str:
+    """The same lines read back from the simulator's log store since [since] (what a stalled stream may have missed)"""
+    try:
+        shown = run(['xcrun', 'simctl', 'spawn', udid, 'log', 'show', '--style', 'compact', '--info', '--start', since,
+                     '--predicate', log_predicate(bundle)], keep_output=False, timeout=seconds)
+        text = shown.stdout + shown.stderr
+    except subprocess.TimeoutExpired as error:
+        text = f'{error.stdout or ""}\nlog show: no end in {seconds} s\n'
+    path.write_text(text, encoding='utf-8')
+    return text
+
+
+def app_processes(listing: str, udid: str) -> list:
+    """The processes of the apps installed in simulator [udid], in a "ps -Ao pid,args" listing of the Mac: [pid,
+    command]. A simulator's apps are processes of the Mac under the simulator's folder; launchctl inside the simulator
+    gave false readings on these runners (lot IOS-61-RESUBMIT, run 51079782021)"""
+    marker = f'/Devices/{udid}/data/Containers/Bundle/Application/'
+    found = []
+    for line in listing.splitlines():
+        fields = line.strip().split(None, 1)
+        if len(fields) == 2 and fields[0].isdigit() and marker in fields[1]:
+            found.append([int(fields[0]), fields[1]])
+    return found
+
+
+class ProcessWatch:
+    """The app's process on the Mac every 3 s of the round: when each pid was first and last seen"""
+
+    def __init__(self, udid: str, since: float):
+        self.udid = udid
+        self.since = since
+        self.seen: dict = {}
+        self.done = threading.Event()
+        self.thread = threading.Thread(target=self._watch, daemon=True)
+        self.thread.start()
+
+    def _watch(self) -> None:
+        while not self.done.is_set():
+            try:
+                listing = subprocess.run(['ps', '-Aww', '-o', 'pid,args'], text=True, capture_output=True, timeout=30).stdout
+            except (OSError, subprocess.SubprocessError):
+                listing = ''
+            now = round(time.time() - self.since, 1)
+            for pid, command in app_processes(listing, self.udid):
+                self.seen.setdefault(pid, [command, now, now])[2] = now
+            self.done.wait(3)
+
+    def stop(self, path: pathlib.Path) -> list:
+        self.done.set()
+        self.thread.join(40)
+        lines = [f'pid {pid}: seen from {first} s to {last} s of the round: {command}'
+                 for pid, (command, first, last) in sorted(self.seen.items())]
+        path.write_text('\n'.join(lines or ['no process of an installed app seen']) + '\n', encoding='utf-8')
+        for line in lines or ['no process of an installed app seen']:
+            say(f'process: {line}')
+        return lines
+
+
+def report_dirs() -> list:
+    home = pathlib.Path.home()
+    return [home / 'Library/Logs/DiagnosticReports', home / 'Library/Logs/DiagnosticReports/Retired']
+
+
+def reports_since(since: float) -> list:
+    """The crash reports of the Mac written since [since] (a simulator's app writes its own there)"""
+    found = []
+    for folder in report_dirs():
+        if folder.is_dir():
+            for path in folder.iterdir():
+                try:
+                    if path.is_file() and path.suffix in ('.ips', '.crash') and path.stat().st_mtime >= since:
+                        found.append(path)
+                except OSError:
+                    pass
+    return sorted(found)
+
+
+def _report_summary(body: dict) -> str:
+    exception = body.get('exception') or {}
+    parts = [' '.join(part for part in (exception.get('type'), f'({exception["signal"]})' if exception.get('signal')
+                                        else '', exception.get('subtype')) if part)]
+    termination = body.get('termination') or {}
+    if termination:
+        parts.append(f'termination {termination.get("namespace", "")} {termination.get("indicator", "")}'.strip())
+    for image, messages in (body.get('asi') or {}).items():
+        parts.append(f'{image}: {" ".join(str(message) for message in messages)}')
+    images = body.get('usedImages') or []
+    threads = body.get('threads') or []
+    index = body.get('faultingThread', 0)
+    if isinstance(index, int) and 0 <= index < len(threads):
+        thread = threads[index]
+        label = thread.get('queue') or thread.get('name') or ''
+        frames = []
+        for frame in (thread.get('frames') or [])[:8]:
+            image_index = frame.get('imageIndex')
+            image = images[image_index].get('name', '?') if isinstance(image_index, int) and \
+                0 <= image_index < len(images) else '?'
+            frames.append(f'{image} {frame["symbol"]}' if frame.get('symbol') else
+                          f'{image} +{frame.get("imageOffset", "?")}')
+        parts.append(f'thread {index}' + (f' ({label})' if label else '') + ': ' + ', '.join(frames))
+    return '; '.join(part for part in parts if part)
+
+
+def classify_report(path: pathlib.Path, bundle: str, executable: str) -> list:
+    """[kind, summary]: "crash" (a report of the app's process: its exception, termination, faulting thread and first
+    frames), "stopped" (the app stopped by the job and slow to quit, a SIGTERM timeout of launchd: no crash),
+    "killed" (a jetsam report that names the app), "mentions" (another report that names the app) or "other\""""
+    text = path.read_text(encoding='utf-8', errors='replace')
+    first, _, rest = text.partition('\n')
+    try:
+        header = json.loads(first)
+    except ValueError:
+        header = {}
+    try:
+        body = json.loads(rest)
+    except ValueError:
+        body = {}
+    kind = str(header.get('bug_type', ''))
+    names = {str(header.get(key, '')) for key in ('app_name', 'name', 'procName')}
+    mine = header.get('bundleID') == bundle or (executable and (executable in names or
+                                                                path.name.startswith(f'{executable}-')))
+    if kind != '298' and mine:
+        if (body.get('termination') or {}).get('indicator') == 'XPC_EXIT_REASON_SIGTERM_TIMEOUT':
+            return ['stopped', 'stopped by the job and slow to quit (XPC_EXIT_REASON_SIGTERM_TIMEOUT)']
+        summary = _report_summary(body) if body else ' '.join(
+            line.strip() for line in text.splitlines()
+            if line.startswith(('Exception Type', 'Termination Reason', 'Triggered by Thread')))
+        return ['crash', summary or 'a report of the app (no exception read)']
+    if bundle in text:
+        return ['killed' if kind == '298' else 'mentions', f'{",".join(sorted(names - {""}))} names the app']
+    return ['other', '']
+
+
+def built_app() -> tuple:
+    """The bundle identifier and executable of the app flutter test built for the simulator, or ('', '')"""
+    for app in sorted((MOBILE / 'build' / 'ios' / 'iphonesimulator').glob('*.app')):
+        try:
+            return app_of(app)
+        except (OSError, KeyError, plistlib.InvalidFileException):
+            continue
+    return '', ''
+
+
+def _first_time(line: str) -> str:
+    match = re.match(r'\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(\.\d+)?', line)
+    return match.group(0)[11:] if match else ''
+
+
+def page_milestones(page: list, system: str) -> str:
+    """What the page did, from its LIGHT_SIM lines and WebKit's lines: did the page load, did it get a rendering
+    update (light.js posts a "size" error when none came in 10 s, else prepares the element), did the element plan"""
+    said = []
+    for pattern, meaning in WEBKIT_MILESTONES:
+        lines = [line for line in system.splitlines() if pattern in line]
+        if lines and meaning not in ' '.join(said):
+            said.append(f'{meaning} {_first_time(lines[0])}'.strip() + (f' ({len(lines)} lines)' if len(lines) > 1
+                                                                          else ''))
+    webkit = ', '.join(said) if said else 'no line of WebKit about the page in the system log'
+    posted = [line.split(' ', 1)[0] for line in page if line.split(' ', 1)[0] in
+              ('PREPARED', 'PLAN', 'ERROR', 'TAKEN', 'STATE')]
+    script = f'the page posted {", ".join(dict.fromkeys(posted))}' if posted else 'the page posted nothing'
+    sizes = [line for line in page if line.startswith('ERROR size')]
+    if sizes:
+        update = f'no rendering update ({sizes[0][6:200]})'
+    elif 'PREPARED' in posted or 'PLAN' in posted:
+        update = 'a rendering update came (the element was prepared)'
+    else:
+        update = 'rendering update unknown'
+    plans = [line for line in page if line.startswith('PLAN')]
+    plan = f'last plan {plans[-1][5:300]}' if plans else 'no plan'
+    return f'WebKit: {webkit}; {script}; {update}; {plan}'
+
+
+def floor_verdict(evidence: dict) -> list:
+    """[kind, sentence] of a floor round from its evidence ({lines: the output of flutter test, exit, system: the
+    system log, reports: [{name, kind, summary}], process: whether the app's process was seen, warmup: {ok, note},
+    bundle}): "ran"; "crash" (the app started and crashed); "simulator" (not ready: Settings did not launch);
+    "launch" (the simulator refused or lost the launch); "build" (no app to launch); "silent" (the app ran and the
+    page stayed silent); "page" (the page ran and failed its check)"""
+    lines = evidence.get('lines') or []
+    system = evidence.get('system') or ''
+    bundle = evidence.get('bundle') or ''
+    page = [line[line.index('LIGHT_SIM ') + 10:] for line in lines if 'LIGHT_SIM ' in line]
+    if evidence.get('exit') == 0 and 'READY' in page:
+        plans = [line for line in page if line.startswith('PLAN')]
+        return ['ran', f'the page ran: {plans[-1] if plans else "READY"}']
+    crashes = [report for report in evidence.get('reports') or [] if report.get('kind') == 'crash']
+    if crashes:
+        return ['crash', f'the app started and crashed: {crashes[0]["name"]}: {crashes[0]["summary"]}']
+    warmup = evidence.get('warmup') or {}
+    if not warmup.get('ok', True):
+        return ['simulator', f'the simulator was not ready: {warmup.get("note", "")}']
+    process = 'the process of the app was seen' if evidence.get('process') else 'no process of the app seen'
+    lost = next((line.strip() for line in lines if any(mark in line for mark in APP_LOST)), None)
+    if lost and page:
+        return ['crash', f'the app started and its process ended ({lost[:200]}), no crash report of the app; '
+                         f'{process}; {page_milestones(page, system)}']
+    refused = [line.strip() for line in lines if any(mark in line for mark in LAUNCH_FAILED)]
+    if refused or (not page and not evidence.get('process')):
+        if not refused and not any('Xcode build done' in line for line in lines):
+            errors = [line.strip() for line in lines if 'rror' in line]
+            return ['build', f'no app to launch: {errors[-1][:300] if errors else "the build did not end"}']
+        words = ('fail', 'error', 'denied', 'unable', 'timed out', 'timeout', 'bootstrap', 'invalid', 'terminat')
+        told = [line.strip()[:400] for line in system.splitlines()
+                if bundle and bundle.lower() in line.lower() and any(word in line.lower() for word in words)]
+        system_said = ' | '.join(told[:3]) if told else 'no FrontBoard, SpringBoard or runningboard line names the app'
+        return ['launch', f'the simulator refused or lost the launch ({" ".join(refused)[:400] or "no line of the app"}'
+                          f'); {process}; system: {system_said}']
+    milestones = page_milestones(page, system)
+    if not any(line.startswith('PLAN') for line in page):
+        return ['silent', f'the app ran and the page stayed silent: {process}; {milestones}']
+    failure = next((line.strip() for line in lines if 'TimeoutException' in line or 'Expected:' in line), '')
+    return ['page', f'the page ran and failed its check: {milestones}' + (f'; {failure[:200]}' if failure else '')]
 
 
 def part_page(simulator: Simulator, out: pathlib.Path, receive_states: str) -> list:
@@ -561,9 +926,90 @@ def command_run(args) -> int:
     return 1 if problems else 0
 
 
+def floor_round(runtime: tuple, name: str, out: pathlib.Path, bundle: str) -> tuple:
+    """One floor round on [runtime], its evidence kept under [out]: (verdict, exit code of flutter test)"""
+    began = time.time()
+    since = time.strftime('%Y-%m-%d %H:%M:%S')
+    evidence = {'bundle': bundle, 'lines': [], 'exit': None, 'system': '', 'reports': [], 'process': False,
+                'warmup': {'ok': True}}
+    steps: dict = {}
+    try:
+        simulator = Simulator(f'vq5-floor-{name}', device_type(runtime, 'iPhone'), runtime[1], out,
+                              boot_seconds=FLOOR_BOOT_SECONDS)
+    except SystemExit as error:
+        simulator = None
+        evidence['warmup'] = {'ok': False, 'note': f'{error}'}
+    if simulator is not None:
+        log = SystemLog(simulator.udid, out / f'system-{name}.log', bundle)
+        watch = ProcessWatch(simulator.udid, began)
+        test = None
+        failure = {'shot': False}
+
+        def on_line(line: str) -> None:
+            if not failure['shot'] and any(mark in line for mark in TEST_FAILED):
+                failure['shot'] = True
+                shot = out / f'floor-{name}-failure.png'
+                say(f'failure seen at {time.time() - began:.0f} s of the round: {line.strip()[:200]}; screenshot '
+                    f'{shot.name if simulator.screenshot(shot) else "NOT taken"}')
+
+        try:
+            evidence['warmup'] = simulator.warm_up(out / f'warmup-{name}.png', FLOOR_WARMUP_SECONDS)
+            try:
+                simulator.privacy(bundle, timeout=FLOOR_WARMUP_SECONDS / 4)
+            except subprocess.TimeoutExpired as error:
+                evidence['warmup'] = {'ok': False, 'note': f'{evidence["warmup"]["note"]}; simctl privacy: no answer '
+                                                           f'in {error.timeout} s'}
+            test_began = time.time()
+            test = FlutterTest(simulator.udid, 'floor', out / f'floor-{name}.log', [])
+            evidence['exit'] = test.finish(FLOOR_TEST_SECONDS, on_line=on_line)
+            steps['test'] = round(time.time() - test_began, 1)
+            simulator.screenshot(out / f'floor-{name}.png')
+        except (OSError, subprocess.SubprocessError) as error:
+            # A command of the simulator that never answered: the round still ends with its evidence and verdict
+            say(f'the round stopped: {error!r}')
+            if test is None:
+                evidence['warmup'] = {'ok': False, 'note': f'the round stopped before the app: {error!r}'}
+        finally:
+            evidence['lines'] = list(test.lines) if test is not None else []
+            evidence['process'] = bool(watch.stop(out / f'processes-{name}.txt'))
+            evidence['system'] = log_show(simulator.udid, since, out / f'system-{name}-show.log', bundle,
+                                          FLOOR_EVIDENCE_SECONDS)
+            log.stop()
+            simulator.terminate(bundle)
+            simulator.shutdown()
+            steps = {**simulator.times, **steps}
+        evidence['system'] = log.path.read_text(encoding='utf-8', errors='replace') + '\n' + evidence['system']
+    # The crash reports of the round that name the app, copied into the artifact
+    _, executable = built_app()
+    listed = []
+    for path in reports_since(began - 5):
+        kind, summary = classify_report(path, bundle, executable)
+        listed.append(f'{kind}: {path.name}' + (f': {summary}' if summary else ''))
+        if kind != 'other':
+            evidence['reports'].append({'name': path.name, 'kind': kind, 'summary': summary})
+            folder = out / f'reports-{name}'
+            folder.mkdir(exist_ok=True)
+            shutil.copy(path, folder / path.name)
+    (out / f'reports-{name}.txt').write_text('\n'.join(listed or ['no crash report written in the round']) + '\n',
+                                             encoding='utf-8')
+    say(f'crash reports of the round: {len(listed)}, {len(evidence["reports"])} naming the app')
+    verdict = floor_verdict(evidence)
+    say('steps: ' + ', '.join(f'{step} {seconds} s' for step, seconds in steps.items()))
+    say(f'VERDICT {runtime[2]}: {verdict[0]}: {verdict[1]}')
+    (out / f'verdict-{name}.json').write_text(json.dumps({
+        'runtime': runtime[2], 'kind': verdict[0], 'verdict': verdict[1], 'exit': evidence['exit'],
+        'steps': steps, 'warmup': evidence['warmup'], 'process': evidence['process'],
+        'reports': evidence['reports']}, indent=1, ensure_ascii=False) + '\n', encoding='utf-8')
+    return verdict, evidence['exit']
+
+
 def command_floor(args) -> int:
+    global TRANSCRIPT
     out = pathlib.Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
+    TRANSCRIPT = out / 'commands.log'
+    TRANSCRIPT.touch()
+    bundle = debug_bundle()
     results = []
     for runtime in ios_runtimes():
         if not any(kind.get('productFamily') == 'iPhone' for kind in runtime[3]):
@@ -572,16 +1018,8 @@ def command_floor(args) -> int:
             continue
         # The identifier's tail: two runtimes of one version (a runtime of one device) keep their own logs
         name = runtime[1].rsplit('.', 1)[-1]
-        simulator = Simulator(f'vq5-floor-{name}', device_type(runtime, 'iPhone'), runtime[1], out,
-                              boot_seconds=FLOOR_BOOT_SECONDS)
-        simulator.privacy(debug_bundle())
-        try:
-            test = FlutterTest(simulator.udid, 'floor', out / f'floor-{name}.log', [])
-            code = test.finish(FLOOR_TEST_SECONDS)
-            simulator.screenshot(out / f'floor-{name}.png')
-        finally:
-            simulator.shutdown()
-        runs = code == 0 and bool(test.found(r'LIGHT_SIM READY'))
+        verdict, code = floor_round(runtime, name, out, bundle)
+        runs = verdict[0] == 'ran'
         results.append((runtime[0], runs))
         say(f'{runtime[2]}: the page {"runs" if runs else "does NOT run"} (exit {code})')
     if not results:

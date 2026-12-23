@@ -399,7 +399,8 @@ class Simulator:
         seen['warm_up'] = seconds
         order.append('settings')
         return {'ok': True, 'note': 'Settings launched in 1.0 s, screenshot ' + path.name}
-    def privacy(self, bundle):
+    def privacy(self, bundle, timeout=None):
+        seen['privacy'] = timeout
         order.append('privacy')
     def screenshot(self, path):
         return False
@@ -462,7 +463,15 @@ print('SEEN ' + json.dumps({'code': code, 'part': seen.get('part'), 'boot': seen
     ({int exitCode, String output, Map<String, dynamic> seen, Directory out}) floor(String scenario) {
       final out = Directory.systemTemp.createTempSync('light-sim-floor-$scenario-');
       addTearDown(() => out.deleteSync(recursive: true));
-      final run = Process.runSync(python!.first, [...python!.skip(1), '-B', '-c', floorDrive, _ios, out.path, scenario]);
+      final run = Process.runSync(python!.first, [
+        ...python!.skip(1),
+        '-B',
+        '-c',
+        floorDrive,
+        _ios,
+        out.path,
+        scenario,
+      ]);
       final output = '${run.stdout}${run.stderr}';
       final line = '${run.stdout}'.split('\n').firstWhere((line) => line.startsWith('SEEN '), orElse: () => 'SEEN {}');
       return (
@@ -519,7 +528,8 @@ print('SEEN ' + json.dumps({'code': code, 'part': seen.get('part'), 'boot': seen
 
     test('light_sim.py floor: a launch the simulator refused is read as such, with the system line that says so', () {
       final run = floor('refused');
-      expect(run.exitCode, 1, reason: run.output);
+      // The driver of the fakes ran; the floor itself answered 1
+      expect(run.exitCode, 0, reason: run.output);
       expect(run.seen['code'], 1);
       final verdict = run.output.split('\n').firstWhere((line) => line.startsWith('VERDICT '), orElse: () => '');
       expect(verdict, startsWith('VERDICT iOS 16.4: launch: the simulator refused or lost the launch'));
@@ -641,13 +651,17 @@ print('ANSWERS ' + json.dumps(answers))
           'exception': {'type': 'EXC_CRASH', 'signal': 'SIGKILL'},
           'termination': {'namespace': 'LIBXPC', 'indicator': 'XPC_EXIT_REASON_SIGTERM_TIMEOUT'},
           'faultingThread': 0,
-          'threads': [{'frames': <Object>[]}],
+          'threads': [
+            {'frames': <Object>[]},
+          ],
           'usedImages': <Object>[],
         },
       );
-      report('SpringBoard-2026-12-23-050500.ips', {'app_name': 'SpringBoard', 'bug_type': '309'}, {
-        'note': 'launching $bundle',
-      });
+      report(
+        'SpringBoard-2026-12-23-050500.ips',
+        {'app_name': 'SpringBoard', 'bug_type': '309'},
+        {'note': 'launching $bundle'},
+      );
       report('mds-2026-12-23-050500.ips', {'app_name': 'mds', 'bug_type': '309'}, {'note': 'nothing'});
       const drive = '''
 import json, pathlib, sys

@@ -17,7 +17,10 @@ name: Immuch360 iOS Send by light in the simulator
 # never ended, twice (runs 50687470880 and 50701469717), and added nothing to the iPhone and iPad jobs: there is none.
 # Runs on the push of the branches of the light transfer's iOS lots and of a release branch (a workflow that is not on
 # the default branch cannot be dispatched), and by hand; by hand with floor_164_six, the iOS 16.4 floor job alone runs
-# six times at once (the page's first plan failed there some of the time before 21 December 2026). It builds code that
+# six times at once (the page's first plan failed there some of the time before 21 December 2026). Each floor round
+# keeps its evidence in its artifact, green or red (Settings launched and shown before the app is installed, every
+# simctl command with its output, the simulator's system log, the app's process, the crash reports that name the app),
+# and its verdict line says whether the simulator, the app or the page failed. It builds code that
 # may come from branches, so it reads the repository only, keeps no token in the checkout and uses no secret, under the
 # rules of .github/desktop/check_workflow.py (check_workflow.py --workflow .github/workflows/immuch360-ios-light-sim.yml).
 
@@ -265,14 +268,13 @@ jobs:
           df -h "$RUNNER_TEMP" | tail -1
 
       - name: The WebKit floor of the light page (iOS ${{ matrix.older }})
-        timeout-minutes: 60
+        timeout-minutes: 70
         run: python3 .github/ios/light_sim.py floor --only "${{ matrix.older }}" --out "$RUNNER_TEMP/out"
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:
           name: ios-light-sim-floor-xcode-26-ios-${{ matrix.older }}-round-${{ matrix.round }}
-          path: |
-            ${{ runner.temp }}/out/*.log
-            ${{ runner.temp }}/out/*.png
+          # The whole evidence of the round: logs, screenshots, verdict, crash reports
+          path: ${{ runner.temp }}/out/
           retention-days: 7
