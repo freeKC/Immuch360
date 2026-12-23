@@ -3,7 +3,9 @@
 // this device, its one line every time), Cancel keeps the blurred view; the offer card with Receive and Refuse, a
 // program said as such, the free space refusal with Receive disabled; the album line follows the backup's selection;
 // a photo that landed opens in the viewer; the camera stopped in the background and started again at the return, a
-// camera lost said with Retry, a page opened again while the camera still stops.
+// camera lost said with Retry, a page opened again while the camera still stops. On iPhone and iPad (lot VQ5-IOS-RX):
+// the page says where Photos put a photo (in the album, or without an album, not opened then), and a kept file is
+// offered to Save to Files and to the share sheet.
 
 import 'dart:async';
 import 'dart:io';
@@ -13,6 +15,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/services/light_receive/light_receive_choices.dart';
+import 'package:immich_mobile/domain/services/light_receive/light_receive_ios_landing.dart';
 import 'package:immich_mobile/domain/services/light_receive/light_receive_landing.dart';
 import 'package:immich_mobile/domain/services/light_receive/light_receive_session.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
@@ -34,6 +37,42 @@ class _Landing implements LightLandingTarget {
     path: '/storage/emulated/0/DCIM/Immuch360/$name',
     assetId: '77',
   );
+}
+
+/// The landing of iPhone and iPad as the page sees it: the place of every file, a kept one at [keptPath]
+class _IosLanding implements LightLandingTarget {
+  _IosLanding(this.place, this.keptPath);
+
+  final LightLandPlace place;
+  final String keptPath;
+
+  @override
+  Future<LightLanded> land(File file, {required String name, required LightReceivedType type}) async => LightLanded(
+    status: LightLandStatus.landed,
+    name: name,
+    path: place == LightLandPlace.kept ? keptPath : null,
+    assetId: place == LightLandPlace.kept ? null : 'ABCD/L0/001',
+    place: place,
+  );
+}
+
+class _Kept implements LightKeptActions {
+  _Kept({this.saves = true});
+
+  final bool saves;
+  final calls = <String>[];
+
+  @override
+  Future<bool> saveToFiles(String path) async {
+    calls.add('files $path');
+    return saves;
+  }
+
+  @override
+  Future<bool> share(String path) async {
+    calls.add('share $path');
+    return true;
+  }
 }
 
 void main() {
@@ -58,12 +97,19 @@ void main() {
 
   tearDown(() => temp.deleteSync(recursive: true));
 
-  List<Override> overrides({bool backupTakesAlbum = false}) => [
+  List<Override> overrides({
+    bool backupTakesAlbum = false,
+    bool ios = false,
+    LightLandingTarget? landing,
+    LightKeptActions? kept,
+  }) => [
+    lightReceiveIosProvider.overrideWithValue(ios),
+    lightReceiveKeptActionsProvider.overrideWithValue(kept),
     lightReceiveSessionProvider.overrideWithValue(
       () async => LightReceiveSession(
         store: FakeStore(receiver)..stored = stored,
         camera: camera,
-        landing: _Landing(),
+        landing: landing ?? _Landing(),
         storeRoot: p.join(temp.path, 'store'),
         freeBytes: (_) async => free,
         tick: const Duration(milliseconds: 100),
@@ -94,13 +140,42 @@ void main() {
     resumable: resumable,
   );
 
-  Future<void> pumpPage(WidgetTester tester, {bool backupTakesAlbum = false}) async {
+  Future<void> pumpPage(
+    WidgetTester tester, {
+    bool backupTakesAlbum = false,
+    bool ios = false,
+    LightLandingTarget? landing,
+    LightKeptActions? kept,
+  }) async {
     // A phone held upright
     tester.view.physicalSize = const Size(1080, 2340);
     tester.view.devicePixelRatio = 2.625;
     addTearDown(tester.view.reset);
-    await tester.pumpConsumerWidget(const LightReceivePage(), overrides: overrides(backupTakesAlbum: backupTakesAlbum));
+    await tester.pumpConsumerWidget(
+      const LightReceivePage(),
+      overrides: overrides(backupTakesAlbum: backupTakesAlbum, ios: ios, landing: landing, kept: kept),
+    );
     await tester.pump(const Duration(milliseconds: 300));
+  }
+
+  /// The offer of [name] ([bytes]) received to its end, then the page once it says where the file went
+  Future<void> receiveToTheEnd(
+    WidgetTester tester,
+    String name,
+    Uint8List bytes, {
+    required LightLandingTarget landing,
+    LightKeptActions? kept,
+  }) async {
+    receiver
+      ..offer = offerOf(name, bytes.length)
+      ..content = bytes;
+    await pumpPage(tester, ios: true, landing: landing, kept: kept);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(key('light_receive_receive'));
+    receiver
+      ..verified = bytes.length
+      ..complete = true;
+    await untilShown(tester, key('light_receive_landed'));
   }
 
   testWidgets('blurred by default; the sharp view only after its warning, the long paragraph the first time only', (
@@ -205,6 +280,76 @@ void main() {
     await pumpPage(tester);
     expect(find.text(t.light_receive_album_help), findsOneWidget);
     await pumpPage(tester, backupTakesAlbum: true);
+    expect(find.text(t.light_receive_backup_takes_album), findsOneWidget);
+  });
+
+  testWidgets('iPhone and iPad, full access: in the album Immuch360 and opened in the viewer', (tester) async {
+    final jpeg = Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0, ...List.filled(4092, 1)]);
+    await receiveToTheEnd(tester, 'photo.jpg', jpeg, landing: _IosLanding(LightLandPlace.album, ''));
+    expect(find.text(t.light_receive_landed_media(name: 'photo.jpg')), findsOneWidget);
+    for (var i = 0; i < 20 && opened.isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(opened.single.$1.assetId, 'ABCD/L0/001');
+    expect(key('light_receive_save_to_files'), findsNothing);
+  });
+
+  testWidgets('iPhone and iPad, limited or add-only access: in Photos without an album, said, not opened', (
+    tester,
+  ) async {
+    final jpeg = Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0, ...List.filled(4092, 1)]);
+    await receiveToTheEnd(tester, 'photo.jpg', jpeg, landing: _IosLanding(LightLandPlace.photos, ''));
+    expect(find.text(t.light_receive_landed_photos(name: 'photo.jpg')), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(opened, isEmpty, reason: 'add-only cannot read it back; limited is said in words');
+    expect(key('light_receive_save_to_files'), findsNothing);
+  });
+
+  testWidgets('iPhone and iPad, a plain file kept in the app: Save to Files, then said saved; Share', (tester) async {
+    final kept = _Kept();
+    final path = p.join(temp.path, 'Application Support', 'light-received', 'notes.txt');
+    await receiveToTheEnd(
+      tester,
+      'notes.txt',
+      Uint8List.fromList('my notes'.codeUnits),
+      landing: _IosLanding(LightLandPlace.kept, path),
+      kept: kept,
+    );
+    expect(find.text(t.light_receive_landed_kept(name: 'notes.txt')), findsOneWidget);
+    expect(opened, isEmpty, reason: 'the app never opens a file that is not a photo or a video');
+    await tester.tap(key('light_receive_share'));
+    await tester.pump();
+    expect(kept.calls, ['share $path']);
+    await tester.tap(key('light_receive_save_to_files'));
+    await untilShown(tester, key('light_receive_saved_to_files'));
+    expect(kept.calls, ['share $path', 'files $path']);
+    expect(find.text(t.light_receive_saved_to_files), findsOneWidget);
+    expect(key('light_receive_save_to_files'), findsNothing, reason: 'the kept copy went with the save');
+  });
+
+  testWidgets('iPhone and iPad, a photo without access to Photos: kept, said so, offered to Save to Files', (
+    tester,
+  ) async {
+    final kept = _Kept(saves: false);
+    final path = p.join(temp.path, 'Application Support', 'light-received', 'photo.jpg');
+    final jpeg = Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0, ...List.filled(4092, 1)]);
+    await receiveToTheEnd(tester, 'photo.jpg', jpeg, landing: _IosLanding(LightLandPlace.kept, path), kept: kept);
+    expect(find.text(t.light_receive_landed_kept_no_photos(name: 'photo.jpg')), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(opened, isEmpty);
+    // Cancelled: the buttons stay
+    await tester.tap(key('light_receive_save_to_files'));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(kept.calls, ['files $path']);
+    expect(key('light_receive_save_to_files'), findsOneWidget);
+    expect(key('light_receive_saved_to_files'), findsNothing);
+  });
+
+  testWidgets('iPhone and iPad: the help line says where photos and other files go', (tester) async {
+    await pumpPage(tester, ios: true);
+    expect(find.text(t.light_receive_album_help_ios), findsOneWidget);
+    await pumpPage(tester, ios: true, backupTakesAlbum: true);
     expect(find.text(t.light_receive_backup_takes_album), findsOneWidget);
   });
 

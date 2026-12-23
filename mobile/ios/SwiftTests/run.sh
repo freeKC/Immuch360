@@ -5,7 +5,9 @@
 # of the 360° player kept for the log the app exports, NativeLog.swift, and the copy of a picked file,
 # PickedFileCopy.swift) with the tests of core/main.swift, which also read the text of DocumentPickerChannel.swift.
 # Then the rules of the light page of Send by light (LightPageRules.swift) with the tests of light/main.swift, which
-# also read the text of LightPageViewController.swift and LightPageApiImpl.swift.
+# also read the text of LightPageViewController.swift and LightPageApiImpl.swift. Then the pure part of the camera of
+# Receive by light (LightCapturePlan.swift) with the tests of light_receive/main.swift, which also read the text of
+# LightCapture.swift and LightReceiveIosApiImpl.swift.
 # On macOS with Xcode (the CI's macOS job), or anywhere a Swift toolchain with Foundation is installed.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -28,3 +30,6 @@ $compiler -swift-version 5 -O -o "$out/core-tests" "$core/NativeLog.swift" "$cor
 "$out/core-tests" "$core/DocumentPickerChannel.swift"
 $compiler -swift-version 5 -O -o "$out/light-tests" "$core/LightPageRules.swift" "$here/light/main.swift"
 "$out/light-tests" "$core/LightPageViewController.swift" "$core/LightPageApiImpl.swift"
+$compiler -swift-version 5 -O -o "$out/light-receive-tests" "$core/LightCapturePlan.swift" \
+  "$here/light_receive/main.swift"
+"$out/light-receive-tests" "$core/LightCapture.swift" "$core/LightReceiveIosApiImpl.swift"

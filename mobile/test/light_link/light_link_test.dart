@@ -35,6 +35,21 @@ void main() {
       await expectLater(LightReceiver.sessions(Directory.systemTemp.path), throwsUnsupportedError);
       expect(await LightLinkAndroid.kotlinAbiVersion(), isNull);
     }, skip: switchedOn);
+
+    // The iPhone's camera calls vqrx_submit_frame through the address Dart gives (lot VQ5-IOS-RX): none without it
+    test('gives no address of vqrx_submit_frame', () {
+      expect(lightSubmitFrameAddress, throwsUnsupportedError);
+      expect(() => lightSubmitFrameAddress(status: () => LightLinkStatus.available), throwsUnsupportedError);
+    }, skip: switchedOn);
+  });
+
+  test('with the switch, a library that is not there gives no address either, never a crash', () {
+    if (!lightLinkBuilt) {
+      return;
+    }
+    for (final status in [LightLinkStatus.notLoaded, LightLinkStatus.abiMismatch]) {
+      expect(() => lightSubmitFrameAddress(status: () => status), throwsUnsupportedError, reason: '$status');
+    }
   });
 
   group('the status of a build with the switch', () {

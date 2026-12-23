@@ -1,12 +1,14 @@
 // Where "Receive by light" is offered (lot VQ3-ANDROID-RX): a build with the light transfer, its library loaded with
-// the ABI the app was written for, a back camera, an Android phone or tablet. Never with the switch off, on a TV, on the
-// Quest, on a computer (its webcam is lot VQ4), on a device without a camera, or after an ABI mismatch; and the Library
-// card follows it.
+// the ABI the app was written for, a back camera, an Android phone or tablet, an iPhone or an iPad (lot VQ5-IOS-RX).
+// Never with the switch off, on a TV, on the Quest, on a computer (its webcam is lot VQ4), on a device without a camera,
+// or after an ABI mismatch; and the Library card follows it. On iPhone and iPad the camera is AVFoundation's, given the
+// address of vqrx_submit_frame, and a kept file is offered to Save to Files and the share sheet.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/splat/splat_gate.dart';
+import 'package:immich_mobile/infrastructure/light_receive/ios_light_receive.dart';
 import 'package:immich_mobile/platform/light_camera_api.g.dart';
 import 'package:immich_mobile/presentation/widgets/light_receive/light_receive_card.widget.dart';
 import 'package:immich_mobile/providers/light_receive/light_receive.provider.dart';
@@ -35,8 +37,10 @@ void main() {
     SplatDeviceClass? device,
     LightLinkStatus library = LightLinkStatus.available,
     LightCameraApi? camera,
+    bool ios = false,
   }) => [
     lightReceiveBuiltProvider.overrideWithValue(built),
+    lightReceiveIosProvider.overrideWithValue(ios),
     splatDeviceClassProvider.overrideWithValue(device),
     lightReceiveLibraryProvider.overrideWithValue(library),
     lightCameraApiProvider.overrideWithValue(camera ?? _Camera(true)),
@@ -47,9 +51,10 @@ void main() {
     SplatDeviceClass? device,
     LightLinkStatus library = LightLinkStatus.available,
     LightCameraApi? camera,
+    bool ios = false,
   }) async {
     final container = ProviderContainer(
-      overrides: overrides(built: built, device: device, library: library, camera: camera),
+      overrides: overrides(built: built, device: device, library: library, camera: camera, ios: ios),
     );
     addTearDown(container.dispose);
     container.listen(lightReceiveOfferedProvider, (_, _) {});
@@ -71,7 +76,7 @@ void main() {
   });
 
   test('never on a TV, the Quest or a computer', () async {
-    expect(await offered(built: true, device: null), isFalse, reason: 'a TV (or iOS until its lot)');
+    expect(await offered(built: true, device: null), isFalse, reason: 'a TV: no device class, and not iOS');
     expect(await offered(built: true, device: SplatDeviceClass.quest), isFalse);
     expect(await offered(built: true, device: SplatDeviceClass.computer), isFalse, reason: 'webcams are lot VQ4');
   });
@@ -89,6 +94,31 @@ void main() {
         reason: '$library',
       );
     }
+  });
+
+  test('an iPhone or an iPad with a camera, in a build with the light transfer and its library: offered', () async {
+    // iOS has no splat viewer: its device class stays null
+    expect(await offered(built: true, ios: true), isTrue);
+  });
+
+  test('an iPhone or an iPad: never with the switch off, without a camera, or without the library', () async {
+    expect(await offered(built: false, ios: true), isFalse);
+    expect(await offered(built: true, ios: true, camera: _Camera(false)), isFalse);
+    expect(await offered(built: true, ios: true, camera: _Silent()), isFalse);
+    for (final library in [LightLinkStatus.abiMismatch, LightLinkStatus.notLoaded, LightLinkStatus.notBuilt]) {
+      expect(await offered(built: true, ios: true, library: library), isFalse, reason: '$library');
+    }
+  });
+
+  test('the camera and the kept files of iPhone and iPad are their own; Android keeps its own', () {
+    var container = ProviderContainer(overrides: [lightReceiveIosProvider.overrideWithValue(true)]);
+    addTearDown(container.dispose);
+    expect(container.read(lightCameraApiProvider), isA<IosLightCamera>());
+    expect(container.read(lightReceiveKeptActionsProvider), isA<PigeonLightKeptActions>());
+    container = ProviderContainer(overrides: [lightReceiveIosProvider.overrideWithValue(false)]);
+    addTearDown(container.dispose);
+    expect(container.read(lightCameraApiProvider), isNot(isA<IosLightCamera>()));
+    expect(container.read(lightReceiveKeptActionsProvider), isNull);
   });
 
   test('built as the switch of the light transfer says (off in git: the tests run without it)', () {
