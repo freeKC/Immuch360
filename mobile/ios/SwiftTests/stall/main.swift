@@ -264,6 +264,35 @@ test("a gap with no tick, the app in the background, is no time without progress
   }
 }
 
+test("the player's own pause holds while the app is only inactive, then plays on once the media is there (review 2)") {
+  // The player paused itself at the end of what is loaded; Control Center opens (the app inactive: the ticks do not
+  // try), the media comes meanwhile, then the app is active again
+  var ticks = (0..<10).map {
+    tick(Double($0) * 0.5, .paused, comp: false, clock: 5, loaded: 5.5, bytes: 100_000_000 + $0 * 5_000_000,
+      link: 80e6, frames: 150, streak: 0).with(duration: 600)
+  }
+  for index in ticks.indices { ticks[index].ownPause = true }
+  check(StitchStallRule.verdict(ticks, context: x4iPhone14) == .loading, "the player's own pause")
+  for index in 0..<120 {
+    var inactive = ticks[9]
+    inactive.at = 5 + Double(index) * 0.5
+    inactive.trying = false
+    inactive.loadedEnd = min(9, 5.5 + Double(index) * 0.1)
+    ticks.append(inactive)
+  }
+  check(StitchStallRule.verdict(ticks, context: x4iPhone14) == .loading, "inactive 60 s: the wait holds")
+  var active = ticks[ticks.count - 1]
+  active.at += 0.5
+  active.trying = true
+  check(StitchStallRule.verdict(ticks + [active], context: x4iPhone14) == .loading, "active again: still the wait")
+  check(StitchStallRule.secondsWithoutProgress(ticks + [active]) < 1, "the inactive time is not counted")
+  check(StitchStallRule.mayResume(active), "active again with 4 s loaded ahead: it plays on by itself")
+  // A pause of the user is never the player's: inactive after it, nothing to wait for
+  var user = ticks[ticks.count - 1]
+  user.ownPause = false
+  check(StitchStallRule.verdict(Array(ticks.dropLast()) + [user], context: x4iPhone14) == .playing, "the user's pause")
+}
+
 test("a source that dies fails deadAfter seconds after its last byte, a pause of the user or not (review 1, A6)") {
   // AVFoundation waits, the bytes stop 10 s in
   var ticks: [StitchTick] = []
