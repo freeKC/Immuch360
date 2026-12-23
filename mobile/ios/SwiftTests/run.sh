@@ -8,6 +8,8 @@
 # also read the text of LightPageViewController.swift and LightPageApiImpl.swift.
 # Then what the player reads of a stitched raw video that stops (Runner/Spherical/StitchStall.swift: the verdict from
 # its ticks, the words of the failure, the line of the log) with the tests of stall/main.swift.
+# Then the pure part of the camera of Receive by light (LightCapturePlan.swift) with the tests of
+# light_receive/main.swift, which also read the text of LightCapture.swift and LightReceiveIosApiImpl.swift.
 # On macOS with Xcode (the CI's macOS job), or anywhere a Swift toolchain with Foundation is installed.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -32,3 +34,6 @@ $compiler -swift-version 5 -O -o "$out/light-tests" "$core/LightPageRules.swift"
 "$out/light-tests" "$core/LightPageViewController.swift" "$core/LightPageApiImpl.swift"
 $compiler -swift-version 5 -O -o "$out/stall-tests" "$spherical/StitchStall.swift" "$here/stall/main.swift"
 "$out/stall-tests"
+$compiler -swift-version 5 -O -o "$out/light-receive-tests" "$core/LightCapturePlan.swift" \
+  "$here/light_receive/main.swift"
+"$out/light-receive-tests" "$core/LightCapture.swift" "$core/LightReceiveIosApiImpl.swift"

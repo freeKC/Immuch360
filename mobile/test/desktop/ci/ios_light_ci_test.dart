@@ -5,7 +5,9 @@
 // folder; the privacy manifest against "nm -u"); the privacy manifest of the Runner as committed; and the two iOS
 // workflows under the rules of check_workflow.py, the check with its "off" and "on" legs; and the floor driver of the
 // simulator workflow (.github/ios/light_sim.py floor), driven with fakes: its limits, the evidence each round keeps
-// and the verdict it reads from it.
+// and the verdict it reads from it. Receive by light (lot VQ5-IOS-RX): the camera's usage string in English and French
+// (the app's first InfoPlist.strings, checked by ios_app_checks.py strings), the privacy manifest's DiskSpace, the
+// simulator workflow's receive step and its driver (light_sim.py receive), driven with fakes.
 
 import 'dart:convert';
 import 'dart:io';
@@ -191,7 +193,62 @@ void main() {
         contains('NOT declared: NSPrivacyAccessedAPICategorySystemBootTime, called by x: _mach_absolute_time'),
       );
       run = _checks(['reasons', '--manifest', manifest, '--nm-output', 'x=${p.join(root.path, 'space.txt')}']);
-      expect(run.exitCode, 1, reason: 'free space is declared by the lot that reads it (VQ5-IOS-RX)');
+      expect(run.exitCode, 0, reason: 'Receive by light reads the free space: DiskSpace is declared (VQ5-IOS-RX)');
+    }, skip: skipCiScripts);
+
+    test('strings: the camera string in English and French, the English one as Info.plist says', () {
+      const english = 'The back camera receives a file by light.';
+      final info = _plist({'NSCameraUsageDescription': '<string>$english</string>'});
+      String strings(String text) => '/* a comment */\n"NSCameraUsageDescription" = "$text";\n';
+      final root = fixtureTree({
+        'ok/Info.plist': info,
+        'ok/en.lproj/InfoPlist.strings': strings(english),
+        'ok/fr.lproj/InfoPlist.strings': strings('La caméra arrière reçoit un fichier par la lumière.'),
+        'nofr/Info.plist': info,
+        'nofr/en.lproj/InfoPlist.strings': strings(english),
+        'other/Info.plist': info,
+        'other/en.lproj/InfoPlist.strings': strings('Another text'),
+        'other/fr.lproj/InfoPlist.strings': strings('Un texte'),
+        'broken/Info.plist': info,
+        'broken/en.lproj/InfoPlist.strings': '"NSCameraUsageDescription" = "$english"\n',
+        'broken/fr.lproj/InfoPlist.strings': strings('Un texte'),
+        'empty/Info.plist': info,
+        'empty/en.lproj/InfoPlist.strings': strings(english),
+        'empty/fr.lproj/InfoPlist.strings': strings(' '),
+      });
+      final ok = _checks(['strings', p.join(root.path, 'ok')]);
+      expect(ok.exitCode, 0, reason: '$ok');
+      expect(ok.output, contains('fr.lproj/InfoPlist.strings: NSCameraUsageDescription'));
+      final nofr = _checks(['strings', p.join(root.path, 'nofr')]);
+      expect(nofr.exitCode, 1);
+      expect(nofr.output, contains('fr.lproj/InfoPlist.strings: missing (NOT as expected)'));
+      final other = _checks(['strings', p.join(root.path, 'other')]);
+      expect(other.exitCode, 1);
+      expect(other.output, contains('is not the text of Info.plist'));
+      expect(_checks(['strings', p.join(root.path, 'broken')]).exitCode, 1, reason: 'no ";"');
+      expect(_checks(['strings', p.join(root.path, 'empty')]).exitCode, 1, reason: 'an empty string');
+    }, skip: skipCiScripts);
+
+    test('strings: a binary property list, as Xcode may write the strings into the app', () {
+      const write =
+          'import plistlib, sys; '
+          'sys.stdout.buffer.write(plistlib.dumps({"NSCameraUsageDescription": "Texte"}, fmt=plistlib.FMT_BINARY))';
+      final binary = Process.runSync(python!.first, [...python!.skip(1), '-c', write], stdoutEncoding: null);
+      expect(binary.exitCode, 0, reason: '${binary.stderr}');
+      final root = fixtureTree({
+        'app/Info.plist': _plist({'NSCameraUsageDescription': '<string>Texte</string>'}),
+        'app/fr.lproj/InfoPlist.strings': '',
+      });
+      File(p.join(root.path, 'app', 'fr.lproj', 'InfoPlist.strings')).writeAsBytesSync(binary.stdout as List<int>);
+      Directory(p.join(root.path, 'app', 'en.lproj')).createSync();
+      File(p.join(root.path, 'app', 'en.lproj', 'InfoPlist.strings')).writeAsBytesSync(binary.stdout as List<int>);
+      final run = _checks(['strings', p.join(root.path, 'app')]);
+      expect(run.exitCode, 0, reason: '$run');
+    }, skip: skipCiScripts);
+
+    test("strings: the Runner's InfoPlist.strings as committed", () {
+      final run = _checks(['strings', p.join(repositoryRoot, 'mobile', 'ios', 'Runner')]);
+      expect(run.exitCode, 0, reason: '$run');
     }, skip: skipCiScripts);
 
     test('reasons: a manifest that tracks, names a domain or collects data is refused', () {
@@ -239,6 +296,9 @@ void main() {
     expect(categories.toList(), [
       'NSPrivacyAccessedAPICategoryFileTimestamp: C617.1',
       'NSPrivacyAccessedAPICategoryUserDefaults: CA92.1 1C8F.1',
+      // Receive by light reads the free space of its store before Receive (lot VQ5-IOS-RX): a URL resource key, which
+      // no "nm -u" shows
+      'NSPrivacyAccessedAPICategoryDiskSpace: E174.1',
     ]);
     // In the Runner target's resources, so that it lands at the root of the app
     final project = File(
@@ -247,6 +307,54 @@ void main() {
     expect(project, contains('/* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile;'));
     final resources = project.substring(project.indexOf('97C146EC1CF9000F007C117D /* Resources */ = {'));
     expect(resources.substring(0, resources.indexOf('};')), contains('/* PrivacyInfo.xcprivacy in Resources */,'));
+  }, skip: skipCiScripts);
+
+  // Receive by light (lot VQ5-IOS-RX): the camera's usage string names it, in English in Info.plist and in the app's
+  // first InfoPlist.strings (en and fr, a variant group of the Runner's resources, fr a known region), the other usage
+  // strings and the two Files keys unchanged; Swift's DEBUG in the Runner's debug configuration only (the test frame
+  // source)
+  test("the Runner's camera string in English and French, and nothing that shares Documents", () {
+    String read(List<String> parts) =>
+        File(p.joinAll([repositoryRoot, 'mobile', 'ios', ...parts])).readAsStringSync().replaceAll('\r\n', '\n');
+    final info = read(['Runner', 'Info.plist']);
+    const camera =
+        'The front camera tracks the position of your head for the Spatial 2.5D video mode, the camera scans the code '
+        'a TV or computer shows to sign it in, and the back camera receives a file another screen shows by light. The '
+        'images stay on the device and are never stored or sent.';
+    expect(info, contains('<key>NSCameraUsageDescription</key>\n    <string>$camera</string>'));
+    expect(
+      info,
+      contains('<key>NSPhotoLibraryUsageDescription</key>\n    <string>We need to manage backup your photos album'),
+    );
+    expect(info, contains('<key>LSSupportsOpeningDocumentsInPlace</key>\n    <string>No</string>'));
+    expect(info, isNot(contains('UIFileSharingEnabled')));
+    expect(read(['Runner', 'en.lproj', 'InfoPlist.strings']), contains('"NSCameraUsageDescription" = "$camera";'));
+    final french = read(['Runner', 'fr.lproj', 'InfoPlist.strings']);
+    expect(french, contains('"NSCameraUsageDescription" = "La caméra avant suit la position de votre tête'));
+    expect(french, contains('et la caméra arrière reçoit par la lumière un fichier'));
+    final project = read(['Runner.xcodeproj', 'project.pbxproj']);
+    expect(project, contains('knownRegions = (\n\t\t\t\ten,\n\t\t\t\tBase,\n\t\t\t\tfr,\n\t\t\t);'));
+    expect(project, contains('/* InfoPlist.strings in Resources */ = {isa = PBXBuildFile;'));
+    expect(project, contains('path = en.lproj/InfoPlist.strings;'));
+    expect(project, contains('path = fr.lproj/InfoPlist.strings;'));
+    final resources = project.substring(project.indexOf('97C146EC1CF9000F007C117D /* Resources */ = {'));
+    expect(resources.substring(0, resources.indexOf('};')), contains('/* InfoPlist.strings in Resources */,'));
+    // DEBUG for Swift in the Runner's Debug configuration only: the test frame source is never in a release build
+    final debug = project.substring(project.indexOf('97C147061CF9000F007C117D /* Debug */ = {'));
+    expect(
+      debug.substring(0, debug.indexOf('name = Debug;')),
+      contains('SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG'),
+    );
+    for (final release in [
+      '97C147071CF9000F007C117D /* Release */ = {',
+      '249021D4217E4FDB00AE95B9 /* Profile */ = {',
+    ]) {
+      if (!project.contains(release)) {
+        continue;
+      }
+      final block = project.substring(project.indexOf(release));
+      expect(block.substring(0, block.indexOf('};\n\t\t')), isNot(contains('"DEBUG')), reason: release);
+    }
   }, skip: skipCiScripts);
 
   group('the iOS workflows', () {
@@ -270,6 +378,9 @@ void main() {
       expect(check, contains('bash .github/ios/light_steps.sh check "\${{ matrix.light }}" "\$app"'));
       expect(check, contains('python3 .github/ios/ios_app_checks.py plist "\$app"'));
       expect(check, contains('python3 .github/ios/ios_app_checks.py reasons --manifest'));
+      // The camera's usage string in English and French in the app built (lot VQ5-IOS-RX)
+      expect(check, contains('python3 .github/ios/ios_app_checks.py strings "\$app"'));
+      expect(check, contains('plutil -lint "\$app/en.lproj/InfoPlist.strings" "\$app/fr.lproj/InfoPlist.strings"'));
       for (final path in [
         'mobile/packages/immuch_vorqalux/**',
         '.github/desktop/light_link_switch.py',
@@ -717,6 +828,168 @@ print('FOUND ' + json.dumps(light_sim.app_processes(sys.argv[2], sys.argv[3])))
       expect(found, hasLength(1));
       expect(found.single[0], 202);
       expect(found.single[1], contains('Immuch360-Debug.app/Immuch360-Debug'));
+    }, skip: skipCiScripts);
+
+    // Receive by light (lot VQ5-IOS-RX): on the iPhone and iPad jobs, after Send by light, its cases made with
+    // send_states and served on a loopback port of their own, then light_sim.py receive, within the job's limit
+    test('the simulator workflow: Receive by light on iPhone and iPad, its cases, within the job', () {
+      final sim = workflow('immuch360-ios-light-sim.yml').replaceAll('\r\n', '\n');
+      expect(sim, contains("      - 'mobile/integration_test/light_receive_ios_test.dart'\n"));
+      final light = sim.substring(sim.indexOf('\n  light:\n'), sim.indexOf('\n  floor-older:\n'));
+      expect(light, contains('echo "SEND_STATES=\$examples/release/examples/send_states" >> "\$GITHUB_ENV"'));
+      for (final name in ['photo.jpg', 'notes.txt', 'immuch360-settings.json']) {
+        expect(light, contains(name));
+      }
+      expect(light, contains('"\$SEND_STATES" "\$cases/\$name" "\$cases/\${name%.*}"'));
+      expect(light, contains('--directory "\$RECEIVE_CASES"'));
+      expect(
+        light,
+        contains(
+          '.github/ios/light_sim.py receive --family "\${{ matrix.job }}" \\\n'
+          '            --out "\$RUNNER_TEMP/out-receive" --states http://127.0.0.1:8972',
+        ),
+      );
+      expect(light, contains('            \${{ runner.temp }}/out-receive/\n'));
+      int minutes(String from) =>
+          int.parse(RegExp(r'timeout-minutes: (\d+)').firstMatch(light.substring(light.indexOf(from)))!.group(1)!);
+      final job = int.parse(RegExp(r'timeout-minutes: (\d+)').firstMatch(light)!.group(1)!);
+      final send = minutes('- name: Send by light in the simulator');
+      final receive = minutes('- name: Receive by light in the simulator');
+      // The setup before them took about 35 minutes (run 50743649968)
+      expect(send + receive + 35, lessThanOrEqualTo(job), reason: 'send $send, receive $receive, job $job');
+      // The driver's parts fit their step
+      const read =
+          'import sys; sys.path.insert(0, sys.argv[1]); import light_sim; print(light_sim.RECEIVE_PART_SECONDS)';
+      final limits = Process.runSync(python!.first, [...python!.skip(1), '-B', '-c', read, _ios]);
+      expect(int.parse('${limits.stdout}'.trim()), lessThan(receive * 60), reason: 'one part, its first build');
+    }, skip: skipCiScripts);
+
+    // light_sim.py receive driven with a fake simulator and a fake flutter test: each part's access to Photos set
+    // before its launch with the app stopped, the add-only photo read back by the next part, a part that does not say
+    // it went as expected failing the run by its name
+    const receiveDrive = r'''
+import argparse, json, pathlib, sys
+sys.path.insert(0, sys.argv[1])
+import light_sim
+out = pathlib.Path(sys.argv[2])
+scenario = sys.argv[3]
+order = []
+class Simulator:
+    def __init__(self, name, kind, runtime, out, boot_seconds=900):
+        order.append('boot ' + kind)
+        self.udid = 'FAKE'
+    def privacy(self, bundle, timeout=None):
+        order.append('privacy camera')
+    def screenshot(self, path):
+        order.append('shot ' + path.name)
+        return True
+    def terminate(self, bundle):
+        order.append('stop app')
+    def shutdown(self):
+        order.append('shutdown')
+class Done:
+    returncode = 0
+    stderr = ''
+    stdout = ''
+def run(command, keep_output=True, **kwargs):
+    order.append(' '.join(command[4:7]))
+    return Done()
+class FlutterTest:
+    def __init__(self, udid, part, log, extra, test=light_sim.TEST):
+        order.append('test ' + part + ' ' + test + ' ' + ' '.join(e for e in extra if 'ASSET' in e))
+        self.part = part
+        self.lines = ['LIGHT_SIM RX LANDED %s x' % part]
+        if part == 'photo-addonly':
+            self.lines = ['LIGHT_SIM RX LANDED photos ABCD-1/L0/001 as photo.jpg, photo, landed']
+        if not (scenario == 'red' and part == 'files'):
+            self.lines.append('LIGHT_SIM RX PART %s ok' % part)
+    def finish(self, seconds, on_line=None):
+        for line in self.lines:
+            if on_line:
+                on_line(line)
+        return 1 if scenario == 'red' and self.part == 'files' else 0
+    found = light_sim.FlutterTest.found
+light_sim.Simulator = Simulator
+light_sim.FlutterTest = FlutterTest
+light_sim.run = run
+light_sim.debug_bundle = lambda: 'com.aprogsys.immuch360.dev.debug'
+light_sim.ios_runtimes = lambda: [((27, 2), 'com.apple.CoreSimulator.SimRuntime.iOS-27-2', 'iOS 27.2',
+                                   [{'productFamily': 'iPhone', 'name': 'iPhone 17', 'identifier': 'iPhone-17'}])]
+code = light_sim.command_receive(argparse.Namespace(out=str(out), family='iPhone', states='http://127.0.0.1:8972'))
+print('SEEN ' + json.dumps({'code': code, 'order': order}))
+''';
+
+    ({int exitCode, String output, List<String> order, int code}) receive(String scenario) {
+      final out = Directory.systemTemp.createTempSync('light-sim-receive-$scenario-');
+      addTearDown(() => out.deleteSync(recursive: true));
+      final run = Process.runSync(python!.first, [
+        ...python!.skip(1),
+        '-B',
+        '-c',
+        receiveDrive,
+        _ios,
+        out.path,
+        scenario,
+      ]);
+      final output = '${run.stdout}${run.stderr}';
+      final line = '${run.stdout}'.split('\n').firstWhere((line) => line.startsWith('SEEN '), orElse: () => 'SEEN {}');
+      final seen = jsonDecode(line.substring(5).trim()) as Map<String, dynamic>;
+      return (
+        exitCode: run.exitCode,
+        output: output,
+        order: [for (final step in (seen['order'] as List? ?? const [])) '$step'],
+        code: seen['code'] as int? ?? -1,
+      );
+    }
+
+    test('light_sim.py receive: each part with its access to Photos, set with the app stopped, before its launch', () {
+      final run = receive('green');
+      expect(run.exitCode, 0, reason: run.output);
+      expect(run.code, 0, reason: run.output);
+      const test = 'integration_test/light_receive_ios_test.dart';
+      expect(run.order, [
+        'boot iPhone-17',
+        'privacy camera',
+        'stop app',
+        'grant photos com.aprogsys.immuch360.dev.debug',
+        'grant photos-add com.aprogsys.immuch360.dev.debug',
+        'test photo-full $test ',
+        'shot receive-photo-full-1.png',
+        'stop app',
+        'revoke photos com.aprogsys.immuch360.dev.debug',
+        'grant photos-add com.aprogsys.immuch360.dev.debug',
+        'test photo-addonly $test ',
+        'shot receive-photo-addonly-1.png',
+        'stop app',
+        'grant photos com.aprogsys.immuch360.dev.debug',
+        'grant photos-add com.aprogsys.immuch360.dev.debug',
+        'test readback $test --dart-define=IMMUCH360_LIGHT_SIM_ASSET=ABCD-1/L0/001',
+        'shot receive-readback-1.png',
+        'stop app',
+        'revoke photos com.aprogsys.immuch360.dev.debug',
+        'revoke photos-add com.aprogsys.immuch360.dev.debug',
+        'test photo-none $test ',
+        'shot receive-photo-none-1.png',
+        'stop app',
+        'grant photos com.aprogsys.immuch360.dev.debug',
+        'grant photos-add com.aprogsys.immuch360.dev.debug',
+        'test files $test ',
+        'shot receive-files-1.png',
+        'shot receive-last.png',
+        'shutdown',
+      ]);
+      expect(run.output, contains('Receive by light: all parts as expected'));
+    }, skip: skipCiScripts);
+
+    test('light_sim.py receive: a part that does not say it went as expected fails the run, by its name', () {
+      final run = receive('red');
+      expect(run.code, 1, reason: run.output);
+      expect(
+        run.output,
+        contains('PROBLEM: the receive part files failed (exit 1, "LIGHT_SIM RX PART files ok" not seen)'),
+      );
+      expect(run.output, contains('Receive by light: 1 problems'));
+      expect(run.order.last, 'shutdown', reason: 'the simulator is shut down whatever happened');
     }, skip: skipCiScripts);
 
     test('light_sim.py floor takes one runtime, named: without --only it is refused before any simulator', () {
