@@ -175,6 +175,11 @@ enum StoreKey<T> {
   /// Jellyfin lot of release 49
   jellyfinDeviceId<String>._(5490),
 
+  /// The sessions this device made for other devices it passed its settings to by light (lot VQ6-SETTINGS-LIGHT), as
+  /// a JSON list of SettingsLightChild (id, when, whether the server tells first use, used): never a token. Sign out
+  /// clears it (the children end with this device's session). 5500 and on are the numbers of that lot
+  settingsLightChildren<String>._(5500),
+
   /// The invitation to rate the app: its opens, viewings, crashes and asks, one JSON object (RateAppState of
   /// lib/domain/models/rate_app.dart). Sign out keeps it, an uninstall removes it
   rateAppState<String>._(5052),

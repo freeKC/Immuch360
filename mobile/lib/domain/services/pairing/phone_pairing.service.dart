@@ -21,8 +21,9 @@ abstract interface class PairingSessions {
   Future<({String id, String token})> create({required String deviceType, required String deviceOS});
   Future<void> delete(String id);
 
-  /// Every session of the account: id, and when it was last used
-  Future<List<({String id, DateTime? updatedAt})>> list();
+  /// Every session of the account: id, when it was made, and when it was last used (on Immich v2.2.0 or later also
+  /// at its first use from a new app version: settings by light tell first use from these two)
+  Future<List<({String id, DateTime? createdAt, DateTime? updatedAt})>> list();
 }
 
 enum PairingSessionsFailure {

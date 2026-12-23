@@ -16,6 +16,7 @@ import 'package:immich_mobile/domain/models/settings_key.dart';
 import 'package:immich_mobile/domain/models/store.model.dart';
 import 'package:immich_mobile/domain/services/local_album.service.dart';
 import 'package:immich_mobile/domain/services/settings_file/settings_file_crypto.dart';
+import 'package:immich_mobile/domain/services/settings_file/settings_light.dart';
 import 'package:immich_mobile/domain/services/store.service.dart';
 import 'package:immich_mobile/infrastructure/repositories/network.repository.dart';
 import 'package:immich_mobile/infrastructure/repositories/settings.repository.dart';
@@ -403,6 +404,53 @@ class SettingsFileService {
     }
     final file = await sealSettingsFile(content: content, passphrase: passphrase, origin: origin, createdAt: createdAt);
     return file.encode();
+  }
+
+  /// The file Send by light shows (lot VQ6-SETTINGS-LIGHT), built in memory and never written to disk: always sealed
+  /// with [code], the code the receiving device shows, at both levels. At the accounts level the Immich sign in is
+  /// [childToken], a new session made for the other device, and [signedInBy] names this device there as the one that
+  /// signed it in (the line of the app bar, and its check that the session still lives); with [ownSignIn] it is this
+  /// install's own session (the user's answer when the server could not make one); else no sign in travels.
+  Future<String> buildLightFile({
+    required SettingsFileLevel level,
+    required SettingsFileOrigin origin,
+    required String code,
+    String? childToken,
+    String? signedInBy,
+    bool ownSignIn = false,
+    DateTime? now,
+  }) async {
+    final collected = await collect();
+    final server = collected.server;
+    final signedInByKey = StoreKey.pairingSignedInBy.name;
+    final content = level == SettingsFileLevel.settings
+        ? collected
+        : SettingsFileContent(
+            server: server == null
+                ? null
+                : SettingsFileServer(
+                    url: server.url,
+                    endpoint: server.endpoint,
+                    accessToken: childToken ?? (ownSignIn ? server.accessToken : null),
+                  ),
+            settings: collected.settings,
+            store: collected.store,
+            sources: collected.sources,
+            sourceSecrets: collected.sourceSecrets,
+            backupAlbums: collected.backupAlbums,
+            pairing: {
+              for (final entry in collected.pairing.entries)
+                if (entry.key != signedInByKey) entry.key: entry.value,
+              if (childToken != null && signedInBy != null) signedInByKey: signedInBy,
+            },
+          );
+    return sealSettingsForLight(
+      content: content,
+      level: level,
+      code: code,
+      origin: origin,
+      createdAt: (now ?? DateTime.now()).toUtc(),
+    );
   }
 
   /// Writes [content] into this install. Merge adds the file's sources and settings and keeps this install's;
