@@ -1,6 +1,8 @@
 // Settings, Settings file, Export the settings (issue 16): the level of the file, the passphrase of an accounts level
 // file, then Share, Save to a file, or Save on a network share set up in the app (the way of a TV without a save
-// dialog). Nothing leaves the device until the user shares or saves it.
+// dialog). Nothing leaves the device until the user shares or saves it. Where Send by light is offered, a fourth
+// button sends the file by light to another Immuch360 device, sealed with the code that device shows instead of a
+// passphrase (lot VQ6-SETTINGS-LIGHT, settings_light_send.dart).
 
 import 'dart:async';
 import 'dart:io';
@@ -15,6 +17,8 @@ import 'package:immich_mobile/domain/services/settings_file/settings_file_crypto
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/presentation/pages/settings_file/settings_file_share.page.dart';
+import 'package:immich_mobile/presentation/widgets/settings_file/settings_light_send.dart';
+import 'package:immich_mobile/providers/light_send/light_send.provider.dart';
 import 'package:immich_mobile/providers/settings_file/settings_file.provider.dart';
 import 'package:immich_mobile/providers/settings_file/settings_file_io.dart';
 import 'package:immich_mobile/providers/settings_file/settings_file_share_io.dart';
@@ -48,6 +52,8 @@ class SettingsFileExportPage extends HookConsumerWidget {
     final hasShares = ref.watch(settingsFileSharesProvider).isNotEmpty;
     final systemPicker = ref.watch(settingsFileSystemPickerProvider);
     final sharesOnly = ref.watch(settingsFileSharesOnlyProvider);
+    // Send by light: the code of the other device takes the place of the passphrase
+    final byLight = ref.watch(lightSendOfferedProvider) && ref.watch(lightSendHostProvider) != null;
     final level = useState(SettingsFileLevel.settings);
     final passphrase = useTextEditingController();
     final confirm = useTextEditingController();
@@ -138,6 +144,19 @@ class SettingsFileExportPage extends HookConsumerWidget {
       } finally {
         if (context.mounted) {
           working.value = false;
+        }
+      }
+    }
+
+    // Its own dialogs, warning and sheet hold the page while it runs: no spinner of the page's own
+    Future<void> sendByLight() async {
+      error.value = null;
+      try {
+        await sendSettingsByLight(context, ref, level.value);
+      } catch (e) {
+        _log.warning('The settings could not be sent by light: $e');
+        if (context.mounted) {
+          error.value = context.t.scaffold_body_error_occurred;
         }
       }
     }
@@ -243,6 +262,13 @@ class SettingsFileExportPage extends HookConsumerWidget {
                 children: [
                   if (working.value)
                     const SizedBox.square(dimension: 36, child: Center(child: CircularProgressIndicator())),
+                  if (byLight)
+                    OutlinedButton.icon(
+                      key: const Key('settings_file_send_light'),
+                      icon: const Icon(Icons.flare_rounded),
+                      label: Text(context.t.light_send_title),
+                      onPressed: working.value ? null : () => unawaited(sendByLight()),
+                    ),
                   if (hasShares)
                     OutlinedButton.icon(
                       key: const Key('settings_file_save_share'),
