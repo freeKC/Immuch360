@@ -12,6 +12,8 @@ import threading
 import time
 import unittest
 
+# No __pycache__ next to watch.py (see check.py)
+sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import watch  # noqa: E402
@@ -31,6 +33,11 @@ APP = ('import sys, time\n'
        'for i in range(int(sys.argv[2])):\n'
        '    out.write("HARNESS t=%d tick\\n" % i); out.flush(); time.sleep(float(sys.argv[3]))\n'
        'time.sleep(float(sys.argv[4]))\n')
+
+
+def read(path):
+    with open(path) as source:
+        return source.read()
 
 
 class SilenceTest(unittest.TestCase):
@@ -139,7 +146,7 @@ class WatchTest(unittest.TestCase):
         self.assertEqual([os.path.basename(path) for path in report.samples], ['case-sample1.txt', 'case-sample2.txt'])
         times = []
         for path in report.samples:
-            text = open(path).read()
+            text = read(path)
             self.assertIn(f'fake sample of {app.pid}', text)
             times.append(float(text.rsplit(' ', 1)[1]))
         # The second sample starts the gap after the first one ended
@@ -157,7 +164,7 @@ class WatchTest(unittest.TestCase):
         app = self.app(lines=3, every=0.05, then=30)
         report = self.run_watch(app.pid, stop_after=4.0, samplers=(FAILING_SAMPLER, FAKE_SAMPLER))
         self.assertEqual(len(report.samples), 2)
-        text = open(report.path).read()
+        text = read(report.path)
         self.assertIn('sample 1 refused', text)
 
     def test_an_app_that_dies_is_gone_and_not_sampled(self):

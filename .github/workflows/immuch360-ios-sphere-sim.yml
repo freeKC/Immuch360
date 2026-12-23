@@ -13,6 +13,10 @@ name: Immuch360 iOS 360° player in the simulator
 # run fails and says so. Runs on a push that changes the player or this test, and by hand. It builds code that may come
 # from branches, so it reads the repository only, keeps no token in the checkout and uses no secret, under the rules of
 # .github/desktop/check_workflow.py (check_workflow.py --workflow .github/workflows/immuch360-ios-sphere-sim.yml).
+# Every case is watched by watch.py (tested first by test_watch.py): an app that stops writing for 5 s is sampled twice,
+# 2 s apart, before it is terminated, one that dies leaves its crash report; two self-test cases prove both on the
+# runner. By hand, one case can run many rounds (inputs case and rounds) on the runtimes asked, until a round where the
+# app went silent or died: the artifact then keeps no screenshot, to stay small.
 
 on:
   push:
@@ -29,12 +33,26 @@ on:
       - '.github/ios-sphere-sim/**'
       - '.github/workflows/immuch360-ios-sphere-sim.yml'
   workflow_dispatch:
+    inputs:
+      case:
+        description: 'One case of run.sh to run in rounds (empty: every case of the list, once)'
+        type: string
+        default: ''
+      rounds:
+        description: 'Rounds of that case, stopped at the first one where the app went silent or died'
+        type: number
+        default: 20
+      runtimes:
+        description: 'The iOS runtimes, a JSON list'
+        type: string
+        default: '["26.2", "18.6"]'
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # A run of rounds by hand does not cancel the run of a push, nor one of other rounds
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.case }}-${{ inputs.runtimes }}
   cancel-in-progress: true
 
 jobs:
@@ -46,7 +64,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runtime: ['26.2', '18.6']
+        runtime: ${{ fromJSON(inputs.runtimes || '["26.2", "18.6"]') }}
     timeout-minutes: 90
     env:
       XCODE_VERSION: '26.3'
@@ -56,6 +74,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Tests of the catcher (watch.py)
+        run: python3 .github/ios-sphere-sim/test_watch.py
 
       - name: Xcode
         run: |
@@ -85,24 +106,64 @@ jobs:
 
       - name: Cases in the simulator
         env:
-          CASES: >-
+          ALL_CASES: >-
             z-warm b-vc-x5small-http d2-vc-x5small-file c-vc-equirect-http r-vc-equirect-fallback a-vc-x5-http
             s-vc-sbs-switch h-vc-x5small-stall w-vc-x5small-late-media n0-vc-two640-fast n1-vc-two640-half
-            n2-vc-two640-quarter n3-vc-two3840-fast n4-vc-two640-dead
+            n2-vc-two640-quarter n3-vc-two3840-fast n4-vc-two640-dead x-vc-hang-selftest y-vc-crash-selftest
+          ROUND_CASE: ${{ inputs.case }}
+          ROUND_COUNT: ${{ inputs.rounds }}
           RUNTIME: ${{ matrix.runtime }}
-        run: bash .github/ios-sphere-sim/run.sh "$RUNNER_TEMP/build/I28Harness.app" "$RUNNER_TEMP/media" "$RUNNER_TEMP/out"
+        run: |
+          if [ -n "$ROUND_CASE" ]; then
+            export CASES="$ROUND_CASE" ROUNDS="$ROUND_COUNT"
+          else
+            export CASES="$ALL_CASES" ROUNDS=1
+          fi
+          bash .github/ios-sphere-sim/run.sh "$RUNNER_TEMP/build/I28Harness.app" "$RUNNER_TEMP/media" "$RUNNER_TEMP/out"
 
       - name: Checks
         env:
           RUNTIME: ${{ matrix.runtime }}
+          ROUND_CASE: ${{ inputs.case }}
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --quiet pillow
-          "$RUNNER_TEMP/venv/bin/python" .github/ios-sphere-sim/check.py "$RUNNER_TEMP/out"
+          check="$RUNNER_TEMP/venv/bin/python .github/ios-sphere-sim/check.py"
+          if [ -z "$ROUND_CASE" ]; then
+            $check "$RUNNER_TEMP/out"
+            exit $?
+          fi
+          # Rounds: the hang self-test of this runner, then each round on its own
+          failed=0
+          $check "$RUNNER_TEMP/out/selftest" > "$RUNNER_TEMP/out/selftest/check.log" || failed=$((failed + 1))
+          tail -4 "$RUNNER_TEMP/out/selftest/check.log"
+          rounds=0
+          for dir in "$RUNNER_TEMP"/out/round-*; do
+            rounds=$((rounds + 1))
+            if $check "$dir" > "$dir/check.log"; then
+              echo "$(basename "$dir"): pass"
+            else
+              failed=$((failed + 1))
+              echo "::error::$(basename "$dir") of $ROUND_CASE failed"
+              grep FAIL "$dir/check.log"
+            fi
+          done
+          echo "$ROUND_CASE: $rounds rounds run, $failed folder(s) with a failed check"
+          [ "$failed" -eq 0 ]
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:
-          name: ios-sphere-sim-${{ matrix.runtime }}
-          path: ${{ runner.temp }}/out
+          name: ios-sphere-sim-${{ matrix.runtime }}${{ inputs.case && '-rounds' || '' }}
+          # The text apart (outputs, logs, watch reports, samples, crash reports): small enough to read
+          path: |
+            ${{ runner.temp }}/out
+            !${{ runner.temp }}/out/**/*.png
+          retention-days: 7
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always() && !inputs.case
+        with:
+          name: ios-sphere-sim-${{ matrix.runtime }}-screenshots
+          path: ${{ runner.temp }}/out/**/*.png
           retention-days: 7

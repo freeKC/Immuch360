@@ -542,4 +542,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
   }
 }
 
+// Every line reaches NAME.out as it is written: the lines of the player (print, Stubs.swift) waited in the buffer for
+// the next line of the harness, and were lost when the app ended (case s on iOS 26.2 at e8a6a0366e)
+setvbuf(stdout, nil, _IONBF, 0)
 UIApplicationMain(CommandLine.argc, CommandLine.unsafeArgv, nil, NSStringFromClass(AppDelegate.self))
