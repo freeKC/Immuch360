@@ -83,6 +83,23 @@ internal object RemoteLookMath {
       keyCode == KeyEvent.KEYCODE_BUTTON_A
 }
 
+/** What the arrows of a remote, a keyboard or a game pad drive in the 360° video player (see [SphereControl]) */
+internal interface ArrowLook {
+  fun isHeld(direction: LookDirection): Boolean
+
+  /** [direction] went down: the view starts turning that way, together with the arrows already held */
+  fun start(direction: LookDirection)
+
+  /** [direction] went up: the view stops turning that way */
+  fun stop(direction: LookDirection)
+
+  /**
+   * Ends the turn at once, without waiting for the keys: the activity stops, the window loses the focus (the key
+   * releases go elsewhere then), a real finger touches the screen, or the controls show.
+   */
+  fun cancel()
+}
+
 /**
  * Turns the spherical view of Media3 with the arrows of a remote control. The view has no API to turn it, so this
  * drags a synthetic finger across it, through public API only: the finger goes down at the centre and at once moves
@@ -90,7 +107,7 @@ internal object RemoteLookMath {
  * the longer it is held, and goes up when the last arrow is released. Two arrows held at once turn the view
  * diagonally. The events go to the spherical view alone: PlayerView would show or hide the controls for a touch.
  */
-internal class RemoteLook(private val view: View) : Choreographer.FrameCallback {
+internal class RemoteLook(private val view: View) : Choreographer.FrameCallback, ArrowLook {
   /** The arrows held, with when each went down (System.nanoTime, the clock of the frames) */
   private val held = LinkedHashMap<LookDirection, Long>()
   private var dragging = false
@@ -99,26 +116,22 @@ internal class RemoteLook(private val view: View) : Choreographer.FrameCallback 
   private var y = 0f
   private var lastFrameNanos = 0L
 
-  fun isHeld(direction: LookDirection): Boolean = direction in held
+  override fun isHeld(direction: LookDirection): Boolean = direction in held
 
   /** [direction] went down: the view starts turning that way, together with the arrows already held */
-  fun start(direction: LookDirection) {
+  override fun start(direction: LookDirection) {
     if (direction in held) return
     held[direction] = System.nanoTime()
     if (!dragging) beginDrag(direction)
   }
 
   /** [direction] went up: the view stops turning that way, and the finger lifts once no arrow is held */
-  fun stop(direction: LookDirection) {
+  override fun stop(direction: LookDirection) {
     if (held.remove(direction) == null) return
     if (held.isEmpty()) endDrag(MotionEvent.ACTION_UP)
   }
 
-  /**
-   * Ends the turn at once, without waiting for the keys: the activity stops, the window loses the focus (the key
-   * releases go elsewhere then), a real finger touches the screen, or the controls show.
-   */
-  fun cancel() {
+  override fun cancel() {
     held.clear()
     endDrag(MotionEvent.ACTION_CANCEL)
   }
