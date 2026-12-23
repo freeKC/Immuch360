@@ -57,6 +57,29 @@ class _PictureEngine extends FakePlaybackEngine implements PictureEngine {
   }
 }
 
+/// The registry of the owner's laptop (lots/DESK-VSR-READ, try of 23 December 2026): the Intel chip, a virtual monitor
+/// and the NVIDIA card, whose two values of Super Resolution are [xen] and [val]
+class _LaptopRegistry implements AdapterRegistry {
+  String xen = '0x80000001';
+  String val = '0x4';
+
+  @override
+  Future<List<String>> subkeys() async => ['0000', '0001', '0002', 'Configuration', 'Properties'];
+
+  @override
+  Future<String?> value(String subkey, String name) async => switch ((subkey, name)) {
+    ('0000', matchingDeviceIdValue) => r'pci\ven_8086&dev_a7a8',
+    ('0001', matchingDeviceIdValue) => r'root\metavirtualmonitor',
+    ('0002', matchingDeviceIdValue) => r'pci\ven_10de&dev_28a0&subsys_299d1043',
+    ('0002', superResolutionValue) => xen,
+    ('0002', superResolutionLevelValue) => val,
+    _ => null,
+  };
+}
+
+/// The key the driver's answer is kept with on the owner's laptop (desktop_video_picture.json of the try)
+const _laptopKey = '10de:28a0:32.0.16.1656:NVIDIA GeForce RTX 4060 Laptop GPU';
+
 Future<String> _asIs(VideoSource source) async => source.path;
 
 /// The media bridge's address of a video (VideoSource.init of a file reads the disk, which fake time never sees end)
@@ -591,6 +614,49 @@ void main() {
         expect(video.picture.value?.plan.driverOff, DriverOff.vendorApp);
         unawaited(subscription.cancel());
         Logger.root.level = level;
+        video.dispose();
+        async.flushMicrotasks();
+      });
+      DriverUpscalingProbe.cardKey = () async => 'card';
+    });
+
+    // The owner's try of 23 December 2026, part 2 (lots/DESK-VSR-READ/try-part2.md): a profile that kept the driver's
+    // answer of an earlier video (desktop_video_picture.json: upscaler nvidia), Super Resolution switched off in the
+    // NVIDIA app (XEN 0x80000001 unchanged, VAL 0x0), the app started again: the plan still asked the NVIDIA scaling
+    // of d3d11vpp and Enhance said "On, accepted by the graphics driver"
+    test("a profile that kept the driver's answer, the NVIDIA app's setting read off at the next start: no NVIDIA "
+        'scaling asked, "Not now"', () {
+      fakeAsync((async) {
+        final registry = _LaptopRegistry()..val = '0x0';
+        NvidiaAppSetting.reader = (device) => NvidiaAppSetting.readFrom(registry, device);
+        DriverUpscalingProbe.cardKey = () async => _laptopKey;
+        var probes = 0;
+        DriverUpscalingProbe.runner = (key) async {
+          probes++;
+          return DriverProbeResult(key: key, upscaler: DriverUpscaler.nvidia);
+        };
+        VideoPictureStore.probe.value = const DriverProbeResult(key: _laptopKey, upscaler: DriverUpscaler.nvidia);
+        final video = controller();
+        video.setPictureView((width: 1920, height: 1080));
+        load(async, video, '$_bridge/small.mp4');
+        final engine = made.single..hwdec.value = 'd3d11va';
+        unawaited(video.play());
+        async.elapse(MediaKitVideoPlayerController.pictureDelay * 4);
+        async.flushMicrotasks();
+        expect(engine.applied, isNotEmpty);
+        expect(
+          [for (final (plan, _) in engine.applied) ?plan.filter],
+          isEmpty,
+          reason: 'no plan asks the NVIDIA scaling of d3d11vpp',
+        );
+        expect(engine.appliedPicture.sharper, isTrue, reason: 'the sharper picture stays');
+        expect(video.picture.value?.plan.upscaler, isNull);
+        expect(
+          video.picture.value?.plan.driverOff,
+          DriverOff.vendorApp,
+          reason: 'Enhance: "Not now: it needs RTX Video Super Resolution turned on in the NVIDIA app"',
+        );
+        expect(probes, 0, reason: 'the kept answer is not asked again');
         video.dispose();
         async.flushMicrotasks();
       });
