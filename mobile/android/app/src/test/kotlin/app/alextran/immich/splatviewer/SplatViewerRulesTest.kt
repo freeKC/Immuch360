@@ -52,4 +52,28 @@ class SplatViewerRulesTest {
     assertEquals(null, SplatViewerRules.chooserRefusedScript(""))
     assertEquals(null, SplatViewerRules.chooserRefusedScript("splat"))
   }
+
+  @Test
+  fun `a TV's display, for the log of a sending by light, the mode it runs, then the modes it offers by size`() {
+    val modes =
+      listOf(
+        SplatViewerRules.DisplayModeFacts(1, 1920, 1080, 60f),
+        SplatViewerRules.DisplayModeFacts(2, 3840, 2160, 50f),
+        SplatViewerRules.DisplayModeFacts(3, 3840, 2160, 60f),
+        SplatViewerRules.DisplayModeFacts(4, 1920, 1080, 50f),
+        SplatViewerRules.DisplayModeFacts(5, 3840, 2160, 23.976f),
+      )
+    assertEquals(
+      "mode 3840x2160 at 50.0 Hz (id 2); offers 3840x2160 at 60.0, 50.0, 24.0 Hz, 1920x1080 at 60.0, 50.0 Hz",
+      SplatViewerRules.describeModes(modes[1], modes),
+    )
+    assertEquals("mode unknown; offers nothing", SplatViewerRules.describeModes(null, emptyList()))
+    assertEquals(
+      "mode 1920x1080 at 59.9 Hz (id 7); offers 1920x1080 at 59.9 Hz",
+      SplatViewerRules.describeModes(
+        SplatViewerRules.DisplayModeFacts(7, 1920, 1080, 59.94f),
+        listOf(SplatViewerRules.DisplayModeFacts(7, 1920, 1080, 59.94f)),
+      ),
+    )
+  }
 }

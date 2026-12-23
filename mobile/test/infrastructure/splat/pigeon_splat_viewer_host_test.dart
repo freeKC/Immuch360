@@ -1,5 +1,6 @@
 // The splat viewer of the Android phones and tablets (lot SV6): SplatViewerActivity opened and closed through pigeon,
-// how it closed told back; the same activity with its light purpose for the page of a sending by light (lot VQ1).
+// how it closed told back; the same activity with its light purpose for the page of a sending by light (lot VQ1), and
+// what the display of a TV says for the log of a sending (lot VQ-TV-SEND).
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -39,6 +40,10 @@ class _Api extends SplatViewerApi {
 
   @override
   Future<int> webViewMajorVersion() async => fails ? throw Exception('no WebView') : major;
+
+  @override
+  Future<String> displayModes() async =>
+      fails ? throw Exception('no display') : 'mode 3840x2160 at 60.0 Hz (id 1); offers 3840x2160 at 60.0 Hz';
 }
 
 /// What the rating invitation is told of the viewings
@@ -74,6 +79,14 @@ void main() {
       host.onActivityClosed('noWebView', 2);
       expect(await ended, SplatHostClosed.noWebView, reason: 'a WebView older than 97');
       expect(api.light.last.$4, isTrue);
+    });
+
+    test("what the TV's display says, for the log; nothing when it cannot be asked", () async {
+      expect(
+        await PigeonSplatViewerHost(api: _Api(), listen: false).displayModes(),
+        'mode 3840x2160 at 60.0 Hz (id 1); offers 3840x2160 at 60.0 Hz',
+      );
+      expect(await PigeonSplatViewerHost(api: _Api(fails: true), listen: false).displayModes(), isNull);
     });
 
     test('a page of light is no splat viewing for the rating invitation', () async {

@@ -1,7 +1,8 @@
 // Where Send by light is offered (lot VQ1): only in a build that carries the light transfer, on the computers, on
 // Android phones and tablets and on iPhone and iPad (lot VQ5-IOS-SEND, without a device class of the splat viewer,
-// which iOS still has not); never on a TV, nor on the Quest, nor where the device is not known yet; and its host is
-// the web view the splat viewer already has, or the light page of the iPhone.
+// which iOS still has not), and on Android TV and Google TV (lot VQ-TV-SEND, without a device class of the splat
+// viewer either: a TV has none); never on the Quest, nor where the device is not known yet; and its host is the web
+// view the splat viewer already has, or the light page of the iPhone.
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +12,9 @@ import 'package:immich_mobile/domain/services/light_send/light_send_service.dart
 import 'package:immich_mobile/domain/services/splat_viewer_host.dart';
 import 'package:immich_mobile/infrastructure/light_send/pigeon_light_page_host.dart';
 import 'package:immich_mobile/infrastructure/splat/pigeon_splat_viewer_host.dart';
+import 'package:immich_mobile/platform/tv_api.g.dart';
+import 'package:immich_mobile/providers/infrastructure/immersive.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/tv.provider.dart';
 import 'package:immich_mobile/providers/light_send/light_send.provider.dart';
 import 'package:immich_mobile/providers/splat/splat_viewer.provider.dart';
 import 'package:immuch_vorqalux/immuch_vorqalux.dart' show lightLinkBuilt;
@@ -24,12 +28,13 @@ class _SplatOnly implements SplatViewerHost {
 }
 
 void main() {
-  bool offered({required bool built, SplatDeviceClass? device, bool ios = false}) {
+  bool offered({required bool built, SplatDeviceClass? device, bool ios = false, bool tv = false}) {
     final container = ProviderContainer(
       overrides: [
         lightSendBuiltProvider.overrideWithValue(built),
         splatDeviceClassProvider.overrideWithValue(device),
         lightSendIosProvider.overrideWithValue(ios),
+        lightSendTvProvider.overrideWithValue(tv),
       ],
     );
     addTearDown(container.dispose);
@@ -40,13 +45,47 @@ void main() {
     for (final device in [...SplatDeviceClass.values, null]) {
       expect(offered(built: false, device: device), isFalse, reason: '$device');
     }
+    expect(offered(built: false, tv: true), isFalse, reason: 'a TV');
+    expect(offered(built: false, ios: true), isFalse, reason: 'an iPhone');
   });
 
-  test('a GitHub build: the computers, phones and tablets; never a TV, the Quest, or a device not known yet', () {
+  test('a GitHub build: the computers, phones and tablets; never the Quest, or a device not known yet', () {
     expect(offered(built: true, device: SplatDeviceClass.computer), isTrue);
     expect(offered(built: true, device: SplatDeviceClass.phone), isTrue);
     expect(offered(built: true, device: SplatDeviceClass.quest), isFalse);
-    expect(offered(built: true, device: null), isFalse, reason: 'a TV, or Android before it said what it is');
+    expect(offered(built: true, device: null), isFalse, reason: 'Android before it said what it is');
+  });
+
+  test('Android TV and Google TV: offered when built, the screen that sends (lot VQ-TV-SEND)', () {
+    expect(offered(built: true, tv: true), isTrue);
+    expect(offered(built: false, tv: true), isFalse);
+    // A TV has no splat viewer: its device class stays null, and the TV class alone offers it
+    expect(offered(built: true, device: null, tv: true), isTrue);
+  });
+
+  test('a TV is told by the platform before the first frame: an Android TV, never the Quest, never iOS', () async {
+    for (final (platform, television, horizon, tv) in [
+      (TargetPlatform.android, true, false, true),
+      (TargetPlatform.android, false, false, false),
+      (TargetPlatform.android, true, true, false),
+      (TargetPlatform.iOS, true, false, false),
+      (TargetPlatform.linux, true, false, false),
+    ]) {
+      debugDefaultTargetPlatformOverride = platform;
+      final container = ProviderContainer(
+        overrides: [
+          tvDeviceProvider.overrideWithValue(TvDeviceInfo(isTelevision: television, isLowRamDevice: false)),
+          isHorizonOsProvider.overrideWith((ref) => horizon),
+        ],
+      );
+      try {
+        await container.read(isHorizonOsProvider.future);
+        expect(container.read(lightSendTvProvider), tv, reason: '$platform $television $horizon');
+      } finally {
+        container.dispose();
+        debugDefaultTargetPlatformOverride = null;
+      }
+    }
   });
 
   test('iPhone and iPad: offered when built, never in a build without the light transfer', () {

@@ -2,7 +2,10 @@
 // its three elements (the bar's status and keep button, VORQALUX's element), the app's answers (light.json, control,
 // file, events), the resize observers and the clock. The page's script is evaluated as the web view evaluates it (a
 // strict script with nothing imported), with these fakes as its globals. VORQALUX's element is a fake too: it records
-// the file it is given and the attributes set on it, and the test plays its events (state, plan, ready).
+// the file it is given and the attributes set on it, and the test plays its events (state, plan, ready). For a TV
+// (lot VQ-TV-SEND) the element has a shadow root of fake controls (its buttons and speed choices) that the test shows,
+// hides, enables and disables as the element would, the document tracks the focus, and the test presses the keys of a
+// remote on the window.
 import { readFileSync } from 'node:fs';
 
 const source = readFileSync(new URL('../../assets/light_page/light.js', import.meta.url), 'utf8');
@@ -28,6 +31,9 @@ class Target {
   }
 }
 
+/** The document's focus, shared by the page's elements and the element's shadow root */
+const focus = { document: null, active: null };
+
 class Element extends Target {
   constructor() {
     super();
@@ -35,6 +41,25 @@ class Element extends Target {
     this.hidden = false;
     this.attributes = {};
     this.box = [0, 0];
+    this.tagName = 'DIV';
+    this.disabled = false;
+    // Laid out: a control in a hidden panel has no client rects
+    this.rendered = true;
+    this.clicks = 0;
+  }
+
+  getClientRects() {
+    return this.rendered && !this.hidden ? [{ width: 1, height: 1 }] : [];
+  }
+
+  focus() {
+    focus.active = this;
+  }
+
+  click() {
+    this.clicks += 1;
+    if (this.type === 'radio') this.checked = true;
+    this.fire('click');
   }
 
   setAttribute(name, value) {
@@ -50,12 +75,56 @@ class Element extends Target {
   }
 }
 
+/** A control of the element's shadow root: a button (its Stop, Start, Start again...) or a speed choice */
+export class Control extends Element {
+  constructor({ tag = 'BUTTON', type = 'button', act = null, className = '', hidden = false, disabled = false } = {}) {
+    super();
+    this.tagName = tag;
+    this.type = type;
+    this.dataset = act ? { act } : {};
+    this.className = className;
+    this.classList = { contains: (name) => this.className.split(' ').includes(name) };
+    this.hidden = hidden;
+    this.disabled = disabled;
+    this.checked = false;
+  }
+}
+
+/** The element's shadow root: its controls in their order, the focus inside it, its adopted style sheets */
+class ShadowRoot {
+  constructor(host) {
+    this.host = host;
+    this.controls = [];
+    this.adoptedStyleSheets = [{ element: true }];
+  }
+
+  querySelectorAll(selector) {
+    if (selector !== 'button, input') throw new Error(`the fake shadow root knows no selector ${selector}`);
+    return this.controls.filter((control) => control.tagName === 'BUTTON' || control.tagName === 'INPUT');
+  }
+
+  get activeElement() {
+    return this.controls.includes(focus.active) ? focus.active : null;
+  }
+
+  contains(node) {
+    return this.controls.includes(node);
+  }
+}
+
 /** VORQALUX's element as the page sees it: prepare, stop, its events and its attributes */
 class Sender extends Element {
   constructor() {
     super();
     this.given = [];
     this.stops = 0;
+    this.shadowRoot = new ShadowRoot(this);
+  }
+
+  /** The controls of the element's shadow root, by a short name, as the element shows them */
+  show(controls) {
+    this.shadowRoot.controls = controls;
+    if (focus.active && !controls.includes(focus.active) && focus.active !== focus.document?.keep) focus.active = null;
   }
 
   async prepare(file, name) {
@@ -108,22 +177,42 @@ class Clock {
  * Loads the page in a fake web view whose app serves light.json (with [texts]) and a file of [fileBytes] bytes.
  * Returns its elements, what it posted, and helpers to play the web view (a rendering update) and the clock.
  */
-export async function loadPage({ texts = {}, fileBytes = 20480 } = {}) {
+export async function loadPage({ texts = {}, fileBytes = 20480, screen = { width: 960, height: 540, dpr: 2 } } = {}) {
+  focus.active = null;
   const sender = new Sender();
   const status = new Element();
   const keep = new Element();
+  keep.tagName = 'BUTTON';
+  keep.type = 'button';
   const byId = { sender, status, keep };
   const events = [];
   const clock = new Clock();
   const control = { stop: 0, remaining: null, keep: false };
   const window = new Target();
+  Object.assign(window, { innerWidth: screen.width, innerHeight: screen.height, devicePixelRatio: screen.dpr });
   const document = new Target();
+  const documentElement = new Element();
+  documentElement.lang = 'en';
   Object.assign(document, {
     getElementById: (id) => byId[id] || null,
-    documentElement: { lang: 'en' },
+    documentElement,
     title: '',
     visibilityState: 'visible',
+    keep,
   });
+  // Laid out, never disabled nor hidden: the focus rests on it when no control has it, as in a web view
+  const body = new Element();
+  body.tagName = 'BODY';
+  document.body = body;
+  Object.defineProperty(document, 'activeElement', {
+    get: () => (focus.active && sender.shadowRoot.controls.includes(focus.active) ? sender : focus.active || body),
+  });
+  focus.document = document;
+  class CSSStyleSheet {
+    replaceSync(text) {
+      this.text = text;
+    }
+  }
   const observers = new Set();
   class ResizeObserver {
     constructor(callback) {
@@ -177,6 +266,7 @@ export async function loadPage({ texts = {}, fileBytes = 20480 } = {}) {
     fetch,
     customElements,
     ResizeObserver,
+    CSSStyleSheet,
     setTimeout: (callback, ms) => clock.setTimeout(callback, ms),
     clearTimeout: (id) => clock.clearTimeout(id),
   };
@@ -218,6 +308,24 @@ export async function loadPage({ texts = {}, fileBytes = 20480 } = {}) {
     /** What the page posted to the app, of one type */
     posted(type) {
       return events.filter((event) => event.type === type);
+    },
+    document,
+    /** The control that has the focus: the bar's button, a control of the element, or nothing */
+    get focused() {
+      return focus.active;
+    },
+    /**
+     * A key of the remote pressed on the window (the web view turns the arrows and OK of a remote into ArrowUp... and
+     * Enter); whether the page took it from the web view. OK on a focused button is the web view's own activation: a
+     * click of the button, as the test plays it.
+     */
+    press(key) {
+      let prevented = false;
+      window.fire('keydown', { key, preventDefault: () => { prevented = true; } });
+      if (key === 'Enter' && !prevented && focus.active && focus.active.tagName === 'BUTTON' && !focus.active.disabled) {
+        focus.active.click();
+      }
+      return prevented;
     },
   };
   await page.settle();

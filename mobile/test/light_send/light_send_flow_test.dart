@@ -4,7 +4,10 @@
 // the display scale hint and "Send anyway", the brightness, the 32 MB gate and the smaller copy of a photo), then the
 // page with the file and the bar's texts, the files let go, and what is said at the end. On iPhone and iPad (lot
 // VQ5-IOS-SEND): the oldest iOS that shows the page, Display Zoom's hint with "Send anyway", the brightness switch and
-// the bar's texts of the iPhone, and no way to the page but through the sheet (M12).
+// the bar's texts of the iPhone, and no way to the page but through the sheet (M12). On Android TV and Google TV (lot
+// VQ-TV-SEND): the web view of the TV read before anything is fetched, and what to do when it is too old; the warnings
+// of a screen seen from the whole room; no link to open on the TV; Cancel focused first for the remote; the page told
+// it is a TV, with what the display says for the log.
 
 import 'dart:async';
 import 'dart:io';
@@ -88,6 +91,19 @@ class _OldWebView extends PigeonSplatViewerHost {
   Future<int> webViewMajorVersion() async => 96;
 }
 
+/// The WebView of a TV: its version, and what its display says, given by the test
+class _TvWebView extends PigeonSplatViewerHost {
+  _TvWebView({this.major = 131}) : super(listen: false);
+
+  final int major;
+
+  @override
+  Future<int> webViewMajorVersion() async => major;
+
+  @override
+  Future<String?> displayModes() async => 'mode 3840x2160 at 60.0 Hz (id 1); offers 3840x2160 at 60.0, 50.0 Hz';
+}
+
 /// The light page of an iPhone, the version of iOS and the screen given by the test
 class _IosPage extends PigeonLightPageHost {
   _IosPage({this.shows = true, this.reading = const {'system': 'ios', 'scale': 3.0, 'nativeScale': 3.0}})
@@ -108,7 +124,19 @@ class _Service extends LightSendService {
   _Service(LightSendHost host) : super(bridge: LocalMediaBridge(), host: host, loadPage: () async => {});
 
   final sent =
-      <({File source, String name, int bytes, String lang, Map<String, String> texts, bool bright, bool existed})>[];
+      <
+        ({
+          File source,
+          String name,
+          int bytes,
+          String lang,
+          Map<String, String> texts,
+          bool bright,
+          bool existed,
+          bool tv,
+          String? display,
+        })
+      >[];
   LightSendOutcome outcome = const LightSendOutcome(LightSendEnd.closed, sent: Duration(seconds: 130));
 
   @override
@@ -120,6 +148,8 @@ class _Service extends LightSendService {
     required Map<String, String> texts,
     required String title,
     bool raiseBrightness = true,
+    bool tv = false,
+    String? display,
     void Function(LightSendEvent event)? onEvent,
   }) async {
     // The file is let go only after the page closed
@@ -132,6 +162,8 @@ class _Service extends LightSendService {
       texts: texts,
       bright: raiseBrightness,
       existed: existed,
+      tv: tv,
+      display: display,
     ));
     return outcome;
   }
@@ -161,8 +193,8 @@ void main() {
     }
   });
 
-  LightSendFlow flow({bool computer = true, LightSendHost? withHost}) =>
-      LightSendFlow(media: media, service: service, host: withHost ?? host, store: store, computer: computer);
+  LightSendFlow flow({bool computer = true, bool tv = false, LightSendHost? withHost}) =>
+      LightSendFlow(media: media, service: service, host: withHost ?? host, store: store, computer: computer, tv: tv);
 
   Future<BuildContext> pumpPage(WidgetTester tester, {bool reducedMotion = false}) async {
     final router = RootStackRouter.build(
@@ -446,6 +478,93 @@ void main() {
     // English again for the tests after this one
     await page.setLocale(const Locale('en'));
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('Android TV: a web view older than 97, or none, says what to do, before anything is fetched', (
+    tester,
+  ) async {
+    final context = await pumpPage(tester);
+    for (final major in [96, 0]) {
+      unawaited(flow(computer: false, tv: true, withHost: _TvWebView(major: major)).send(context, photo));
+      await until(tester, () => find.text(t.light_send_no_webview_tv).evaluate().isNotEmpty);
+      expect(find.text(t.light_send_no_webview), findsNothing, reason: 'the line of a phone');
+      expect(media.fetched, isEmpty, reason: 'WebView $major');
+      expect(service.sent, isEmpty);
+      scaffoldMessengerKey.currentState?.clearSnackBars();
+      await tester.pumpAndSettle();
+    }
+    // 97 shows the page: the sheet follows
+    unawaited(flow(computer: false, tv: true, withHost: _TvWebView(major: 97)).send(context, photo));
+    await until(tester, () => key('light_send_long_warning').evaluate().isNotEmpty);
+    expect(media.fetched, [ShareAssetType.original]);
+  });
+
+  testWidgets('Android TV: the warnings of a screen seen from the whole room, Cancel focused first, no link', (
+    tester,
+  ) async {
+    final context = await pumpPage(tester);
+    unawaited(flow(computer: false, tv: true, withHost: _TvWebView()).send(context, photo));
+    await until(tester, () => key('light_send_long_warning').evaluate().isNotEmpty);
+    expect(find.text(t.light_send_warning_long_tv), findsOneWidget);
+    expect(find.text(t.light_send_warning_long), findsNothing);
+    // The remote starts on Cancel: "I understand" is one press away, never the first OK
+    expect(tester.widget<TextButton>(find.widgetWithText(TextButton, t.cancel)).autofocus, isTrue);
+    expect(tester.widget<FilledButton>(key('light_send_understand')).autofocus, isFalse);
+    await tester.tap(key('light_send_understand'));
+    await until(tester, () => key('light_send_sheet').evaluate().isNotEmpty);
+    expect(find.text(t.light_send_warning_tv), findsOneWidget);
+    expect(find.text(t.light_send_warning), findsNothing);
+    expect(find.text(t.light_send_receiver), findsOneWidget, reason: 'the app goes on the phone that films');
+    // The receiving app goes on the phone, and a TV has no browser for the site: nothing here opens a link on the TV
+    expect(key('light_send_play_link'), findsNothing);
+    expect(key('light_send_with_vorqalux'), findsOneWidget, reason: 'the credit stays, as text');
+    expect(find.ancestor(of: key('light_send_with_vorqalux'), matching: find.byType(InkWell)), findsNothing);
+    expect(tester.widget<TextButton>(key('light_send_cancel')).autofocus, isTrue);
+    expect(tester.widget<FilledButton>(key('light_send_continue')).autofocus, isFalse);
+    expect(key('light_send_brightness'), findsOneWidget);
+    await tester.tap(key('light_send_continue'));
+    await until(tester, () => service.sent.isNotEmpty);
+    final sent = service.sent.single;
+    expect(sent.tv, isTrue);
+    expect(sent.display, contains('WebView 131'));
+    expect(sent.display, contains('mode 3840x2160 at 60.0 Hz'));
+    // Back of the remote closes the page, as on a phone
+    expect(sent.texts['ready'], t.light_send_bar_ready_phone(name: '{name}'));
+  });
+
+  testWidgets('Android TV: a file over 32 MiB says what a TV can send instead', (tester) async {
+    await tester.runAsync(store.setWarningRead);
+    media.sizes[ShareAssetType.original] = 40 << 20;
+    final context = await pumpPage(tester);
+    unawaited(flow(computer: false, tv: true, withHost: _TvWebView()).send(context, video));
+    await until(tester, () => key('light_send_sheet').evaluate().isNotEmpty);
+    expect(find.text(t.light_send_too_large_tv(fileSize: '40.0 MiB')), findsOneWidget);
+    expect(find.text(t.light_send_too_large_phone(fileSize: '40.0 MiB')), findsNothing, reason: 'no Share on a TV');
+    expect(key('light_send_continue'), findsNothing);
+  });
+
+  testWidgets("Android TV: an element that cannot start in the TV's web view says what to do", (tester) async {
+    await tester.runAsync(store.setWarningRead);
+    service.outcome = const LightSendOutcome(LightSendEnd.noWebView);
+    final context = await pumpPage(tester);
+    unawaited(flow(computer: false, tv: true, withHost: _TvWebView()).send(context, photo));
+    await until(tester, () => key('light_send_continue').evaluate().isNotEmpty);
+    await tester.tap(key('light_send_continue'));
+    await until(tester, () => find.text(t.light_send_no_webview_tv).evaluate().isNotEmpty);
+  });
+
+  testWidgets('a phone and a computer: told nothing of a TV, their links and lines as before', (tester) async {
+    await tester.runAsync(store.setWarningRead);
+    final context = await pumpPage(tester);
+    unawaited(flow(computer: false, withHost: _TvWebView()).send(context, photo));
+    await until(tester, () => key('light_send_sheet').evaluate().isNotEmpty);
+    expect(key('light_send_play_link'), findsOneWidget);
+    expect(find.text(t.light_send_warning), findsOneWidget);
+    expect(tester.widget<TextButton>(key('light_send_cancel')).autofocus, isFalse);
+    await tester.tap(key('light_send_continue'));
+    await until(tester, () => service.sent.isNotEmpty);
+    expect(service.sent.single.tv, isFalse);
+    expect(service.sent.single.display, isNull, reason: 'the display is read for the log of a TV only');
   });
 
   test('the estimate in words', () {

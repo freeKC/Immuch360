@@ -81,6 +81,8 @@ import 'package:immich_mobile/providers/infrastructure/readonly_mode.provider.da
 import 'package:immich_mobile/providers/infrastructure/settings.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/storage.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/timeline.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/tv.provider.dart';
+import 'package:immich_mobile/providers/light_send/light_send.provider.dart';
 import 'package:immich_mobile/providers/raw/dual_fisheye.provider.dart';
 import 'package:immich_mobile/providers/raw/raw_video.provider.dart';
 import 'package:immich_mobile/providers/routes.provider.dart';
@@ -4654,6 +4656,48 @@ void main() {
         await pumpTopBar(tester, owned(width: 4000, height: 3000), readonly: true);
         expect(ownButton, findsNothing, reason: 'a photo');
       });
+    });
+  });
+
+  group('ViewerTopAppBar "Send by light" on a TV (lot VQ-TV-SEND)', () {
+    final lightButton = find.byKey(const Key('tv_send_by_light'));
+
+    Future<void> pumpTv(WidgetTester tester, BaseAsset asset, {required bool tv, required bool offered}) => pumpTopBar(
+      tester,
+      asset,
+      extraOverrides: [tvModeProvider.overrideWith((ref) => tv), lightSendOfferedProvider.overrideWithValue(offered)],
+    );
+
+    testWidgets('a photo and a video: the button with the others of the bar, where the remote goes up to', (
+      tester,
+    ) async {
+      for (final type in [AssetType.image, AssetType.video]) {
+        await pumpTv(tester, owned(type: type), tv: true, offered: true);
+        expect(lightButton, findsOneWidget, reason: '$type');
+        expect(find.byTooltip('Send by light'), findsOneWidget);
+        expect(find.descendant(of: lightButton, matching: find.byIcon(Icons.flare_rounded)), findsOneWidget);
+        expect(kebabMenu, findsNothing, reason: 'a TV has no menu in the viewer');
+      }
+    });
+
+    testWidgets('not where the build does not carry it, nor in the layout of a phone, which has it in its menu', (
+      tester,
+    ) async {
+      await pumpTv(tester, owned(), tv: true, offered: false);
+      expect(lightButton, findsNothing, reason: 'not offered');
+      await pumpTv(tester, owned(), tv: false, offered: true);
+      expect(lightButton, findsNothing, reason: 'the menu of a phone holds it');
+      expect(kebabMenu, findsOneWidget);
+    });
+
+    testWidgets('hidden with the other buttons while the details show', (tester) async {
+      await pumpTopBar(
+        tester,
+        owned(),
+        showingDetails: true,
+        extraOverrides: [tvModeProvider.overrideWith((ref) => true), lightSendOfferedProvider.overrideWithValue(true)],
+      );
+      expect(lightButton, findsNothing);
     });
   });
 }
