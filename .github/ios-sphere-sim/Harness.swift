@@ -292,6 +292,8 @@ private let stallLabels: [String: String] = [
   "rawSlowLink": "This video needs {need} and the connection delivers {got}.",
   "rawHintSlow": "Try again on a faster connection, or export it from the camera's app as a 360° MP4.",
   "rawSourceGone": "The server stopped sending this video.",
+  "rawHintServer": "Check that your server can be reached, then open the video again.",
+  "rawDecoderBehindOne": "This device cannot decode this video in real time.",
   "loadingRate": "Loading: {got} of the {need} this video needs",
   "playbackMbps": "{value} Mbit/s",
   "playbackKbps": "{value} kbit/s",

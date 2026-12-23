@@ -122,9 +122,9 @@ String rawVideoUnsupportedMessage(Translations t, RawVideoUnsupportedException e
 /// the file of the other could not be read, and "rawUnstitched" for the frames shown as the camera recorded them.
 /// "{codec}", "{width}" and "{height}" are left for the players to fill in from the track. Why the stitched video stops
 /// for good on an iPhone, each with a line of what to do: "rawDecoderBehind" (with "rawHintDecoder") when the decoders
-/// cannot follow the two streams, "rawSlowLink" (with "rawHintSlow") when the connection delivers less than the video
-/// needs, "{need}" and "{got}" left for the player to fill in with the rates it measured, and "rawSourceGone" when the
-/// server stopped sending it.
+/// cannot follow the two streams, "rawDecoderBehindOne" for a video of one stream, "rawSlowLink" (with "rawHintSlow")
+/// when the connection delivers less than the video needs, "{need}" and "{got}" left for the player to fill in with the
+/// rates it measured, and "rawSourceGone" (with "rawHintServer") when the server stopped sending it.
 Map<String, String> rawVideoLabels(Translations t) => {
   'rawHeavy': t.raw_video_two_decoders_heavy(size: '{width}x{height}'),
   'rawOneLensDecoder': t.raw_video_one_lens_decoder(codec: '{codec}', width: '{width}', height: '{height}'),
@@ -135,6 +135,8 @@ Map<String, String> rawVideoLabels(Translations t) => {
   'rawSlowLink': t.raw_video_link_too_slow(need: '{need}', got: '{got}'),
   'rawHintSlow': t.raw_video_link_hint,
   'rawSourceGone': '${t.video_link_stopped_server}.',
+  'rawDecoderBehindOne': t.raw_video_decoder_behind_one_stream,
+  'rawHintServer': t.raw_video_server_hint,
 };
 
 /// Translated labels of the stabilisation for the native 360° players, under the keys they read: the switch

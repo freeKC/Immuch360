@@ -319,9 +319,12 @@ enum StitchStopWords {
   /// What the error box says for [verdict]: [labels] come translated from Flutter (rawVideoLabels and
   /// videoSourceLabels), English is the fallback. A source that failed on a link measured slower than the video
   /// ([linkBitrate] below [mediaBitrate], bits per second) says both rates; one that stopped sending, or failed with
-  /// no measure, says so. Nil for a verdict that is not a failure.
+  /// no measure, says so, with a check of the server as what to do. Decoders that cannot follow speak of two streams
+  /// for a recording of two ([twoStreams]: two tracks or two files), of the video for one side by side. Nil for a
+  /// verdict that is not a failure.
   static func text(
-    verdict: StitchVerdict, linkBitrate: Double?, mediaBitrate: Double?, silent: Bool, labels: [String: String]
+    verdict: StitchVerdict, linkBitrate: Double?, mediaBitrate: Double?, silent: Bool, twoStreams: Bool = true,
+    labels: [String: String]
   ) -> String? {
     func label(_ key: String, _ fallback: String) -> String {
       guard let text = labels[key], !text.isEmpty else { return fallback }
@@ -331,21 +334,26 @@ enum StitchStopWords {
     case .playing, .loading:
       return nil
     case .decoderBehind:
-      return label("rawDecoderBehind", "This device cannot decode the two streams of this video in real time.")
+      let reason =
+        twoStreams
+        ? label("rawDecoderBehind", "This device cannot decode the two streams of this video in real time.")
+        : label("rawDecoderBehindOne", "This device cannot decode this video in real time.")
+      return reason
         + "\n"
         + label(
           "rawHintDecoder",
           "Export it from the camera's app as a 360° MP4 and add that file to your library: it plays in the 360° view.")
     case .sourceFailed:
-      let hint = label("rawHintSlow", "Try again on a faster connection, or export it from the camera's app as a 360° MP4.")
       if !silent, let linkBitrate, let mediaBitrate, linkBitrate > 0, linkBitrate < mediaBitrate {
         let template = label("rawSlowLink", "This video needs {need} and the connection delivers {got}.")
         let text = template
           .replacingOccurrences(of: "{need}", with: rate(mediaBitrate, labels: labels))
           .replacingOccurrences(of: "{got}", with: rate(linkBitrate, labels: labels))
-        return text + "\n" + hint
+        return text + "\n"
+          + label("rawHintSlow", "Try again on a faster connection, or export it from the camera's app as a 360° MP4.")
       }
-      return label("rawSourceGone", "The server stopped sending this video.") + "\n" + hint
+      return label("rawSourceGone", "The server stopped sending this video.") + "\n"
+        + label("rawHintServer", "Check that your server can be reached, then open the video again.")
     }
   }
 
