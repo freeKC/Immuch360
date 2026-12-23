@@ -218,10 +218,11 @@ void main() {
       });
       final ok = _checks(['strings', p.join(root.path, 'ok')]);
       expect(ok.exitCode, 0, reason: '$ok');
-      expect(ok.output, contains('fr.lproj/InfoPlist.strings: NSCameraUsageDescription'));
+      // The paths as the system writes them (a Windows checkout has backslashes)
+      expect(ok.output, contains('${p.join('fr.lproj', 'InfoPlist.strings')}: NSCameraUsageDescription'));
       final nofr = _checks(['strings', p.join(root.path, 'nofr')]);
       expect(nofr.exitCode, 1);
-      expect(nofr.output, contains('fr.lproj/InfoPlist.strings: missing (NOT as expected)'));
+      expect(nofr.output, contains('${p.join('fr.lproj', 'InfoPlist.strings')}: missing (NOT as expected)'));
       final other = _checks(['strings', p.join(root.path, 'other')]);
       expect(other.exitCode, 1);
       expect(other.output, contains('is not the text of Info.plist'));
