@@ -1326,7 +1326,8 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
       bytes: link?.bytes,
       linkBitrate: link?.bitrate,
       frames: frames,
-      missingStreak: streak)
+      missingStreak: streak,
+      keepUp: item.isPlaybackLikelyToKeepUp || item.isPlaybackBufferFull)
   }
 
   /// The bit rate of the recording, the load of the decoders, and the link an earlier item of this opening measured
