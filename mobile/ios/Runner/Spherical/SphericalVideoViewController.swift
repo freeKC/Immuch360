@@ -730,6 +730,11 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
   }
 
   @objc private func appDidEnterBackground() {
+    // The background pauses every video, as 3.4.10 did: a wait of the player for the media ends with it, so that the
+    // video does not start by itself when the app comes back (an inactive moment alone keeps the wait, review 2)
+    if waitingForMedia {
+      endWaitForMedia(play: false)
+    }
     player.pause()
     // No sensor in the background
     motionManager.stopDeviceMotionUpdates()
@@ -1363,7 +1368,8 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
       linkBitrate: link?.bitrate,
       frames: frames,
       missingStreak: streak,
-      keepUp: item.isPlaybackLikelyToKeepUp || item.isPlaybackBufferFull)
+      keepUp: item.isPlaybackLikelyToKeepUp || item.isPlaybackBufferFull,
+      ownPause: waitingForMedia && playRequested)
   }
 
   /// The bit rate of the recording, the load of the decoders, and the link an earlier item of this opening measured
@@ -1415,7 +1421,8 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
           >= StitchStallRule.compositionWait(
             link: tick.linkBitrate ?? lastLinkBitrate, mediaBitrate: context.mediaBitrate)
         : StitchStallRule.mayResume(tick)
-      if resume {
+      // Not while the app is inactive (Control Center, a call): the next tick once it is active plays it
+      if resume && tick.trying {
         endWaitForMedia(play: true)
         return
       }
