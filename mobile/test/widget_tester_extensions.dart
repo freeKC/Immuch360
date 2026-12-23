@@ -22,6 +22,7 @@ extension PumpConsumerWidget on WidgetTester {
     EnginePhase phase = EnginePhase.sendSemanticsUpdate,
     List<Override> overrides = const [],
     Locale? locale,
+    bool settle = true,
   }) async {
     await pumpWidget(
       EasyLocalization(
@@ -48,6 +49,8 @@ extension PumpConsumerWidget on WidgetTester {
       duration: duration,
       phase: phase,
     );
-    await pumpAndSettle();
+    if (settle) {
+      await pumpAndSettle();
+    }
   }
 }
