@@ -1,6 +1,8 @@
 package app.alextran.immich.spherical
 
 import android.view.KeyEvent
+import kotlin.math.exp
+import kotlin.math.hypot
 
 /** A zoom key of a remote control: in or out */
 internal enum class LookZoom {
@@ -51,9 +53,17 @@ internal object TvSphereLookMath {
   /** Slower than 0.05 degrees per frame at 60 fps, the view stops: the photo viewer's */
   const val INERTIA_STOP_SPEED = 0.05f * 60f
 
-  /** What turns the view of a [television] or not, [controllerAttached] when the controller is attached to its view */
+  /**
+   * What turns the view of a [television] or not, [controllerAttached] when the controller is attached to its view:
+   * every device takes the controller where this Media3 can be driven, a TV too since issue 31 (before, a TV kept
+   * Media3's own view, whose pitch stops near 45 degrees)
+   */
   fun controlOf(television: Boolean, controllerAttached: Boolean): SphereControl =
-    if (television || !controllerAttached) SphereControl.MEDIA3 else SphereControl.PHONE
+    when {
+      !controllerAttached -> SphereControl.MEDIA3
+      television -> SphereControl.TELEVISION
+      else -> SphereControl.PHONE
+    }
 
   /**
    * Whether the arrows turn the view: only while the playback controls are hidden. Once they show (or are coming), the
@@ -62,17 +72,41 @@ internal object TvSphereLookMath {
   fun arrowsTurnTheView(controllerFullyVisible: Boolean, controlsShown: Boolean): Boolean =
     !controllerFullyVisible && !controlsShown
 
-  /** The zoom of a key, null for a key that does not zoom */
-  @Suppress("UNUSED_PARAMETER")
-  fun zoomOf(keyCode: Int): LookZoom? = null
+  /**
+   * The zoom of a key, null for a key that does not zoom: the keys of remoteZoomInKeys and remoteZoomOutKeys of the
+   * photo viewer (remote_keys.dart), channel up and down (P+ and P- of most remotes, which have no zoom key), the zoom
+   * and page keys, the shoulders of a game pad
+   */
+  fun zoomOf(keyCode: Int): LookZoom? =
+    when (keyCode) {
+      KeyEvent.KEYCODE_CHANNEL_UP,
+      KeyEvent.KEYCODE_ZOOM_IN,
+      KeyEvent.KEYCODE_PAGE_UP,
+      KeyEvent.KEYCODE_BUTTON_R1 -> LookZoom.IN
+      KeyEvent.KEYCODE_CHANNEL_DOWN,
+      KeyEvent.KEYCODE_ZOOM_OUT,
+      KeyEvent.KEYCODE_PAGE_DOWN,
+      KeyEvent.KEYCODE_BUTTON_L1 -> LookZoom.OUT
+      else -> null
+    }
 
-  /** The field of view one press of a zoom key goes to, from [from] */
-  @Suppress("UNUSED_PARAMETER")
-  fun zoomFov(from: Float, zoom: LookZoom): Float = from
+  /**
+   * The field of view one press of a zoom key goes to, from [from]: a quarter closer or wider, within the limits of the
+   * pinch of the phones ([SphereLookMath.MIN_FOV] to [SphereLookMath.MAX_FOV]), as the photo viewer's _zoomBy
+   */
+  fun zoomFov(from: Float, zoom: LookZoom): Float {
+    val next = if (zoom == LookZoom.IN) from / ZOOM_KEY_FACTOR else from * ZOOM_KEY_FACTOR
+    return next.coerceIn(SphereLookMath.MIN_FOV, SphereLookMath.MAX_FOV)
+  }
 
-  /** Degrees per second once an arrow has been held for [heldSeconds], at the field of view [fov] */
-  @Suppress("UNUSED_PARAMETER")
-  fun turnSpeed(heldSeconds: Float, fov: Float): Float = RemoteLookMath.speed(heldSeconds)
+  /**
+   * Degrees per second once an arrow has been held for [heldSeconds], at the field of view [fov]: the remoteTurnSpeed
+   * of the photo viewer, 40 to 120 degrees per second in half a second at the default view (a short press nudges the
+   * view by a few degrees, about a second from the horizon to a pole), slower zoomed in so that the picture moves
+   * across the screen at the same pace
+   */
+  fun turnSpeed(heldSeconds: Float, fov: Float): Float =
+    RemoteLookMath.speed(heldSeconds) * fov / SphereLookMath.DEFAULT_FOV
 
   /** The velocity of the arrows held, each for its seconds in [heldSeconds], at the field of view [fov] */
   fun velocity(heldSeconds: Map<LookDirection, Float>, fov: Float): LookVelocity {
@@ -90,7 +124,10 @@ internal object TvSphereLookMath {
     return LookVelocity(longitude, latitude)
   }
 
-  /** [look] turned at [velocity] for [seconds], within the latitudes of [maxLatitude] */
+  /**
+   * [look] turned at [velocity] for [seconds], within the latitudes of [maxLatitude]: a held arrow stops at the pole
+   * (or at the limit of a VR180 video) and the view never flips over; the longitude wraps round
+   */
   fun turn(look: SphereLook, velocity: LookVelocity, seconds: Float, maxLatitude: Float): SphereLook {
     val dt = seconds.coerceAtLeast(0f)
     return SphereLookMath.clamp(
@@ -98,18 +135,34 @@ internal object TvSphereLookMath {
         longitude = look.longitude + velocity.longitude * dt,
         latitude = look.latitude + velocity.latitude * dt,
       ),
-      minOf(maxLatitude, 45f),
+      maxLatitude,
     )
   }
 
-  /** One frame of the turn that goes on after the last arrow, over [seconds]; null once it is too slow to go on */
-  @Suppress("UNUSED_PARAMETER")
+  /**
+   * One frame of the turn that goes on after the last arrow, over [seconds]: the applyInertia of the photo viewer. The
+   * velocity decays exponentially with [INERTIA_TIME_CONSTANT], the step integrates that decay over the frame (the
+   * same travel whatever the frame rate); at the limit of the latitudes only the longitude goes on. Null once it is
+   * slower than [INERTIA_STOP_SPEED].
+   */
   fun inertia(
     look: SphereLook,
     velocity: LookVelocity,
     seconds: Float,
     maxLatitude: Float,
-  ): Pair<SphereLook, LookVelocity>? = null
+  ): Pair<SphereLook, LookVelocity>? {
+    if (hypot(velocity.longitude, velocity.latitude) < INERTIA_STOP_SPEED) return null
+    val decay = exp(-seconds.coerceAtLeast(0f) / INERTIA_TIME_CONSTANT)
+    val travel = INERTIA_TIME_CONSTANT * (1f - decay)
+    val latitude = look.latitude + velocity.latitude * travel
+    val next =
+      SphereLookMath.clamp(
+        look.copy(longitude = look.longitude + velocity.longitude * travel, latitude = latitude),
+        maxLatitude,
+      )
+    val atLimit = next.latitude != latitude
+    return Pair(next, LookVelocity(velocity.longitude * decay, if (atLimit) 0f else velocity.latitude * decay))
+  }
 
   /**
    * Keys the 360° video player does something with: the arrows, OK, the zoom keys, Back, the media keys Media3 takes
@@ -217,6 +270,5 @@ internal class UnknownKeyLog(private val known: (Int) -> Boolean = TvSphereLookM
   private val logged = HashSet<Int>()
 
   /** Whether the press of [keyCode] is logged now; [firstDown] is false for a release or a repeat */
-  @Suppress("UNUSED_PARAMETER")
-  fun shouldLog(keyCode: Int, firstDown: Boolean): Boolean = false
+  fun shouldLog(keyCode: Int, firstDown: Boolean): Boolean = firstDown && !known(keyCode) && logged.add(keyCode)
 }
