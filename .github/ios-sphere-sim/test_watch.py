@@ -25,6 +25,14 @@ FAKE_SAMPLER = [
     'open(sys.argv[2], "w").write("fake sample of %s at %.3f" % (sys.argv[1], time.time()))',
     '{pid}', '{file}', '0.2',
 ]
+# A sampler as slow as sample was on a loaded runner (job 158622778841: 36 s for one sample of 2 s): it writes the
+# time it started, then takes [seconds] before it writes its file
+SLOW_SAMPLER = [
+    sys.executable, '-c',
+    'import sys, time; started = time.time(); time.sleep(float(sys.argv[3])); '
+    'open(sys.argv[2], "w").write("slow sample of %s started at %.3f" % (sys.argv[1], started))',
+    '{pid}', '{file}', '4.0',
+]
 FAILING_SAMPLER = [sys.executable, '-c', 'import sys; sys.exit(1)', '{pid}', '{file}']
 
 # An app: writes [lines] lines [every] seconds apart into the file it is given, then stays silent [then] seconds
@@ -153,6 +161,17 @@ class WatchTest(unittest.TestCase):
         self.assertGreaterEqual(times[1] - times[0], 0.5 + 0.2 - 0.05)
         # The watcher never ends the app: run.sh terminates it after the watcher is through
         self.assertIsNone(app.poll())
+
+    def test_the_second_sample_starts_two_seconds_after_the_first_however_long_the_first_takes(self):
+        # The samples are two moments of the app 2 s apart: a slow sampler must not push the second one to the
+        # end of the first, past a hang that has ended meanwhile (the self-test of job 158622778841)
+        app = self.app(lines=3, every=0.05, then=30)
+        report = self.run_watch(app.pid, stop_after=12.0, samplers=(SLOW_SAMPLER,))
+        self.assertEqual(len(report.samples), 2)
+        starts = [float(read(path).rsplit(' ', 1)[1]) for path in report.samples]
+        # The 2 s of a sample, then the gap of the test
+        self.assertGreaterEqual(starts[1] - starts[0], 2.0 + 0.5 - 0.1)
+        self.assertLess(starts[1] - starts[0], 2.0 + 0.5 + 1.0)
 
     def test_the_stop_file_waits_for_both_samples(self):
         app = self.app(lines=3, every=0.05, then=30)
