@@ -640,6 +640,8 @@ class MediaKitVideoPlayerController with ChangeNotifier implements NativeVideoPl
     _pausedWhenReady = start > Duration.zero;
     _driverRefused = false;
     _driverSignal = null;
+    // RTX Video Super Resolution read again for this video: switched in the NVIDIA app since the last one, it is seen
+    NvidiaAppSetting.forget();
     onLinkChanged.value = null;
     _resumeWaitMs = null;
     // A load that fails the same way twice is still told to the page
