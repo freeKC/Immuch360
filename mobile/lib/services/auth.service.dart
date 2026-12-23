@@ -125,6 +125,8 @@ class AuthService {
       // Sign in with your phone: the screens this phone connected went with its session, and this screen's phone too
       Store.delete(StoreKey.pairedScreens),
       Store.delete(StoreKey.pairingSignedInBy),
+      // Settings by light: the sessions made for other devices went with this one's
+      Store.delete(StoreKey.settingsLightChildren),
       SettingsRepository.instance.clear(const [
         .networkAutoEndpointSwitching,
         .networkPreferredWifiName,

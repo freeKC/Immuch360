@@ -17,6 +17,7 @@ import 'package:immich_mobile/providers/infrastructure/local_session.provider.da
 import 'package:immich_mobile/providers/infrastructure/readonly_mode.provider.dart';
 import 'package:immich_mobile/providers/locale_provider.dart';
 import 'package:immich_mobile/providers/pairing/phone_pairing.provider.dart';
+import 'package:immich_mobile/providers/settings_file/settings_light.provider.dart';
 import 'package:immich_mobile/providers/user.provider.dart';
 import 'package:immich_mobile/providers/websocket.provider.dart';
 import 'package:immich_mobile/routing/router.dart';
@@ -131,17 +132,19 @@ class ImmichAppBarDialog extends HookConsumerWidget {
             showDialog(
               context: context,
               builder: (BuildContext ctx) {
-                // The screens this phone signed in go with its session (sign in with your phone)
+                // The screens this phone signed in go with its session (sign in with your phone), and the devices it
+                // passed its settings to by light
                 final paired = ref.read(pairedScreensProvider).length;
+                final byLight = ref.read(settingsLightChildrenProvider).length;
                 return ConfirmDialog(
                   title: context.t.app_bar_signout_dialog_title,
-                  content: paired == 0
-                      ? context.t.app_bar_signout_dialog_content
-                      : '${context.t.app_bar_signout_dialog_content}\n\n${context.t.pairing_signout_warning(count: paired)}',
+                  content: appBarSignOutContent(context.t, paired: paired, byLight: byLight),
                   ok: context.t.yes,
                   onOk: () async {
                     isLoggingOut.value = true;
                     await ref.read(authProvider.notifier).logout().whenComplete(() => isLoggingOut.value = false);
+                    // The list was cleared with the session: read again
+                    ref.invalidate(settingsLightChildrenProvider);
                     if (!context.mounted) {
                       return;
                     }
@@ -345,3 +348,11 @@ class ImmichAppBarDialog extends HookConsumerWidget {
     );
   }
 }
+
+/// What the Sign out dialog says: the screens this phone signed in ([paired]) and the devices it passed its settings
+/// to by light ([byLight]) are signed out with it, their sessions being children of its own
+String appBarSignOutContent(Translations t, {required int paired, required int byLight}) => [
+  t.app_bar_signout_dialog_content,
+  if (paired > 0) t.pairing_signout_warning(count: paired),
+  if (byLight > 0) t.settings_light_signout_warning(count: byLight),
+].join('\n\n');
