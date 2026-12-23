@@ -33,8 +33,9 @@ OUT_DIR (the app's standard output, its system log and the screenshots). Exit 1 
   n1-vc-two640-half, n2-vc-two640-quarter  the same file over a link of half and of a quarter of its bit rate: the
                                           player waits while it loads and goes on by itself; it plays to its end with
                                           no error message, frames and clock rising
-  n3-vc-two3840-fast                     a file the simulator cannot decode in real time, fast link: it still ends in
-                                          the error message, with the words of a decoder that cannot follow
+  n3-vc-two3840-fast                     a file the simulator cannot decode in real time, fast link: some of its
+                                          frames come, so it plays on as 3.4.10 did (no error message), and the notice
+                                          gives the words of a decoder that cannot follow; the log keeps the verdict
   n4-vc-two640-dead                      the source dies 10 s after its first request: the error message comes, with
                                           the words of a server that stopped sending, within the case
   n0-vc-two640-fast                      also: the direct mode gives both lenses, the player does not move to the
@@ -369,6 +370,33 @@ def ends_in_error_case(case, words, within):
         check(case, f'the error message says "{part}"', shown is not None and part in shown, shown or 'never shown')
 
 
+def plays_on_with_notice_case(case, words):
+    """Follow-up of 23 Dec of the lot IOS-INSV-STALL: decoders that give some of the frames, fewer than the clock asks,
+    on a fast link: the video plays on as 3.4.10 did, the notice says [words], the log keeps the verdict"""
+    lines = harness_lines(case)
+    if lines is None:
+        check(case, 'ran', False, 'no output')
+        return
+    timed = ticks(lines)
+    shown = error_text(timed)
+    check(case, 'no error message', shown is None, shown or 'none')
+    notices = [match.group(1) for _, text in timed for match in [re.search(r"message '(.*?)'(?:; |$)", text)] if match]
+    noticed = next((text for text in notices if words in text), None)
+    check(case, f'the notice says "{words}"', noticed is not None, noticed or '; '.join(sorted(set(notices))) or 'none')
+    logged = [line for line in lines if line.startswith('RawStitch: the decoders do not keep up, playing on: ')]
+    check(case, 'the log line keeps the verdict "decoder behind" and the share of the frames',
+          any('verdict decoder behind' in line and '% of the frames' in line for line in logged),
+          logged[0] if logged else 'none')
+    rises = 0
+    previous = None
+    for _, text in timed:
+        count = frames_of(text)
+        if count is not None and previous is not None and count > previous:
+            rises += 1
+        previous = count if count is not None else previous
+    check(case, 'the compositor\'s frames rise', rises >= 4, f'{rises} ticks with more frames than the one before')
+
+
 def direct_lenses(case):
     """Candidate C, reported: the most compositor frames of a direct item, and the missing streak then"""
     lines = harness_lines(case)
@@ -430,7 +458,7 @@ def main():
         check('n0-vc-two640-fast', 'the direct mode gives both lenses: no other source tried', not switched,
               '; '.join(switched[:1]) or 'no switch')
     if 'n3-vc-two3840-fast' in cases:
-        ends_in_error_case('n3-vc-two3840-fast', DECODER_WORDS, 60)
+        plays_on_with_notice_case('n3-vc-two3840-fast', DECODER_WORDS)
     if 'n4-vc-two640-dead' in cases:
         ends_in_error_case('n4-vc-two640-dead', (SOURCE_GONE_WORDS, SERVER_HINT_WORDS), 200)
     for case in ('n5-vc-two640-noenable', 'n6-probe-two640-fast', 'n0-vc-two640-fast', 'n7-vc-two3840-noenable',
