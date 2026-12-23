@@ -31,6 +31,8 @@ let french: [String: String] = [
   "rawSlowLink": "Cette vidéo demande {need} et la connexion en fournit {got}.",
   "rawHintSlow": "Réessayez avec une connexion plus rapide, ou exportez-la en MP4 360° depuis l'application de la caméra.",
   "rawSourceGone": "Le serveur n’envoie plus cette vidéo.",
+  "rawHintServer": "Vérifiez que votre serveur est joignable, puis rouvrez la vidéo.",
+  "rawDecoderBehindOne": "Cet appareil ne parvient pas à décoder cette vidéo en temps réel.",
   "playbackMbps": "{value} Mbit/s",
   "playbackKbps": "{value} kbit/s",
 ]
@@ -868,6 +870,19 @@ test("a decoder that cannot follow says so, with what to do") {
       + "a 360° MP4 and add that file to your library: it plays in the 360° view.", "\(String(describing: text))")
 }
 
+test("a decoder that cannot follow a video of one stream does not speak of two (review 1)") {
+  let text = StitchStopWords.text(
+    verdict: .decoderBehind, linkBitrate: nil, mediaBitrate: nil, silent: false, twoStreams: false, labels: english)
+  check(
+    text
+      == "This device cannot decode this video in real time.\nExport it from the camera's app as a 360° MP4 and add "
+      + "that file to your library: it plays in the 360° view.", "\(String(describing: text))")
+  let inFrench = StitchStopWords.text(
+    verdict: .decoderBehind, linkBitrate: nil, mediaBitrate: nil, silent: false, twoStreams: false, labels: french)
+  check(inFrench?.hasPrefix("Cet appareil ne parvient pas à décoder cette vidéo en temps réel.\n") == true,
+    "\(String(describing: inFrench))")
+}
+
 test("a source that failed on a slow link gives both rates") {
   let text = StitchStopWords.text(
     verdict: .sourceFailed, linkBitrate: 4_500_000, mediaBitrate: 192_400_000, silent: false, labels: english)
@@ -892,10 +907,19 @@ test("the words come from Flutter, in the user's language") {
 test("a server that stopped sending, or a failure with no measure, does not guess a rate") {
   let silent = StitchStopWords.text(
     verdict: .sourceFailed, linkBitrate: 3_000_000, mediaBitrate: 6_200_000, silent: true, labels: english)
-  check(silent?.hasPrefix("The server stopped sending this video.\nTry again") == true, "\(String(describing: silent))")
+  // What to do for a server that stopped is to check it, not a faster connection (review 1)
+  check(
+    silent == "The server stopped sending this video.\nCheck that your server can be reached, then open the video again.",
+    "\(String(describing: silent))")
+  let silentFrench = StitchStopWords.text(
+    verdict: .sourceFailed, linkBitrate: 3_000_000, mediaBitrate: 6_200_000, silent: true, labels: french)
+  check(
+    silentFrench == "Le serveur n’envoie plus cette vidéo.\nVérifiez que votre serveur est joignable, puis rouvrez la vidéo.",
+    "\(String(describing: silentFrench))")
   let unknown = StitchStopWords.text(
     verdict: .sourceFailed, linkBitrate: nil, mediaBitrate: 6_200_000, silent: false, labels: english)
-  check(unknown?.hasPrefix("The server stopped sending this video.") == true, "\(String(describing: unknown))")
+  check(unknown?.hasSuffix("\nCheck that your server can be reached, then open the video again.") == true,
+    "\(String(describing: unknown))")
   let fast = StitchStopWords.text(
     verdict: .sourceFailed, linkBitrate: 90_000_000, mediaBitrate: 6_200_000, silent: false, labels: english)
   check(fast?.hasPrefix("The server stopped sending this video.") == true, "a fast link is not called slow")

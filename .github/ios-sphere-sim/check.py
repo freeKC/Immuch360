@@ -307,6 +307,8 @@ def log_case(case, failure_expected):
 # The words the harness gives the player for a stitched video that cannot go on (Harness.swift, stallLabels)
 DECODER_WORDS = 'cannot decode the two streams'
 SOURCE_GONE_WORDS = 'stopped sending this video'
+# What to do then: check the server, not a faster connection (review 1 of the lot)
+SERVER_HINT_WORDS = 'Check that your server can be reached'
 # two640.insv lasts 12 s (media.sh)
 TWO640_SECONDS = 12
 
@@ -351,8 +353,8 @@ def plays_to_end_case(case):
 
 
 def ends_in_error_case(case, words, within):
-    """Lot IOS-INSV-STALL: a case that must still end in the error message, with [words] in it, by [within] seconds
-    after the presentation"""
+    """Lot IOS-INSV-STALL: a case that must still end in the error message, with each of [words] (one string or a
+    tuple) in it, by [within] seconds after the presentation"""
     lines = harness_lines(case)
     if lines is None:
         check(case, 'ran', False, 'no output')
@@ -363,7 +365,8 @@ def ends_in_error_case(case, words, within):
     check(case, f'the error message shows within {within} s', shown_at is not None and shown_at - presented <= within,
           f'shown {shown_at - presented:.1f} s after the presentation' if shown_at is not None else 'never shown')
     shown = error_text(timed)
-    check(case, f'the error message says "{words}"', shown is not None and words in shown, shown or 'never shown')
+    for part in (words,) if isinstance(words, str) else words:
+        check(case, f'the error message says "{part}"', shown is not None and part in shown, shown or 'never shown')
 
 
 def direct_lenses(case):
@@ -429,7 +432,7 @@ def main():
     if 'n3-vc-two3840-fast' in cases:
         ends_in_error_case('n3-vc-two3840-fast', DECODER_WORDS, 60)
     if 'n4-vc-two640-dead' in cases:
-        ends_in_error_case('n4-vc-two640-dead', SOURCE_GONE_WORDS, 200)
+        ends_in_error_case('n4-vc-two640-dead', (SOURCE_GONE_WORDS, SERVER_HINT_WORDS), 200)
     for case in ('n5-vc-two640-noenable', 'n6-probe-two640-fast', 'n0-vc-two640-fast', 'n7-vc-two3840-noenable',
                  'n8-vc-two640-quarter-noenable'):
         if case in cases:
