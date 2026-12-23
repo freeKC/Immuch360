@@ -663,6 +663,49 @@ void main() {
       DriverUpscalingProbe.cardKey = () async => 'card';
     });
 
+    test('switched off in the NVIDIA app between two videos, then back on: each video reads the setting at its open, '
+        "the driver's acceptance of the video before outlives no switch", () {
+      fakeAsync((async) {
+        final registry = _LaptopRegistry();
+        NvidiaAppSetting.reader = (device) => NvidiaAppSetting.readFrom(registry, device);
+        DriverUpscalingProbe.cardKey = () async => _laptopKey;
+        VideoPictureStore.probe.value = const DriverProbeResult(key: _laptopKey, upscaler: DriverUpscaler.nvidia);
+        final video = controller();
+        video.setPictureView((width: 1920, height: 1080));
+
+        void open(String name) {
+          load(async, video, '$_bridge/$name.mp4');
+          made.single.hwdec.value = 'd3d11va';
+          async.elapse(MediaKitVideoPlayerController.pictureDelay * 4);
+          async.flushMicrotasks();
+        }
+
+        open('first');
+        final engine = made.single;
+        expect(engine.appliedPicture.filter, 'd3d11vpp=scaling-mode=nvidia:scale=3.0000', reason: 'on with level 4');
+        engine.signals.add(const DriverSignal(DriverSignalKind.enabled, upscaler: DriverUpscaler.nvidia));
+        expect(video.picture.value?.driver?.kind, DriverSignalKind.enabled, reason: 'accepted by the graphics driver');
+
+        // Switched off a few seconds later, sooner than a reading is kept
+        registry.val = '0x0';
+        async.elapse(const Duration(seconds: 2));
+        open('second');
+        expect(engine.appliedPicture.filter, isNull, reason: 'off: no NVIDIA scaling asked');
+        expect(video.picture.value?.plan.driverOff, DriverOff.vendorApp, reason: '"Not now" in Enhance');
+        expect(video.picture.value?.driver, isNull, reason: 'the acceptance of the first video is not said');
+
+        // Back on at another level, without restarting the app
+        registry.val = '0x5';
+        async.elapse(const Duration(seconds: 2));
+        open('third');
+        expect(engine.appliedPicture.filter, 'd3d11vpp=scaling-mode=nvidia:scale=3.0000', reason: 'on with level 5');
+        expect(video.picture.value?.plan.driverOff, isNull);
+        video.dispose();
+        async.flushMicrotasks();
+      });
+      DriverUpscalingProbe.cardKey = () async => 'card';
+    });
+
     test('on by default: never asked for a video it would not suit, nor once the user turned it off', () {
       fakeAsync((async) {
         var probes = 0;
