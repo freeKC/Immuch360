@@ -1,9 +1,11 @@
 // Where a file received by light lands on iPhone and iPad (lot VQ5-IOS-RX; plan of 17 December 2026, D10 and D21),
 // with the access to Photos the app already has: full access, Photos and the album "Immuch360", then the viewer;
 // limited or add-only access, Photos without an album (the page says where); never asked, the system asks once;
-// refused, the file is kept in the app and offered to Save to Files; anything that is not a photo or a video, a
-// settings .json included, kept in the app as a plain file, never opened; a kept file never replaces another, and kept
-// files go after a week.
+// refused, the file is kept in the app and offered to Save to Files; a photo or a video that Photos does not take while
+// the access is there (a file it refuses, a Matroska or WebM video, which it never imports and is not asked about),
+// kept in the app and said as such, never as no access; anything that is not a photo or a video, a settings .json
+// included, kept in the app as a plain file, never opened; a kept file never replaces another, and kept files go after
+// a week.
 
 import 'dart:io';
 import 'dart:typed_data';
@@ -26,6 +28,9 @@ class FakePhotos implements LightPhotos {
   final bool refuses;
   final bool albumRefused;
   int asked = 0;
+
+  /// Every file handed to Photos, taken or not
+  int tried = 0;
   final saved = <({String name, Uint8List bytes, bool video, String? album})>[];
 
   @override
@@ -42,6 +47,7 @@ class FakePhotos implements LightPhotos {
 
   @override
   Future<LightPhotosSaved> save(String path, {required bool video, String? album}) async {
+    tried++;
     if (refuses) {
       return LightPhotosSaved(inAlbum: false, error: 'PHPhotosErrorDomain 3302');
     }
@@ -53,6 +59,7 @@ class FakePhotos implements LightPhotos {
 
 final _jpeg = Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0, ...List.filled(60, 7)]);
 final _mp4 = Uint8List.fromList([0, 0, 0, 0x18, ...'ftypmp42'.codeUnits, ...List.filled(40, 1)]);
+final _webm = Uint8List.fromList([0x1A, 0x45, 0xDF, 0xA3, ...List.filled(60, 2)]);
 
 void main() {
   late Directory temp;
@@ -161,14 +168,37 @@ void main() {
     },
   );
 
-  test('Photos refusing the file keeps it in the app', () async {
-    final photos = FakePhotos(LightPhotosAccess.full, refuses: true);
-    final landed = await land(landing(photos), received('e.jpg', _jpeg), 'e.jpg');
-    expect(landed.status, LightLandStatus.landed);
-    expect(landed.place, LightLandPlace.kept);
-    expect(File(landed.path!).existsSync(), isTrue);
-    expect(stage.listSync(), isEmpty);
+  test('Photos refusing the file while the access is there: kept in the app, as not taken, not as no access', () async {
+    for (final access in [LightPhotosAccess.full, LightPhotosAccess.limited, LightPhotosAccess.addOnly]) {
+      final photos = FakePhotos(access, refuses: true);
+      final landed = await land(landing(photos), received('e.bin', _jpeg), 'e-${access.name}.jpg');
+      expect(photos.tried, 1, reason: '$access: Photos was given the file');
+      expect(photos.asked, 0, reason: '$access');
+      expect(landed.status, LightLandStatus.landed, reason: '$access');
+      expect(landed.place, LightLandPlace.notTaken, reason: '$access: the access is there, Photos did not take it');
+      expect(landed.path, p.join(kept.path, 'e-${access.name}.jpg'), reason: '$access');
+      expect(File(landed.path!).readAsBytesSync(), _jpeg, reason: '$access');
+      expect(lightReceiveOpensViewer(landed), isFalse, reason: '$access');
+      expect(stage.listSync(), isEmpty, reason: '$access: the copy Photos was given is gone');
+    }
   });
+
+  test(
+    'a Matroska or WebM video, which Photos does not import: kept in the app, Photos never asked nor given it',
+    () async {
+      for (final access in LightPhotosAccess.values) {
+        final photos = FakePhotos(access, afterAsking: LightPhotosAccess.full);
+        final landed = await land(landing(photos), received('clip.bin', _webm), 'clip-${access.name}.webm');
+        expect(landed.status, LightLandStatus.landed, reason: '$access');
+        expect(landed.place, LightLandPlace.notTaken, reason: '$access');
+        expect(landed.name, 'clip-${access.name}.webm', reason: '$access');
+        expect(File(landed.path!).readAsBytesSync(), _webm, reason: '$access');
+        expect(photos.asked, 0, reason: '$access: no prompt for a file Photos would not take');
+        expect(photos.tried, 0, reason: '$access');
+        expect(lightReceiveOpensViewer(landed), isFalse, reason: '$access');
+      }
+    },
+  );
 
   test('a plain file and a settings .json: kept in the app as plain files, never in Photos, never opened', () async {
     final photos = FakePhotos(LightPhotosAccess.full);

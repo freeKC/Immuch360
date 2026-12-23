@@ -16,7 +16,8 @@
 // of VORQALUX's send_states at the pin, served by the runner on its loopback (IMMUCH360_LIGHT_SIM_STATES), through
 // LightCapture's own sink, each state over two frames 50 ms apart; everything else is the app's own: LightCameraApi of
 // iOS with the address of vqrx_submit_frame, the receive page and its session with VORQALUX's library, the landing of
-// iPhone and iPad (Photos, the kept files, Save to Files). Lines for the driver begin with LIGHT_SIM RX.
+// iPhone and iPad as its provider makes it (Photos, the kept files under Application Support, Save to Files). Lines for
+// the driver begin with LIGHT_SIM RX.
 
 import 'dart:io';
 import 'dart:typed_data';
@@ -100,9 +101,11 @@ Future<_Case> _case(WidgetTester tester, String name) async {
   return (name: name, bytes: bytes, sha256: digest, states: fetched.folder, count: fetched.count);
 }
 
-/// The app's landing of iPhone and iPad, as its provider makes it, with what it gave kept for the checks
+/// The app's landing of iPhone and iPad, the very one its provider makes (its folders, Photos, the album), with what it
+/// gave kept for the checks
 class _Recorded extends IosLightLanding {
-  _Recorded({required super.photos, required super.keptFolder, required super.stageFolder, required super.album});
+  _Recorded(IosLightLanding app)
+    : super(photos: app.photos, keptFolder: app.keptFolder, stageFolder: app.stageFolder, album: app.album);
 
   final landed = <(LightLanded, LightReceivedType)>[];
 
@@ -136,13 +139,15 @@ Finder _key(String name) => find.byKey(Key(name));
 /// here) and the backup's album selection (no database here)
 Future<(_Recorded, List<LightLanded>)> _page(WidgetTester tester) async {
   final support = await tester.runAsync(getApplicationSupportDirectory);
-  final temporary = await tester.runAsync(getTemporaryDirectory);
-  final landing = _Recorded(
-    photos: PigeonLightPhotos(),
-    keptFolder: Directory(p.join(support!.path, lightReceiveKeptFolder)),
-    stageFolder: Directory(p.join(temporary!.path, 'light-receive-photos')),
-    album: lightReceiveAlbumName,
-  );
+  final documents = await tester.runAsync(getApplicationDocumentsDirectory);
+  final app = ProviderContainer();
+  final made = await tester.runAsync(() => app.read(lightReceiveIosLandingProvider)());
+  app.dispose();
+  _say('LANDING kept in ${made!.keptFolder.path}, staged in ${made.stageFolder.path}, album ${made.album}');
+  expect(made.keptFolder.path, p.join(support!.path, lightReceiveKeptFolder));
+  expect(p.isWithin(documents!.path, made.keptFolder.path), isFalse, reason: 'never under Documents');
+  expect(made.photos, isA<PigeonLightPhotos>());
+  final landing = _Recorded(made);
   final viewed = <LightLanded>[];
   await tester.pumpWidget(
     EasyLocalization(
@@ -232,11 +237,12 @@ void main() {
   }
 
   Future<void> endPage(WidgetTester tester, LightReceiveIosApi ios) async {
+    // What the test frame source handed so far, read while it still runs
+    final counts = await tester.runAsync(ios.replayCounts);
+    _say('REPLAY ${counts?.laps} laps, ${counts?.submitted} frames, ${counts?.dropped} left out');
     // The page closes its session: the camera stops before the library's receiver goes
     await tester.pumpWidget(const SizedBox());
     await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 2)));
-    final counts = await tester.runAsync(ios.replayCounts);
-    _say('REPLAY ${counts?.laps} laps, ${counts?.submitted} frames, ${counts?.dropped} left out');
     await tester.runAsync(() => ios.useStates('', 0, 0, 0));
   }
 

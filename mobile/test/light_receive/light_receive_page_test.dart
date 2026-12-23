@@ -5,7 +5,8 @@
 // a photo that landed opens in the viewer; the camera stopped in the background and started again at the return, a
 // camera lost said with Retry, a page opened again while the camera still stops. On iPhone and iPad (lot VQ5-IOS-RX):
 // the page says where Photos put a photo (in the album, or without an album, not opened then), and a kept file is
-// offered to Save to Files and to the share sheet.
+// offered to Save to Files and to the share sheet; a photo or a video Photos did not take while the access is there is
+// said kept, never "no access to Photos" (the landing of iPhone and iPad itself, with Photos refusing).
 
 import 'dart:async';
 import 'dart:io';
@@ -20,12 +21,14 @@ import 'package:immich_mobile/domain/services/light_receive/light_receive_landin
 import 'package:immich_mobile/domain/services/light_receive/light_receive_session.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/platform/light_camera_api.g.dart';
+import 'package:immich_mobile/platform/light_receive_ios_api.g.dart';
 import 'package:immich_mobile/presentation/pages/light_receive/light_receive.page.dart';
 import 'package:immich_mobile/providers/light_receive/light_receive.provider.dart';
 import 'package:immuch_vorqalux/immuch_vorqalux.dart';
 import 'package:path/path.dart' as p;
 
 import '../widget_tester_extensions.dart';
+import 'light_receive_ios_landing_test.dart' show FakePhotos;
 import 'light_receive_session_test.dart' show FakeCamera, FakeReceiver, FakeStore;
 
 /// A landing that keeps nothing on disk: the page's own part is what is tested
@@ -344,6 +347,47 @@ void main() {
     expect(kept.calls, ['files $path']);
     expect(key('light_receive_save_to_files'), findsOneWidget);
     expect(key('light_receive_saved_to_files'), findsNothing);
+  });
+
+  /// The landing of iPhone and iPad as the app makes it, with [photos], its folders under [temp]
+  IosLightLanding iosLanding(FakePhotos photos) => IosLightLanding(
+    photos: photos,
+    keptFolder: Directory(p.join(temp.path, 'Application Support', lightReceiveKeptFolder)),
+    stageFolder: Directory(p.join(temp.path, 'tmp', 'light-receive-photos')),
+    album: lightReceiveAlbumName,
+  );
+
+  /// [name] received with [photos], which has the access and does not take it: kept, said kept, offered to Save to Files
+  Future<void> notTaken(WidgetTester tester, String name, Uint8List bytes, FakePhotos photos) async {
+    final kept = _Kept(saves: false);
+    await receiveToTheEnd(tester, name, bytes, landing: iosLanding(photos), kept: kept);
+    expect(find.text(t.light_receive_landed_kept(name: name)), findsOneWidget);
+    expect(
+      find.text(t.light_receive_landed_kept_no_photos(name: name)),
+      findsNothing,
+      reason: 'the access to Photos is there: allowing it again would change nothing',
+    );
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(opened, isEmpty);
+    await tester.tap(key('light_receive_save_to_files'));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(kept.calls, ['files ${p.join(temp.path, 'Application Support', lightReceiveKeptFolder, name)}']);
+  }
+
+  testWidgets('iPhone and iPad, full access but Photos refuses the photo: kept, said kept, not "no access"', (
+    tester,
+  ) async {
+    final photos = FakePhotos(LightPhotosAccess.full, refuses: true);
+    await notTaken(tester, 'photo.jpg', Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0, ...List.filled(4092, 1)]), photos);
+    expect(photos.tried, 1);
+  });
+
+  testWidgets('iPhone and iPad, a WebM video with full access: kept without Photos, said kept, not "no access"', (
+    tester,
+  ) async {
+    final photos = FakePhotos(LightPhotosAccess.full);
+    await notTaken(tester, 'clip.webm', Uint8List.fromList([0x1A, 0x45, 0xDF, 0xA3, ...List.filled(4092, 2)]), photos);
+    expect(photos.tried, 0, reason: 'Photos does not import WebM');
   });
 
   testWidgets('iPhone and iPad: the help line says where photos and other files go', (tester) async {
