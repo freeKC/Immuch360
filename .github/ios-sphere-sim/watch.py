@@ -1,8 +1,8 @@
 """The catcher of the 360° player tests in the iOS simulator: run.sh starts it for each case, on the app's standard
 output and its process (a Mac process: the simulator runs the app on the runner itself). The harness writes a line at
 least every half second (its ticks), so an app that writes none for QUIET seconds is stuck: two samples of its
-process are taken SAMPLE_GAP seconds apart, every thread with its stack (sample, else sudo sample, else sudo
-spindump), while it lives. An app whose process ended is gone, and the time is written: run.sh keeps its crash report.
+process are taken, each of SAMPLE_SECONDS, SAMPLE_GAP seconds apart, every thread with its stack (sample, else sudo
+sample, else sudo spindump), while it lives. An app whose process ended is gone, and the time is written: run.sh keeps its crash report.
 run.sh writes the stop file before it terminates the app, and waits for the watcher, which finishes the samples it has
 begun: they are always taken before anything is terminated. The watcher never ends the app.
 
@@ -21,6 +21,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
 
 # Seconds without a line before the app is called stuck: the ticks come every 0.5 s, the longest gap of a green run
@@ -29,13 +30,17 @@ QUIET = 5.0
 # Before its first line: a launch on a loaded runner took 10 s to return (job 158579864722)
 LAUNCH_QUIET = 30.0
 SAMPLE_GAP = 2.0
+# What each sampler is asked for: the second sample starts this plus SAMPLE_GAP after the first one started, whatever
+# the time the first one then takes to read the symbols (36 s on a loaded runner, job 158622778841)
+SAMPLE_SECONDS = 2
 # Silences sampled per case at most: a second one after the app wrote again, not one every poll
 MAX_SILENCES = 2
-# Each one in turn until one writes its file: {pid} and {file} are replaced
+# Each one in turn until one writes its file: {pid} and {file} are replaced. No -mayDie: it reads the symbols before it
+# samples, which took 30 s on the runner, past the self-test's hang; a process that dies leaves its crash report
 SAMPLERS = (
-    ['sample', '{pid}', '2', '-mayDie', '-file', '{file}'],
-    ['sudo', '-n', 'sample', '{pid}', '2', '-mayDie', '-file', '{file}'],
-    ['sudo', '-n', 'spindump', '{pid}', '2', '-file', '{file}'],
+    ['sample', '{pid}', str(SAMPLE_SECONDS), '-file', '{file}'],
+    ['sudo', '-n', 'sample', '{pid}', str(SAMPLE_SECONDS), '-file', '{file}'],
+    ['sudo', '-n', 'spindump', '{pid}', str(SAMPLE_SECONDS), '-file', '{file}'],
 )
 SAMPLER_TIMEOUT = 90
 
@@ -138,9 +143,21 @@ def watch(out_file, pid, prefix, stop_file=None, quiet=QUIET, launch_quiet=LAUNC
                 write(f'silent: no line for {event.quiet:.1f} s at {now - start:.1f} s ({wall()}), '
                       f'the process {pid} lives')
                 if pid > 0:
-                    take_sample(pid, f'{prefix}-sample1.txt', samplers, write, 1)
-                    time.sleep(gap)
-                    take_sample(pid, f'{prefix}-sample2.txt', samplers, write, 2)
+                    # Each sample in its own thread: the second one starts at its time, not after the first is read
+                    lock = threading.Lock()
+
+                    def locked(text):
+                        with lock:
+                            write(text)
+
+                    threads = [threading.Thread(target=take_sample,
+                                                args=(pid, f'{prefix}-sample{index}.txt', samplers, locked, index))
+                               for index in (1, 2)]
+                    threads[0].start()
+                    time.sleep(SAMPLE_SECONDS + gap)
+                    threads[1].start()
+                    for thread in threads:
+                        thread.join()
                 else:
                     write('no pid to sample')
             elif event is not None and event.kind == 'gone':
