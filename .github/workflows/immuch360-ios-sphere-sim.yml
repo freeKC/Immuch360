@@ -16,7 +16,8 @@ name: Immuch360 iOS 360° player in the simulator
 # Every case is watched by watch.py (tested first by test_watch.py): an app that stops writing for 5 s is sampled twice,
 # 2 s apart, before it is terminated, one that dies leaves its crash report; two self-test cases prove both on the
 # runner. By hand, one case can run many rounds (inputs case and rounds) on the runtimes asked, until a round where the
-# app went silent or died: the artifact then keeps no screenshot, to stay small.
+# app went silent or died: the artifact then keeps no screenshot, to stay small. Input player_commit builds the player
+# of another commit with this harness, to compare (the same rounds at the lot's reviewed head, 112f53a7d2).
 
 on:
   push:
@@ -46,13 +47,17 @@ on:
         description: 'The iOS runtimes, a JSON list'
         type: string
         default: '["26.2", "18.6"]'
+      player_commit:
+        description: 'Another commit whose player (mobile/ios/Runner) the harness of this one builds (empty: this one)'
+        type: string
+        default: ''
 
 permissions:
   contents: read
 
 concurrency:
   # A run of rounds by hand does not cancel the run of a push, nor one of other rounds
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.case }}-${{ inputs.runtimes }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.case }}-${{ inputs.runtimes }}-${{ inputs.player_commit }}
   cancel-in-progress: true
 
 jobs:
@@ -74,6 +79,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: The player of another commit (by hand only)
+        if: inputs.player_commit != ''
+        env:
+          PLAYER_COMMIT: ${{ inputs.player_commit }}
+        run: |
+          git fetch --no-tags --depth 1 origin "$PLAYER_COMMIT"
+          git checkout FETCH_HEAD -- mobile/ios/Runner
+          git log -1 --format='the player of %H, the harness of this commit' FETCH_HEAD
 
       - name: Tests of the catcher (watch.py)
         run: python3 .github/ios-sphere-sim/test_watch.py
