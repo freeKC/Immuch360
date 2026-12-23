@@ -44,6 +44,9 @@ struct StitchTick: Equatable {
   /// AVFoundation expects the item to keep up, or its buffer is full (isPlaybackLikelyToKeepUp or
   /// isPlaybackBufferFull): what 3.4.10's watchdog asked before it judged a local file
   var keepUp: Bool = true
+  /// The player paused it itself while the media loads and the user still wants it to play: a pause that holds while
+  /// the player does not try (the app inactive under Control Center or a call), never a pause of the user
+  var ownPause: Bool = false
 }
 
 /// What the player knows of the recording beside the ticks
@@ -119,7 +122,13 @@ enum StitchStallRule {
   static let tickGap: Double = 2
 
   static func verdict(_ ticks: [StitchTick], context: StitchStallContext) -> StitchVerdict {
-    guard let last = ticks.last, last.trying else { return .playing }
+    guard let last = ticks.last else { return .playing }
+    guard last.trying else {
+      // The player's own pause for the media holds while the app is only inactive: once it is active again, the rule
+      // judges again and the video plays on by itself when the media is there (review 2). Not counted as time without
+      // progress (secondsWithoutProgress)
+      return last.ownPause ? .loading : .playing
+    }
     if last.remote, secondsWithoutProgress(ticks) >= deadAfter {
       return .sourceFailed
     }
