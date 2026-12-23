@@ -23,8 +23,8 @@
 // (store/m2/release-61/desk-try-61.md, point B) is why: reg.exe listed each subkey whole, one after the other, 5 s at
 // most each, and the Intel chip's 0000 took 10.3 s to list, so the NVIDIA card's 0002 was never reached and every
 // reading failed although the setting was on; a subkey of another card, slow or failing, no longer holds the card's
-// back. Kept [NvidiaAppSetting.keepFor] so that the replanning of a video does not read again, and read again once the
-// driver answered (the state a fresh profile shows comes from a reading made then, not from one made before the driver
+// back. Kept [NvidiaAppSetting.keepFor] so that the replanning of a video does not read again, read again at each
+// video's open (a switch of the NVIDIA app between two videos is seen at the next one), and once the driver answered (the state a fresh profile shows comes from a reading made then, not from one made before the driver
 // was asked). A reading that failed (the class key refused, nothing of the card read within the limit) is
 // [VendorAppSetting.unread]: never kept, never taken for off, read again. Each reading is said at the info level with
 // what was read (the adapter's subkey, the XEN and VAL values of Super Resolution, or why nothing was) and its time.
@@ -260,7 +260,7 @@ abstract final class NvidiaAppSetting {
     return setting;
   }
 
-  @visibleForTesting
+  /// The reading kept forgotten: the next plan reads the registry again (each video's open, and the tests)
   static void forget() => _kept = null;
 
   /// The setting of the card [device] in the registry of this Windows; unknown elsewhere
