@@ -3183,7 +3183,7 @@
   "light_receive_landed_kept": "{name} is kept in Immuch360 for 7 days. Save it to Files or share it: the app does not open it.",
   "light_receive_landed_kept_no_photos": "Immuch360 has no access to Photos, so {name} is kept in the app for 7 days. Save it to Files or share it, or allow Photos for Immuch360 in Settings and receive it again.",
   "light_receive_landed_media": "{name} is in the album Immuch360.",
-  "light_receive_landed_photos": "{name} is in Photos, with your recent photos. With the access you gave Immuch360 to Photos, it cannot use albums, so the file is not in the album Immuch360.",
+  "light_receive_landed_photos": "{name} is in Photos, with your recent photos. With the access to Photos you gave Immuch360, the app cannot use albums, so the file is not in the album Immuch360.",
   "light_receive_looking": "Looking for a signal…",
   "light_receive_no_camera": "This device has no camera to receive by light.",
   "light_receive_no_permission": "Allow the camera for Immuch360 to receive by light.",
