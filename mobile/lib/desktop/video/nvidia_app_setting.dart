@@ -7,10 +7,15 @@
 //
 // Where: the display adapters' class key HKLM\SYSTEM\CurrentControlSet\Control\Class\
 // {4d36e968-e325-11ce-bfc1-08002be10318}, the subkey (0000, 0001, ...) whose MatchingDeviceId names the card
-// (pci\ven_10de&dev_XXXX), its DWORD _User_Global_XEN_SuperResolution. On the owner's RTX 4060 Laptop GPU with Super
-// Resolution on it read 0x80000001 (28 November 2026). NOT VERIFIED: the value with Super Resolution off (read here as
-// off when its lowest bit is 0) and on other drivers; a value that is missing or not a DWORD reads as unknown, which
-// the default treats as not on.
+// (pci\ven_10de&dev_XXXX), its DWORD _User_Global_VAL_SuperResolution: 0 is off, any other value on (it holds the
+// quality level chosen in the NVIDIA app). Seen on the owner's RTX 4060 Laptop GPU (driver 32.0.16.1656, subkey 0002):
+// on, XEN 0x80000001 and VAL 0x4 (20 December and 23 December 2026 at 12h53); switched off by him in the NVIDIA app,
+// XEN still 0x80000001 and VAL 0x0 (23 December at 13h15); switched back on, XEN 0x80000001 and VAL 0x5 (23 December
+// at 13h25, another quality level). So _User_Global_XEN_SuperResolution does not follow the switch: it only marks that
+// the entry exists, is said in the log beside VAL and decides nothing (until 23 December the app took its lowest bit
+// for the switch, and said on with the setting off). True HDR had the same shape there (XEN 0x80000001, VAL 0x0 with
+// it off). NOT VERIFIED: other cards and drivers; a VAL that is missing or not a number reads as unknown, which the
+// default treats as not on.
 //
 // Read through Windows' own registry functions (advapi32, [WindowsAdapterRegistry]), no process started: the names of
 // the class key's subkeys, the MatchingDeviceId of every adapter at once, then the two values of Super Resolution of
@@ -22,8 +27,7 @@
 // driver answered (the state a fresh profile shows comes from a reading made then, not from one made before the driver
 // was asked). A reading that failed (the class key refused, nothing of the card read within the limit) is
 // [VendorAppSetting.unread]: never kept, never taken for off, read again. Each reading is said at the info level with
-// what was read (the adapter's subkey, the XEN and VAL values of Super Resolution, or why nothing was) and its time, so
-// that a log tells which bit follows the switch of the NVIDIA app.
+// what was read (the adapter's subkey, the XEN and VAL values of Super Resolution, or why nothing was) and its time.
 
 import 'dart:async';
 import 'dart:ffi';
@@ -44,11 +48,12 @@ const nvidiaVendorId = 0x10de;
 /// The display adapters' class key
 const displayClassKey = r'HKLM\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}';
 
-/// The registry value of the setting, see the top of this file
+/// The value the NVIDIA app writes for Super Resolution that does not follow its switch (0x80000001 on and off on the
+/// owner's laptop): said in the log beside [superResolutionLevelValue], never read as the switch
 const superResolutionValue = '_User_Global_XEN_SuperResolution';
 
-/// The other value the NVIDIA app writes for Super Resolution (4 with it on, on the owner's laptop): said in the log
-/// beside [superResolutionValue], never read as the switch (not verified)
+/// The registry value of the setting, see the top of this file: 0 off, else the quality level, on (0x4, then 0x5 on
+/// the owner's laptop)
 const superResolutionLevelValue = '_User_Global_VAL_SuperResolution';
 
 /// The registry value that names the card of an adapter's subkey
@@ -66,19 +71,20 @@ const matchingDeviceIdValue = 'MatchingDeviceId';
   return vendor == null || device == null ? null : (vendor: vendor, device: device);
 }
 
-/// The setting in the [values] of an adapter's subkey, null when the subkey is not the card [device] of NVIDIA
+/// The setting in the [values] of an adapter's subkey, null when the subkey is not the card [device] of NVIDIA: on when
+/// [superResolutionLevelValue] is not 0, off when it is 0, unknown when it is missing or no number; XEN changes nothing
 VendorAppSetting? superResolutionOf(Map<String, String> values, int device) {
   final id = values['MatchingDeviceId']?.toLowerCase() ?? '';
   final wanted = 'ven_${nvidiaVendorId.toRadixString(16)}&dev_${device.toRadixString(16).padLeft(4, '0')}';
   if (!id.contains(wanted)) {
     return null;
   }
-  final text = values[superResolutionValue]?.toLowerCase();
+  final text = values[superResolutionLevelValue]?.toLowerCase();
   final value = text == null || !text.startsWith('0x') ? null : int.tryParse(text.substring(2), radix: 16);
   if (value == null) {
     return VendorAppSetting.unknown;
   }
-  return value & 1 == 1 ? VendorAppSetting.on : VendorAppSetting.off;
+  return value != 0 ? VendorAppSetting.on : VendorAppSetting.off;
 }
 
 /// What was read for the card in the [values] of its subkey [subkey], for the log: the subkey's last part and the two
