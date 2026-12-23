@@ -65,8 +65,11 @@ enum StitchVerdict: String, Equatable {
   case playing
   /// The media comes more slowly than it plays: wait, it goes on by itself
   case loading
-  /// The media is there and the frames do not follow the clock: the decoders cannot keep up
+  /// The media is there and no frame came for a while: the decoders cannot keep up, the player moves on or ends
   case decoderBehind = "decoder behind"
+  /// The media is there and frames come, fewer than the clock asks for: the decoders cannot keep up, the video plays
+  /// on, choppy, as 3.4.10 let it, and the user is told why
+  case decoderSlow = "decoder behind (playing on)"
   /// Nothing came for a long time: the server or the link is gone
   case sourceFailed = "source failed"
 }
@@ -84,7 +87,8 @@ enum StitchVerdict: String, Equatable {
 ///   at least 3 s of clock): the resource that falls shorter (below) tells. Two 3840 x 3840 streams the simulator
 ///   cannot decode gave 0.14 to 0.34 of the frames on a fast link, direct and composition (red run 51160926255, iOS
 ///   26.2, n7 and n3), where 3.4.10 let them play on without a word; the quarter link gave 1.0 once AVFoundation
-///   played (n8).
+///   played (n8). Decoders that fall shorter while frames still come play on (`decoderSlow`): the player ends only
+///   where 3.4.10 ended, no frame for `frameTimeout` seconds (below), and tells the user why (follow-up of 23 Dec).
 /// - A playing item whose compositor gives no frame for `frameTimeout` seconds: read from a local file, or a direct
 ///   item with at least `dataAhead` seconds loaded at its clock, the decoders cannot keep up (the media is there).
 ///   Otherwise the clock does not tell: a composition starved at a quarter of the bit rate kept its clock still (n2,
@@ -139,8 +143,10 @@ enum StitchStallRule {
     }
     if last.remote, let share = frameShare(ticks, frameRate: context.frameRate), share < minFrameShare {
       // Fewer frames than the clock asks for: the clock runs ahead of the frames, which a composition also does
-      // without its media (n1), so the resource that falls shorter tells
-      return shorterResource(link: link, context: context)
+      // without its media (n1), so the resource that falls shorter tells. Decoders behind while frames come play on,
+      // as 3.4.10 let them; no frame at all for frameTimeout seconds is the error 3.4.10 showed
+      let shorter = shorterResource(link: link, context: context)
+      return shorter == .decoderBehind && !framesStuck(ticks) ? .decoderSlow : shorter
     }
     guard framesStuck(ticks) else { return .playing }
     if !last.remote {
@@ -282,6 +288,8 @@ struct StitchFailureFacts: Equatable {
   /// The error under AVFoundation's, where it gives one (the link's NSURLErrorDomain code under an AVFoundation error)
   var underlyingDomain: String? = nil
   var underlyingCode: Int? = nil
+  /// The share of the frames the clock asked for that the compositor gave (StitchStallRule.frameShare), when measured
+  var frameShare: Double? = nil
 
   /// "time 5.55 s, loaded to 1.40 s, link 4.5 Mbit/s, 9 stalls, media 192.0 Mbit/s, verdict loading, error
   /// AVFoundationErrorDomain -11800 (NSURLErrorDomain -1001)": each fact that is not known says so
@@ -293,6 +301,9 @@ struct StitchFailureFacts: Equatable {
     parts.append(stalls.map { "\($0) stalls" } ?? "stalls unknown")
     parts.append(mediaBitrate.map { "media \(Self.mbps($0))" } ?? "media rate unknown")
     parts.append("verdict \(verdict?.rawValue ?? "none")")
+    if let frameShare, frameShare.isFinite {
+      parts.append("\(Int((frameShare * 100).rounded())) % of the frames")
+    }
     if let errorDomain, let errorCode {
       var error = "error \(errorDomain) \(errorCode)"
       if let underlyingDomain, let underlyingCode {
@@ -320,8 +331,8 @@ enum StitchStopWords {
   /// videoSourceLabels), English is the fallback. A source that failed on a link measured slower than the video
   /// ([linkBitrate] below [mediaBitrate], bits per second) says both rates; one that stopped sending, or failed with
   /// no measure, says so, with a check of the server as what to do. Decoders that cannot follow speak of two streams
-  /// for a recording of two ([twoStreams]: two tracks or two files), of the video for one side by side. Nil for a
-  /// verdict that is not a failure.
+  /// for a recording of two ([twoStreams]: two tracks or two files), of the video for one side by side: the words of
+  /// the error box, and of the notice while the video plays on (decoderSlow). Nil for a verdict that is not a failure.
   static func text(
     verdict: StitchVerdict, linkBitrate: Double?, mediaBitrate: Double?, silent: Bool, twoStreams: Bool = true,
     labels: [String: String]
@@ -333,7 +344,7 @@ enum StitchStopWords {
     switch verdict {
     case .playing, .loading:
       return nil
-    case .decoderBehind:
+    case .decoderBehind, .decoderSlow:
       let reason =
         twoStreams
         ? label("rawDecoderBehind", "This device cannot decode the two streams of this video in real time.")
