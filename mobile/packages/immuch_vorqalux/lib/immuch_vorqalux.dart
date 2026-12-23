@@ -15,6 +15,7 @@ export 'src/light_link.dart'
         lightLinkBuilt,
         lightLinkStatus,
         lightReceiveDiskNeeded,
-        lightReceiveMaxFileSize;
+        lightReceiveMaxFileSize,
+        lightSubmitFrameAddress;
 export 'src/light_link_android.dart' show LightLinkAndroid, LightLinkReplay;
 export 'src/vorqalux_licenses.dart' show vorqaluxLicenseEntries;
