@@ -107,6 +107,9 @@ enum StitchStallRule {
   static let resumeAhead: Double = 3
   /// How close to the end of the loaded range the clock may come before the player pauses
   static let edgeMargin: Double = 0.3
+  /// Seconds between two ticks above which the player did not look (the ticks come twice a second while the view
+  /// shows): the time between them is not judged
+  static let tickGap: Double = 2
 
   static func verdict(_ ticks: [StitchTick], context: StitchStallContext) -> StitchVerdict {
     guard let last = ticks.last, last.trying else { return .playing }
@@ -204,24 +207,32 @@ enum StitchStallRule {
     return tick.clock >= loadedEnd - edgeMargin && loadedEnd < tick.duration - edgeMargin
   }
 
-  /// No new frame for frameTimeout seconds while the item played
+  /// No new frame for frameTimeout seconds while the item played, ticks in a row (a gap is time the player did not
+  /// look: the app in the background)
   static func framesStuck(_ ticks: [StitchTick]) -> Bool {
     guard let last = ticks.last else { return false }
     var since = last.at
+    var later = last
     for tick in ticks.reversed() {
-      guard tick.trying, tick.state == .playing, tick.frames == last.frames else { break }
+      guard tick.trying, tick.state == .playing, tick.frames == last.frames, later.at - tick.at <= tickGap else {
+        break
+      }
       since = tick.at
+      later = tick
     }
     return last.at - since >= frameTimeout
   }
 
   /// Seconds since the last tick that showed any progress: a frame; for a direct item also a byte read, more loaded or
-  /// the clock moving (a composition's clock runs without its media and it has no access log, n1)
+  /// the clock moving (a composition's clock runs without its media and it has no access log, n1). Only the time the
+  /// player tried to play, ticks in a row: the user's pause and a gap with no tick (the app in the background) are no
+  /// time without progress, else the first tick after a long pause would read the pause as a source gone (review 1)
   static func secondsWithoutProgress(_ ticks: [StitchTick]) -> Double {
     guard let last = ticks.last else { return 0 }
     var since = last.at
     var later = last
     for tick in ticks.dropLast().reversed() {
+      guard tick.trying, later.at - tick.at <= tickGap else { break }
       let direct = !later.composition && !tick.composition
       let progressed =
         later.frames != tick.frames || later.composition != tick.composition
