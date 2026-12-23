@@ -88,6 +88,17 @@ class PigeonSplatViewerHost implements SplatViewerHost, LightSendHost {
   /// The number of the viewing that shows a page of light, which no rating signal counts
   int? _light;
 
+  /// What the default display says of its mode and the modes it offers (lot VQ-TV-SEND, for the log of a sending on a
+  /// TV), null when it cannot be asked
+  Future<String?> displayModes() async {
+    try {
+      return await _api.displayModes();
+    } catch (error) {
+      _log.fine('Could not read the modes of the display: $error');
+      return null;
+    }
+  }
+
   /// Android's WebView gives the page its device pixels: nothing to read
   @override
   Future<Map<Object?, Object?>?> displayScale() async => null;

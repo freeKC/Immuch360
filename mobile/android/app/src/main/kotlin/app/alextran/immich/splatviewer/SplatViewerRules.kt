@@ -1,5 +1,7 @@
 package app.alextran.immich.splatviewer
 
+import java.util.Locale
+
 /**
  * The rules of the splat viewer's activity, pure so that they are tested on the JVM (SplatViewerRulesTest):
  * which URLs load in it, and which Android System WebView can show the page.
@@ -53,4 +55,26 @@ object SplatViewerRules {
    */
   fun chooserRefusedScript(purpose: String): String? =
     if (purpose == PURPOSE_LIGHT) "window.immuchChooserRefused && window.immuchChooserRefused()" else null
+
+  /** One mode of a display (Display.Mode): its id, its size in pixels, its refresh rate */
+  data class DisplayModeFacts(val id: Int, val width: Int, val height: Int, val hz: Float)
+
+  /**
+   * What a display says, in one line for the log of a sending by light on a TV (lot VQ-TV-SEND): the mode it runs, then
+   * the modes it offers, the largest size first, each size with its rates from the highest
+   */
+  fun describeModes(current: DisplayModeFacts?, modes: List<DisplayModeFacts>): String {
+    fun hz(rate: Float) = String.format(Locale.ROOT, "%.1f", rate)
+    val now = current?.let { "mode ${it.width}x${it.height} at ${hz(it.hz)} Hz (id ${it.id})" } ?: "mode unknown"
+    val sizes =
+      modes
+        .groupBy { it.width to it.height }
+        .entries
+        .sortedByDescending { (size, _) -> size.first.toLong() * size.second }
+        .joinToString(", ") { (size, same) ->
+          val rates = same.map { it.hz }.distinct().sortedDescending().joinToString(", ") { hz(it) }
+          "${size.first}x${size.second} at $rates Hz"
+        }
+    return "$now; offers ${sizes.ifEmpty { "nothing" }}"
+  }
 }

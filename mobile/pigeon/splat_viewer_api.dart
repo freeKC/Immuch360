@@ -33,6 +33,11 @@ abstract class SplatViewerApi {
   /// The bytes free for the app on the drive of [folder] (StatFs.availableBytes), -1 when they cannot be read: the
   /// splat viewer checks the room for a copy and a reduction before it starts
   int freeBytes(String folder);
+
+  /// What the default display says (Display.getMode and Display.getSupportedModes), in one line for the log of a
+  /// sending by light on a TV (lot VQ-TV-SEND): "mode 3840x2160 at 60.0 Hz (id 1); offers 3840x2160 at 60.0, 50.0 Hz,
+  /// ...". Read only: no mode is ever asked for.
+  String displayModes();
 }
 
 @FlutterApi()

@@ -5,8 +5,10 @@ import android.content.Context
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
+import android.hardware.display.DisplayManager
 import android.os.StatFs
 import android.util.Log
+import android.view.Display
 import android.webkit.WebView
 import io.flutter.plugin.common.BinaryMessenger
 
@@ -75,4 +77,12 @@ class SplatViewerApiImpl(private val context: Context) : SplatViewerApi {
       Log.w(TAG, "No free space for $folder", e)
       -1L
     }
+
+  override fun displayModes(): String {
+    val display = context.getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)
+    fun facts(mode: Display.Mode) =
+      SplatViewerRules.DisplayModeFacts(mode.modeId, mode.physicalWidth, mode.physicalHeight, mode.refreshRate)
+    val modes = display?.supportedModes?.map(::facts) ?: emptyList()
+    return SplatViewerRules.describeModes(display?.mode?.let(::facts), modes)
+  }
 }
