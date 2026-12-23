@@ -494,7 +494,13 @@ jobs:
             test/light_send integration_test/light_send_test.dart \
             lib/domain/services/light_receive lib/presentation/pages/light_receive \
             lib/presentation/widgets/light_receive lib/providers/light_receive test/light_receive \
-            integration_test/light_receive_android_test.dart integration_test/light_receive_viewer_test.dart
+            integration_test/light_receive_android_test.dart integration_test/light_receive_viewer_test.dart \
+            lib/domain/services/settings_file/settings_light.dart \
+            lib/providers/settings_file/settings_light.provider.dart \
+            lib/presentation/widgets/settings_file/settings_light_send.dart \
+            test/domain/settings_file/settings_light_test.dart \
+            test/presentation/pages/settings_file/settings_light_send_test.dart \
+            test/presentation/pages/settings_file/settings_light_import_test.dart
 
       # The Rust JPEG codec of the AI features (mobile/packages/immuch_sbs_codec), in release as its build hook makes
       # it: round trip, ICC profile, quality, subsampling, segments, a panic turned into a status, the C functions.
