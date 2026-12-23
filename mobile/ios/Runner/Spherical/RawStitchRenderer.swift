@@ -49,6 +49,29 @@ struct RawStitchUniforms {
   var stabilization2 = StabilizationRows.identity.row2
 }
 
+/// The textures of one frame on the GPU and the cache they came from, which it keeps until they are gone: a texture
+/// goes back to its cache when it is released, and the cache of a compositor that AVFoundation released meanwhile
+/// would be gone (see render)
+private final class RawStitchFrameTextures: @unchecked Sendable {
+  private var textures: [CVMetalTexture]
+  private let cache: CVMetalTextureCache
+
+  init(_ textures: [CVMetalTexture], cache: CVMetalTextureCache) {
+    self.textures = textures
+    self.cache = cache
+  }
+
+  /// Once the GPU is done with them: the textures go, the cache stays until this frame goes
+  func release() {
+    textures.removeAll()
+  }
+
+  // A frame whose GPU work never completed: the textures still go first
+  deinit {
+    textures.removeAll()
+  }
+}
+
 /// The Metal side of RawStitchCompositor: one device, one command queue and the two pipelines of
 /// RawStitchShaders.metal, shared by every compositor (Metal makes them safe to use from several threads). Nil when
 /// Metal or the shaders are missing.
@@ -260,10 +283,14 @@ final class RawStitchRenderer: @unchecked Sendable {
     CVBufferSetAttachment(output, kCVImageBufferYCbCrMatrixKey, kCVImageBufferYCbCrMatrix_ITU_R_709_2, .shouldPropagate)
 
     // The CVMetalTextures, and through them the pixel buffers, must outlive the GPU work: else the decoder may reuse
-    // a source buffer while the GPU still reads it
-    let retained: [CVMetalTexture] = [outputTexture] + sources.compactMap { $0 }.flatMap { [$0.luma, $0.chroma] }
+    // a source buffer while the GPU still reads it. Their cache must outlive them: a texture goes back to its cache
+    // when it is released, and a switch of source or the close of the player releases the item, its compositor and
+    // the cache while a frame is still on the GPU (SIGSEGV in CVMetalTextureCache::bufferBackingNotInUse, the
+    // simulator's case s, run 51344214320). The frame holds the cache and lets go of the textures first.
+    let frame = RawStitchFrameTextures(
+      [outputTexture] + sources.compactMap { $0 }.flatMap { [$0.luma, $0.chroma] }, cache: cache)
     commandBuffer.addCompletedHandler { buffer in
-      withExtendedLifetime(retained) {}
+      frame.release()
       completion((buffer.gpuEndTime - buffer.gpuStartTime) * 1000, buffer.error)
     }
     commandBuffer.commit()
