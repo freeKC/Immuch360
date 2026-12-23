@@ -335,8 +335,10 @@ class _LightReceivePageState extends ConsumerState<LightReceivePage> with Widget
               media
                   ? t.light_receive_landed_kept_no_photos(name: landed.name)
                   : t.light_receive_landed_kept(name: landed.name),
+            // A photo or a video Photos did not take while the access is there
+            LightLandPlace.notTaken => t.light_receive_landed_kept(name: landed.name),
           }),
-          if (landed.place == LightLandPlace.kept && kept != null) _KeptActions(path: kept),
+          if (lightReceiveKeptInApp(landed) && kept != null) _KeptActions(path: kept),
           Padding(
             padding: const EdgeInsets.only(top: 16),
             child: FilledButton(

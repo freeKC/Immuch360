@@ -122,6 +122,10 @@ enum LightLandPlace {
   /// Kept in the app, under its Application Support folder, until the user saves it to Files or shares it: any file
   /// that is not a photo or a video, or a photo or a video when Photos is refused
   kept,
+
+  /// Kept in the app as [kept], a photo or a video that Photos did not take although the app has access to it: a
+  /// Matroska or WebM video, which Photos does not import, or a file Photos refused
+  notTaken,
 }
 
 /// Where a received file went

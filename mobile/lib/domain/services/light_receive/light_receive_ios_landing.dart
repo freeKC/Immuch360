@@ -4,7 +4,9 @@
 // * a photo or a video, recognised by its first bytes: with full access, in Photos and in the album "Immuch360" (made
 //   when missing), then opened in the viewer; with limited or add-only access, in Photos without an album (add-only can
 //   neither find nor make one, limited finds none), and the page says where it went; never asked yet, the system asks
-//   once; refused, the file is kept in the app as below;
+//   once; refused, the file is kept in the app as below; Photos refusing the file although the access is there, or a
+//   Matroska or WebM video (Photos does not import them, so it is neither given nor asked), the file is kept in the
+//   app as below, said as not taken by Photos (never as no access, which allowing Photos again would not change);
 // * anything else, a settings .json included (never routed to Restore, D21): kept under the app's Application Support
 //   folder (never Documents, which holds the app's database on phones and is never shared: the Info.plist sets neither
 //   UIFileSharingEnabled nor LSSupportsOpeningDocumentsInPlace), never opened by the app, until the user saves it with
@@ -48,6 +50,13 @@ abstract interface class LightKeptActions {
   Future<bool> share(String path);
 }
 
+/// The photos and videos Photos does not import (it takes what AVFoundation and Image I/O read): Matroska and WebM
+const lightPhotosRefusedTypes = {'video/x-matroska'};
+
+/// Whether a landed file is kept in the app, for the page to offer Save to Files and Share
+bool lightReceiveKeptInApp(LightLanded landed) =>
+    landed.place == LightLandPlace.kept || landed.place == LightLandPlace.notTaken;
+
 /// Whether the page opens a landed photo or video in the viewer: on Android always (the gallery album), on iPhone and
 /// iPad only when it is in the album, with full access (add-only cannot read it back, and limited is said in words)
 bool lightReceiveOpensViewer(LightLanded landed) =>
@@ -70,6 +79,10 @@ class IosLightLanding implements LightLandingTarget {
   @override
   Future<LightLanded> land(File file, {required String name, required LightReceivedType type}) async {
     if (type.isMedia) {
+      if (lightPhotosRefusedTypes.contains(type.mimeType)) {
+        _log.info('Photos does not import ${type.mimeType}: the received ${type.kind.name} is kept in the app');
+        return keep(file, name: name, place: LightLandPlace.notTaken);
+      }
       var access = await photos.access();
       if (access == LightPhotosAccess.notDetermined) {
         access = await photos.requestAccess();
@@ -78,9 +91,8 @@ class IosLightLanding implements LightLandingTarget {
           access == LightPhotosAccess.limited ||
           access == LightPhotosAccess.addOnly) {
         final landed = await _toPhotos(file, name: name, type: type, inAlbum: access == LightPhotosAccess.full);
-        if (landed != null) {
-          return landed;
-        }
+        // Photos had the access and did not take it: allowing Photos again would change nothing
+        return landed ?? await keep(file, name: name, place: LightLandPlace.notTaken);
       } else {
         _log.info('No access to Photos (${access.name}): the received ${type.kind.name} is kept in the app');
       }
@@ -130,8 +142,8 @@ class IosLightLanding implements LightLandingTarget {
     }
   }
 
-  /// [file] kept in [keptFolder] under [name], or a free name beside a file of that name
-  Future<LightLanded> keep(File file, {required String name}) async {
+  /// [file] kept in [keptFolder] under [name], or a free name beside a file of that name; [place] says why
+  Future<LightLanded> keep(File file, {required String name, LightLandPlace place = LightLandPlace.kept}) async {
     try {
       await keptFolder.create(recursive: true);
       final free = lightFreeName(
@@ -140,7 +152,7 @@ class IosLightLanding implements LightLandingTarget {
       );
       final target = p.join(keptFolder.path, free);
       await file.copy(target);
-      return LightLanded(status: LightLandStatus.landed, name: free, path: target, place: LightLandPlace.kept);
+      return LightLanded(status: LightLandStatus.landed, name: free, path: target, place: place);
     } on FileSystemException catch (error) {
       _log.warning('A received file could not be kept: $error');
       return LightLanded(status: LightLandStatus.failed, name: name);
