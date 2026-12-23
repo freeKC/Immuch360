@@ -41,6 +41,9 @@ struct StitchTick: Equatable {
   var frames: Int
   /// The frames in a row with a lens missing, in direct mode
   var missingStreak: Int
+  /// AVFoundation expects the item to keep up, or its buffer is full (isPlaybackLikelyToKeepUp or
+  /// isPlaybackBufferFull): what 3.4.10's watchdog asked before it judged a local file
+  var keepUp: Bool = true
 }
 
 /// What the player knows of the recording beside the ticks
@@ -118,8 +121,10 @@ enum StitchStallRule {
     }
     switch last.state {
     case .waiting:
-      // AVFoundation waits for the media of a remote source by itself; a local file that waits is left to it
-      return last.remote ? .loading : .playing
+      // AVFoundation waits for the media of a remote source by itself. A local file that waits with no frame while
+      // AVFoundation says it keeps up is judged as 3.4.10 did (review 1)
+      if last.remote { return .loading }
+      return framesStuck(ticks) ? .decoderBehind : .playing
     case .paused:
       // Paused by the player while the media loads (trying is false when the user paused it)
       return .loading
@@ -208,15 +213,15 @@ enum StitchStallRule {
   }
 
   /// No new frame for frameTimeout seconds while the item played, ticks in a row (a gap is time the player did not
-  /// look: the app in the background)
+  /// look: the app in the background). A local file counts as 3.4.10's watchdog did: every tick it was not paused,
+  /// waiting included, while AVFoundation said it keeps up
   static func framesStuck(_ ticks: [StitchTick]) -> Bool {
     guard let last = ticks.last else { return false }
     var since = last.at
     var later = last
     for tick in ticks.reversed() {
-      guard tick.trying, tick.state == .playing, tick.frames == last.frames, later.at - tick.at <= tickGap else {
-        break
-      }
+      let judged = tick.remote ? tick.state == .playing : tick.state != .paused && tick.keepUp
+      guard tick.trying, judged, tick.frames == last.frames, later.at - tick.at <= tickGap else { break }
       since = tick.at
       later = tick
     }

@@ -154,6 +154,23 @@ test("a local file keeps the watchdog of 3.4.8: no frame for frameTimeout second
   check(StitchStallRule.verdict(ticks, context: two640) == .decoderBehind)
 }
 
+test("a local file that waits with no frame while AVFoundation says it keeps up moves on, as in 3.4.10 (review 1, A5)") {
+  // 3.4.10's watchdog counted the ticks of a local item that was not paused, waiting included, while
+  // isPlaybackLikelyToKeepUp or isPlaybackBufferFull
+  let ticks = (0...20).map {
+    tick(Double($0) * 0.5, .waiting, comp: false, clock: 0, loaded: 12, bytes: nil, link: nil, frames: 0, streak: 0,
+      remote: false).with(duration: 12)
+  }
+  check(StitchStallRule.verdict(Array(ticks[0...8]), context: two640) == .playing, "before frameTimeout")
+  check(StitchStallRule.verdict(ticks, context: two640) == .decoderBehind, "waiting 10 s with no frame")
+  let unsure = ticks.map {
+    var copy = $0
+    copy.keepUp = false
+    return copy
+  }
+  check(StitchStallRule.verdict(unsure, context: two640) == .playing, "AVFoundation not ready to keep up: not judged")
+}
+
 test("the user's pause is not judged, the player's own pause is loading until enough is loaded ahead") {
   let paused = tick(1, .paused, comp: false, clock: 2, loaded: 2.2, bytes: 10, link: 1e6, frames: 60, streak: 0,
     trying: false).with(duration: 12)
