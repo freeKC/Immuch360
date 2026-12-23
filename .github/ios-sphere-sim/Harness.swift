@@ -6,8 +6,9 @@
 // "scene" puts an AVPlayer on a SceneKit plane, its item given before or after the material, or never, to see what
 // SceneKit draws in each case. The workflow immuch360-ios-sphere-sim.yml runs the "vc" cases of run.sh only.
 //
-// Launch arguments: -mode vc|probe|scene -url URL [-projection NAME] [-fallback URL] [-item plain|stitched]
-// [-order early|late|none] [-cookie VALUE] [-switchAfter SECONDS -hold SECONDS]. NAME.json is a file of the app bundle.
+// Launch arguments: -mode vc|probe|scene|churn -url URL [-projection NAME] [-fallback URL] [-item plain|stitched]
+// [-order early|late|none] [-cookie VALUE] [-switchAfter SECONDS -hold SECONDS] [-releases N]. NAME.json is a file of
+// the app bundle. "churn" builds the stitched item and releases it while it draws, -releases times.
 // -switchAfter: that many seconds after the player shows, once the stitched item has drawn, the server is asked to hold
 // every new request for -hold seconds and the item fails as AVFoundation fails it when the network drops, so that the
 // player moves to its next source and builds it while the server waits (case s of run.sh: the sphere between two
@@ -306,6 +307,8 @@ final class RootViewController: UIViewController {
       Task { await probe(url) }
     case "scene":
       Task { await scene(url) }
+    case "churn":
+      Task { await churn(url) }
     default:
       log("unknown mode \(mode)")
     }
@@ -441,6 +444,44 @@ private let stallLabels: [String: String] = [
     } catch {
       log("probe failed: \(error)")
     }
+  }
+
+  /// The stitched item released while its frames are on the GPU, as a switch of source or the close of the player
+  /// releases it, -releases times (40 by default), each after at least 3 frames and a random part of a frame period.
+  /// Round 16 of case s on iOS 26.2 (run 51344214320) died there: SIGSEGV in CVMetalTextureCache::bufferBackingNotInUse
+  /// on Metal's completion thread, once the compositor and its texture cache were gone (follow-up of 23 Dec of the lot
+  /// IOS-INSV-STALL)
+  private func churn(_ url: URL) async {
+    let releases = argument("releases").flatMap(Int.init) ?? 40
+    let player = AVPlayer()
+    player.isMuted = true
+    probePlayer = player
+    let layer = AVPlayerLayer(player: player)
+    layer.frame = view.bounds
+    view.layer.insertSublayer(layer, at: 0)
+    for index in 1...releases {
+      do {
+        let item = try await stitchedItem(url)
+        item.add(AVPlayerItemVideoOutput(pixelBufferAttributes: [
+          kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
+        ]))
+        player.replaceCurrentItem(with: item)
+        player.play()
+        let compositor = { item.customVideoCompositor as? RawStitchCompositor }
+        var waited = 0.0
+        while (compositor()?.statistics.snapshot().frames ?? 0) < 3 && waited < 10 {
+          try await Task.sleep(nanoseconds: 20_000_000)
+          waited += 0.02
+        }
+        try await Task.sleep(nanoseconds: UInt64.random(in: 0...40_000_000))
+        let frames = compositor()?.statistics.snapshot().frames ?? 0
+        player.replaceCurrentItem(with: nil)
+        log("churn \(index)/\(releases): the stitched item released after \(frames) frames")
+      } catch {
+        log("churn \(index)/\(releases): no stitched item: \(error)")
+      }
+    }
+    log("churn done: \(releases) releases")
   }
 
   /// An AVPlayer drawn by SceneKit on a plane: the item given before the material (early), after it (late), or never
