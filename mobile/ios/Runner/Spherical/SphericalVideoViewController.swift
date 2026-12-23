@@ -12,6 +12,8 @@ private let controlsHideDelay: TimeInterval = 4
 private let messageDuration: TimeInterval = 2
 // The notices of the stabilisation stay a little longer, as on Android
 private let stabilizationNoticeDuration: TimeInterval = 3
+// The notices of a raw video the decoders may not follow, or do not, while it plays on: two lines to read
+private let rawNoticeDuration: TimeInterval = 6
 
 /// Plays an equirectangular video full screen, from the centre of a sphere textured with the video.
 ///
@@ -181,6 +183,9 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
   // When the player paused itself, and whether the wait of this stall is in the log already
   private var waitStartedAt: CFTimeInterval = 0
   private var waitLogged = false
+  // Decoders behind while the video plays on: the notice once per opening, the line of the log once per source
+  private var slowNoticeShown = false
+  private var slowLogged = false
   private var lastLinkBitrate: Double?
   private var lastStalls: Int?
   private var tracksObservation: NSKeyValueObservation?
@@ -941,6 +946,7 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
     stallTicks = []
     waitingForMedia = false
     waitLogged = false
+    slowLogged = false
     bufferingIndicator.hold(nil)
     preparingStitch = true
     stitchGeneration += 1
@@ -1086,7 +1092,8 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
       let template = stereoText(
         "rawHeavy",
         fallback: "This raw video may not play smoothly on this device ({codec}, two {width}x{height} streams)")
-      showMessage(VideoDecoderSupport.switchedMessage(template, format: built.formats.first))
+      showMessage(
+        VideoDecoderSupport.switchedMessage(template, format: built.formats.first), duration: rawNoticeDuration)
     }
     return nil
   }
@@ -1154,7 +1161,10 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
       errorDomain: error?.domain,
       errorCode: error?.code,
       underlyingDomain: underlying?.domain,
-      underlyingCode: underlying?.code)
+      underlyingCode: underlying?.code,
+      frameShare: stitchItem.flatMap {
+        StitchStallRule.frameShare(stallTicks, frameRate: stallContext($0).frameRate)
+      })
   }
 
   /// The end of the loaded range of [item] that holds its clock, or of the first one after it
@@ -1222,9 +1232,10 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
 
   /// Twice a second while a stitched video is shown, the verdict of StitchStallRule on the ticks of its item (lot
   /// IOS-INSV-STALL): a remote source still loading pauses, shows that it loads and plays on by itself, and never moves
-  /// to another source; decoders that cannot keep up move to the next source, as before; a source gone shows the error
-  /// with its reason. A lens track without frames in direct mode moves to the next source; while it plays, a GPU
-  /// slower than the frame rate lowers the render size once
+  /// to another source; decoders that give no frame move to the next source, as before, and decoders that give fewer
+  /// frames than the clock asks for play on with a notice; a source gone shows the error with its reason. A lens track
+  /// without frames in direct mode moves to the next source; while it plays, a GPU slower than the frame rate lowers
+  /// the render size once
   private func pollStitchStatistics(_ now: CFTimeInterval) {
     guard stitched != nil, !preparingStitch, !failed, !closing, now - lastStatisticsPoll >= Self.stallTickInterval
     else { return }
@@ -1254,7 +1265,7 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
     case .loading:
       waitForMedia(item, tick: tick, context: context)
       return
-    case .playing:
+    case .playing, .decoderSlow:
       break
     }
     // Playing again, paused by the user, or at the end: the label follows the player again
@@ -1263,6 +1274,9 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
     if waitingForMedia {
       waitingForMedia = false
       playbackStateChanged()
+    }
+    if verdict == .decoderSlow {
+      decodersBehindPlayingOn()
     }
     if stitchItem.mode == .direct && stitchItem.sourceTrackIDs.count == 2 && snapshot.missingSourceStreak >= 45 {
       stitchFailed("a lens track is not decoded")
@@ -1283,6 +1297,27 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
     NativeLog.player(
       "RawStitch: GPU \(String(format: "%.1f", snapshot.meanGpuMs)) ms per frame, render size lowered to "
         + "\(Int(smaller.width))x\(Int(smaller.height))")
+  }
+
+  /// The decoders give fewer frames than the clock asks for, on a link that is not the cause, and frames still come:
+  /// the video plays on, choppy, as 3.4.10 let it (the user chooses to watch it or not). The user reads why and what
+  /// to do once per opening, without anything stopping; the log keeps the verdict with the share of the frames once
+  /// per source
+  private func decodersBehindPlayingOn() {
+    guard let stitched else { return }
+    if !slowLogged {
+      slowLogged = true
+      let facts = failureFacts(error: nil, verdict: .decoderSlow)
+      NativeLog.player("RawStitch: the decoders do not keep up, playing on: \(facts.line)", warning: true)
+    }
+    guard !slowNoticeShown else { return }
+    slowNoticeShown = true
+    if let text = StitchStopWords.text(
+      verdict: .decoderSlow, linkBitrate: nil, mediaBitrate: nil, silent: false,
+      twoStreams: stitched.spec.layout != .sideBySide, labels: stereoLabels)
+    {
+      showMessage(text, duration: rawNoticeDuration)
+    }
   }
 
   /// Seconds between two ticks of the stitched item, and how many the rule keeps (a minute and a half)
