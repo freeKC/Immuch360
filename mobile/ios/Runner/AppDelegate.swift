@@ -36,6 +36,13 @@ import native_video_player
       binaryMessenger: messenger,
       api: LightPageApiImpl(events: LightPageEvents(binaryMessenger: messenger))
     )
+    // Receive by light: the back camera with its preview texture, and Photos, Save to Files and the share sheet for
+    // what it received: the app's engine only, it shows sheets
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "LightCapture") {
+      let capture = LightCapture(textures: registrar.textures())
+      LightCameraApiSetup.setUp(binaryMessenger: messenger, api: capture)
+      LightReceiveIosApiSetup.setUp(binaryMessenger: messenger, api: LightReceiveIosApiImpl(capture: capture))
+    }
   }
 
   public static func registerPlugins(with registry: FlutterPluginRegistry, messenger: FlutterBinaryMessenger) {
