@@ -23,7 +23,7 @@ import kotlin.math.hypot
 
 /**
  * The controls of the 360° photo viewer on the spherical view of the 360° video player of the phones and tablets
- * (issue 20), in place of Media3's own touch and orientation sensor:
+ * (issue 20) and of the TVs (issue 31), in place of Media3's own touch and orientation sensor:
  * - a drag turns the view, the picture following the finger as before, now up to straight up and straight down (see
  *   [SphereLookMath.maxLatitude]); two fingers turn it too, from their middle;
  * - a pinch zooms between [SphereLookMath.MIN_FOV] and [SphereLookMath.MAX_FOV], a double tap zooms in to 45 degrees
@@ -32,7 +32,9 @@ import kotlin.math.hypot
  * - a tap shows or hides the controls, as before (PlayerView listens to the clicks of the view), once it cannot be a
  *   double tap;
  * - with the gyroscope on ([motionEnabled]), the turns of the phone add to the view as in the photo viewer; off, the
- *   sensor is not even listened to, so nothing of the motion of the phone reaches the view.
+ *   sensor is not even listened to, so nothing of the motion of the phone reaches the view;
+ * - on a TV, the arrows of the remote turn the view ([turn], from [RemoteSphereLook]) and its zoom keys zoom
+ *   ([zoomKey]), as in the photo viewer; a TV has no gyroscope.
  *
  * The view goes to Media3's renderer through [driver], see [SphereViewDriver]: the stabilisation of a raw video (the
  * rotation of each frame, see [StabilizedFrames]) stays Media3's, applied to the frame before this view.
@@ -249,6 +251,22 @@ internal class SphereLookController(
       manager.unregisterListener(this)
       sensorRegistered = false
     }
+  }
+
+  /**
+   * The arrows of a remote turn the view ([RemoteSphereLook]): [next] gets the view and the latitude limit of the
+   * moment, and gives the next view, which goes to the renderer within its limits
+   */
+  fun turn(next: (SphereLook, Float) -> SphereLook) {
+    show(next(look, maxLatitude()))
+  }
+
+  /**
+   * A zoom key of a remote: one step ([TvSphereLookMath.zoomFov]) from where the zoom is going, so that keys pressed
+   * quickly add up, animated as a double tap
+   */
+  fun zoomKey(zoom: LookZoom) {
+    zoomTo(TvSphereLookMath.zoomFov(zoomAnimator?.takeIf { it.isRunning }?.let { targetFov } ?: look.fov, zoom))
   }
 
   private fun zoomTo(fov: Float) {

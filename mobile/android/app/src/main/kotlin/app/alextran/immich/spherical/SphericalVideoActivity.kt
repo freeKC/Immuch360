@@ -100,8 +100,10 @@ private const val STABILIZATION_FADE_MS = 500L
  * view turns with the controls of the 360° photo viewer (see [SphereLookController]): drags up to straight up and
  * straight down, a pinch or a double tap to zoom, and a gyroscope button, on or off as the user left it in a 360°
  * viewer (one setting with the photo viewer, sent by Flutter through [SphericalVideoApiImpl.setMotion]); off, the
- * motion of the device is ignored. On a TV, Media3's spherical surface turns the view as before (see [RemoteLook]). A
- * tap shows the playback controls, the close button and the 3D control. System back closes the player too.
+ * motion of the device is ignored. On a TV the same controller turns the view (issue 31), driven by the remote (see
+ * [dispatchKeyEvent]); where this Media3 cannot be driven, its own spherical surface turns it, as before (see
+ * [SphereControl]). A tap shows the playback controls, the close button and the 3D control. System back closes the
+ * player too.
  *
  * A stereoscopic (3D) video holds one equirectangular image per eye, either stacked (left eye on top) or side by
  * side (left eye on the left). The phone screen shows the left eye only. The 3D control cycles the layout used for
@@ -124,8 +126,9 @@ private const val STABILIZATION_FADE_MS = 500L
  * with the layout and the coverage shown last, so that the corrections of the user can be remembered for the asset.
  *
  * With a remote control (Android TV), see [dispatchKeyEvent]: while the controls are hidden, the arrows turn the view
- * ([RemoteLook]) and OK pauses or resumes and shows the controls; once they show, the keys move between them as
- * usual, and Back hides them before it closes the player.
+ * (on a TV [RemoteSphereLook], up to straight up and straight down; elsewhere [RemoteLook]) and OK pauses or resumes
+ * and shows the controls; once they show, the arrows move between them as usual, and Back hides them before it closes
+ * the player. On a TV the zoom keys of the photo viewer zoom, whether the controls show or not.
  *
  * A raw 360° video comes with its rawProjection JSON (see [RawProjection]) and is drawn as a mono full sphere
  * whatever the file or the controls say, so the 3D and field of view controls hide. Both lenses side by side in one
@@ -166,6 +169,9 @@ class SphericalVideoActivity : ComponentActivity() {
      * stopping after the next one started never hides it. Main thread only.
      */
     private var startedPlayers = 0
+
+    /** The keys a TV logged as doing nothing in the player, once each in the life of the app. Main thread only. */
+    private val unknownKeys = UnknownKeyLog()
 
     /**
      * Whether a player is on screen, in front of the app's window ("inFront" of NativeViewersChannel). False once Home
@@ -411,8 +417,8 @@ class SphericalVideoActivity : ComponentActivity() {
   private lateinit var topBarButtons: List<View>
 
   /**
-   * The controls of the photo viewer on the spherical view (issue 20), null on a TV and when this Media3 cannot be
-   * driven: Media3's own touch and sensor then turn the view, as before
+   * The controls of the photo viewer on the spherical view (issue 20, and on a TV issue 31), null when this Media3
+   * cannot be driven: Media3's own touch and sensor then turn the view, as before
    */
   private var look: SphereLookController? = null
 
@@ -446,8 +452,11 @@ class SphericalVideoActivity : ComponentActivity() {
     }
   }
 
-  /** Turns the view with the arrows of a remote, null without a spherical view */
-  private var remoteLook: RemoteLook? = null
+  /** Turns the view with the arrows of a remote, null without a spherical view, see [SphereControl] */
+  private var remoteLook: ArrowLook? = null
+
+  /** The arrows and the zoom keys of a TV's remote on [look], null elsewhere (see [SphereControl.TELEVISION]) */
+  private var sphereKeys: RemoteSphereLook? = null
 
   /** Android TV or Google TV: the hint for the arrows shows with the first frame, before any key */
   private var television = false
@@ -676,11 +685,15 @@ class SphericalVideoActivity : ComponentActivity() {
     sphericalView = (playerView.videoSurfaceView as? SphericalGLSurfaceView)?.also {
       it.addVideoSurfaceListener(videoSurfaceListener)
     }
-    remoteLook = sphericalView?.let(::RemoteLook)
     television = isTelevision(this)
-    // A TV keeps Media3's own view, turned by the arrows of its remote (RemoteLook)
-    look = if (television) null else sphericalView?.let { SphereLookController.attach(it) }
+    // Every device drives the view where this Media3 allows it, a TV too: the arrows of its remote turn the controller
+    // itself (up to the poles) and its zoom keys zoom; elsewhere they drag a synthetic finger, as before
+    look = sphericalView?.let { SphereLookController.attach(it) }
     look?.restore(savedInstanceState)
+    val control = TvSphereLookMath.controlOf(television, look != null)
+    sphereKeys = look?.takeIf { control == SphereControl.TELEVISION }?.let(::RemoteSphereLook)
+    remoteLook = sphereKeys ?: sphericalView?.let(::RemoteLook)
+    if (television) Log.i(TAG, "The remote turns the 360° view through $control")
     remoteHint = findViewById<TextView>(R.id.spherical_video_remote_hint).apply {
       text = label(LABEL_REMOTE_LOOK_HINT)
     }
@@ -825,9 +838,22 @@ class SphericalVideoActivity : ComponentActivity() {
    * The keys of a remote control, a keyboard or a game pad, before PlayerView, which would only show the controls for
    * the arrows and OK. While the controls are hidden: the arrows turn the view as long as they are held (repeats
    * ignored), and OK pauses or resumes, then shows the controls with play and pause focused. Media keys (play, pause,
-   * fast forward, rewind) always reach Media3. Once the controls show, every key goes to them as before.
+   * fast forward, rewind) always reach Media3. Once the controls show, every key goes to them as before. On a TV the
+   * zoom keys zoom at any time, and a key the player does nothing with is logged once ([UnknownKeyLog]).
    */
   override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+    val firstDown = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
+    // A key the player does nothing with: its code on the Logs page once, so that a user's log tells what a key sends
+    if (television && unknownKeys.shouldLog(event.keyCode, firstDown)) {
+      AppHealth.playerInfo(TAG, TvSphereLookMath.unknownKeyLine(event.keyCode, KeyEvent.keyCodeToString(event.keyCode)))
+    }
+    // The zoom keys of a TV zoom, whether the controls show or not: they have no other use there
+    val keys = sphereKeys
+    val zoom = TvSphereLookMath.zoomOf(event.keyCode)
+    if (keys != null && zoom != null) {
+      if (firstDown) keys.zoom(zoom)
+      return true
+    }
     val direction = RemoteLookMath.directionOf(event.keyCode)
     val ok = RemoteLookMath.isOkKey(event.keyCode)
     if (direction != null || ok) {
@@ -841,8 +867,8 @@ class SphericalVideoActivity : ComponentActivity() {
         look.stop(direction)
         return true
       }
-      if (!playerView.isControllerFullyVisible && !controlsShown) {
-        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+      if (TvSphereLookMath.arrowsTurnTheView(playerView.isControllerFullyVisible, controlsShown)) {
+        if (firstDown) {
           look.start(direction)
           showRemoteHint()
         }

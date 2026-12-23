@@ -147,6 +147,19 @@ object AppHealth {
     main.post { post(mapOf("kind" to kind, "text" to text)) }
   }
 
+  /**
+   * Sends [text] to the Logs page as an information line of the 360° player, under the player's name (the lines of the
+   * iOS player, see [playerReport]), kept until Flutter takes it; also to logcat under [tag]. Any thread.
+   */
+  fun playerInfo(tag: String, text: String) {
+    Log.i(tag, text)
+    main.post { post(playerReport(text)) }
+  }
+
+  /** A line of the 360° player as a report: Flutter writes it under the player's name, at info level or as a warning */
+  fun playerReport(text: String, warning: Boolean = false): Map<String, String> =
+    mapOf("kind" to "player", "level" to if (warning) "warning" else "info", "text" to text)
+
   /** Hands [report] to Flutter when it listens, or keeps it until it does (main thread) */
   private fun post(report: Map<String, String>) {
     val current = channel

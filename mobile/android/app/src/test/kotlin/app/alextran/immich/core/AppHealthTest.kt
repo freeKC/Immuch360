@@ -15,6 +15,16 @@ class AppHealthTest {
   @get:Rule val temporary = TemporaryFolder()
 
   @Test
+  fun `a line of the 360 player goes to the Logs page under the player's name, at info level`() {
+    // AppHealth.write in Dart takes the kind "player" with its "level", as the lines of the iOS player
+    assertEquals(
+      mapOf("kind" to "player", "level" to "info", "text" to "Remote key 183 (KEYCODE_PROG_RED) does nothing"),
+      AppHealth.playerReport("Remote key 183 (KEYCODE_PROG_RED) does nothing"),
+    )
+    assertEquals("warning", AppHealth.playerReport("x", warning = true)["level"])
+  }
+
+  @Test
   fun `reports the ends that are not the choice of the user`() {
     assertTrue(AppHealth.isWorthReporting(ApplicationExitInfo.REASON_ANR))
     assertTrue(AppHealth.isWorthReporting(ApplicationExitInfo.REASON_LOW_MEMORY))

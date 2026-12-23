@@ -1,5 +1,6 @@
 package app.alextran.immich.spherical
 
+import android.view.Choreographer
 import android.view.KeyEvent
 import kotlin.math.exp
 import kotlin.math.hypot
@@ -271,4 +272,50 @@ internal class UnknownKeyLog(private val known: (Int) -> Boolean = TvSphereLookM
 
   /** Whether the press of [keyCode] is logged now; [firstDown] is false for a release or a repeat */
   fun shouldLog(keyCode: Int, firstDown: Boolean): Boolean = firstDown && !known(keyCode) && logged.add(keyCode)
+}
+
+/**
+ * Turns the view of a TV's 360° video player with the arrows of its remote, through [controller] (issue 31): at every
+ * frame while an arrow is held, then while the view eases to a stop, the view turns by what [TvLookTurn] says, within
+ * the limits of the controller (straight up and straight down, or the limit of a VR180 video). The zoom keys go to the
+ * controller too ([zoom]). Main thread only.
+ */
+internal class RemoteSphereLook(private val controller: SphereLookController) : ArrowLook, Choreographer.FrameCallback {
+  private val turn = TvLookTurn()
+  private var posted = false
+
+  override fun isHeld(direction: LookDirection): Boolean = turn.isHeld(direction)
+
+  override fun start(direction: LookDirection) {
+    turn.press(direction, System.nanoTime())
+    post()
+  }
+
+  override fun stop(direction: LookDirection) {
+    turn.release(direction, System.nanoTime(), controller.look.fov)
+    post()
+  }
+
+  override fun cancel() {
+    turn.cancel()
+    if (posted) {
+      posted = false
+      Choreographer.getInstance().removeFrameCallback(this)
+    }
+  }
+
+  /** A zoom key went down */
+  fun zoom(zoom: LookZoom) = controller.zoomKey(zoom)
+
+  override fun doFrame(frameTimeNanos: Long) {
+    posted = false
+    controller.turn { look, maxLatitude -> turn.frame(look, frameTimeNanos, maxLatitude) }
+    post()
+  }
+
+  private fun post() {
+    if (posted || !turn.isTurning) return
+    posted = true
+    Choreographer.getInstance().postFrameCallback(this)
+  }
 }
