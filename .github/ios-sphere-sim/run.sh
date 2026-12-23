@@ -125,6 +125,13 @@ want h-vc-x5small-stall && SHOTS="10 30 70 100 140" run_case h-vc-x5small-stall 
 want w-vc-x5small-late-media && SHOTS="5 9 30 40" run_case w-vc-x5small-late-media -mode vc -projection x5 \
   -url "$server_url/late-x5-1024.insv/original"
 
+# The catcher's own tests (watch.py): the main thread of the harness asleep 25 s while an equirectangular video plays,
+# which both samples must show; then the harness stopped by a crash, whose report must be kept
+want x-vc-hang-selftest && SHOTS="5 40" run_case x-vc-hang-selftest -mode vc -projection none \
+  -url "$server_url/equirect.mp4/original" -hangAt 6 -hangFor 25
+want y-vc-crash-selftest && SHOTS="5 20" run_case y-vc-crash-selftest -mode vc -projection none \
+  -url "$server_url/equirect.mp4/original" -crashAt 6
+
 # Lot IOS-INSV-STALL: a two track file the simulator decodes with room to spare (two640.insv, media.sh) on a fast link,
 # then on a link of half and of a quarter of its bit rate (serve.py r<N>, one link shared by every connection of the
 # case), then the same file whose source dies 10 s after its first request (dead10), and a file the simulator cannot

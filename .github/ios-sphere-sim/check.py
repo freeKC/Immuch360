@@ -44,17 +44,31 @@ OUT_DIR (the app's standard output, its system log and the screenshots). Exit 1 
   n5 to n8                               reported only: the direct mode with the lens tracks left as the item has
                                           them, and the stitched item without the player
 
+  every case                             watch.py watched it (its report PREFIX.watch exists and is armed) and the app
+                                          neither went silent for 5 s nor died; when it did, the report names the
+                                          samples and run.sh kept the crash report (CASE-*.ips)
+  x-vc-hang-selftest                     the catcher's own test: the main thread of the harness sleeps 25 s
+                                          (harnessDeliberateHang): watch.py says silent, and both samples show it
+  y-vc-crash-selftest                    the catcher's own test: the harness stops (harnessDeliberateCrash): watch.py
+                                          says gone, and the crash report run.sh kept names the function
+
 White share: the pixels whose three channels are above 235, between 12 % and 88 % of the height (the top bar and the
 play button left out). Black share: the same with the three channels under 16.
 
 Usage: check.py OUT_DIR
 """
 
+import glob
 import os
 import re
 import sys
 
 from PIL import Image
+
+# No __pycache__ next to watch.py: twice a cache of this folder was committed by mistake (4e961f6590, 820060fc84)
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import watch  # noqa: E402
 
 OUT = sys.argv[1]
 WHITE_LIMIT = 0.95
@@ -454,6 +468,56 @@ def direct_lenses(case):
                 + (f'; {switched[0]}' if switched else '; no switch'))
 
 
+HANG_SELFTEST = 'x-vc-hang-selftest'
+CRASH_SELFTEST = 'y-vc-crash-selftest'
+
+
+def text_of(path):
+    with open(path, errors='replace') as source:
+        return source.read()
+
+
+def crash_reports(case):
+    """The crash reports of the app run.sh kept for [case]"""
+    return sorted(glob.glob(os.path.join(OUT, f'{case}-*.ips')))
+
+
+def watched_case(case):
+    """The catcher (follow-up of 23 Dec of the lot IOS-INSV-STALL): watch.py watched the case, and the app never went
+    silent for 5 s nor died. What it kept is named in the detail"""
+    report = watch.read_report(os.path.join(OUT, case))
+    if report is None or not report.armed:
+        check(case, 'watch.py watched the app', False, 'no watch report' if report is None else 'not armed')
+        return
+    kept = [os.path.basename(path) for path in report.samples + crash_reports(case)]
+    check(case, 'the app wrote a line at least every 5 s and did not die (watch.py)', not report.events,
+          '; '.join(text for _, text in report.events) + (f'; kept {", ".join(kept)}' if kept else '')
+          if report.events else 'a line at least every 5 s to the end')
+
+
+def hang_selftest(case):
+    report = watch.read_report(os.path.join(OUT, case))
+    kinds = [kind for kind, _ in report.events] if report else []
+    check(case, 'watch.py says the app went silent', 'silent' in kinds, '; '.join(t for _, t in report.events)
+          if report and report.events else 'no event' if report else 'no watch report')
+    samples = report.samples if report else []
+    showing = [path for path in samples if 'harnessDeliberateHang' in text_of(path)]
+    check(case, 'two samples, both with the main thread in harnessDeliberateHang', len(showing) == 2,
+          f'{len(samples)} samples, {len(showing)} with harnessDeliberateHang'
+          + (f' ({", ".join(os.path.basename(p) for p in samples)})' if samples else ''))
+
+
+def crash_selftest(case):
+    report = watch.read_report(os.path.join(OUT, case))
+    kinds = [kind for kind, _ in report.events] if report else []
+    check(case, 'watch.py says the app is gone', 'gone' in kinds, '; '.join(t for _, t in report.events)
+          if report and report.events else 'no event' if report else 'no watch report')
+    reports = crash_reports(case)
+    naming = [path for path in reports if 'harnessDeliberateCrash' in text_of(path)]
+    check(case, 'run.sh kept the crash report, which names harnessDeliberateCrash', bool(naming),
+          ', '.join(os.path.basename(p) for p in reports) or 'no crash report')
+
+
 def pixel_buffer_errors(case):
     path = os.path.join(OUT, f'{case}.syslog')
     if not os.path.exists(path):
@@ -504,6 +568,13 @@ def main():
     for case, failure_expected in (('a-vc-x5-http', False), ('h-vc-x5small-stall', True)):
         if case in cases:
             log_case(case, failure_expected)
+    for case in cases:
+        if case == HANG_SELFTEST:
+            hang_selftest(case)
+        elif case == CRASH_SELFTEST:
+            crash_selftest(case)
+        else:
+            watched_case(case)
 
     report = ['| Case | Check | Result | Detail |', '| --- | --- | --- | --- |']
     for case, name, ok, detail in results:

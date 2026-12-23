@@ -12,6 +12,9 @@
 // every new request for -hold seconds and the item fails as AVFoundation fails it when the network drops, so that the
 // player moves to its next source and builds it while the server waits (case s of run.sh: the sphere between two
 // sources).
+// [-hangAt SECONDS -hangFor SECONDS] and [-crashAt SECONDS]: the self-tests of watch.py, the catcher of run.sh. The main
+// thread sleeps in harnessDeliberateHang, or the app stops in harnessDeliberateCrash, that many seconds after the
+// launch: the samples must show the one, the crash report the other.
 import AVFoundation
 import CoreImage
 import Metal
@@ -31,6 +34,19 @@ private func log(_ text: String) {
 }
 
 private let startTime = CACurrentMediaTime()
+
+/// watch.py's self-test: the main thread blocked, as a deadlock would block it
+@inline(never) func harnessDeliberateHang(_ seconds: Double) {
+  log("deliberate hang of the main thread for \(seconds) s (watch.py self-test)")
+  Thread.sleep(forTimeInterval: seconds)
+  log("deliberate hang over")
+}
+
+/// watch.py's self-test: the app stops, as a crash would stop it
+@inline(never) func harnessDeliberateCrash() -> Never {
+  log("deliberate crash (watch.py self-test)")
+  fatalError("deliberate crash of the harness (watch.py self-test)")
+}
 
 /// A stored property of [subject] by its name, read through Mirror
 private func child(_ subject: Any, _ name: String) -> Any? {
@@ -258,6 +274,17 @@ final class RootViewController: UIViewController {
     log("RawStitchRenderer \(RawStitchRenderer.shared == nil ? "nil" : "ready")")
     DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
       self?.start()
+    }
+    if let at = argument("hangAt").flatMap(Double.init) {
+      let seconds = argument("hangFor").flatMap(Double.init) ?? 20
+      DispatchQueue.main.asyncAfter(deadline: .now() + at) {
+        harnessDeliberateHang(seconds)
+      }
+    }
+    if let at = argument("crashAt").flatMap(Double.init) {
+      DispatchQueue.main.asyncAfter(deadline: .now() + at) {
+        harnessDeliberateCrash()
+      }
     }
     // Every half second: the ticks the separation of a slow link from a slow decoder was read from (lot
     // IOS-INSV-STALL)
