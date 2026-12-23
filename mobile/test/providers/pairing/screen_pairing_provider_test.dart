@@ -63,7 +63,7 @@ class _Immich implements PairingSessions {
   @override
   Future<void> delete(String id) async {}
   @override
-  Future<List<({String id, DateTime? updatedAt})>> list() async => const [];
+  Future<List<({String id, DateTime? createdAt, DateTime? updatedAt})>> list() async => const [];
 }
 
 void main() {

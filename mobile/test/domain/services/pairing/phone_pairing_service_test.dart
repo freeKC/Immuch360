@@ -34,9 +34,9 @@ class _FakeImmich implements PairingSessions {
   Future<void> delete(String id) async => deleted.add(id);
 
   @override
-  Future<List<({String id, DateTime? updatedAt})>> list() async => [
+  Future<List<({String id, DateTime? createdAt, DateTime? updatedAt})>> list() async => [
     for (final session in created)
-      if (!deleted.contains(session.id)) (id: session.id, updatedAt: null),
+      if (!deleted.contains(session.id)) (id: session.id, createdAt: null, updatedAt: null),
   ];
 }
 

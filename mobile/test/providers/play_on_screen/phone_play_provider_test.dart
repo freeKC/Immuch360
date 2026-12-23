@@ -159,7 +159,7 @@ class _Sessions implements PairingSessions {
   Future<void> delete(String id) async => deleted.add(id);
 
   @override
-  Future<List<({String id, DateTime? updatedAt})>> list() async => const [];
+  Future<List<({String id, DateTime? createdAt, DateTime? updatedAt})>> list() async => const [];
 }
 
 /// The screens this phone signed in, without the store
