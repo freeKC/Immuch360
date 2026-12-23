@@ -47,12 +47,16 @@ enum LightSendEnd {
 }
 
 class LightSendOutcome {
-  const LightSendOutcome(this.end, {this.sent = Duration.zero});
+  const LightSendOutcome(this.end, {this.sent = Duration.zero, this.stopped = false});
 
   final LightSendEnd end;
 
   /// The time spent sending, every emission of the window together
   final Duration sent;
+
+  /// The app stopped the sending and closed the page because what it waited for came (the other device signed in
+  /// with the settings it got by light)
+  final bool stopped;
 }
 
 /// See the top of this file
@@ -63,6 +67,7 @@ class LightSendService {
     required this._loadPage,
     Duration Function()? clock,
     this.tick = const Duration(seconds: 1),
+    this.closeAfterStop = const Duration(seconds: 2),
   }) : _clock = clock ?? _monotonic;
 
   final MediaBridge _bridge;
@@ -72,6 +77,9 @@ class LightSendService {
 
   /// How often the countdown and the automatic stop are looked at
   final Duration tick;
+
+  /// How long the page stays after a stop asked by [sendData]'s `stopWhen`, so that its panel shows the stop
+  final Duration closeAfterStop;
 
   static final _watch = Stopwatch()..start();
   static Duration _monotonic() => _watch.elapsed;
@@ -91,6 +99,60 @@ class LightSendService {
     bool raiseBrightness = true,
     bool tv = false,
     String? display,
+    void Function(LightSendEvent event)? onEvent,
+  }) => _send(
+    source: source,
+    name: name,
+    bytes: bytes,
+    lang: lang,
+    texts: texts,
+    title: title,
+    raiseBrightness: raiseBrightness,
+    tv: tv,
+    display: display,
+    onEvent: onEvent,
+  );
+
+  /// Shows [data], a file built in memory (a settings file, lot VQ6-SETTINGS-LIGHT), as [send] shows a file of this
+  /// device; it is never written to disk. When [stopWhen] completes while the page shows, the sending is stopped
+  /// through /control and the page closed [closeAfterStop] later: the outcome says so.
+  Future<LightSendOutcome> sendData({
+    required Uint8List data,
+    required String name,
+    required String lang,
+    required Map<String, String> texts,
+    required String title,
+    bool raiseBrightness = true,
+    bool tv = false,
+    String? display,
+    Future<void>? stopWhen,
+    void Function(LightSendEvent event)? onEvent,
+  }) => _send(
+    data: data,
+    name: name,
+    bytes: data.length,
+    lang: lang,
+    texts: texts,
+    title: title,
+    raiseBrightness: raiseBrightness,
+    tv: tv,
+    display: display,
+    stopWhen: stopWhen,
+    onEvent: onEvent,
+  );
+
+  Future<LightSendOutcome> _send({
+    File? source,
+    Uint8List? data,
+    required String name,
+    required int bytes,
+    required String lang,
+    required Map<String, String> texts,
+    required String title,
+    required bool raiseBrightness,
+    required bool tv,
+    required String? display,
+    Future<void>? stopWhen,
     void Function(LightSendEvent event)? onEvent,
   }) async {
     await _bridge.start();
@@ -164,11 +226,26 @@ class LightSendService {
         page: page,
         light: {'v': 1, 'lang': lang, 'name': name, 'size': bytes, 'title': title, ...texts, if (tv) 'tv': true},
         source: source,
+        data: data,
         control: control,
         onEvent: handle,
       ),
     );
     final ticker = Timer.periodic(tick, (_) => update());
+    var open = true;
+    var stopped = false;
+    Timer? closing;
+    unawaited(
+      stopWhen?.then((_) {
+        if (!open) {
+          return;
+        }
+        _log.info('What the sending waited for came: the stop is asked');
+        stopped = true;
+        control.stop();
+        closing = Timer(closeAfterStop, () => unawaited(_host.close()));
+      }),
+    );
     try {
       final how = await _host.openLight(
         _bridge.urlFor(id, 'index.html'),
@@ -181,10 +258,12 @@ class LightSendService {
         return LightSendOutcome(LightSendEnd.noWebView, sent: stop.totalSent);
       }
       if (pageFailed || how != SplatHostClosed.user) {
-        return LightSendOutcome(LightSendEnd.failed, sent: stop.totalSent);
+        return LightSendOutcome(LightSendEnd.failed, sent: stop.totalSent, stopped: stopped);
       }
-      return LightSendOutcome(LightSendEnd.closed, sent: stop.totalSent);
+      return LightSendOutcome(LightSendEnd.closed, sent: stop.totalSent, stopped: stopped);
     } finally {
+      open = false;
+      closing?.cancel();
       ticker.cancel();
       _bridge.unregisterGenerated(id);
     }

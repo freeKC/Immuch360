@@ -4,7 +4,9 @@
 // display scale hint of a computer (and Display Zoom's of an iPhone or iPad), the brightness, and the 32 MB gate. Nothing flickers from here: the page opens on
 // Continue, and the sending starts only with the user's own click on Start, under the element's warning line. On a TV
 // (lot VQ-TV-SEND) its warnings speak of a screen seen from the whole room, nothing in it opens a link on the TV (the
-// receiving app goes on the phone, and a TV has no browser for the site), and the remote's focus starts on Cancel.
+// receiving app goes on the phone, and a TV has no browser for the site), and the remote's focus starts on Cancel. For
+// a settings file sealed with the code of the other device (lot VQ6-SETTINGS-LIGHT) it names Immuch360's Receive by
+// light and says what the seal means, without the link to VORQALUX's app.
 
 import 'dart:async';
 
@@ -30,6 +32,7 @@ class LightSendFacts {
     this.scale,
     this.iphone = false,
     this.tv = false,
+    this.sealed = false,
     this.raiseBrightness = true,
   });
 
@@ -57,6 +60,10 @@ class LightSendFacts {
 
   /// An Android TV or a Google TV (lot VQ-TV-SEND)
   final bool tv;
+
+  /// A settings file sealed with the code of the other device (lot VQ6-SETTINGS-LIGHT): received by Immuch360's own
+  /// Receive by light, which shows that code, and opened by nothing without it
+  final bool sealed;
 
   /// Phones and tablets: "Raise the brightness while sending"
   final bool raiseBrightness;
@@ -155,9 +162,9 @@ class _LightSendSheetState extends State<LightSendSheet> {
       line('light_send_file', '${facts.name}, ${lightSendSizeText(facts.bytes)}', style: theme.textTheme.titleSmall),
       if (estimate != null) line('light_send_estimate', estimate),
       if (fit == LightSendFit.fits) ...[
-        line('light_send_receiver', t.light_send_receiver),
+        line('light_send_receiver', facts.sealed ? t.settings_light_sheet_receiver : t.light_send_receiver),
         // The receiving app goes on the phone that films: a TV has nothing to open it with
-        if (!facts.tv)
+        if (!facts.tv && !facts.sealed)
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: TextButton.icon(
@@ -167,7 +174,7 @@ class _LightSendSheetState extends State<LightSendSheet> {
               label: Text(t.light_send_receiver_link),
             ),
           ),
-        line('light_send_anyone', t.light_send_anyone),
+        line('light_send_anyone', facts.sealed ? t.settings_light_sheet_sealed : t.light_send_anyone),
         line('light_send_warning', facts.tv ? t.light_send_warning_tv : t.light_send_warning, style: warningStyle),
         if (facts.reducedMotion) line('light_send_reduced_motion', t.light_send_reduced_motion, style: warningStyle),
         if (facts.scale == LightScale.resamples)
