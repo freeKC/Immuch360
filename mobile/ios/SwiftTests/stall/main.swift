@@ -169,6 +169,120 @@ test("the user's pause is not judged, the player's own pause is loading until en
   check(StitchStallRule.mayResume(waiting), "the rest of the recording")
 }
 
+// An X4 8K recording on an iPhone 14: two 3840 x 3840 HEVC tracks, 200 Mbit/s, 0.83 of the table's decoders (review 1)
+let x4iPhone14 = StitchStallContext(mediaBitrate: 200_000_000, decoderLoad: 0.83, earlierLinkBitrate: nil)
+
+/// [count] ticks every 0.5 s from [from], the clock and the frames running at 30 fps from [clock] and [frames]
+func playingTicks(
+  from: Double, count: Int, clock: Double, frames: Int, comp: Bool = false, loaded: Double?, bytes: Int?,
+  link: Double?, remote: Bool = true
+) -> [StitchTick] {
+  (0..<count).map {
+    tick(from + Double($0) * 0.5, .playing, comp: comp, clock: clock + Double($0) * 0.5, loaded: loaded,
+      bytes: bytes, link: link, frames: frames + $0 * 15, streak: 0, remote: remote).with(duration: 600)
+  }
+}
+
+test("a long pause of the user, then play: the first tick after it is no source gone (review 1, A1)") {
+  // 10 s played on a fast link, the user pauses 60 s with the buffer stable, then plays: the first tick comes 30 ms
+  // after play, before the clock moved 0.05 s and before a new frame
+  var ticks = playingTicks(from: 0, count: 20, clock: 0, frames: 0, loaded: 60, bytes: 1_000_000_000, link: 400e6)
+  let played = ticks[ticks.count - 1]
+  for index in 0..<120 {
+    var paused = played
+    paused.at = played.at + 0.5 * Double(index + 1)
+    paused.state = .paused
+    paused.trying = false
+    ticks.append(paused)
+  }
+  var resumed = played
+  resumed.at = ticks[ticks.count - 1].at + 0.5
+  resumed.clock += 0.03
+  check(StitchStallRule.verdict(ticks + [resumed], context: x4iPhone14) == .playing, "first tick after play")
+  // The same while AVFoundation weighs its buffer for a moment
+  resumed.state = .waiting
+  check(StitchStallRule.verdict(ticks + [resumed], context: x4iPhone14) == .loading, "AVFoundation waiting")
+  check(StitchStallRule.secondsWithoutProgress(ticks + [resumed]) < 1, "the pause is not counted")
+}
+
+test("a pair from the server through the composition, a long pause, then play before a new frame (review 1, A2b)") {
+  let pair = StitchStallContext(mediaBitrate: 120_000_000, decoderLoad: 0.47, earlierLinkBitrate: nil)
+  var ticks = playingTicks(from: 0, count: 20, clock: 0, frames: 0, comp: true, loaded: 600, bytes: nil, link: nil)
+  let played = ticks[ticks.count - 1]
+  for index in 0..<100 {
+    var paused = played
+    paused.at = played.at + 0.5 * Double(index + 1)
+    paused.state = .paused
+    paused.trying = false
+    ticks.append(paused)
+  }
+  var resumed = played
+  resumed.at = ticks[ticks.count - 1].at + 0.5
+  resumed.clock += 0.4
+  check(StitchStallRule.verdict(ticks + [resumed], context: pair) == .playing, "first tick after play")
+}
+
+test("a gap with no tick, the app in the background, is no time without progress (review 1, A2)") {
+  // The player paused itself while the media loads, then 60 s in the background: no display link, no tick
+  var ticks = (0..<10).map {
+    tick(Double($0) * 0.5, .paused, comp: false, clock: 5, loaded: 5.5, bytes: 100_000_000 + $0 * 5_000_000,
+      link: 80e6, frames: 150, streak: 0).with(duration: 600)
+  }
+  var back = ticks[ticks.count - 1]
+  back.at += 60
+  ticks.append(back)
+  check(StitchStallRule.verdict(ticks, context: x4iPhone14) == .loading, "back from the background")
+  // Playing before the background, playing again after it, no new frame yet: neither a dead source nor frames stuck
+  for remote in [true, false] {
+    var played = playingTicks(
+      from: 0, count: 20, clock: 0, frames: 0, loaded: 60, bytes: remote ? 1_000_000_000 : nil,
+      link: remote ? 400e6 : nil, remote: remote)
+    var again = played[played.count - 1]
+    again.at += 60
+    played.append(again)
+    check(!StitchStallRule.framesStuck(played), "remote \(remote): frames stuck across the gap")
+    check(StitchStallRule.verdict(played, context: x4iPhone14) == .playing, "remote \(remote)")
+  }
+}
+
+test("a source that dies fails deadAfter seconds after its last byte, a pause of the user or not (review 1, A6)") {
+  // AVFoundation waits, the bytes stop 10 s in
+  var ticks: [StitchTick] = []
+  var failedAt: Double?
+  for index in 0..<200 {
+    ticks.append(
+      tick(Double(index) * 0.5, .waiting, comp: false, clock: 2, loaded: 3, bytes: min(index, 20) * 1_000_000,
+        link: 1.6e6, frames: 60, streak: 0).with(duration: 600))
+    if failedAt == nil, StitchStallRule.verdict(ticks, context: x4iPhone14) == .sourceFailed {
+      failedAt = ticks[ticks.count - 1].at
+    }
+  }
+  check(failedAt.map { abs($0 - 10 - StitchStallRule.deadAfter) <= 0.5 } == true, "\(String(describing: failedAt))")
+  // The user pauses 30 s while it is gone, then plays: the wait starts again from the play, and still ends
+  var paused = Array(ticks[0..<40])
+  let last = paused[paused.count - 1]
+  for index in 0..<60 {
+    var next = last
+    next.at = last.at + 0.5 * Double(index + 1)
+    next.state = .paused
+    next.trying = false
+    paused.append(next)
+  }
+  let resumedAt = paused[paused.count - 1].at + 0.5
+  var afterPause: Double?
+  for index in 0..<120 {
+    var next = last
+    next.at = resumedAt + 0.5 * Double(index)
+    paused.append(next)
+    if afterPause == nil, StitchStallRule.verdict(paused, context: x4iPhone14) == .sourceFailed {
+      afterPause = next.at
+    }
+  }
+  check(
+    afterPause.map { abs($0 - resumedAt - StitchStallRule.deadAfter) <= 0.5 } == true,
+    "\(String(describing: afterPause)), played again at \(resumedAt)")
+}
+
 test("a composition paused while its media loads waits for the link to bring 5 s of the recording, 3 to 30 s") {
   check(abs(StitchStallRule.compositionWait(link: 1_324_131, mediaBitrate: 6_360_000) - 24.0) < 0.1)
   check(StitchStallRule.compositionWait(link: nil, mediaBitrate: 6_360_000) == 5)
