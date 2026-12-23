@@ -1105,7 +1105,8 @@ final class SphericalVideoViewController: UIViewController, UIGestureRecognizerD
       let text =
         verdict == .decoderBehind
         ? StitchStopWords.text(
-          verdict: .decoderBehind, linkBitrate: nil, mediaBitrate: nil, silent: false, labels: stereoLabels)
+          verdict: .decoderBehind, linkBitrate: nil, mediaBitrate: nil, silent: false,
+          twoStreams: stitched.spec.layout != .sideBySide, labels: stereoLabels)
         : nil
       showError(reason, text: text, facts: facts)
     }
