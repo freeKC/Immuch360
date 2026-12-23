@@ -3,8 +3,11 @@
 // Codemagic will call (the switch and its define, written for GitHub or for Codemagic; the check of an iOS app built
 // with or without the light transfer); .github/ios/ios_app_checks.py (an Info.plist that never shares the Documents
 // folder; the privacy manifest against "nm -u"); the privacy manifest of the Runner as committed; and the two iOS
-// workflows under the rules of check_workflow.py, the check with its "off" and "on" legs.
+// workflows under the rules of check_workflow.py, the check with its "off" and "on" legs; and the floor driver of the
+// simulator workflow (.github/ios/light_sim.py floor), driven with fakes: its limits, the evidence each round keeps
+// and the verdict it reads from it.
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -314,15 +317,30 @@ void main() {
       final minutes = int.parse(RegExp(r'timeout-minutes: (\d+)').firstMatch(step)!.group(1)!);
       const read =
           'import sys; sys.path.insert(0, sys.argv[1]); import light_sim; '
-          'print(light_sim.FLOOR_BOOT_SECONDS, light_sim.FLOOR_TEST_SECONDS)';
+          'print(light_sim.FLOOR_BOOT_SECONDS, light_sim.FLOOR_WARMUP_SECONDS, light_sim.FLOOR_TEST_SECONDS, '
+          'light_sim.FLOOR_EVIDENCE_SECONDS)';
       // -B: no __pycache__ left in the repository
       final limits = Process.runSync(python!.first, [...python!.skip(1), '-B', '-c', read, _ios]);
       expect(limits.exitCode, 0, reason: '${limits.stderr}');
       final seconds = '${limits.stdout}'.trim().split(' ').map(int.parse).toList();
       // The first boot of a downloaded runtime took 5 min 15 s (iOS 16.4), the build and the page 17 min (run 50701469717)
       expect(seconds[0], inInclusiveRange(330, 900));
-      expect(seconds[1], inInclusiveRange(1500, 3000));
-      expect(seconds[0] + seconds[1], lessThan(minutes * 60 - 300), reason: 'the step allows $minutes minutes');
+      // Settings launched and seen, then the app's privacy answers (one took 87 s in run 51050874414)
+      expect(seconds[1], inInclusiveRange(60, 600));
+      expect(seconds[2], inInclusiveRange(1500, 3000));
+      // The system log of the round, the crash reports, the app stopped and the simulator shut down
+      expect(seconds[3], inInclusiveRange(60, 600));
+      expect(seconds.reduce((a, b) => a + b), lessThan(minutes * 60 - 300), reason: 'the step allows $minutes minutes');
+    }, skip: skipCiScripts);
+
+    // Follow-up of 23 December 2026: every floor round keeps what tells a simulator that was not ready from an app that
+    // crashed or a page that stayed silent, green or red, in the round's artifact
+    test('the simulator workflow: the floor job keeps the whole evidence folder of its round', () {
+      final sim = workflow('immuch360-ios-light-sim.yml').replaceAll('\r\n', '\n');
+      final floor = sim.substring(sim.indexOf('\n  floor-older:\n'));
+      final upload = floor.substring(floor.indexOf('actions/upload-artifact@'));
+      expect(upload, contains('if: always()'));
+      expect(upload, contains('          path: \${{ runner.temp }}/out/\n'));
     }, skip: skipCiScripts);
 
     // Integration of 21 December 2026: the iOS 16.4 job failed some of the time (run 50760855751). By hand, the
@@ -352,51 +370,339 @@ void main() {
     }, skip: skipCiScripts);
 
     // Review 2 of the lot, R5: the floor's limits are only worth something if command_floor hands them to the simulator
-    // and to the test; driven here with a fake simulator and a fake flutter test, on a fake iOS 16.4 runtime
-    test('light_sim.py floor gives its simulator FLOOR_BOOT_SECONDS and its test FLOOR_TEST_SECONDS', () {
-      final out = Directory.systemTemp.createTempSync('light-sim-floor-limits-');
-      addTearDown(() => out.deleteSync(recursive: true));
-      const drive = '''
-import argparse, sys
+    // and to the test; driven here with a fake simulator, a fake flutter test and fakes of the evidence, on a fake iOS
+    // 16.4 runtime. Follow-up of 23 December 2026: before the app is installed the simulator launches Settings (a
+    // system app) and shows it; the system log runs for the whole round; the round ends with its verdict, kept
+    const floorDrive = r'''
+import argparse, json, pathlib, sys
 sys.path.insert(0, sys.argv[1])
 import light_sim
+out = pathlib.Path(sys.argv[2])
+scenario = sys.argv[3]
 seen = {}
+order = []
+LINES = {
+    'green': ['Xcode build done.  600.0s', 'LIGHT_SIM SCREEN {"scale":3.0}', 'LIGHT_SIM FILE light-20480.bin 20480 ab',
+              'LIGHT_SIM PREPARED', 'LIGHT_SIM PLAN {"type":"plan","ok":true}', 'LIGHT_SIM READY'],
+    'refused': ['Xcode build done.  695.0s',
+                'Error: Unable to launch com.aprogsys.immuch360.dev.debug on FAKE:',
+                'An error was encountered processing the command (domain=FBSOpenApplicationServiceErrorDomain, code=4):',
+                'Failed to load "light_send_ios_test.dart": Unable to start the app on the device.'],
+}
 class Simulator:
     def __init__(self, name, kind, runtime, out, boot_seconds=900):
         seen['boot'] = boot_seconds
+        order.append('boot')
         self.udid = 'FAKE'
+        self.times = {'create': 0.1, 'boot': 0.2, 'bootstatus': 0.3}
+    def warm_up(self, path, seconds):
+        seen['warm_up'] = seconds
+        order.append('settings')
+        return {'ok': True, 'note': 'Settings launched in 1.0 s, screenshot ' + path.name}
     def privacy(self, bundle):
-        pass
+        order.append('privacy')
     def screenshot(self, path):
         return False
+    def terminate(self, bundle):
+        order.append('terminate')
     def shutdown(self):
-        pass
+        order.append('shutdown')
 class FlutterTest:
     def __init__(self, udid, part, log, extra):
         seen['part'] = part
-    def finish(self, seconds):
+        order.append('test')
+        self.lines = LINES[scenario]
+    def finish(self, seconds, on_line=None):
         seen['test'] = seconds
-        return 0
-    def found(self, pattern):
-        return ['LIGHT_SIM READY']
+        for line in self.lines:
+            if on_line:
+                on_line(line)
+        return 0 if scenario == 'green' else 1
+    found = light_sim.FlutterTest.found
+class SystemLog:
+    def __init__(self, udid, path, bundle):
+        order.append('log')
+        self.path = path
+        path.write_text('', encoding='utf-8')
+    def stop(self):
+        order.append('log stopped')
+class ProcessWatch:
+    def __init__(self, udid, since):
+        pass
+    def stop(self, path):
+        path.write_text('', encoding='utf-8')
+        return []
+def log_show(udid, since, path, bundle, seconds):
+    seen['evidence'] = seconds
+    order.append('log show')
+    text = ''
+    if scenario == 'refused':
+        text = ('2026-12-22 13:56:20.100 E  SpringBoard[77:900] [com.apple.FrontBoard:Common] Bootstrap failed for '
+                '<FBApplicationProcess: 0x1; app<com.aprogsys.immuch360.dev.debug>> with error: Launch failed.\n')
+    path.write_text(text, encoding='utf-8')
+    return text
 light_sim.Simulator = Simulator
 light_sim.FlutterTest = FlutterTest
-light_sim.debug_bundle = lambda: 'fake.bundle.debug'
+light_sim.SystemLog = SystemLog
+light_sim.ProcessWatch = ProcessWatch
+light_sim.log_show = log_show
+light_sim.reports_since = lambda since: []
+light_sim.built_app = lambda: ('', '')
+light_sim.debug_bundle = lambda: 'com.aprogsys.immuch360.dev.debug'
 light_sim.ios_runtimes = lambda: [((16, 4), 'com.apple.CoreSimulator.SimRuntime.iOS-16-4', 'iOS 16.4',
                                    [{'productFamily': 'iPhone', 'name': 'iPhone 8 Plus', 'identifier': 'iPhone-8-Plus'}])]
-code = light_sim.command_floor(argparse.Namespace(out=sys.argv[2], only='16.4'))
-print('SEEN', code, seen.get('part'), seen.get('boot'), light_sim.FLOOR_BOOT_SECONDS, seen.get('test'),
-      light_sim.FLOOR_TEST_SECONDS)
+code = light_sim.command_floor(argparse.Namespace(out=str(out), only='16.4'))
+print('SEEN ' + json.dumps({'code': code, 'part': seen.get('part'), 'boot': seen.get('boot'),
+                            'warm_up': seen.get('warm_up'), 'test': seen.get('test'), 'evidence': seen.get('evidence'),
+                            'limits': [light_sim.FLOOR_BOOT_SECONDS, light_sim.FLOOR_WARMUP_SECONDS,
+                                       light_sim.FLOOR_TEST_SECONDS, light_sim.FLOOR_EVIDENCE_SECONDS],
+                            'order': order}))
 ''';
-      final run = Process.runSync(python!.first, [...python!.skip(1), '-B', '-c', drive, _ios, out.path]);
-      expect(run.exitCode, 0, reason: '${run.stdout}${run.stderr}');
-      final seen = '${run.stdout}'.split('\n').firstWhere((line) => line.startsWith('SEEN '), orElse: () => '');
-      final fields = seen.trim().split(' ');
-      expect(fields, hasLength(7), reason: '${run.stdout}');
+
+    ({int exitCode, String output, Map<String, dynamic> seen, Directory out}) floor(String scenario) {
+      final out = Directory.systemTemp.createTempSync('light-sim-floor-$scenario-');
+      addTearDown(() => out.deleteSync(recursive: true));
+      final run = Process.runSync(python!.first, [...python!.skip(1), '-B', '-c', floorDrive, _ios, out.path, scenario]);
+      final output = '${run.stdout}${run.stderr}';
+      final line = '${run.stdout}'.split('\n').firstWhere((line) => line.startsWith('SEEN '), orElse: () => 'SEEN {}');
+      return (
+        exitCode: run.exitCode,
+        output: output,
+        seen: jsonDecode(line.substring(5).trim()) as Map<String, dynamic>,
+        out: out,
+      );
+    }
+
+    test('light_sim.py floor gives its simulator FLOOR_BOOT_SECONDS and its test FLOOR_TEST_SECONDS', () {
+      final run = floor('green');
+      expect(run.exitCode, 0, reason: run.output);
+      final seen = run.seen;
       // Exit 0 (the page ran), the floor part, then each limit as the driver holds it
-      expect(fields.sublist(1, 3), ['0', 'floor']);
-      expect(fields[3], fields[4], reason: 'the simulator boots within FLOOR_BOOT_SECONDS');
-      expect(fields[5], fields[6], reason: 'the build and the page within FLOOR_TEST_SECONDS');
+      expect(seen['code'], 0, reason: run.output);
+      expect(seen['part'], 'floor');
+      final limits = seen['limits'] as List;
+      expect(seen['boot'], limits[0], reason: 'the simulator boots within FLOOR_BOOT_SECONDS');
+      expect(seen['warm_up'], limits[1], reason: 'Settings shows within FLOOR_WARMUP_SECONDS');
+      expect(seen['test'], limits[2], reason: 'the build and the page within FLOOR_TEST_SECONDS');
+      expect(seen['evidence'], limits[3], reason: 'the system log of the round within FLOOR_EVIDENCE_SECONDS');
+    }, skip: skipCiScripts);
+
+    test('light_sim.py floor: Settings shown before the app is installed, the system log over the whole round', () {
+      final run = floor('green');
+      expect(run.exitCode, 0, reason: run.output);
+      final order = (run.seen['order'] as List).cast<String>();
+      expect(order.first, 'boot');
+      expect(order.indexOf('log'), lessThan(order.indexOf('settings')), reason: '$order');
+      expect(order.indexOf('settings'), lessThan(order.indexOf('test')), reason: '$order');
+      expect(order.indexOf('log show'), greaterThan(order.indexOf('test')), reason: '$order');
+      // The app stopped by the job before the shutdown, so that the shutdown writes no report of it
+      expect(order.indexOf('terminate'), lessThan(order.indexOf('shutdown')), reason: '$order');
+      expect(order.last, 'shutdown');
+      expect(run.output, contains('VERDICT iOS 16.4: ran: '));
+      expect(run.output, contains('iOS 16.4: the page runs (exit 0)'));
+      // The round's evidence, kept in the artifact folder
+      final names = run.out.listSync().map((entry) => p.basename(entry.path)).toSet();
+      for (final name in [
+        'commands.log',
+        'system-iOS-16-4.log',
+        'system-iOS-16-4-show.log',
+        'processes-iOS-16-4.txt',
+        'reports-iOS-16-4.txt',
+        'verdict-iOS-16-4.json',
+      ]) {
+        expect(names, contains(name));
+      }
+      final verdict = jsonDecode(File(p.join(run.out.path, 'verdict-iOS-16-4.json')).readAsStringSync()) as Map;
+      expect(verdict['kind'], 'ran');
+      expect(verdict['steps'], containsPair('bootstatus', 0.3));
+    }, skip: skipCiScripts);
+
+    test('light_sim.py floor: a launch the simulator refused is read as such, with the system line that says so', () {
+      final run = floor('refused');
+      expect(run.exitCode, 1, reason: run.output);
+      expect(run.seen['code'], 1);
+      final verdict = run.output.split('\n').firstWhere((line) => line.startsWith('VERDICT '), orElse: () => '');
+      expect(verdict, startsWith('VERDICT iOS 16.4: launch: the simulator refused or lost the launch'));
+      expect(verdict, contains('FBSOpenApplicationServiceErrorDomain, code=4'));
+      expect(verdict, contains('Bootstrap failed for <FBApplicationProcess'));
+      expect(run.output, contains('iOS 16.4: the page does NOT run (exit 1)'));
+    }, skip: skipCiScripts);
+
+    // Which of the four happened in a round, from its evidence: the simulator refused or lost the launch, the app
+    // started and crashed, the app ran and the page stayed silent, or the page ran and failed its check
+    test('light_sim.py floor_verdict: the simulator, the app, the silent page and the failed page told apart', () {
+      const drive = r'''
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import light_sim
+B = 'com.aprogsys.immuch360.dev.debug'
+BUILT = 'Xcode build done.  695.0s'
+REFUSED = [BUILT, 'Error: Unable to launch ' + B + ' on X:',
+           'An error was encountered processing the command (domain=FBSOpenApplicationServiceErrorDomain, code=4):']
+APP = [BUILT, 'LIGHT_SIM SCREEN {"scale":3.0}', 'LIGHT_SIM SHOWS true', 'LIGHT_SIM FILE light-20480.bin 20480 ab']
+TIMEOUT = ['TimeoutException after 0:02:00.000000: Future not completed']
+WEBKIT = ('2026-12-23 05:00:01.000 Df Immuch360-Debug[9:9] [com.apple.WebKit:Loading] 0x1 - [pageProxyID=7] '
+          'WebPageProxy::didFinishLoadForFrame: frameID=1, isMainFrame=1\n')
+CRASH = {'name': 'Immuch360-Debug-2026-12-23-050000.ips', 'kind': 'crash',
+         'summary': 'EXC_CRASH (SIGABRT); thread 0 (com.apple.main-thread): libsystem_kernel.dylib __pthread_kill'}
+cases = {
+    'refused': dict(lines=REFUSED, exit=1, system='', process=False),
+    'crash': dict(lines=REFUSED, exit=1, system='', process=True, reports=[CRASH]),
+    'stopped': dict(lines=APP + ['LIGHT_SIM PREPARED', 'LIGHT_SIM PLAN {"type":"plan","ok":true}', 'LIGHT_SIM READY'],
+                    exit=0, system='', process=True,
+                    reports=[{'name': 'Immuch360-Debug-x.ips', 'kind': 'stopped', 'summary': 'SIGTERM_TIMEOUT'}]),
+    'not ready': dict(lines=REFUSED, exit=1, system='', process=False,
+                      warmup={'ok': False, 'note': 'Settings: simctl launch exit 4 after 120.0 s'}),
+    'lost': dict(lines=APP + ['Lost connection to device.'], exit=1, system='', process=True),
+    'silent': dict(lines=APP + TIMEOUT, exit=1, system=WEBKIT, process=True),
+    'no update': dict(lines=APP + ['LIGHT_SIM ERROR size no size from the web view in 10 s (element 0 x 0 CSS px, '
+                                   'visible)', 'LIGHT_SIM PREPARED'] + TIMEOUT, exit=1, system='', process=True),
+    'failed': dict(lines=APP + ['LIGHT_SIM PREPARED', 'LIGHT_SIM PLAN {"type":"plan","ok":false,"message":"surface '
+                                '1 × 1 px trop petite"}'] + TIMEOUT, exit=1, system='', process=True),
+    'ran': dict(lines=APP + ['LIGHT_SIM PREPARED', 'LIGHT_SIM PLAN {"type":"plan","ok":true}', 'LIGHT_SIM READY'],
+                exit=0, system='', process=True),
+    'no build': dict(lines=['Error (Xcode): Command PhaseScriptExecution failed'], exit=1, system='', process=False),
+}
+answers = {}
+for name, case in cases.items():
+    case.setdefault('reports', [])
+    case.setdefault('warmup', {'ok': True})
+    case['bundle'] = B
+    answers[name] = light_sim.floor_verdict(case)
+print('ANSWERS ' + json.dumps(answers))
+''';
+      final run = Process.runSync(python!.first, [...python!.skip(1), '-B', '-c', drive, _ios]);
+      expect(run.exitCode, 0, reason: '${run.stdout}${run.stderr}');
+      final line = '${run.stdout}'.split('\n').firstWhere((line) => line.startsWith('ANSWERS '), orElse: () => '');
+      expect(line, isNotEmpty, reason: '${run.stdout}${run.stderr}');
+      final answers = (jsonDecode(line.substring(8)) as Map).map(
+        (name, answer) => MapEntry(name as String, (answer as List).cast<String>()),
+      );
+      expect(answers['refused']![0], 'launch');
+      expect(answers['refused']![1], contains('FBSOpenApplicationServiceErrorDomain, code=4'));
+      expect(answers['refused']![1], contains('no FrontBoard, SpringBoard or runningboard line names the app'));
+      expect(answers['refused']![1], contains('no process of the app seen'));
+      expect(answers['crash']![0], 'crash');
+      expect(answers['crash']![1], contains('EXC_CRASH (SIGABRT)'));
+      // A report the job's own stop wrote (the app slow to quit) is no crash
+      expect(answers['stopped']![0], 'ran');
+      expect(answers['not ready']![0], 'simulator');
+      expect(answers['not ready']![1], contains('Settings: simctl launch exit 4'));
+      expect(answers['lost']![0], 'crash');
+      expect(answers['lost']![1], contains('no crash report of the app'));
+      expect(answers['silent']![0], 'silent');
+      expect(answers['silent']![1], contains('the page posted nothing'));
+      expect(answers['silent']![1], contains('page loaded'));
+      expect(answers['no update']![0], 'silent');
+      expect(answers['no update']![1], contains('no rendering update'));
+      expect(answers['failed']![0], 'page');
+      expect(answers['failed']![1], contains('surface 1 × 1 px'));
+      expect(answers['ran']![0], 'ran');
+      expect(answers['no build']![0], 'build');
+    }, skip: skipCiScripts);
+
+    test('light_sim.py classify_report: a crash of the app, the job stopping it, and reports of other processes', () {
+      final root = Directory.systemTemp.createTempSync('light-sim-reports-');
+      addTearDown(() => root.deleteSync(recursive: true));
+      const bundle = 'com.aprogsys.immuch360.dev.debug';
+      void report(String name, Map<String, dynamic> header, Map<String, dynamic> body) =>
+          File(p.join(root.path, name)).writeAsStringSync('${jsonEncode(header)}\n${jsonEncode(body)}');
+      report(
+        'Immuch360-Debug-2026-12-23-050000.ips',
+        {'app_name': 'Immuch360-Debug', 'bundleID': bundle, 'bug_type': '309'},
+        {
+          'exception': {'type': 'EXC_CRASH', 'signal': 'SIGABRT'},
+          'termination': {'namespace': 'SIGNAL', 'indicator': 'Abort trap: 6'},
+          'asi': {
+            'libsystem_c.dylib': ['abort() called'],
+          },
+          'faultingThread': 0,
+          'threads': [
+            {
+              'queue': 'com.apple.main-thread',
+              'frames': [
+                {'imageIndex': 0, 'symbol': '__pthread_kill'},
+                {'imageIndex': 1, 'symbol': 'abort'},
+                {'imageIndex': 2, 'imageOffset': 4096},
+              ],
+            },
+          ],
+          'usedImages': [
+            {'name': 'libsystem_kernel.dylib'},
+            {'name': 'libsystem_c.dylib'},
+            {'name': 'Immuch360-Debug'},
+          ],
+        },
+      );
+      report(
+        'Immuch360-Debug-2026-12-23-051000.ips',
+        {'app_name': 'Immuch360-Debug', 'bundleID': bundle, 'bug_type': '309'},
+        {
+          'exception': {'type': 'EXC_CRASH', 'signal': 'SIGKILL'},
+          'termination': {'namespace': 'LIBXPC', 'indicator': 'XPC_EXIT_REASON_SIGTERM_TIMEOUT'},
+          'faultingThread': 0,
+          'threads': [{'frames': <Object>[]}],
+          'usedImages': <Object>[],
+        },
+      );
+      report('SpringBoard-2026-12-23-050500.ips', {'app_name': 'SpringBoard', 'bug_type': '309'}, {
+        'note': 'launching $bundle',
+      });
+      report('mds-2026-12-23-050500.ips', {'app_name': 'mds', 'bug_type': '309'}, {'note': 'nothing'});
+      const drive = '''
+import json, pathlib, sys
+sys.path.insert(0, sys.argv[1])
+import light_sim
+root = pathlib.Path(sys.argv[2])
+print('KINDS ' + json.dumps({path.name: light_sim.classify_report(path, sys.argv[3], 'Immuch360-Debug')
+                             for path in sorted(root.iterdir())}))
+''';
+      final run = Process.runSync(python!.first, [...python!.skip(1), '-B', '-c', drive, _ios, root.path, bundle]);
+      expect(run.exitCode, 0, reason: '${run.stdout}${run.stderr}');
+      final line = '${run.stdout}'.split('\n').firstWhere((line) => line.startsWith('KINDS '), orElse: () => '');
+      expect(line, isNotEmpty, reason: '${run.stdout}${run.stderr}');
+      final kinds = (jsonDecode(line.substring(6)) as Map).map(
+        (name, kind) => MapEntry(name as String, (kind as List).cast<String>()),
+      );
+      final crash = kinds['Immuch360-Debug-2026-12-23-050000.ips']!;
+      expect(crash[0], 'crash');
+      expect(crash[1], contains('EXC_CRASH (SIGABRT)'));
+      expect(crash[1], contains('abort() called'));
+      expect(crash[1], contains('thread 0 (com.apple.main-thread)'));
+      expect(crash[1], contains('libsystem_kernel.dylib __pthread_kill'));
+      expect(crash[1], contains('Immuch360-Debug +4096'));
+      expect(kinds['Immuch360-Debug-2026-12-23-051000.ips']![0], 'stopped');
+      expect(kinds['SpringBoard-2026-12-23-050500.ips']![0], 'mentions');
+      expect(kinds['mds-2026-12-23-050500.ips']![0], 'other');
+    }, skip: skipCiScripts);
+
+    // launchctl inside the simulator gave false readings on these runners (lot IOS-61-RESUBMIT, run 51079782021): the
+    // app's process is read on the Mac, under the simulator's folder
+    test("light_sim.py app_processes: the app's process on the Mac, under its simulator's folder only", () {
+      const udid = 'B64EF43E-0987-4340-ADBA-5D225661F334';
+      const listing =
+          '  PID ARGS\n'
+          '  101 /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneOS.platform/Library/Developer/'
+          'CoreSimulator/Profiles/Runtimes/iOS 16.4.simruntime/Contents/Resources/RuntimeRoot/System/Library/'
+          'CoreServices/SpringBoard.app/SpringBoard\n'
+          '  202 /Users/runner/Library/Developer/CoreSimulator/Devices/$udid/data/Containers/Bundle/Application/'
+          '0A1B/Immuch360-Debug.app/Immuch360-Debug --enable-dart-profiling\n'
+          '  303 /Users/runner/Library/Developer/CoreSimulator/Devices/11111111-2222-3333-4444-555555555555/data/'
+          'Containers/Bundle/Application/0C1D/Immuch360-Debug.app/Immuch360-Debug\n';
+      const drive = '''
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import light_sim
+print('FOUND ' + json.dumps(light_sim.app_processes(sys.argv[2], sys.argv[3])))
+''';
+      final run = Process.runSync(python!.first, [...python!.skip(1), '-B', '-c', drive, _ios, listing, udid]);
+      expect(run.exitCode, 0, reason: '${run.stdout}${run.stderr}');
+      final line = '${run.stdout}'.split('\n').firstWhere((line) => line.startsWith('FOUND '), orElse: () => '');
+      expect(line, isNotEmpty, reason: '${run.stdout}${run.stderr}');
+      final found = jsonDecode(line.substring(6)) as List;
+      expect(found, hasLength(1));
+      expect(found.single[0], 202);
+      expect(found.single[1], contains('Immuch360-Debug.app/Immuch360-Debug'));
     }, skip: skipCiScripts);
 
     test('light_sim.py floor takes one runtime, named: without --only it is refused before any simulator', () {
