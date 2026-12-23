@@ -2,8 +2,10 @@
 # The 360° player tests in the iOS simulator (issue 28): runs each case in the simulator and keeps the app's output,
 # the requests the server saw, the system log lines of the app and its screenshots (3, 6, 10, 16 and 25 s after the
 # launch, 40 s too with LONG, or the times of SHOTS). The workflow immuch360-ios-sphere-sim.yml runs the cases of
-# CASES; the scene and probe cases stay for the investigation of a new fault.
-# Usage: run.sh APP MEDIA_DIR OUT_DIR
+# CASES; the scene and probe cases stay for the investigation of a new fault. Each case is watched by watch.py, which
+# samples an app that stops writing and says when one dies (see run_case). With ROUNDS above 1 the cases of CASES run
+# that many rounds, each in OUT_DIR/round-NN, until one where the app went silent or died.
+# Usage: [CASES=...] [ROUNDS=N] run.sh APP MEDIA_DIR OUT_DIR
 set -uo pipefail
 app="$1"
 media="$2"
@@ -51,16 +53,33 @@ xcrun simctl launch "$dev" "$bundle" -mode none > /dev/null
 sleep 20
 xcrun simctl terminate "$dev" "$bundle" > /dev/null 2>&1
 
+server_log="$out/server.log"
+reports="$HOME/Library/Logs/DiagnosticReports"
+
+# One case: its system log, the app launched with its output in NAME.out, watch.py on that output and on the app's
+# process (two samples if it stops writing for 5 s, "gone" if it ends), the screenshots, then the watcher stopped and
+# waited for, so that its samples come before the app is terminated; the crash reports of the app written meanwhile are
+# kept as NAME-*.ips, and NAME.system has what the simulator's own services said of the app (its end, if it ended)
 run_case() {
   local name="$1"
   shift
   echo "== $name: $*" | tee -a "$out/cases.txt"
-  echo "== $name" >> "$out/server.log"
+  echo "== $name" >> "$server_log"
+  touch "$out/$name.start"
   xcrun simctl spawn "$dev" log stream --style compact --level debug --predicate 'process == "I28Harness"' \
     > "$out/$name.syslog" 2>&1 &
   local logger=$!
-  xcrun simctl launch --terminate-running-process --stdout="$out/$name.out" --stderr="$out/$name.err" \
-    "$dev" "$bundle" -cookie "$token" "$@" > /dev/null
+  xcrun simctl spawn "$dev" log stream --style compact \
+    --predicate 'process != "I28Harness" AND eventMessage CONTAINS[c] "issue28harness"' > "$out/$name.system" 2>&1 &
+  local services=$!
+  local launched pid
+  launched=$(xcrun simctl launch --terminate-running-process --stdout="$out/$name.out" --stderr="$out/$name.err" \
+    "$dev" "$bundle" -cookie "$token" "$@")
+  pid=${launched##*: }
+  case "$pid" in '' | *[!0-9]*) pid=0 ;; esac
+  echo "$name launch returned at $(date +%T): $launched" >> "$out/cases.txt"
+  python3 "$here/watch.py" "$out/$name.out" "$pid" "$out/$name" --stop "$out/$name.stop" &
+  local watcher=$!
   local t=0
   for at in ${SHOTS:-3 6 10 16 25 ${LONG:+40}}; do
     sleep $((at - t))
@@ -68,15 +87,29 @@ run_case() {
     xcrun simctl io "$dev" screenshot "$out/$name-$(printf %02d $at)s.png" > /dev/null 2>&1
     echo "$name screenshot at $at s after the launch returned, $(date +%T)" >> "$out/cases.txt"
   done
+  touch "$out/$name.stop"
+  wait "$watcher"
   xcrun simctl terminate "$dev" "$bundle" > /dev/null 2>&1
   sleep 1
-  kill "$logger" 2> /dev/null
-  wait "$logger" 2> /dev/null
+  kill "$logger" "$services" 2> /dev/null
+  wait "$logger" "$services" 2> /dev/null
+  local report
+  while IFS= read -r report; do
+    cp "$report" "$out/$name-$(basename "$report")"
+  done < <(find "$reports" -maxdepth 1 -name 'I28Harness*' -newer "$out/$name.start" 2> /dev/null)
 }
 
 cases="${CASES:-all}"
 want() { [ "$cases" = all ] || [[ " $cases " == *" $1 "* ]]; }
 
+# The links of the n cases below: half and a quarter of the bit rate of two640.insv
+rate640=$(ffprobe -v error -show_entries format=bit_rate -of default=nw=1:nk=1 "$media/two640.insv" 2> /dev/null || echo 6300000)
+half=$(python3 -c "import sys; print(f'{int(sys.argv[1]) / 2e6:.2f}')" "$rate640")
+quarter=$(python3 -c "import sys; print(f'{int(sys.argv[1]) / 4e6:.2f}')" "$rate640")
+echo "two640.insv: $rate640 bit/s; half $half Mbit/s, quarter $quarter Mbit/s" | tee -a "$out/cases.txt"
+
+# Every case of CASES once, into $out
+run_wanted() {
 # A case thrown away first: in run 48279409926 the launch of the first case returned about 24 s after the app started
 want z-warm && run_case z-warm -mode scene -order early -item plain -url "$server_url/equirect.mp4/original"
 # The report: a real X5 file of the server, its original opened by the player with the JSON of the Dart side
@@ -139,10 +172,6 @@ want y-vc-crash-selftest && SHOTS="5 20" run_case y-vc-crash-selftest -mode vc -
 # them (-noEnableLens, a switch of build.sh), n6 the stitched item without the player (candidate C: does the direct
 # mode lose a lens?); n7 and n8 play the decoder case and the quarter link the same way, for the ticks of the direct
 # mode without candidate C
-rate640=$(ffprobe -v error -show_entries format=bit_rate -of default=nw=1:nk=1 "$media/two640.insv" 2> /dev/null || echo 6300000)
-half=$(python3 -c "import sys; print(f'{int(sys.argv[1]) / 2e6:.2f}')" "$rate640")
-quarter=$(python3 -c "import sys; print(f'{int(sys.argv[1]) / 4e6:.2f}')" "$rate640")
-echo "two640.insv: $rate640 bit/s; half $half Mbit/s, quarter $quarter Mbit/s" | tee -a "$out/cases.txt"
 want n0-vc-two640-fast && SHOTS="3 6 10 16 25" run_case n0-vc-two640-fast -mode vc -projection x5 \
   -url "$server_url/two640.insv/original"
 want n1-vc-two640-half && SHOTS="5 10 20 30 45 60" run_case n1-vc-two640-half -mode vc -projection x5 \
@@ -161,6 +190,32 @@ want n8-vc-two640-quarter-noenable && SHOTS="5 10 20 30 45 60 75 90 110" run_cas
   -mode vc -projection x5 -noEnableLens -url "$server_url/r${quarter}_n8--two640.insv/original"
 want n6-probe-two640-fast && SHOTS="3 6 10 16" run_case n6-probe-two640-fast -mode probe -projection x5 \
   -url "$server_url/two640.insv/original"
+}
+
+rounds="${ROUNDS:-1}"
+if [ "$rounds" -gt 1 ]; then
+  # Rounds of the cases of CASES (the workflow's input: one case named by hand), each into its own folder round-NN,
+  # after one run of the catcher's hang self-test on this runner (folder selftest): they stop at the first round where
+  # the app went silent or died, its samples and crash report kept
+  base="$out"
+  out="$base/selftest"
+  mkdir -p "$out"
+  cases=x-vc-hang-selftest
+  run_wanted
+  cases="${CASES:-all}"
+  for round in $(seq 1 "$rounds"); do
+    out="$base/round-$(printf %02d "$round")"
+    mkdir -p "$out"
+    run_wanted
+    if grep -qsE '^(silent|gone):' "$out"/*.watch; then
+      echo "round $round: the app went silent or died, the rounds stop here" | tee -a "$base/cases.txt"
+      break
+    fi
+  done
+  out="$base"
+else
+  run_wanted
+fi
 
 xcrun simctl shutdown "$dev" > /dev/null 2>&1
 xcrun simctl delete "$dev" > /dev/null 2>&1
