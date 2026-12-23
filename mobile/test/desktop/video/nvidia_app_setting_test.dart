@@ -8,6 +8,10 @@
 // took 10.3 s to list with reg.exe, past the 5 s limit of each query, so the NVIDIA card's 0002 was never reached and
 // every reading was "unread" although the setting was on (XEN 0x80000001, VAL 0x4). The registry is now read one value
 // at a time, every adapter at once, within one short limit.
+//
+// The owner's try of 23 December 2026 (lots/DESK-VSR-READ, try-part1.md and try-part2.md): the reading took 0 ms, but
+// with Super Resolution switched off in the NVIDIA app XEN stayed 0x80000001 and only VAL changed (0x4 on, 0x0 off,
+// 0x5 once back on), so the app, reading XEN's lowest bit, still said on. VAL is the switch: 0 off, nonzero on.
 
 import 'dart:async';
 import 'dart:io';
@@ -17,14 +21,28 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/desktop/video/nvidia_app_setting.dart';
 import 'package:logging/logging.dart';
 
-/// The values of the NVIDIA card's subkey, with Super Resolution as the owner's laptop had it on 28 November
-Map<String, String> _nvidiaValues({String? superResolution = '0x80000001'}) => {
+/// The values of the NVIDIA card's subkey, with Super Resolution on as the owner's laptop had it, [xen] and [val] its
+/// two values
+Map<String, String> _nvidiaValues({String? xen = '0x80000001', String? val = '0x4'}) => {
   'DriverDesc': 'NVIDIA GeForce RTX 4060 Laptop GPU',
   'MatchingDeviceId': r'pci\ven_10de&dev_28e0&subsys_3d391462',
   'DriverVersion': '32.0.15.6094',
-  superResolutionValue: ?superResolution,
-  superResolutionLevelValue: '0x4',
+  superResolutionValue: ?xen,
+  superResolutionLevelValue: ?val,
 };
+
+/// The three readings of the NVIDIA card's subkey 0002 on the owner's laptop, by name: XEN never moved, VAL followed
+/// the switch of the NVIDIA app and carries its quality level
+const _realReadings = [
+  (
+    name: 'on with level 4 (20 December, 23 December 12h53)',
+    xen: '0x80000001',
+    val: '0x4',
+    setting: VendorAppSetting.on,
+  ),
+  (name: 'off (23 December 13h15)', xen: '0x80000001', val: '0x0', setting: VendorAppSetting.off),
+  (name: 'on with level 5 (23 December 13h25)', xen: '0x80000001', val: '0x5', setting: VendorAppSetting.on),
+];
 
 const _intelValues = {'DriverDesc': 'Intel(R) UHD Graphics', 'MatchingDeviceId': r'pci\ven_8086&dev_a788'};
 
@@ -46,13 +64,21 @@ Map<String, Map<String, String>> _laptop({String? xen = '0x80000001', String? va
 };
 
 /// A registry of [adapters] (subkey to its values) under the class key, beside the class key's own other subkeys;
-/// the values of a subkey of [slow] come after its time, those of [failing] throw, and [listing] fails the class key
+/// the values of a subkey of [slow] come after its time, those of [failing] throw, as do the values of
+/// [failingValues] ("subkey name"), and [listing] fails the class key
 class _FakeRegistry implements AdapterRegistry {
-  _FakeRegistry(this.adapters, {this.slow = const {}, this.failing = const {}, this.listing});
+  _FakeRegistry(
+    this.adapters, {
+    this.slow = const {},
+    this.failing = const {},
+    this.failingValues = const {},
+    this.listing,
+  });
 
   final Map<String, Map<String, String>> adapters;
   final Map<String, Duration> slow;
   final Set<String> failing;
+  final Set<String> failingValues;
   final Error? listing;
 
   /// Every value asked, "subkey name", in the order asked
@@ -76,6 +102,9 @@ class _FakeRegistry implements AdapterRegistry {
     }
     if (failing.contains(subkey)) {
       throw StateError('the subkey $subkey refused');
+    }
+    if (failingValues.contains('$subkey $name')) {
+      throw StateError('$name of $subkey refused');
     }
     return adapters[subkey]?[name];
   }
@@ -130,15 +159,29 @@ void main() {
     expect(cardIdsOf(null), isNull);
   });
 
-  test('Super Resolution of the card in use: on as on the owner\'s laptop, off, unknown, another card', () {
-    expect(superResolutionOf(_nvidiaValues(), 0x28e0), VendorAppSetting.on);
-    expect(superResolutionOf(_nvidiaValues(superResolution: '0x80000000'), 0x28e0), VendorAppSetting.off);
-    expect(superResolutionOf(_nvidiaValues(superResolution: '0x0'), 0x28e0), VendorAppSetting.off);
+  test('Super Resolution of the card in use: VAL decides (0 off, any other level on), XEN changes nothing', () {
+    for (final reading in _realReadings) {
+      expect(
+        superResolutionOf(_nvidiaValues(xen: reading.xen, val: reading.val), 0x28e0),
+        reading.setting,
+        reason: reading.name,
+      );
+    }
+    for (final xen in ['0x80000000', '0x0', '0x1', null]) {
+      expect(superResolutionOf(_nvidiaValues(xen: xen), 0x28e0), VendorAppSetting.on, reason: 'XEN $xen, VAL 0x4');
+      expect(
+        superResolutionOf(_nvidiaValues(xen: xen, val: '0x0'), 0x28e0),
+        VendorAppSetting.off,
+        reason: 'XEN $xen, VAL 0x0',
+      );
+    }
     expect(
-      superResolutionOf(_nvidiaValues(superResolution: null), 0x28e0),
+      superResolutionOf(_nvidiaValues(val: null), 0x28e0),
       VendorAppSetting.unknown,
-      reason: 'never set in the NVIDIA app',
+      reason: 'VAL missing: never set in the NVIDIA app',
     );
+    expect(superResolutionOf(_nvidiaValues(val: 'four'), 0x28e0), VendorAppSetting.unknown, reason: 'VAL no number');
+    expect(superResolutionOf(_nvidiaValues(xen: null, val: null), 0x28e0), VendorAppSetting.unknown);
     expect(superResolutionOf(_nvidiaValues(), 0x2860), isNull, reason: 'another NVIDIA card');
     expect(superResolutionOf(_intelValues, 0xa788), isNull, reason: 'not an NVIDIA card');
   });
@@ -161,11 +204,12 @@ void main() {
     });
 
     test("the Intel chip's 0000 slow and the setting off: off within the limit, the slow subkey said", () {
-      final registry = _FakeRegistry(_laptop(xen: '0x80000000'), slow: {'0000': const Duration(seconds: 10)});
+      // The reading of 23 December 13h15, the setting switched off in the NVIDIA app
+      final registry = _FakeRegistry(_laptop(val: '0x0'), slow: {'0000': const Duration(seconds: 10)});
       final result = _read(registry, _laptopCard);
       expect(result.error, isNull);
       expect(result.reading?.setting, VendorAppSetting.off);
-      expect(result.reading?.details, 'adapter 0002: XEN 0x80000000, VAL 0x4; 0000 not answered within 500 ms');
+      expect(result.reading?.details, 'adapter 0002: XEN 0x80000001, VAL 0x0; 0000 not answered within 500 ms');
       expect(result.took, NvidiaAppSetting.readLimit);
     });
 
@@ -181,25 +225,31 @@ void main() {
       expect(result.took, Duration.zero);
     });
 
-    test('XEN on and off decide, VAL is only said (the rule of the lowest bit of XEN)', () {
-      for (final (xen, val, setting) in [
-        ('0x80000001', '0x4', VendorAppSetting.on),
-        ('0x1', '0x0', VendorAppSetting.on),
-        ('0x80000000', '0x4', VendorAppSetting.off),
-        ('0x0', '0x4', VendorAppSetting.off),
-      ]) {
-        final result = _read(_FakeRegistry(_laptop(xen: xen, val: val)), _laptopCard);
-        expect(result.reading?.setting, setting, reason: 'XEN $xen, VAL $val');
-        expect(result.reading?.details, 'adapter 0002: XEN $xen, VAL $val');
+    test('the three readings of the owner\'s laptop: VAL decides, XEN 0x80000001 in all three, both said', () {
+      for (final reading in _realReadings) {
+        final result = _read(_FakeRegistry(_laptop(xen: reading.xen, val: reading.val)), _laptopCard);
+        expect(result.error, isNull, reason: reading.name);
+        expect(result.reading?.setting, reading.setting, reason: reading.name);
+        expect(result.reading?.details, 'adapter 0002: XEN ${reading.xen}, VAL ${reading.val}', reason: reading.name);
       }
     });
 
-    test('the value missing: unknown, said missing', () {
-      final result = _read(_FakeRegistry(_laptop(xen: null)), _laptopCard);
-      expect(result.reading?.setting, VendorAppSetting.unknown);
-      expect(result.reading?.details, 'adapter 0002: XEN missing, VAL 0x4');
+    test('VAL missing or no number: unknown, said as read; VAL that cannot be read: unread, with why', () {
+      final missing = _read(_FakeRegistry(_laptop(val: null)), _laptopCard);
+      expect(missing.reading?.setting, VendorAppSetting.unknown);
+      expect(missing.reading?.details, 'adapter 0002: XEN 0x80000001, VAL missing');
+      final noNumber = _read(_FakeRegistry(_laptop(val: 'four')), _laptopCard);
+      expect(noNumber.reading?.setting, VendorAppSetting.unknown);
+      expect(noNumber.reading?.details, 'adapter 0002: XEN 0x80000001, VAL four');
       final neither = _read(_FakeRegistry(_laptop(xen: null, val: null)), _laptopCard);
+      expect(neither.reading?.setting, VendorAppSetting.unknown);
       expect(neither.reading?.details, 'adapter 0002: XEN missing, VAL missing');
+      final xenOnly = _read(_FakeRegistry(_laptop(xen: null)), _laptopCard);
+      expect(xenOnly.reading?.setting, VendorAppSetting.on, reason: 'XEN missing changes nothing beside VAL 0x4');
+
+      final refused = _read(_FakeRegistry(_laptop(), failingValues: {'0002 $superResolutionLevelValue'}), _laptopCard);
+      expect(refused.reading, isNull);
+      expect('${refused.error}', contains('0002 not read (Bad state: $superResolutionLevelValue of 0002 refused)'));
     });
 
     test('no NVIDIA card at all: unknown at once, no value of Super Resolution asked of another card', () {
@@ -289,7 +339,7 @@ void main() {
       ),
       'adapter 0001: XEN 0x80000001, VAL 0x4',
     );
-    expect(superResolutionDetails('0001', _nvidiaValues(superResolution: null)), 'adapter 0001: XEN missing, VAL 0x4');
+    expect(superResolutionDetails('0001', _nvidiaValues(xen: null)), 'adapter 0001: XEN missing, VAL 0x4');
 
     NvidiaAppSetting.reader = (device) => NvidiaAppSetting.readFrom(_FakeRegistry(_laptop()), device);
     await NvidiaAppSetting.superResolution(_laptopCard);
@@ -299,6 +349,11 @@ void main() {
     await NvidiaAppSetting.superResolution(_laptopCard, after: Object());
     NvidiaAppSetting.reader = (device) => NvidiaAppSetting.readFrom(_FakeRegistry(_laptop()..remove('0002')), device);
     await NvidiaAppSetting.superResolution(0x2860, after: Object());
+    // Switched off, then back on at another level, in the NVIDIA app (23 December, 13h15 and 13h25)
+    for (final val in ['0x0', '0x5']) {
+      NvidiaAppSetting.reader = (device) => NvidiaAppSetting.readFrom(_FakeRegistry(_laptop(val: val)), device);
+      await NvidiaAppSetting.superResolution(_laptopCard, after: Object());
+    }
     expect(lines, [
       matches(
         RegExp(
@@ -317,6 +372,18 @@ void main() {
         RegExp(
           r'^INFO RTX Video Super Resolution in the NVIDIA app: unknown for the card 10de:2860, the driver answered '
           r'\(no adapter of this card among 2\), read in \d+ ms$',
+        ),
+      ),
+      matches(
+        RegExp(
+          r'^INFO RTX Video Super Resolution in the NVIDIA app: off for the card 10de:28a0, the driver answered '
+          r'\(adapter 0002: XEN 0x80000001, VAL 0x0\), read in \d+ ms$',
+        ),
+      ),
+      matches(
+        RegExp(
+          r'^INFO RTX Video Super Resolution in the NVIDIA app: on for the card 10de:28a0, the driver answered '
+          r'\(adapter 0002: XEN 0x80000001, VAL 0x5\), read in \d+ ms$',
         ),
       ),
     ]);
