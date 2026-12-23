@@ -11,7 +11,12 @@ name: Immuch360 iOS Send by light in the simulator
 # receive_states rebuilds the file from the recording with the SHA-256 the app sent; a page that fails while it is still
 # coming closes at once, idb's swipe down closes a page, and idb's Home button during a sending closes it with nothing
 # shown again on the return; a build whose vorqalux_rx.framework is taken out starts, says notLoaded, and still shows
-# the page. Two more jobs run the page on older runtimes that Xcode 26 downloads on the image of the 360° player's
+# the page. Then, on the same iPhone and iPad jobs, Receive by light (lot VQ5-IOS-RX, light_sim.py receive,
+# mobile/integration_test/light_receive_ios_test.dart): the simulator has no camera, so the debug build's test frame
+# source replays the states of a photo, a plain file and a settings file through the camera's own Swift submit path,
+# and the receive page takes the offer, Receive, and lands the file with each access to Photos (full: in the album
+# Immuch360, read back; add-only: without an album, read back; none: kept in the app), a plain file kept and offered to
+# Save to Files, a settings .json kept as a plain file. Two more jobs run the page on older runtimes that Xcode 26 downloads on the image of the 360° player's
 # simulator workflow (macos-15), one runtime each: the oldest where it runs is the WebKit floor (lightSendMinIos). The
 # runtimes 18.5 to 26.2 of that image ran the page in run 50676218457. A job over every runtime of the xcode-27 image
 # never ended, twice (runs 50687470880 and 50701469717), and added nothing to the iPhone and iPad jobs: there is none.
@@ -37,6 +42,7 @@ on:
       - 'mobile/pubspec.yaml'
       - 'mobile/pubspec.lock'
       - 'mobile/integration_test/light_send_ios_test.dart'
+      - 'mobile/integration_test/light_receive_ios_test.dart'
       - '.github/desktop/light_link_switch.py'
       - '.github/ios/**'
       - '.github/workflows/immuch360-ios-light-sim.yml'
@@ -69,7 +75,7 @@ jobs:
     if: ${{ !inputs.floor_164_six }}
     # The image of the iOS compile check: Xcode 27, the SDK of the paid build
     runs-on: xcode-27
-    timeout-minutes: 150
+    timeout-minutes: 240
     strategy:
       fail-fast: false
       matrix:
@@ -155,6 +161,7 @@ jobs:
           "$examples/release/examples/send_states" "$cases/f20k.bin" "$cases/f20k"
           echo "states: $(ls "$cases/f20k" | wc -l), $(shasum -a 256 "$cases/f20k.bin")"
           echo "RECEIVE_STATES=$examples/release/examples/receive_states" >> "$GITHUB_ENV"
+          echo "SEND_STATES=$examples/release/examples/send_states" >> "$GITHUB_ENV"
           echo "CASES=$cases" >> "$GITHUB_ENV"
 
       # idb 1.8.0 from its release (Homebrew refuses the formula of a tap it does not trust): the companion's archive,
@@ -183,6 +190,31 @@ jobs:
           "$RUNNER_TEMP/idb/bin/python" .github/ios/light_sim.py run --family "${{ matrix.job }}" --out "$RUNNER_TEMP/out" \
             --states http://127.0.0.1:8971 --receive-states "$RECEIVE_STATES"
 
+      # The cases of Receive by light: a JPEG (ffmpeg's test pattern), a plain file and a settings .json, each with the
+      # states send_states writes at the pin (it offers a file under the name it read it from)
+      - name: The cases of Receive by light
+        if: ${{ !cancelled() }}
+        run: |
+          cases="$RUNNER_TEMP/receive-cases"
+          mkdir -p "$cases"
+          ffmpeg -loglevel error -f lavfi -i testsrc=size=640x360:rate=1 -frames:v 1 -q:v 5 "$cases/photo.jpg"
+          printf 'Notes received by light.\n' > "$cases/notes.txt"
+          printf '{"format":"immuch360-settings","version":1,"server":"https://immich.example.invalid"}\n' \
+            > "$cases/immuch360-settings.json"
+          for name in photo.jpg notes.txt immuch360-settings.json; do
+            "$SEND_STATES" "$cases/$name" "$cases/${name%.*}"
+            echo "$name: $(stat -f %z "$cases/$name") bytes, $(ls "$cases/${name%.*}" | wc -l) states, $(shasum -a 256 "$cases/$name")"
+          done
+          echo "RECEIVE_CASES=$cases" >> "$GITHUB_ENV"
+
+      - name: Receive by light in the simulator (${{ matrix.job }})
+        if: ${{ !cancelled() }}
+        timeout-minutes: 90
+        run: |
+          python3 -m http.server 8972 --bind 127.0.0.1 --directory "$RECEIVE_CASES" > "$RUNNER_TEMP/http-receive.log" 2>&1 &
+          "$RUNNER_TEMP/idb/bin/python" .github/ios/light_sim.py receive --family "${{ matrix.job }}" \
+            --out "$RUNNER_TEMP/out-receive" --states http://127.0.0.1:8972
+
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:
@@ -192,6 +224,7 @@ jobs:
             ${{ runner.temp }}/out/*.png
             ${{ runner.temp }}/out/*.json
             ${{ runner.temp }}/out/*-sample
+            ${{ runner.temp }}/out-receive/
           retention-days: 7
 
   # The floor, on the image of the 360° player's simulator workflow, whose Xcode 26 downloads older iOS runtimes than

@@ -29,6 +29,18 @@ outside the app what a user does, so that nothing in the app or the page clicks 
       or lost the launch, the app started and crashed, the app ran and the page stayed silent, or the page ran and
       failed its check (floor_verdict).
 
+  light_sim.py receive --family iPhone|iPad --out DIR --states URL
+      Receive by light (lot VQ5-IOS-RX, mobile/integration_test/light_receive_ios_test.dart): one simulator of that
+      family on the newest iOS runtime of the image, and one launch of the app per part of RECEIVE_PARTS, each with the
+      access to Photos it needs set before it (simctl privacy, the app stopped first: no system prompt stops a run).
+      The simulator has no camera: the debug build's test frame source replays the states of send_states (a photo, a
+      plain file, a settings file, served at URL) through the camera's own Swift submit path, and the receive page does
+      the rest: the offer, Receive tapped, the landing. "photo-full": the JPEG in Photos and in the album Immuch360,
+      read back (its SHA-256); "photo-addonly": in Photos without an album; "readback": that photo read back with full
+      access, in no album Immuch360; "photo-none": Photos refused, the JPEG kept in the app; "files": a plain file kept
+      under Application Support and Save to Files presented, then a settings .json kept as a plain file. A screenshot
+      at each landing and at the sheet.
+
 Each step prints what it saw; every log, the screenshots and a few frames are kept under DIR for the artifact.
 """
 from __future__ import annotations
@@ -47,6 +59,18 @@ import time
 
 MOBILE = pathlib.Path(__file__).resolve().parents[2] / 'mobile'
 TEST = 'integration_test/light_send_ios_test.dart'
+RECEIVE_TEST = 'integration_test/light_receive_ios_test.dart'
+# The parts of Receive by light (light_sim.py receive): the access to Photos set before each launch of the app, and the
+# line the part prints when everything in it went as expected
+RECEIVE_PARTS = (
+    ('photo-full', (('grant', 'photos'), ('grant', 'photos-add')), 'LIGHT_SIM RX PART photo-full ok'),
+    ('photo-addonly', (('revoke', 'photos'), ('grant', 'photos-add')), 'LIGHT_SIM RX PART photo-addonly ok'),
+    ('readback', (('grant', 'photos'), ('grant', 'photos-add')), 'LIGHT_SIM RX PART readback ok'),
+    ('photo-none', (('revoke', 'photos'), ('revoke', 'photos-add')), 'LIGHT_SIM RX PART photo-none ok'),
+    ('files', (('grant', 'photos'), ('grant', 'photos-add')), 'LIGHT_SIM RX PART files ok'),
+)
+# One part: the first builds the app (about 30 minutes on the runner), the others reuse the build
+RECEIVE_PART_SECONDS = 2700
 DEFINES = ['--dart-define=IMMUCH360_LIGHT_LINK=true']
 
 # The floor's runtime within the 60 minutes of its step (immuch360-ios-light-sim.yml): the first boot of a runtime the
@@ -225,11 +249,11 @@ class Simulator:
 class FlutterTest:
     """flutter test of one part in the background, its output kept and searched as it comes"""
 
-    def __init__(self, udid: str, part: str, log: pathlib.Path, extra: list):
+    def __init__(self, udid: str, part: str, log: pathlib.Path, extra: list, test: str = TEST):
         self.log = log
         self.lines: list = []
         self.handle = open(log, 'w', encoding='utf-8')
-        command = ['mise', 'exec', '--', 'flutter', 'test', TEST, '-d', udid, '--reporter', 'expanded', *DEFINES,
+        command = ['mise', 'exec', '--', 'flutter', 'test', test, '-d', udid, '--reporter', 'expanded', *DEFINES,
                    f'--dart-define=IMMUCH360_LIGHT_SIM_PART={part}', *extra]
         say('$ ' + ' '.join(command))
         self.process = subprocess.Popen(command, cwd=MOBILE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -926,6 +950,65 @@ def command_run(args) -> int:
     return 1 if problems else 0
 
 
+def receive_part(simulator: 'Simulator', out: pathlib.Path, bundle: str, part: str, privacy: tuple, done: str,
+                 extra: list) -> tuple:
+    """One part of Receive by light: the app stopped, the access to Photos of the part set, then the part's launch,
+    with a screenshot at each landing and at the sheet: (problems, the lines of the run)"""
+    simulator.terminate(bundle)
+    for action, service in privacy:
+        result = run(['xcrun', 'simctl', 'privacy', simulator.udid, action, service, bundle], timeout=300)
+        say(f'privacy {action} {service}: {result.returncode} {result.stderr.strip()}')
+    shots = {'n': 0}
+
+    def on_line(line: str) -> None:
+        if 'LIGHT_SIM RX LANDED' in line or 'LIGHT_SIM RX SHEET' in line:
+            shots['n'] += 1
+            simulator.screenshot(out / f'receive-{part}-{shots["n"]}.png')
+
+    test = FlutterTest(simulator.udid, part, out / f'receive-{part}.log', extra, test=RECEIVE_TEST)
+    code = test.finish(RECEIVE_PART_SECONDS, on_line=on_line)
+    ok = any(done in line for line in test.lines)
+    say(f'receive part {part}: exit {code}, {"as expected" if ok and code == 0 else "NOT as expected"}')
+    if ok and code == 0:
+        return [], test
+    return [f'the receive part {part} failed (exit {code}, "{done}" {"seen" if ok else "not seen"})'], test
+
+
+def command_receive(args) -> int:
+    out = pathlib.Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    newest = [runtime for runtime in ios_runtimes()
+              if any(kind.get('productFamily') == args.family for kind in runtime[3])][-1]
+    say(f'Receive by light, {args.family} on {newest[2]}')
+    simulator = Simulator(f'vq5-receive-{args.family}', device_type(newest, args.family), newest[1], out)
+    bundle = debug_bundle()
+    problems = []
+    asset = None
+    try:
+        # The camera answered before any launch; Photos is set by each part
+        simulator.privacy(bundle)
+        for part, privacy, done in RECEIVE_PARTS:
+            extra = [f'--dart-define=IMMUCH360_LIGHT_SIM_STATES={args.states}']
+            if part == 'readback':
+                if asset is None:
+                    problems.append('no photo of the add-only part to read back')
+                    continue
+                extra.append(f'--dart-define=IMMUCH360_LIGHT_SIM_ASSET={asset}')
+            found, test = receive_part(simulator, out, bundle, part, privacy, done, extra)
+            problems += found
+            if part == 'photo-addonly':
+                landed = test.found(r'LIGHT_SIM RX LANDED photos (\S+)')
+                asset = landed[0].group(1) if landed else None
+                say(f'the add-only photo: {asset}')
+    finally:
+        simulator.screenshot(out / 'receive-last.png')
+        simulator.shutdown()
+    for problem in problems:
+        say(f'PROBLEM: {problem}')
+    say('Receive by light: all parts as expected' if not problems else f'Receive by light: {len(problems)} problems')
+    return 1 if problems else 0
+
+
 def floor_round(runtime: tuple, name: str, out: pathlib.Path, bundle: str) -> tuple:
     """One floor round on [runtime], its evidence kept under [out]: (verdict, exit code of flutter test)"""
     began = time.time()
@@ -1040,7 +1123,13 @@ def main(argv=None) -> int:
     floor_parser = sub.add_parser('floor')
     floor_parser.add_argument('--out', required=True)
     floor_parser.add_argument('--only', required=True, help='one iOS version (16.4): the runtime the job downloaded')
+    receive_parser = sub.add_parser('receive')
+    receive_parser.add_argument('--family', choices=['iPhone', 'iPad'], required=True)
+    receive_parser.add_argument('--out', required=True)
+    receive_parser.add_argument('--states', required=True)
     args = parser.parse_args(argv)
+    if args.command == 'receive':
+        return command_receive(args)
     return command_run(args) if args.command == 'run' else command_floor(args)
 
 
