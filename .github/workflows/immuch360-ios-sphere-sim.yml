@@ -109,7 +109,8 @@ jobs:
           ALL_CASES: >-
             z-warm b-vc-x5small-http d2-vc-x5small-file c-vc-equirect-http r-vc-equirect-fallback a-vc-x5-http
             s-vc-sbs-switch h-vc-x5small-stall w-vc-x5small-late-media n0-vc-two640-fast n1-vc-two640-half
-            n2-vc-two640-quarter n3-vc-two3840-fast n4-vc-two640-dead x-vc-hang-selftest y-vc-crash-selftest
+            n2-vc-two640-quarter n3-vc-two3840-fast n4-vc-two640-dead u-churn-sbs-release x-vc-hang-selftest
+            y-vc-crash-selftest
           ROUND_CASE: ${{ inputs.case }}
           ROUND_COUNT: ${{ inputs.rounds }}
           RUNTIME: ${{ matrix.runtime }}

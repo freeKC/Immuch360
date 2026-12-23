@@ -47,6 +47,9 @@ OUT_DIR (the app's standard output, its system log and the screenshots). Exit 1 
   every case                             watch.py watched it (its report PREFIX.watch exists and is armed) and the app
                                           neither went silent for 5 s nor died; when it did, the report names the
                                           samples and run.sh kept the crash report (CASE-*.ips)
+  u-churn-sbs-release                    the stitched side by side copy built and released 60 times, each after at
+                                          least 3 frames of its compositor: every release done, and the app lives (the
+                                          check of every case, below)
   x-vc-hang-selftest                     the catcher's own test: the main thread of the harness sleeps 25 s
                                           (harnessDeliberateHang): watch.py says silent, and both samples show it
   y-vc-crash-selftest                    the catcher's own test: the harness stops (harnessDeliberateCrash): watch.py
@@ -482,6 +485,22 @@ def crash_reports(case):
     return sorted(glob.glob(os.path.join(OUT, f'{case}-*.ips')))
 
 
+def churn_case(case, releases=60):
+    """The stitched item released while it draws (follow-up of 23 Dec of the lot IOS-INSV-STALL): every release came
+    after frames of its compositor, and the harness got to the end"""
+    lines = harness_lines(case)
+    if lines is None:
+        check(case, 'ran', False, 'no output')
+        return
+    released = [int(match.group(1)) for line in lines
+                for match in [re.search(r'churn \d+/\d+: the stitched item released after (\d+) frames', line)] if match]
+    drawn = [frames for frames in released if frames >= 3]
+    done = any('churn done' in line for line in lines)
+    check(case, f'the stitched item released {releases} times, each after frames of its compositor',
+          done and len(drawn) == releases,
+          f'{len(released)} releases, {len(drawn)} after 3 frames or more' + ('' if done else ', not done'))
+
+
 def watched_case(case):
     """The catcher (follow-up of 23 Dec of the lot IOS-INSV-STALL): watch.py watched the case, and the app never went
     silent for 5 s nor died. What it kept is named in the detail"""
@@ -559,6 +578,8 @@ def main():
               '; '.join(switched[:1]) or 'no switch')
     if 'n3-vc-two3840-fast' in cases:
         plays_on_with_notice_case('n3-vc-two3840-fast', DECODER_WORDS)
+    if 'u-churn-sbs-release' in cases:
+        churn_case('u-churn-sbs-release')
     if 'n4-vc-two640-dead' in cases:
         ends_in_error_case('n4-vc-two640-dead', (SOURCE_GONE_WORDS, SERVER_HINT_WORDS), 200)
     for case in ('n5-vc-two640-noenable', 'n6-probe-two640-fast', 'n0-vc-two640-fast', 'n7-vc-two3840-noenable',

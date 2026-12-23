@@ -158,6 +158,12 @@ want h-vc-x5small-stall && SHOTS="10 30 70 100 140" run_case h-vc-x5small-stall 
 want w-vc-x5small-late-media && SHOTS="5 9 30 40" run_case w-vc-x5small-late-media -mode vc -projection x5 \
   -url "$server_url/late-x5-1024.insv/original"
 
+# The stitched side by side copy released 60 times while its frames are on the GPU, as a switch of source or the close
+# of the player releases it: round 16 of case s on iOS 26.2 (run 51344214320) died there, SIGSEGV in
+# CVMetalTextureCache::bufferBackingNotInUse once the compositor and its texture cache were gone
+want u-churn-sbs-release && SHOTS="5 80" run_case u-churn-sbs-release -mode churn -projection x5sbs -releases 60 \
+  -url "$server_url/x5-sbs.insv/original"
+
 # The catcher's own tests (watch.py): the main thread of the harness asleep 25 s while an equirectangular video plays,
 # which both samples must show; then the harness stopped by a crash, whose report must be kept
 want x-vc-hang-selftest && SHOTS="5 40" run_case x-vc-hang-selftest -mode vc -projection none \
