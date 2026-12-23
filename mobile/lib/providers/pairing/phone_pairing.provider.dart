@@ -79,9 +79,13 @@ class AppPairingSessions implements PairingSessions {
   Future<void> delete(String id) => _api.deleteSession(id);
 
   @override
-  Future<List<({String id, DateTime? updatedAt})>> list() async => [
+  Future<List<({String id, DateTime? createdAt, DateTime? updatedAt})>> list() async => [
     for (final session in await _api.getSessions() ?? const <SessionResponseDto>[])
-      (id: session.id, updatedAt: DateTime.tryParse(session.updatedAt)),
+      (
+        id: session.id,
+        createdAt: DateTime.tryParse(session.createdAt),
+        updatedAt: DateTime.tryParse(session.updatedAt),
+      ),
   ];
 }
 
