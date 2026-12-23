@@ -8,7 +8,13 @@
     in "nm -u" of vorqalux_rx, the store of the light transfer's receiving library, and of native_core_ffi);
   - UserDefaults, CA92.1: the app's own settings (UserDefaults.standard: the language of a video's audio track, the
     callback of the background worker); 1C8F.1: the defaults of the app group the app shares with its widget and its
-    share extension (the server addresses and headers, URLSessionManager.swift).
+    share extension (the server addresses and headers, URLSessionManager.swift);
+  - DiskSpace, E174.1 (lot VQ5-IOS-RX): Receive by light reads the free space of the volume of its store
+    (volumeAvailableCapacityForImportantUsageKey, LightReceiveIosApiImpl.swift) to tell, before Receive, whether the
+    offered file can be written; no "nm -u" shows it (a URL resource key, not a symbol).
+  Receiving reads the attributes of no file the user picked: what it reads (the store, the received file, the files it
+  keeps under Application Support) is in the app's container, C617.1. The size of a file the user picks for sending
+  (PickedFileCopy.swift, fileSizeKey) is not one of the file timestamp APIs.
   The Rust libraries' undefined symbols are checked against this file by .github/ios/ios_app_checks.py in the free
   iOS compile check, which fails on a category called and not declared. The plugins and Flutter carry their own
   manifests.
@@ -38,6 +44,14 @@
 			<array>
 				<string>CA92.1</string>
 				<string>1C8F.1</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryDiskSpace</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>E174.1</string>
 			</array>
 		</dict>
 	</array>

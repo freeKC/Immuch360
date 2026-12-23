@@ -7,6 +7,11 @@ iOS simulator workflow of Send by light (immuch360-ios-light-sim.yml), lot VQ5-I
       are not true (the database of the app is in Documents on the phones, database.dart; the Files app must never see
       it). Either key may be absent or false.
 
+  ios_app_checks.py strings APP_OR_RUNNER_FOLDER
+      The app's InfoPlist.strings (lot VQ5-IOS-RX): en.lproj and fr.lproj each hold NSCameraUsageDescription, not
+      empty, and the English one says what Info.plist says. Either the built app (Xcode may write the strings as a
+      binary property list) or mobile/ios/Runner as committed (the text form).
+
   ios_app_checks.py reasons --manifest PrivacyInfo.xcprivacy [--nm-output NAME=FILE ...] [BINARY ...]
       The privacy manifest of the app is well formed (no tracking, no tracking domain, no collected data) and declares
       a reason for every category of Apple's required reason APIs that the binaries call: "nm -u" of each binary (the
@@ -59,6 +64,109 @@ def check_plist(path: pathlib.Path) -> int:
         shared = value is True or (isinstance(value, str) and value.strip().lower() in ('yes', 'true', '1'))
         print(f'{key}: {value!r}{" (shares the Documents folder: NOT as expected)" if shared else ""}')
         failed = failed or shared
+    return 1 if failed else 0
+
+
+# The usage strings that the app localises, and the languages of its InfoPlist.strings
+LOCALISED_KEYS = ('NSCameraUsageDescription',)
+STRINGS_LANGUAGES = ('en', 'fr')
+
+
+def parse_strings(data: bytes) -> dict:
+    """The entries of a .strings file: a property list (binary or XML, as Xcode may write it), else the text form
+    ("key" = "value"; with /* */ and // comments, in UTF-8 or UTF-16). A ValueError for anything else"""
+    try:
+        parsed = plistlib.loads(data)
+        if isinstance(parsed, dict):
+            return parsed
+    except Exception:  # noqa: BLE001 - not a property list: the text form
+        pass
+    if data.startswith((b'\xff\xfe', b'\xfe\xff')):
+        text = data.decode('utf-16')
+    else:
+        text = data.decode('utf-8-sig')
+    entries = {}
+    at = 0
+
+    def skip() -> int:
+        nonlocal at
+        while at < len(text):
+            if text[at].isspace():
+                at += 1
+            elif text.startswith('/*', at):
+                end = text.find('*/', at + 2)
+                if end < 0:
+                    raise ValueError('a comment that never ends')
+                at = end + 2
+            elif text.startswith('//', at):
+                end = text.find('\n', at)
+                at = len(text) if end < 0 else end + 1
+            else:
+                break
+        return at
+
+    def quoted() -> str:
+        nonlocal at
+        if at >= len(text) or text[at] != '"':
+            raise ValueError(f'a quoted string expected at {at}')
+        at += 1
+        out = []
+        while at < len(text) and text[at] != '"':
+            if text[at] == '\\':
+                at += 1
+                if at >= len(text):
+                    break
+                out.append({'n': '\n', 't': '\t', '"': '"', '\\': '\\'}.get(text[at], text[at]))
+            else:
+                out.append(text[at])
+            at += 1
+        if at >= len(text):
+            raise ValueError('a string that never ends')
+        at += 1
+        return ''.join(out)
+
+    while skip() < len(text):
+        key = quoted()
+        skip()
+        if at >= len(text) or text[at] != '=':
+            raise ValueError(f'"=" expected after {key!r}')
+        at += 1
+        skip()
+        value = quoted()
+        skip()
+        if at >= len(text) or text[at] != ';':
+            raise ValueError(f'";" expected after the value of {key!r}')
+        at += 1
+        entries[key] = value
+    return entries
+
+
+def check_strings(folder: pathlib.Path) -> int:
+    with open(folder / 'Info.plist', 'rb') as handle:
+        info = plistlib.load(handle)
+    failed = False
+    for language in STRINGS_LANGUAGES:
+        path = folder / f'{language}.lproj' / 'InfoPlist.strings'
+        if not path.is_file():
+            print(f'{path}: missing (NOT as expected)')
+            failed = True
+            continue
+        try:
+            entries = parse_strings(path.read_bytes())
+        except ValueError as error:
+            print(f'{path}: not a strings file: {error} (NOT as expected)')
+            failed = True
+            continue
+        for key in LOCALISED_KEYS:
+            value = entries.get(key)
+            if not isinstance(value, str) or not value.strip():
+                print(f'{path}: no {key} (NOT as expected)')
+                failed = True
+            elif language == 'en' and value != info.get(key):
+                print(f'{path}: {key} is not the text of Info.plist (NOT as expected)')
+                failed = True
+            else:
+                print(f'{path}: {key} ({len(value)} characters)')
     return 1 if failed else 0
 
 
@@ -135,6 +243,8 @@ def main(argv=None) -> int:
     sub = parser.add_subparsers(dest='action', required=True)
     plist = sub.add_parser('plist')
     plist.add_argument('app', type=pathlib.Path)
+    strings = sub.add_parser('strings')
+    strings.add_argument('folder', type=pathlib.Path)
     reasons = sub.add_parser('reasons')
     reasons.add_argument('--manifest', type=pathlib.Path, required=True)
     reasons.add_argument('--nm-output', action='append', default=[], metavar='NAME=FILE')
@@ -142,6 +252,8 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     if args.action == 'plist':
         return check_plist(args.app)
+    if args.action == 'strings':
+        return check_strings(args.folder)
     outputs = []
     for item in args.nm_output:
         name, sep, path = item.partition('=')

@@ -1,0 +1,3 @@
+/* The usage string of the camera, English: the app's first InfoPlist.strings (lot VQ5-IOS-RX). Only the camera's
+   string is here; the others keep the English of Info.plist. */
+"NSCameraUsageDescription" = "The front camera tracks the position of your head for the Spatial 2.5D video mode, the camera scans the code a TV or computer shows to sign it in, and the back camera receives a file another screen shows by light. The images stay on the device and are never stored or sent.";

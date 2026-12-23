@@ -9,7 +9,8 @@ name: Immuch360 iOS compile check
 # (.github/ios/light_steps.sh): "off", the exact mirror of what codemagic.yaml builds today (the switch off, nothing
 # fetched), and "on", the candidate of the App Store build with the light transfer (VORQALUX's sources, the library
 # vorqalux_rx built for the device, Send by light's page and sender); each checks the app it built (the light transfer
-# in or out of it, the Info.plist that never shares the Documents folder), prints the size of Runner.app, and the "on"
+# in or out of it, the Info.plist that never shares the Documents folder, the camera's usage string in English and
+# French), prints the size of Runner.app, and the "on"
 # leg checks the privacy manifest against "nm -u" of the Rust libraries. A second job, a few minutes
 # long, compiles the pure Swift of the 360° player's stabilisation with its tests and runs them (mobile/ios/SwiftTests,
 # swiftc, no simulator), beside the build, with the rules of Send by light's page. It builds code that may come
@@ -179,6 +180,10 @@ jobs:
           fi
           [ -f "$app/PrivacyInfo.xcprivacy" ] || { echo "::error::no PrivacyInfo.xcprivacy in $app"; exit 1; }
           plutil -lint "$app/PrivacyInfo.xcprivacy" mobile/ios/Runner/PrivacyInfo.xcprivacy
+          # The camera's usage string in English and French (lot VQ5-IOS-RX): the app's InfoPlist.strings
+          python3 .github/ios/ios_app_checks.py strings "$app"
+          plutil -lint "$app/en.lproj/InfoPlist.strings" "$app/fr.lproj/InfoPlist.strings" \
+            mobile/ios/Runner/en.lproj/InfoPlist.strings mobile/ios/Runner/fr.lproj/InfoPlist.strings
 
       # The privacy manifest against the required reason APIs the Rust libraries and the Runner call ("nm -u"): a
       # category called and not declared fails here, not at the upload of the one paid build
