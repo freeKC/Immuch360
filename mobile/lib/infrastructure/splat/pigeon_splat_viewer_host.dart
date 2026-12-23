@@ -5,6 +5,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:immich_mobile/domain/models/rate_app.dart';
 import 'package:immich_mobile/domain/services/light_send/light_send_service.dart';
 import 'package:immich_mobile/domain/services/rate_app.service.dart';
@@ -13,6 +14,9 @@ import 'package:immich_mobile/platform/splat_viewer_api.g.dart';
 import 'package:logging/logging.dart';
 
 final _log = Logger('SplatViewerActivity');
+
+/// The WebView version a debug build stands in for the real one, 0 for none (see webViewMajorVersion)
+const webViewMajorForTest = int.fromEnvironment('IMMUCH360_WEBVIEW_MAJOR_FOR_TEST');
 
 /// See the top of this file
 class PigeonSplatViewerHost implements SplatViewerHost, LightSendHost {
@@ -29,8 +33,14 @@ class PigeonSplatViewerHost implements SplatViewerHost, LightSendHost {
   int _viewing = 0;
   Completer<SplatHostClosed>? _ended;
 
-  /// The major version of Android System WebView, 0 when there is none or the question failed
+  /// The major version of Android System WebView, 0 when there is none or the question failed. A debug build given
+  /// IMMUCH360_WEBVIEW_MAJOR_FOR_TEST stands in for that version (the emulator's proof of the line of a WebView too old,
+  /// lot VQ-TV-SEND); a release build always reads the real one
   Future<int> webViewMajorVersion() async {
+    if (kDebugMode && webViewMajorForTest > 0) {
+      _log.info('Android System WebView $webViewMajorForTest stands in for the real one (a debug build for a test)');
+      return webViewMajorForTest;
+    }
     try {
       return await _api.webViewMajorVersion();
     } catch (error) {
