@@ -145,7 +145,7 @@
       <string>_immuch360-pair._tcp</string>
     </array>
     <key>NSCameraUsageDescription</key>
-    <string>The front camera tracks the position of your head for the Spatial 2.5D video mode, and the camera scans the code a TV or computer shows to sign it in. The images stay on the device and are never stored or sent.</string>
+    <string>The front camera tracks the position of your head for the Spatial 2.5D video mode, the camera scans the code a TV or computer shows to sign it in, and the back camera receives a file another screen shows by light. The images stay on the device and are never stored or sent.</string>
     <key>NSFaceIDUsageDescription</key>
     <string>We need to use FaceID to allow access to your locked folder</string>
     <key>NSLocalNetworkUsageDescription</key>
