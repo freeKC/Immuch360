@@ -61,6 +61,18 @@ LightLinkStatus lightLinkStatus({@visibleForTesting int Function(int major, int 
   return lightLinkStatusOf(checkAbi ?? vq.vqrx_check_abi);
 }
 
+/// The address of vqrx_submit_frame in the library this app loaded, for a camera that hands its frames to the library
+/// on its own thread without linking it (the iPhone's Runner/Core/LightCapture.swift, lot VQ5-IOS-RX): the handles of
+/// the receivers opened here are valid there, and the library stays loaded as long as the app runs. An
+/// [UnsupportedError] in a build without the light transfer, or when the library is missing or of another ABI
+int lightSubmitFrameAddress({@visibleForTesting LightLinkStatus Function()? status}) {
+  _ensureBuilt();
+  _ensureAvailable((status ?? lightLinkStatus)());
+  return Native.addressOf<NativeFunction<vq.vq_status Function(vq.vqrx_receiver, Pointer<vq.vqrx_frame>)>>(
+    vq.vqrx_submit_frame,
+  ).address;
+}
+
 /// [lightLinkStatus] without the build switch, for the tests of a build that has it off
 @visibleForTesting
 LightLinkStatus lightLinkStatusOf(int Function(int major, int minMinor) checkAbi) {

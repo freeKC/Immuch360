@@ -3,7 +3,9 @@
 // watch the flicker), a frame to aim with, a status line, the hints after 15 s with nothing read, the warm phone line,
 // the offer (name, size, Receive or Refuse by hand, the free space checked first, a program said as such), the progress
 // in checked bytes with the live rate, then the file in its place: a photo or a video opens in the viewer, where Upload
-// is; anything else stays in Downloads/Immuch360, never opened.
+// is; anything else stays in Downloads/Immuch360, never opened. On iPhone and iPad (lot VQ5-IOS-RX) the page says where
+// Photos put it (in the album, or without an album when the access to Photos is limited or add-only), and a file kept in
+// the app is offered to the system's "Save to Files" sheet and to the share sheet, never opened.
 //
 // "Sharp camera view" shows the other screen's flicker on this one: turning it on first shows the warning, its one line
 // every time and the long paragraph the first time on this device.
@@ -18,6 +20,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/album/local_album.model.dart';
+import 'package:immich_mobile/domain/services/light_receive/light_receive_ios_landing.dart';
 import 'package:immich_mobile/domain/services/light_receive/light_receive_landing.dart';
 import 'package:immich_mobile/domain/services/light_receive/light_receive_session.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
@@ -107,7 +110,12 @@ class _LightReceivePageState extends ConsumerState<LightReceivePage> with Widget
     setState(() {});
     final landed = session.landed;
     final type = session.landedType;
-    if (session.phase == LightReceivePhase.landed && landed != null && type != null && type.isMedia && !_opened) {
+    if (session.phase == LightReceivePhase.landed &&
+        landed != null &&
+        type != null &&
+        type.isMedia &&
+        lightReceiveOpensViewer(landed) &&
+        !_opened) {
       _opened = true;
       unawaited(_openViewer(landed, type));
     }
@@ -224,6 +232,8 @@ class _LightReceivePageState extends ConsumerState<LightReceivePage> with Widget
               Text(
                 ref.watch(lightReceiveBackupTakesAlbumProvider)
                     ? t.light_receive_backup_takes_album
+                    : ref.watch(lightReceiveIosProvider)
+                    ? t.light_receive_album_help_ios
                     : t.light_receive_album_help,
                 key: const Key('light_receive_help'),
                 style: context.textTheme.bodySmall,
@@ -312,11 +322,21 @@ class _LightReceivePageState extends ConsumerState<LightReceivePage> with Widget
       case LightReceivePhase.landed:
         final landed = session.landed!;
         final media = session.landedType?.isMedia ?? false;
+        final kept = landed.path;
         return [
-          line(
-            'light_receive_landed',
-            media ? t.light_receive_landed_media(name: landed.name) : t.light_receive_landed_file(name: landed.name),
-          ),
+          line('light_receive_landed', switch (landed.place) {
+            // Android: the album or Downloads
+            null =>
+              media ? t.light_receive_landed_media(name: landed.name) : t.light_receive_landed_file(name: landed.name),
+            // iPhone and iPad
+            LightLandPlace.album => t.light_receive_landed_media(name: landed.name),
+            LightLandPlace.photos => t.light_receive_landed_photos(name: landed.name),
+            LightLandPlace.kept =>
+              media
+                  ? t.light_receive_landed_kept_no_photos(name: landed.name)
+                  : t.light_receive_landed_kept(name: landed.name),
+          }),
+          if (landed.place == LightLandPlace.kept && kept != null) _KeptActions(path: kept),
           Padding(
             padding: const EdgeInsets.only(top: 16),
             child: FilledButton(
@@ -337,6 +357,76 @@ class _LightReceivePageState extends ConsumerState<LightReceivePage> with Widget
           }, style: warningStyle),
         ];
     }
+  }
+}
+
+/// iPhone and iPad: a file kept in the app goes where the user chooses, through the system's "Save to Files" sheet or
+/// the share sheet; the app never opens it
+class _KeptActions extends ConsumerStatefulWidget {
+  const _KeptActions({required this.path});
+
+  final String path;
+
+  @override
+  ConsumerState<_KeptActions> createState() => _KeptActionsState();
+}
+
+class _KeptActionsState extends ConsumerState<_KeptActions> {
+  bool _saved = false;
+  bool _asking = false;
+
+  Future<void> _ask(Future<bool> Function(LightKeptActions actions) action, {bool saves = false}) async {
+    final actions = ref.read(lightReceiveKeptActionsProvider);
+    if (actions == null || _asking) {
+      return;
+    }
+    setState(() => _asking = true);
+    try {
+      final done = await action(actions);
+      if (mounted && saves && done) {
+        setState(() => _saved = true);
+      }
+    } catch (error) {
+      _log.warning('The sheet for a kept file did not open: $error');
+    } finally {
+      if (mounted) {
+        setState(() => _asking = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.t;
+    if (_saved) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Text(t.light_receive_saved_to_files, key: const Key('light_receive_saved_to_files')),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          FilledButton.icon(
+            key: const Key('light_receive_save_to_files'),
+            onPressed: _asking
+                ? null
+                : () => unawaited(_ask((actions) => actions.saveToFiles(widget.path), saves: true)),
+            icon: const Icon(Icons.folder_outlined),
+            label: Text(t.light_receive_save_to_files),
+          ),
+          OutlinedButton.icon(
+            key: const Key('light_receive_share'),
+            onPressed: _asking ? null : () => unawaited(_ask((actions) => actions.share(widget.path))),
+            icon: const Icon(Icons.ios_share),
+            label: Text(t.share),
+          ),
+        ],
+      ),
+    );
   }
 }
 
