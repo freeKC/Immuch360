@@ -93,6 +93,17 @@ run_case() {
   sleep 1
   kill "$logger" "$services" 2> /dev/null
   wait "$logger" "$services" 2> /dev/null
+  # An app that ended during the case: its crash report may come after the case (38 s after the crash of the self-test
+  # in job 158909357646, taken by the next case), so it is waited for, 90 s at most
+  if grep -qs '^gone:' "$out/$name.watch"; then
+    local waited=0
+    until find "$reports" -maxdepth 1 -name 'I28Harness*' -newer "$out/$name.start" 2> /dev/null | grep -q . \
+      || [ "$waited" -ge 90 ]; do
+      sleep 2
+      waited=$((waited + 2))
+    done
+    echo "$name: the app ended during the case, its crash report waited for $waited s" >> "$out/cases.txt"
+  fi
   local report
   while IFS= read -r report; do
     cp "$report" "$out/$name-$(basename "$report")"
