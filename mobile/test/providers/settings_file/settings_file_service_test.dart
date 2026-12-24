@@ -301,6 +301,9 @@ void main() {
   group('the file of Send by light (lot VQ6-SETTINGS-LIGHT)', () {
     test('accounts with a child: its token, never this install own, this device named, every password', () async {
       final a = await _fullInstall();
+      // This install is also a big screen another phone signed in: neither that phone nor this install's name go
+      await a.store.put(StoreKey.pairingSignedInBy, "Ana's phone");
+      await a.store.put(StoreKey.pairingScreenLabel, 'Office screen');
       final text = await a.service.buildLightFile(
         level: SettingsFileLevel.accounts,
         origin: _origin,
@@ -315,7 +318,11 @@ void main() {
       expect(opened.level, SettingsFileLevel.accounts);
       expect(opened.content.server?.accessToken, 'child-token');
       expect(opened.content.pairing[StoreKey.pairingSignedInBy.name], 'Office PC');
-      expect(opened.content.pairing[StoreKey.pairedScreens.name], contains('Living room TV'));
+      // The screens this install signed in are children of its own session, not of the child
+      expect(opened.content.pairing[StoreKey.pairedScreens.name], isNull);
+      expect(opened.content.pairing[StoreKey.pairingScreenLabel.name], isNull);
+      expect(opened.content.pairing.keys, [StoreKey.pairingSignedInBy.name]);
+      expect(text, isNot(contains("Ana's phone")));
       expect(opened.content.sourceSecrets, isNotEmpty);
 
       // Restored on a new install: the child's session, and the line of the device that signed it in
@@ -324,11 +331,16 @@ void main() {
       expect(report.accountRestored, isTrue);
       expect(b.store.tryGet(StoreKey.accessToken), 'child-token');
       expect(b.store.tryGet(StoreKey.pairingSignedInBy), 'Office PC');
+      // Its Sign out dialog and its "Connected by this phone" page know no screen of the sender
+      expect(b.store.tryGet(StoreKey.pairedScreens), isNull);
+      expect(b.store.tryGet(StoreKey.pairingScreenLabel), isNull);
       await b.dispose();
     });
 
     test('accounts without a child: this install own sign in only when the user said so, else none', () async {
       final a = await _fullInstall();
+      await a.store.put(StoreKey.pairingSignedInBy, "Ana's phone");
+      await a.store.put(StoreKey.pairingScreenLabel, 'Office screen');
       final own = await openSettingsFromLight(
         await a.service.buildLightFile(
           level: SettingsFileLevel.accounts,
@@ -340,12 +352,18 @@ void main() {
         'K7M2Q9XRTH',
       );
       expect(own.content.server?.accessToken, 'session-token-a');
+      // The phone that signed this big screen in never travels: the new device would offer to delete the session
+      // both devices then share
       expect(own.content.pairing.containsKey(StoreKey.pairingSignedInBy.name), isFalse);
+      // The same session travels, so the screens it signed in and this install's name go with it
+      expect(own.content.pairing[StoreKey.pairedScreens.name], contains('Living room TV'));
+      expect(own.content.pairing[StoreKey.pairingScreenLabel.name], 'Office screen');
       final none = await openSettingsFromLight(
         await a.service.buildLightFile(level: SettingsFileLevel.accounts, origin: _origin, code: 'K7M2Q9XRTH'),
         'K7M2Q9XRTH',
       );
       expect(none.content.server?.accessToken, isNull);
+      expect(none.content.pairing, isEmpty, reason: 'no sign in travels, so nothing of the pairing either');
       expect(none.content.server?.url, 'https://photos.example.org');
       expect(none.content.sourceSecrets, isNotEmpty, reason: 'the passwords of the sources still travel');
       await a.dispose();

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +9,7 @@ import 'package:immich_mobile/domain/models/config/app_config.dart';
 import 'package:immich_mobile/domain/models/log.model.dart';
 import 'package:immich_mobile/domain/services/device_permission.service.dart';
 import 'package:immich_mobile/domain/services/log.service.dart';
+import 'package:immich_mobile/domain/services/settings_file/settings_light.dart';
 import 'package:immich_mobile/models/auth/auth_state.model.dart';
 import 'package:immich_mobile/models/server_info/server_version.model.dart';
 import 'package:immich_mobile/providers/app_life_cycle.provider.dart';
@@ -21,6 +23,7 @@ import 'package:immich_mobile/providers/infrastructure/platform.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/settings.provider.dart';
 import 'package:immich_mobile/providers/permission.provider.dart';
 import 'package:immich_mobile/providers/server_info.provider.dart';
+import 'package:immich_mobile/providers/settings_file/settings_light.provider.dart';
 import 'package:immich_mobile/providers/websocket.provider.dart';
 import 'package:immich_mobile/utils/upload_speed_calculator.dart';
 import 'package:mocktail/mocktail.dart';
@@ -101,6 +104,17 @@ class TestGalleryPermissionNotifier extends GalleryPermissionNotifier {
   Future<DevicePermissionStatus> getGalleryPermissionStatus() async => state;
 }
 
+/// The children of Settings by light, their clean up counted
+class TestSettingsLightChildren extends SettingsLightChildrenNotifier {
+  int cleanUps = 0;
+
+  @override
+  List<SettingsLightChild> build() => const [];
+
+  @override
+  Future<void> cleanUp({DateTime? now}) async => cleanUps++;
+}
+
 void main() {
   late LogService logService;
   late Completer<ServerVersion?> serverVersion;
@@ -115,6 +129,7 @@ void main() {
   late int serverVersionCount;
   late int memoryLaneBuilds;
   late List<String> localSessionCalls;
+  late TestSettingsLightChildren settingsLight;
 
   setUpAll(() async {
     final logRepository = MockLogRepository();
@@ -175,9 +190,11 @@ void main() {
         }),
         localSessionProvider.overrideWith(FakeLocalSessionNotifier.new),
         localPanoramaScanProvider.overrideWithValue(() async => localSessionCalls.add('scan')),
+        settingsLightChildrenProvider.overrideWith(() => settingsLight = TestSettingsLightChildren()),
       ],
     );
     lifeCycle = container.read(appStateProvider.notifier);
+    container.read(settingsLightChildrenProvider);
     container.read(websocketProvider);
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
   });
@@ -197,6 +214,43 @@ void main() {
     serverVersion.complete();
     await resume;
   }
+
+  group('Settings by light: the clean up of the sessions made for other devices', () {
+    test('at a return of the app after a pause', () async {
+      websocket.throwOnConnect = false;
+      await startResume();
+      await releaseResume();
+      await Future<void>.delayed(Duration.zero);
+      expect(settingsLight.cleanUps, 1);
+    });
+
+    test('on a computer, which never goes through a pause: at the start of the session, not at each focus', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      // The window gets the focus again: Flutter says resumed, never paused before it
+      await lifeCycle.handleAppResume();
+      await lifeCycle.handleAppResume();
+      expect(settingsLight.cleanUps, 0);
+      // The splash resumed the saved session at the start of the app
+      await lifeCycle.handleSessionResumed();
+      expect(settingsLight.cleanUps, 1);
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      await lifeCycle.handleSessionResumed();
+      expect(settingsLight.cleanUps, 2);
+    });
+
+    test('the splash asks it once the saved session is resumed, before the syncs, on every platform', () {
+      final splash = File('lib/pages/common/splash_screen.page.dart').readAsStringSync();
+      final resumed = splash.indexOf('if (!sessionResumed) {');
+      final call = splash.indexOf('unawaited(lifeCycle.handleSessionResumed());');
+      final connect = splash.indexOf('wsProvider.connect();');
+      expect(resumed, greaterThan(0));
+      expect(call, greaterThan(resumed));
+      expect(connect, greaterThan(call));
+      // No platform condition between the session resumed and the call
+      expect(splash.substring(resumed, call), isNot(contains('CurrentPlatform')));
+      expect(splash.substring(resumed, call), isNot(contains('Platform.is')));
+    });
+  });
 
   test('pause during resume does not reconnect websocket', () async {
     await startResume();

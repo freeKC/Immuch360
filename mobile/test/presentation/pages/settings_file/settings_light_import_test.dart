@@ -4,6 +4,8 @@
 // its own; never for a file opened from another app, nor when the other device sent its own sign in. On the sender,
 // the Sign out dialog names the devices it passed its settings to by light.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/domain/models/settings_file/settings_file.dart';
@@ -36,6 +38,9 @@ class _Io implements SettingsFileIo {
 }
 
 class _Service extends Fake implements SettingsFileService {
+  _Service({this.account = true});
+
+  final bool account;
   final restored = <SettingsFileContent>[];
 
   @override
@@ -44,6 +49,12 @@ class _Service extends Fake implements SettingsFileService {
   @override
   Future<SettingsFileReport> restore(SettingsFileContent content, SettingsFileRestoreMode mode) async {
     restored.add(content);
+    if (!account) {
+      return const SettingsFileReport(
+        [SettingsFileReportItem(SettingsFileSection.settings, 'themeMode', SettingsFileOutcome.restored)],
+        accountRestored: false,
+      );
+    }
     return const SettingsFileReport(
       [SettingsFileReportItem(SettingsFileSection.account, 'https://photos.example.org', SettingsFileOutcome.restored)],
       accountRestored: true,
@@ -155,6 +166,95 @@ void main() {
     await tester.runAsync(() async => text = await _sealed(_content(signedInBy: false), _code));
     await restoreBy(tester, text, code: _code);
     expect(key('settings_light_child_card'), findsNothing);
+  });
+
+  testWidgets('the settings level by light: Done leaves the restore pages, not back to the first one', (tester) async {
+    late String text;
+    await tester.runAsync(
+      () async => text = await sealSettingsForLight(
+        content: const SettingsFileContent(settings: {'themeMode': 'dark'}),
+        level: SettingsFileLevel.settings,
+        code: _code,
+        origin: const SettingsFileOrigin(appVersion: '3.4.11', platform: 'windows'),
+        createdAt: DateTime.utc(2026, 12, 24),
+        kdf: SettingsFileKdf(salt: List.filled(16, 9), memoryKiB: 64, iterations: 1),
+      ),
+    );
+    tester.view
+      ..physicalSize = const Size(1200, 4000)
+      ..devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    await tester.pumpConsumerWidget(
+      Builder(
+        builder: (context) => TextButton(
+          key: const Key('home'),
+          onPressed: () => openSettingsFileImport(context),
+          child: const Text('home'),
+        ),
+      ),
+      overrides: [
+        settingsFileServiceProvider.overrideWithValue(_Service(account: false)),
+        settingsFileIoProvider.overrideWithValue(_Io()),
+        settingsFileSharesProvider.overrideWithValue(const []),
+        tvModeProvider.overrideWithValue(false),
+        lightReceiveOfferedProvider.overrideWithValue(true),
+      ],
+    );
+    // The first restore page, then, as the receive page leaves its place to it, the restore page with the code
+    await tester.tap(key('home'));
+    await tester.pumpAndSettle();
+    expect(key('settings_file_receive_light'), findsOneWidget);
+    final navigator = Navigator.of(tester.element(key('settings_file_receive_light')));
+    final page = SettingsFileImportPage(initialText: text, code: _code);
+    unawaited(navigator.push(MaterialPageRoute<void>(builder: (_) => page)));
+    await tester.pump();
+    await until(tester, () => key('settings_file_restore').evaluate().isNotEmpty);
+    await tester.tap(key('settings_file_restore'));
+    await until(tester, () => key('settings_file_finish').evaluate().isNotEmpty);
+    await tester.tap(key('settings_file_finish'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SettingsFileImportPage), findsNothing);
+    expect(key('home'), findsOneWidget);
+  });
+
+  testWidgets('a file opened by hand: Done goes back one page, as before', (tester) async {
+    late String text;
+    await tester.runAsync(() async => text = await _sealed(_content(), _code));
+    tester.view
+      ..physicalSize = const Size(1200, 4000)
+      ..devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    await tester.pumpConsumerWidget(
+      Builder(
+        builder: (context) => TextButton(
+          key: const Key('home'),
+          onPressed: () => openSettingsFileImport(context),
+          child: const Text('home'),
+        ),
+      ),
+      overrides: [
+        settingsFileServiceProvider.overrideWithValue(_Service(account: false)),
+        settingsFileIoProvider.overrideWithValue(_Io()),
+        settingsFileSharesProvider.overrideWithValue(const []),
+        tvModeProvider.overrideWithValue(false),
+        lightReceiveOfferedProvider.overrideWithValue(true),
+      ],
+    );
+    await tester.tap(key('home'));
+    await tester.pumpAndSettle();
+    final navigator = Navigator.of(tester.element(key('settings_file_receive_light')));
+    final page = SettingsFileImportPage(initialText: text);
+    unawaited(navigator.push(MaterialPageRoute<void>(builder: (_) => page)));
+    await tester.pump();
+    await until(tester, () => key('settings_file_open_passphrase').evaluate().isNotEmpty);
+    await tester.enterText(key('settings_file_open_passphrase'), _code);
+    await tester.tap(key('settings_file_open'));
+    await until(tester, () => key('settings_file_restore').evaluate().isNotEmpty);
+    await tester.tap(key('settings_file_restore'));
+    await until(tester, () => key('settings_file_finish').evaluate().isNotEmpty);
+    await tester.tap(key('settings_file_finish'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SettingsFileImportPage), findsOneWidget, reason: 'the first restore page stays');
   });
 
   test('the Sign out dialog names the devices passed the settings by light, and the screens, as before', () {
