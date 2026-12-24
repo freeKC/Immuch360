@@ -260,15 +260,15 @@ class SettingsFileImportPage extends HookConsumerWidget {
         unawaited(appRouter.replaceAll([SplashScreenRoute()]));
         return;
       }
-      final router = context.router;
       final navigator = Navigator.of(context);
       final serverRestored = done?.items.any(
         (item) => item.section == SettingsFileSection.server && item.outcome == SettingsFileOutcome.restored,
       );
+      // The address of the file's server fills in the sign in form
+      final router = fromWelcome && (serverRestored ?? false) ? context.router : null;
       if (code == null) {
         navigator.maybePop();
-        if (fromWelcome && (serverRestored ?? false)) {
-          // The address of the file's server fills in the sign in form
+        if (router != null) {
           unawaited(router.push(const LoginRoute()));
         }
         return;
@@ -278,7 +278,7 @@ class SettingsFileImportPage extends HookConsumerWidget {
       unawaited(() async {
         await navigator.maybePop();
         await navigator.maybePop();
-        if (fromWelcome && (serverRestored ?? false)) {
+        if (router != null) {
           await router.push(const LoginRoute());
         }
       }());
