@@ -21,6 +21,7 @@ import 'package:immich_mobile/providers/sync_status.provider.dart';
 import 'package:immich_mobile/providers/user.provider.dart';
 import 'package:immich_mobile/routing/router.dart';
 import 'package:immich_mobile/widgets/backup/backup_info_card.dart';
+import 'package:immich_mobile/widgets/backup/remote_sync_failure_notice.dart';
 import 'package:immich_ui/immich_ui.dart';
 import 'package:logging/logging.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -167,6 +168,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
                       ),
                     ),
                   },
+                  if (error == BackupError.syncFailed) const RemoteSyncFailureNotice(),
                   const _BackupFooter(),
                 ],
               ],

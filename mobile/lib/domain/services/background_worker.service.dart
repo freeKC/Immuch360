@@ -14,6 +14,7 @@ import 'package:immich_mobile/domain/services/local_sync.service.dart';
 import 'package:immich_mobile/domain/services/log.service.dart';
 import 'package:immich_mobile/domain/services/sync_linked_album.service.dart';
 import 'package:immich_mobile/domain/services/sync_stream.service.dart';
+import 'package:immich_mobile/domain/utils/remote_sync_trace.dart';
 // ignore: library_prefixes
 import 'package:immich_mobile/entities/store.entity.dart' as dbStore;
 import 'package:immich_mobile/extensions/platform_extensions.dart';
@@ -205,7 +206,7 @@ class BackgroundWorkerBgService extends BackgroundWorkerFlutterApi {
       // batch waits for the remote sync. The single budget caps the
       // whole batch; no phase needs its own timeout.
       // Without a server session there is no remote sync, hashing or backup, only the index of the device
-      final remoteSync = _hasServerSession ? _remoteSyncService.sync() : null;
+      final remoteSync = _hasServerSession ? RemoteSyncTrace.guard(_remoteSyncService.sync) : null;
       final all = Future.wait<dynamic>([
         _localSyncService.sync(),
         if (remoteSync != null) ...[
@@ -443,7 +444,7 @@ class BackgroundWorkerBgService extends BackgroundWorkerFlutterApi {
     }
 
     try {
-      await _remoteSyncService.sync();
+      await RemoteSyncTrace.guard(_remoteSyncService.sync);
       await _ref?.read(syncLinkedAlbumServiceProvider).syncLinkedAlbums(userId, cancellation: _cancellationToken);
     } catch (error, stack) {
       _logger.warning("Failed to sync linked albums", error, stack);
@@ -456,7 +457,7 @@ class BackgroundWorkerBgService extends BackgroundWorkerFlutterApi {
       return false;
     }
 
-    final isSuccess = await _remoteSyncService.sync();
+    final isSuccess = await RemoteSyncTrace.guard(_remoteSyncService.sync);
     if (_isStopping) {
       return isSuccess;
     }

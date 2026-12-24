@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:immich_mobile/constants/constants.dart';
 import 'package:immich_mobile/domain/models/server_capability.model.dart';
 import 'package:immich_mobile/domain/models/sync_event.model.dart';
+import 'package:immich_mobile/domain/utils/remote_sync_trace.dart';
 import 'package:immich_mobile/infrastructure/repositories/network.repository.dart';
 import 'package:immich_mobile/services/api.service.dart';
 import 'package:immich_mobile/utils/semver.dart';
@@ -126,6 +127,7 @@ class SyncApiRepository {
 
     for (final line in lines) {
       final jsonData = jsonDecode(line);
+      RemoteSyncTrace.reading(jsonData);
       final type = SyncEntityType.fromJson(jsonData['type'])!;
       final dataJson = jsonData['data'];
       final ack = jsonData['ack'];
