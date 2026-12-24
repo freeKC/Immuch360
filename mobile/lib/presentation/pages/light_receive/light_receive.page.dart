@@ -23,6 +23,7 @@ import 'dart:async';
 import 'dart:math';
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/album/local_album.model.dart';
@@ -40,6 +41,9 @@ import 'package:immich_mobile/utils/bytes_units.dart';
 import 'package:logging/logging.dart';
 
 final _log = Logger('LightReceivePage');
+
+/// Debug builds only: the code of the settings mode, for the emulator's proof (IMMUCH360_SETTINGS_LIGHT_CODE_FOR_TEST)
+const _codeForTest = String.fromEnvironment('IMMUCH360_SETTINGS_LIGHT_CODE_FOR_TEST');
 
 /// The album photos and videos received by light land in
 const lightReceiveAlbum = 'Immuch360';
@@ -85,8 +89,10 @@ class _LightReceivePageState extends ConsumerState<LightReceivePage> with Widget
   bool _askingSharp = false;
   bool _opened = false;
 
-  /// Settings mode: the code this device shows, held in memory only
-  late final String _code = widget.code ?? newSettingsLightCode();
+  /// Settings mode: the code this device shows, held in memory only (a debug build may be given it, for the emulator's
+  /// proof, whose states are made on the host beforehand; a release build always makes its own)
+  late final String _code =
+      widget.code ?? (kDebugMode && _codeForTest.isNotEmpty ? _codeForTest : newSettingsLightCode());
 
   /// Settings mode: why the file received did not open
   SettingsLightError? _settingsError;
