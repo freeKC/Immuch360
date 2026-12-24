@@ -120,7 +120,16 @@ class AppLifeCycleNotifier extends StateNotifier<AppLifeCycleEnum> {
       // A big screen a phone signed in: back to its sign-in page if the phone signed it out meanwhile
       unawaited(_ref.read(pairedScreenCheckProvider).check());
       // Settings by light: the sessions made for other devices, unused for a day, deleted on a recent server
-      unawaited(_ref.read(settingsLightChildrenProvider.notifier).cleanUp());
+      unawaited(_cleanUpSettingsLight());
+    }
+  }
+
+  /// Never in the way of the resume: a store not ready or a server that does not answer only skips it this time
+  Future<void> _cleanUpSettingsLight() async {
+    try {
+      await _ref.read(settingsLightChildrenProvider.notifier).cleanUp();
+    } catch (error) {
+      _log.fine('Settings by light: no clean up this time: ${error.runtimeType}');
     }
   }
 
