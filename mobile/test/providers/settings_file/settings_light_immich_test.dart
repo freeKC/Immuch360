@@ -1,8 +1,10 @@
 // Settings by light against a real Immich server (lot VQ6-SETTINGS-LIGHT; plan of 17 December 2026, D20): the child
 // session made by PairingSessions.create through the app's AppPairingSessions, its first use seen from createdAt and
-// updatedAt once the other device made a request with its app's user agent, the deletion of an unused child, and the
-// cascade: the parent signing out ends the child. Run on the build host against its local server (port 2283), with
-// the server's account in the environment (IMMUCH_COMPAT_EMAIL, IMMUCH_COMPAT_PASSWORD, never printed):
+// updatedAt once the other device made a request with its app's user agent, the deletion of an unused child, the
+// cascade: the parent signing out ends the child, and "Sign in with my password" (SettingsLightOwnSignIn) on the new
+// device: a session of its own, the child deleted, so that the parent signing out no longer ends it. Run on the build
+// host against its local server (port 2283), with the server's account in the environment (IMMUCH_COMPAT_EMAIL,
+// IMMUCH_COMPAT_PASSWORD, never printed):
 //
 //   flutter test test/providers/settings_file/settings_light_immich_test.dart \
 //     --dart-define=SETTINGS_LIGHT_IMMICH=http://127.0.0.1:2283
@@ -106,6 +108,57 @@ void main() {
     expect(logout, anyOf(200, 201));
     final (after, _) = await _request('GET', '/users/me', token: child.token, userAgent: 'immich-android/3.4.11');
     expect(after, 401, reason: 'signing out on the old device signs the new one out');
+  }, skip: skip);
+
+  test('Sign in with my password: a session of its own, the child deleted, the parent sign out ends nothing', () async {
+    final parent = await signIn();
+    final child = await _sessionsOf(parent).create(deviceType: settingsLightSessionName, deviceOS: '');
+    String? own;
+    var forgotten = false;
+    final ownSignIn = SettingsLightOwnSignIn(
+      // As the app does: the current session of the device signed in with the child
+      currentSessionId: () async {
+        final client = ApiClient(basePath: '$_server/api')..addDefaultHeader('Authorization', 'Bearer ${child.token}');
+        final sessions = await SessionsApi(client).getSessions();
+        return sessions?.where((session) => session.current).firstOrNull?.id;
+      },
+      email: () => email!,
+      login: (email, password) async {
+        final (status, json) = await _request(
+          'POST',
+          '/auth/login',
+          body: {'email': email, 'password': password},
+          userAgent: 'immich-android/3.4.11',
+        );
+        if (status != 201) {
+          throw ApiException(status, 'sign in refused');
+        }
+        own = (json! as Map)['accessToken'] as String;
+      },
+      deleteSession: (id) async {
+        final client = ApiClient(basePath: '$_server/api')..addDefaultHeader('Authorization', 'Bearer $own');
+        await SessionsApi(client).deleteSession(id);
+      },
+      forgetSignedInBy: () async => forgotten = true,
+    );
+
+    expect(await ownSignIn('not the password of ${email!}'), SettingsLightOwnSignInResult.wrongPassword);
+    final (still, _) = await _request('GET', '/users/me', token: child.token, userAgent: 'immich-android/3.4.11');
+    expect(still, 200, reason: 'a wrong password deletes nothing');
+    expect(forgotten, isFalse);
+
+    expect(await ownSignIn(password!), SettingsLightOwnSignInResult.signedIn);
+    expect(forgotten, isTrue);
+    final (gone, _) = await _request('GET', '/users/me', token: child.token, userAgent: 'immich-android/3.4.11');
+    expect(gone, 401, reason: 'the session got by light is deleted');
+    final (mine, _) = await _request('GET', '/users/me', token: own, userAgent: 'immich-android/3.4.11');
+    expect(mine, 200);
+
+    final (logout, _) = await _request('POST', '/auth/logout', token: parent);
+    expect(logout, anyOf(200, 201));
+    final (after, _) = await _request('GET', '/users/me', token: own, userAgent: 'immich-android/3.4.11');
+    expect(after, 200, reason: 'signing out on the old device no longer signs this one out');
+    await _request('POST', '/auth/logout', token: own);
   }, skip: skip);
 
   test('the clean up deletes a child unused for a day, keeps a used one, forgets one the server lost', () async {

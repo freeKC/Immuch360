@@ -96,15 +96,15 @@ class _Service extends LightSendService {
 }
 
 class _Sessions implements PairingSessions {
-  bool fails = false;
+  PairingSessionsFailure? failure;
   final created = <({String deviceType, String deviceOS})>[];
   final deleted = <String>[];
   final listed = <({String id, DateTime? createdAt, DateTime? updatedAt})>[];
 
   @override
   Future<({String id, String token})> create({required String deviceType, required String deviceOS}) async {
-    if (fails) {
-      throw const PairingSessionsException(PairingSessionsFailure.serverTooOld);
+    if (failure case final failure?) {
+      throw PairingSessionsException(failure);
     }
     created.add((deviceType: deviceType, deviceOS: deviceOS));
     return (id: 'child-${created.length}', token: 'child-token-${created.length}');
@@ -390,7 +390,7 @@ void main() {
   });
 
   testWidgets('the server cannot make a session: the question of D8, and the user chooses', (tester) async {
-    sessions.fails = true;
+    sessions.failure = PairingSessionsFailure.serverTooOld;
     await pump(tester);
     await tester.tap(key('settings_file_level_accounts'));
     await tester.pumpAndSettle();
@@ -411,6 +411,41 @@ void main() {
     expect(built.last.ownSignIn, isTrue);
     expect(built.last.signedInBy, isNull, reason: 'the other device is not told it was signed in by this one');
     expect(children.state, isEmpty);
+  });
+
+  testWidgets('the server refuses to make a session: the question of D8 too', (tester) async {
+    sessions.failure = PairingSessionsFailure.refused;
+    await pump(tester);
+    await tester.tap(key('settings_file_level_accounts'));
+    await tester.pumpAndSettle();
+    await typeCode(tester, 'K7M2Q9XRTH');
+    await until(tester, () => key('settings_light_own_sign_in_question').evaluate().isNotEmpty);
+    expect(key('settings_light_server_unreachable'), findsNothing);
+    await tester.tap(find.text(t.cancel));
+    await tester.pumpAndSettle();
+    expect(built, isEmpty);
+    expect(service.sent, isEmpty);
+  });
+
+  testWidgets('this device cannot reach its server: said so, no question of D8, nothing sent', (tester) async {
+    sessions.failure = PairingSessionsFailure.phoneOffline;
+    await pump(tester);
+    await tester.tap(key('settings_file_level_accounts'));
+    await tester.pumpAndSettle();
+    await typeCode(tester, 'K7M2Q9XRTH');
+    await until(tester, () => key('settings_light_server_unreachable').evaluate().isNotEmpty);
+    expect(find.text(t.settings_light_server_unreachable), findsOneWidget);
+    expect(key('settings_light_own_sign_in_question'), findsNothing);
+    await tester.tap(find.text(t.ok));
+    await tester.pumpAndSettle();
+    expect(key('settings_light_server_unreachable'), findsNothing);
+    expect(key('settings_light_own_sign_in_question'), findsNothing);
+    expect(key('light_send_long_warning'), findsNothing);
+    expect(key('light_send_sheet'), findsNothing);
+    expect(built, isEmpty, reason: 'neither the own sign in nor any file');
+    expect(service.sent, isEmpty);
+    expect(children.state, isEmpty);
+    expect(sessions.created, isEmpty);
   });
 
   test('in the flow, the sending of a file held in memory comes only after the sheet answered "send"', () {
