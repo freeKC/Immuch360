@@ -17,6 +17,7 @@ import 'package:immich_mobile/domain/models/settings_key.dart';
 import 'package:immich_mobile/domain/models/store.model.dart';
 import 'package:immich_mobile/domain/models/tapo_camera_info.dart';
 import 'package:immich_mobile/domain/services/settings_file/settings_file_crypto.dart';
+import 'package:immich_mobile/domain/services/settings_file/settings_light.dart';
 import 'package:immich_mobile/domain/services/store.service.dart';
 import 'package:immich_mobile/infrastructure/repositories/settings.repository.dart';
 import 'package:immich_mobile/infrastructure/repositories/store.repository.dart';
@@ -295,6 +296,78 @@ void main() {
     expect(b.albums.choiceOf('7'), BackupSelection.none);
     expect(b.store.tryGet(StoreKey.pendingBackupAlbums), isNull);
     await b.dispose();
+  });
+
+  group('the file of Send by light (lot VQ6-SETTINGS-LIGHT)', () {
+    test('accounts with a child: its token, never this install own, this device named, every password', () async {
+      final a = await _fullInstall();
+      final text = await a.service.buildLightFile(
+        level: SettingsFileLevel.accounts,
+        origin: _origin,
+        code: 'k7m2q 9xrth',
+        childToken: 'child-token',
+        signedInBy: 'Office PC',
+      );
+      await a.dispose();
+      expect(text, isNot(contains('child-token')));
+      expect(text, isNot(contains('session-token-a')));
+      final opened = await openSettingsFromLight(text, 'K7M2Q9XRTH');
+      expect(opened.level, SettingsFileLevel.accounts);
+      expect(opened.content.server?.accessToken, 'child-token');
+      expect(opened.content.pairing[StoreKey.pairingSignedInBy.name], 'Office PC');
+      expect(opened.content.pairing[StoreKey.pairedScreens.name], contains('Living room TV'));
+      expect(opened.content.sourceSecrets, isNotEmpty);
+
+      // Restored on a new install: the child's session, and the line of the device that signed it in
+      final b = await _Install.create();
+      final report = await b.service.restore(opened.content, SettingsFileRestoreMode.merge);
+      expect(report.accountRestored, isTrue);
+      expect(b.store.tryGet(StoreKey.accessToken), 'child-token');
+      expect(b.store.tryGet(StoreKey.pairingSignedInBy), 'Office PC');
+      await b.dispose();
+    });
+
+    test('accounts without a child: this install own sign in only when the user said so, else none', () async {
+      final a = await _fullInstall();
+      final own = await openSettingsFromLight(
+        await a.service.buildLightFile(
+          level: SettingsFileLevel.accounts,
+          origin: _origin,
+          code: 'K7M2Q9XRTH',
+          ownSignIn: true,
+          signedInBy: 'Office PC',
+        ),
+        'K7M2Q9XRTH',
+      );
+      expect(own.content.server?.accessToken, 'session-token-a');
+      expect(own.content.pairing.containsKey(StoreKey.pairingSignedInBy.name), isFalse);
+      final none = await openSettingsFromLight(
+        await a.service.buildLightFile(level: SettingsFileLevel.accounts, origin: _origin, code: 'K7M2Q9XRTH'),
+        'K7M2Q9XRTH',
+      );
+      expect(none.content.server?.accessToken, isNull);
+      expect(none.content.server?.url, 'https://photos.example.org');
+      expect(none.content.sourceSecrets, isNotEmpty, reason: 'the passwords of the sources still travel');
+      await a.dispose();
+    });
+
+    test('the settings level: sealed too, nothing secret, the child given or not', () async {
+      final a = await _fullInstall();
+      final text = await a.service.buildLightFile(
+        level: SettingsFileLevel.settings,
+        origin: _origin,
+        code: 'K7M2Q9XRTH',
+        childToken: 'child-token',
+      );
+      await a.dispose();
+      expect(SettingsFile.parse(text).isEncrypted, isTrue);
+      final opened = await openSettingsFromLight(text, 'K7M2Q9XRTH');
+      expect(opened.level, SettingsFileLevel.settings);
+      expect(opened.content.server?.accessToken, isNull);
+      expect(opened.content.sourceSecrets, isEmpty);
+      expect(opened.content.pairing, isEmpty);
+      expect(opened.content.settings.containsKey(SettingsFileContent.secretSettingName), isFalse);
+    });
   });
 
   test('two Jellyfin accounts of one server: both come back, the tokens at the accounts level only', () async {
