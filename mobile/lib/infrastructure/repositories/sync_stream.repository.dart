@@ -409,15 +409,13 @@ class SyncStreamRepository extends DatabaseAccessor<Drift> with $SyncStreamRepos
       await _db.batch((batch) {
         for (final metadata in data) {
           if (metadata.key == kMobileMetadataKey) {
-            final map = metadata.value as Map<String, Object?>;
+            final map = metadata.value;
             final companion = RemoteAssetCloudIdEntityCompanion(
-              cloudId: Value(map['iCloudId']?.toString()),
-              createdAt: Value(map['createdAt'] != null ? DateTime.parse(map['createdAt']! as String) : null),
-              adjustmentTime: Value(
-                map['adjustmentTime'] != null ? DateTime.parse(map['adjustmentTime']! as String) : null,
-              ),
-              latitude: Value(map['latitude'] != null ? (double.tryParse(map['latitude']! as String)) : null),
-              longitude: Value(map['longitude'] != null ? (double.tryParse(map['longitude']! as String)) : null),
+              cloudId: Value(_lenient(map, 'iCloudId')?.toString()),
+              createdAt: Value(DateTime.tryParse('${_lenient(map, 'createdAt')}')),
+              adjustmentTime: Value(DateTime.tryParse('${_lenient(map, 'adjustmentTime')}')),
+              latitude: Value(double.tryParse('${_lenient(map, 'latitude')}')),
+              longitude: Value(double.tryParse('${_lenient(map, 'longitude')}')),
             );
             batch.insert(
               _db.remoteAssetCloudIdEntity,
@@ -1009,4 +1007,14 @@ extension on api.AssetEditAction {
     api.AssetEditAction.rotate => AssetEditAction.rotate,
     api.AssetEditAction.mirror => AssetEditAction.mirror,
   };
+}
+
+/// The value of [key] in [map], null when it is absent or a JSON null: the client of the 3.4.3 spec hands such a map
+/// through a cast to non null values, which throws on a null that another tool wrote there
+Object? _lenient(Map<String, Object> map, String key) {
+  try {
+    return map[key];
+  } on TypeError {
+    return null;
+  }
 }
