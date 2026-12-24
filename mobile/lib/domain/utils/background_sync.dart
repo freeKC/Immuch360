@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:immich_mobile/domain/models/remote_sync_failure.model.dart';
 import 'package:immich_mobile/domain/utils/migrate_cloud_ids.dart' as m;
+import 'package:immich_mobile/domain/utils/remote_sync_trace.dart';
 import 'package:immich_mobile/domain/utils/sync_linked_album.dart';
 import 'package:immich_mobile/providers/infrastructure/sync.provider.dart';
 import 'package:immich_mobile/utils/isolate.dart';
@@ -9,11 +11,15 @@ import 'package:worker_manager/worker_manager.dart';
 typedef SyncCallback = void Function();
 typedef SyncCallbackWithResult<T> = void Function(T result);
 typedef SyncErrorCallback = void Function(String error);
+typedef RemoteSyncFailureCallback = void Function(RemoteSyncFailure failure);
 
 class BackgroundSyncManager {
   final SyncCallback? onRemoteSyncStart;
   final SyncCallbackWithResult<bool?>? onRemoteSyncComplete;
   final SyncErrorCallback? onRemoteSyncError;
+
+  /// What stopped a remote sync, before [onRemoteSyncComplete] gives false
+  final RemoteSyncFailureCallback? onRemoteSyncFailure;
 
   final SyncCallback? onLocalSyncStart;
   final SyncCallback? onLocalSyncComplete;
@@ -27,7 +33,9 @@ class BackgroundSyncManager {
   final SyncCallback? onCloudIdSyncComplete;
   final SyncErrorCallback? onCloudIdSyncError;
 
-  Cancelable<bool?>? _syncTask;
+  final Cancelable<RemoteSyncResult?> Function() _remoteSyncTask;
+
+  Cancelable<RemoteSyncResult?>? _syncTask;
   bool _syncQueued = false;
   Cancelable<void>? _syncWebsocketTask;
   Cancelable<void>? _cloudIdSyncTask;
@@ -39,6 +47,9 @@ class BackgroundSyncManager {
     this.onRemoteSyncStart,
     this.onRemoteSyncComplete,
     this.onRemoteSyncError,
+    this.onRemoteSyncFailure,
+    // Tests give their own task; the app runs the sync in its isolate
+    Cancelable<RemoteSyncResult?> Function()? remoteSyncTask,
     this.onLocalSyncStart,
     this.onLocalSyncComplete,
     this.onLocalSyncError,
@@ -48,7 +59,7 @@ class BackgroundSyncManager {
     this.onCloudIdSyncStart,
     this.onCloudIdSyncComplete,
     this.onCloudIdSyncError,
-  });
+  }) : _remoteSyncTask = remoteSyncTask ?? _remoteSyncInIsolate;
 
   // The tasks the app-resume path re-runs. One in-flight when the app was suspended
   // stays referenced but frozen, so on resume the dedupe guards would hand back the
@@ -165,18 +176,20 @@ class BackgroundSyncManager {
   Future<bool> syncRemote({bool enqueue = false}) {
     if (_syncTask != null) {
       _syncQueued |= enqueue;
-      return _syncTask!.future.then((result) => result ?? false).catchError((_) => false);
+      return _syncTask!.future.then((result) => result?.isSuccess ?? false).catchError((_) => false);
     }
 
     onRemoteSyncStart?.call();
 
-    final task = _syncTask = runInIsolateGentle(
-      computation: (ref) => ref.read(syncStreamServiceProvider).sync(),
-      debugLabel: 'remote-sync',
-    );
+    final task = _syncTask = _remoteSyncTask();
     return task
         .then((result) {
-          final success = result ?? false;
+          final success = result?.isSuccess ?? false;
+          if (!success) {
+            onRemoteSyncFailure?.call(
+              result?.failure ?? const RemoteSyncFailure(step: RemoteSyncStep.start, cause: RemoteSyncCause.other),
+            );
+          }
           onRemoteSyncComplete?.call(success);
           _syncQueued &= success;
           return success;
@@ -184,6 +197,13 @@ class BackgroundSyncManager {
         .catchError((error) {
           if (error is! CanceledError) {
             onRemoteSyncError?.call(error.toString());
+            onRemoteSyncFailure?.call(
+              RemoteSyncFailure(
+                step: RemoteSyncStep.start,
+                cause: RemoteSyncCause.other,
+                errorType: error.runtimeType.toString(),
+              ),
+            );
           }
           _syncQueued = false;
           return false;
@@ -279,6 +299,12 @@ class BackgroundSyncManager {
         });
   }
 }
+
+// The remote sync in its isolate; a failure comes back as the result, with its step
+Cancelable<RemoteSyncResult?> _remoteSyncInIsolate() => runInIsolateGentle(
+  computation: (ref) => RemoteSyncTrace.run(() => ref.read(syncStreamServiceProvider).sync()),
+  debugLabel: 'remote-sync',
+);
 
 Cancelable<void> _handleWsAssetUploadReadyV1Batch(List<dynamic> batchData) => runInIsolateGentle(
   computation: (ref) => ref.read(syncStreamServiceProvider).handleWsAssetUploadReadyV1Batch(batchData),

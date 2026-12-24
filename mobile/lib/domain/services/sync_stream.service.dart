@@ -4,9 +4,11 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
+import 'package:immich_mobile/domain/models/remote_sync_failure.model.dart';
 import 'package:immich_mobile/domain/models/server_capability.model.dart';
 import 'package:immich_mobile/domain/models/store.model.dart';
 import 'package:immich_mobile/domain/models/sync_event.model.dart';
+import 'package:immich_mobile/domain/utils/remote_sync_trace.dart';
 import 'package:immich_mobile/entities/store.entity.dart';
 import 'package:immich_mobile/extensions/platform_extensions.dart';
 import 'package:immich_mobile/infrastructure/repositories/local_asset.repository.dart';
@@ -58,6 +60,7 @@ class SyncStreamService {
 
   Future<bool> sync() async {
     _logger.info("Remote sync request for user");
+    RemoteSyncTrace.at(RemoteSyncStep.serverVersion);
     final serverVersion = await _api.serverInfoApi.getServerVersion();
     if (serverVersion == null) {
       _logger.severe("Cannot perform sync: unable to determine server version");
@@ -69,6 +72,7 @@ class SyncStreamService {
     final value = Store.get(StoreKey.syncMigrationStatus, "[]");
     final migrations = (jsonDecode(value) as List).cast<String>();
     int previousLength = migrations.length;
+    RemoteSyncTrace.at(RemoteSyncStep.resetProgress);
     await _runPreSyncTasks(migrations, serverSemVer);
 
     if (migrations.length != previousLength) {
@@ -78,6 +82,7 @@ class SyncStreamService {
 
     // Start the sync stream and handle events
     bool shouldReset = false;
+    RemoteSyncTrace.at(RemoteSyncStep.stream);
     await _syncApiRepository.streamChanges(
       _handleEvents,
       serverVersion: serverSemVer,
@@ -94,6 +99,7 @@ class SyncStreamService {
     }
 
     previousLength = migrations.length;
+    RemoteSyncTrace.at(RemoteSyncStep.finish);
     await _runPostSyncTasks(migrations);
 
     if (migrations.length != previousLength) {
@@ -184,8 +190,11 @@ class SyncStreamService {
     }
 
     final type = batch.first.type;
+    RemoteSyncTrace.at(RemoteSyncStep.write, type.toJson());
     await _handleSyncData(type, batch.map((e) => e.data));
+    RemoteSyncTrace.at(RemoteSyncStep.acknowledge);
     await _syncApiRepository.ack([batch.last.ack]);
+    RemoteSyncTrace.at(RemoteSyncStep.stream);
     batch.clear();
   }
 

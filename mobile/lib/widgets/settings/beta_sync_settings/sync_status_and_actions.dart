@@ -20,11 +20,13 @@ import 'package:immich_mobile/providers/infrastructure/asset.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/db.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/storage.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/trash_sync.provider.dart';
+import 'package:immich_mobile/providers/remote_sync_failure.provider.dart';
 import 'package:immich_mobile/providers/server_info.provider.dart';
 import 'package:immich_mobile/providers/sync_status.provider.dart';
 import 'package:immich_mobile/providers/websocket.provider.dart';
 import 'package:immich_mobile/routing/router.dart';
 import 'package:immich_mobile/services/app_settings.service.dart';
+import 'package:immich_mobile/widgets/backup/remote_sync_failure_notice.dart';
 import 'package:immich_mobile/widgets/settings/beta_sync_settings/entity_count_tile.dart';
 import 'package:immich_ui/immich_ui.dart';
 import 'package:logging/logging.dart';
@@ -179,6 +181,7 @@ class _SyncStatusAndActionsState extends ConsumerState<SyncStatusAndActions> {
       );
     }
 
+    final remoteFailure = ref.watch(remoteSyncFailureProvider);
     return ListView(
       padding: const EdgeInsets.only(top: 16, bottom: 96),
       children: [
@@ -197,7 +200,7 @@ class _SyncStatusAndActionsState extends ConsumerState<SyncStatusAndActions> {
         ),
         SettingListTile(
           title: context.t.sync_remote,
-          subtitle: context.t.tap_to_run_job,
+          subtitle: remoteFailure == null ? context.t.tap_to_run_job : remoteSyncFailureText(context.t, remoteFailure),
           leading: const Icon(Icons.cloud_sync),
           trailing: _SyncStatusIcon(status: ref.watch(syncStatusProvider).remoteSyncStatus),
           onTap: () {
