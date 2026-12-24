@@ -261,14 +261,27 @@ class SettingsFileImportPage extends HookConsumerWidget {
         return;
       }
       final router = context.router;
-      Navigator.of(context).maybePop();
+      final navigator = Navigator.of(context);
       final serverRestored = done?.items.any(
         (item) => item.section == SettingsFileSection.server && item.outcome == SettingsFileOutcome.restored,
       );
-      if (fromWelcome && (serverRestored ?? false)) {
-        // The address of the file's server fills in the sign in form
-        unawaited(router.push(const LoginRoute()));
+      if (code == null) {
+        navigator.maybePop();
+        if (fromWelcome && (serverRestored ?? false)) {
+          // The address of the file's server fills in the sign in form
+          unawaited(router.push(const LoginRoute()));
+        }
+        return;
       }
+      // Received by light: this page took the place of the receive page, above the first restore page (Choose a
+      // file, Receive by light), which is done too
+      unawaited(() async {
+        await navigator.maybePop();
+        await navigator.maybePop();
+        if (fromWelcome && (serverRestored ?? false)) {
+          await router.push(const LoginRoute());
+        }
+      }());
     }
 
     final List<Widget> children;

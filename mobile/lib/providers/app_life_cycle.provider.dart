@@ -124,6 +124,10 @@ class AppLifeCycleNotifier extends StateNotifier<AppLifeCycleEnum> {
     }
   }
 
+  /// Once the splash resumed the saved session at a start of the app, on every platform: a computer never goes
+  /// through "paused" (Flutter enters it on iOS and Android only), so the resume alone would never reach it there
+  Future<void> handleSessionResumed() => _cleanUpSettingsLight();
+
   /// Never in the way of the resume: a store not ready or a server that does not answer only skips it this time
   Future<void> _cleanUpSettingsLight() async {
     try {
