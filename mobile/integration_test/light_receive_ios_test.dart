@@ -195,6 +195,11 @@ Future<(LightLanded, LightReceivedType)> _receive(WidgetTester tester, _Recorded
   await _until(tester, () => _key('light_receive_offer').evaluate().isNotEmpty, 240, 'the offer of $expected');
   final file = tester.widget<Text>(_key('light_receive_offer_file')).data;
   _say('OFFER $file');
+  // What the test frame source handed so far, read while the camera still films (the session stops it once the file
+  // is complete, and the source with it)
+  final counts = await tester.runAsync(LightReceiveIosApi().replayCounts);
+  _say('REPLAY at the offer: ${counts?.laps} laps, ${counts?.submitted} frames, ${counts?.dropped} left out');
+  expect(counts!.submitted, greaterThan(0), reason: 'the offer was read from frames of the test frame source');
   expect(file, startsWith(expected));
   await tester.ensureVisible(_key('light_receive_receive'));
   await tester.pump();
@@ -237,9 +242,6 @@ void main() {
   }
 
   Future<void> endPage(WidgetTester tester, LightReceiveIosApi ios) async {
-    // What the test frame source handed so far, read while it still runs
-    final counts = await tester.runAsync(ios.replayCounts);
-    _say('REPLAY ${counts?.laps} laps, ${counts?.submitted} frames, ${counts?.dropped} left out');
     // The page closes its session: the camera stops before the library's receiver goes
     await tester.pumpWidget(const SizedBox());
     await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 2)));
