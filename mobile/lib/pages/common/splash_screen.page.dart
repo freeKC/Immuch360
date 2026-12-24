@@ -355,6 +355,8 @@ class SplashScreenPageState extends ConsumerState<SplashScreenPage> {
                 if (!sessionResumed) {
                   return;
                 }
+                // Settings by light: the sessions made for other devices, unused for a day, deleted on a recent server
+                unawaited(lifeCycle.handleSessionResumed());
 
                 try {
                   wsProvider.connect();

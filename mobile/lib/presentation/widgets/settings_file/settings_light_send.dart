@@ -1,7 +1,8 @@
 // "Send by light" of the export page (lot VQ6-SETTINGS-LIGHT): the code the other device shows typed here (it replaces
 // the passphrase: the file is sealed with it), what travels with the accounts and what can be revoked, the question of
-// D8 when the server makes no session for the other device, then the warning and the sheet of every sending by light
-// (M12) and its page. The code never stays on this screen: the dialog that holds it is closed before the sheet opens.
+// D8 when the server makes no session for the other device (a server this device cannot reach is said so instead),
+// then the warning and the sheet of every sending by light (M12) and its page. The code never stays on this screen:
+// the dialog that holds it is closed before the sheet opens.
 
 import 'dart:async';
 
@@ -29,9 +30,30 @@ Future<void> sendSettingsByLight(BuildContext context, WidgetRef ref, SettingsFi
   final sent = await ref
       .read(settingsLightSenderProvider)
       .send(context, flow, level: level, code: code, askOwnSignIn: () => askSettingsLightOwnSignIn(context));
-  if (sent == SettingsLightSent.signedInThere) {
-    snackbar.info(StaticTranslations.instance.settings_light_other_signed_in);
+  switch (sent) {
+    case SettingsLightSent.signedInThere:
+      snackbar.info(StaticTranslations.instance.settings_light_other_signed_in);
+    case SettingsLightSent.serverUnreachable:
+      if (context.mounted) {
+        await showSettingsLightServerUnreachable(context);
+      }
+    case SettingsLightSent.cancelled || SettingsLightSent.sent:
+      break;
   }
+}
+
+/// With accounts, this device could not reach its server: nothing is sent, the user tries again once it is reachable
+Future<void> showSettingsLightServerUnreachable(BuildContext context) {
+  final t = context.t;
+  return showDialog<void>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      key: const Key('settings_light_server_unreachable'),
+      title: Text(t.light_send_title),
+      content: Text(t.settings_light_server_unreachable),
+      actions: [TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: Text(t.ok))],
+    ),
+  );
 }
 
 /// The code of the other device, normalised; null when cancelled

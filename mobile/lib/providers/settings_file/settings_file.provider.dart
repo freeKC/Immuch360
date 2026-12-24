@@ -438,9 +438,13 @@ class SettingsFileService {
             sources: collected.sources,
             sourceSecrets: collected.sourceSecrets,
             backupAlbums: collected.backupAlbums,
+            // The screens this install signed in, and its own name as a big screen, are children of this install's
+            // session: they go only with that session (ownSignIn), never with a child. The device that signed this
+            // install in never goes: the other device would offer to delete the session both then share.
             pairing: {
-              for (final entry in collected.pairing.entries)
-                if (entry.key != signedInByKey) entry.key: entry.value,
+              if (childToken == null && ownSignIn)
+                for (final entry in collected.pairing.entries)
+                  if (entry.key != signedInByKey) entry.key: entry.value,
               if (childToken != null && signedInBy != null) signedInByKey: signedInBy,
             },
           );

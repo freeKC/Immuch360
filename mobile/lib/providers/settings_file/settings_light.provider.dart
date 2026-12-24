@@ -132,6 +132,10 @@ enum SettingsLightSent {
 
   /// The other device signed in with the child: the sending stopped by itself
   signedInThere,
+
+  /// With accounts, this device could not reach its server to make a session for the other device: nothing was sent,
+  /// and the question of D8 was not asked (the server may well make one once reached)
+  serverUnreachable,
 }
 
 /// The sender's side, behind its dependencies for the tests
@@ -183,6 +187,11 @@ class SettingsLightSender {
         childToken = child.token;
       } on PairingSessionsException catch (error) {
         _log.info('Settings by light: the server made no session for the other device (${error.failure.name})');
+        // D8's question is for a server that cannot make a session (too old, or it refused), never for a server this
+        // device does not reach: its own sign in would then go for nothing better than a network to come back
+        if (error.failure == PairingSessionsFailure.phoneOffline) {
+          return SettingsLightSent.serverUnreachable;
+        }
         if (!context.mounted || !await askOwnSignIn()) {
           return SettingsLightSent.cancelled;
         }
@@ -272,20 +281,34 @@ final settingsLightSenderProvider = Provider<SettingsLightSender>((ref) {
 enum SettingsLightOwnSignInResult { signedIn, wrongPassword, failed }
 
 /// The receiver's own sign in (D20): its password makes a session of its own, then the child it got by light is
-/// deleted and the line "signed in with" forgotten
-final settingsLightOwnSignInProvider = Provider<Future<SettingsLightOwnSignInResult> Function(String password)>((ref) {
-  return (password) async {
-    final api = ref.read(apiServiceProvider);
+/// deleted and the line "signed in with" forgotten. Behind its dependencies for the tests.
+class SettingsLightOwnSignIn {
+  const SettingsLightOwnSignIn({
+    required this.currentSessionId,
+    required this.email,
+    required this.login,
+    required this.deleteSession,
+    required this.forgetSignedInBy,
+  });
+
+  /// The id of the session this device uses now (the child got by light), read before the sign in replaces it
+  final Future<String?> Function() currentSessionId;
+  final String Function() email;
+
+  /// The sign in of the app with the password: a session of its own, which the app then uses
+  final Future<void> Function(String email, String password) login;
+  final Future<void> Function(String id) deleteSession;
+  final Future<void> Function() forgetSignedInBy;
+
+  Future<SettingsLightOwnSignInResult> call(String password) async {
     String? child;
     try {
-      final sessions = await api.sessionsApi.getSessions();
-      child = sessions?.where((session) => session.current).firstOrNull?.id;
+      child = await currentSessionId();
     } catch (error) {
       _log.info('Settings by light: the session of this device is not known: ${error.runtimeType}');
     }
-    final email = ref.read(authProvider).userEmail;
     try {
-      await ref.read(authProvider.notifier).login(email, password);
+      await login(email(), password);
     } on ApiException catch (error) {
       return error.code == HttpStatus.unauthorized || error.code == HttpStatus.badRequest
           ? SettingsLightOwnSignInResult.wrongPassword
@@ -296,12 +319,27 @@ final settingsLightOwnSignInProvider = Provider<Future<SettingsLightOwnSignInRes
     }
     if (child != null) {
       try {
-        await api.sessionsApi.deleteSession(child);
+        await deleteSession(child);
       } catch (error) {
         _log.info('Settings by light: the session got by light could not be deleted: ${error.runtimeType}');
       }
     }
-    await Store.delete(StoreKey.pairingSignedInBy);
+    await forgetSignedInBy();
     return SettingsLightOwnSignInResult.signedIn;
-  };
+  }
+}
+
+final settingsLightOwnSignInProvider = Provider<Future<SettingsLightOwnSignInResult> Function(String password)>((ref) {
+  final api = ref.read(apiServiceProvider);
+  return SettingsLightOwnSignIn(
+    currentSessionId: () async {
+      final sessions = await api.sessionsApi.getSessions();
+      return sessions?.where((session) => session.current).firstOrNull?.id;
+    },
+    email: () => ref.read(authProvider).userEmail,
+    login: (email, password) => ref.read(authProvider.notifier).login(email, password),
+    // After the sign in, with the session of its own: the same user may delete any of its sessions
+    deleteSession: (id) => api.sessionsApi.deleteSession(id),
+    forgetSignedInBy: () => Store.delete(StoreKey.pairingSignedInBy),
+  ).call;
 });
