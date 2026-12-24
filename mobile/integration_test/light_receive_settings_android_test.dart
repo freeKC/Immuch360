@@ -72,7 +72,12 @@ void main() {
       _say('code shown: ${tester.widget<Text>(code).data}');
 
       final receive = find.byKey(const Key('light_receive_receive'));
-      await pumpUntil(tester, () => receive.evaluate().isNotEmpty, reason: 'the offer', timeout: const Duration(minutes: 3));
+      await pumpUntil(
+        tester,
+        () => receive.evaluate().isNotEmpty,
+        reason: 'the offer',
+        timeout: const Duration(minutes: 3),
+      );
       expect(code, findsNothing, reason: 'the code is hidden once a signal is read');
       expect(find.textContaining(run.offered), findsWidgets);
       await tester.ensureVisible(receive);
