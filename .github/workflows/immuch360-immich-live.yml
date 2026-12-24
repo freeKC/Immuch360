@@ -1,0 +1,164 @@
+name: Immuch360 Immich servers live test
+
+# The app's own Dart code against real Immich servers, one per job, each started on the runner from the compose file of
+# its tag (no machine learning container) and seeded by .github/immich-live/seed.py: the sign in, the search, the
+# viewer's updates, and the backup path as a fresh install runs it, the remote sync (SyncStreamService.sync(), the
+# reset of the first run included) writing the server's stream into the app's Drift database, one upload with the
+# app's upload code and its duplicate, and an account whose "mobile-app" metadata has numbers (issue 32, lots
+# IMMICH-4-READY and SYNC-FAIL-TRUTH; mobile/test/infrastructure/immich_server_live_test.dart).
+#
+# Runs when the sync, the backup or the API client of the app change, and by hand. Add each new Immich server tag to
+# the matrix when it is published, so that the next server version is met here before the users meet it. Free hosted
+# runners, no secret: the passwords are made in the job and masked.
+
+on:
+  push:
+    paths:
+      - 'mobile/lib/domain/services/sync_stream.service.dart'
+      - 'mobile/lib/domain/utils/background_sync.dart'
+      - 'mobile/lib/domain/utils/remote_sync_trace.dart'
+      - 'mobile/lib/infrastructure/repositories/sync_*.dart'
+      - 'mobile/lib/infrastructure/repositories/backup.repository.dart'
+      - 'mobile/lib/repositories/upload.repository.dart'
+      - 'mobile/lib/services/api.service.dart'
+      - 'mobile/lib/utils/openapi_patching.dart'
+      - 'mobile/test/infrastructure/immich_server_live_test.dart'
+      - 'open-api/immich-openapi-specs.json'
+      - '.github/immich-live/**'
+      - '.github/workflows/immuch360-immich-live.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  MISE_YES: '1'
+  MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+
+jobs:
+  codegen:
+    name: Code generation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install mise
+        uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2.4.4
+        with:
+          install: false
+          cache: true
+
+      - name: Install toolchains (Flutter, Java 21, OpenAPI generator)
+        run: |
+          mise install node java "npm:@openapitools/openapi-generator-cli"
+          cd mobile && mise install
+          mise exec -- flutter --version
+
+      # The jar of the OpenAPI generator, kept in the Actions cache by its version as the Desktop workflow does
+      # (.github/desktop/openapi_generator_jar.py: Maven Central answers 429 at times)
+      - name: The OpenAPI generator's jar from the cache
+        id: openapi_jar
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/immuch360-openapi-generator
+          key: openapi-generator-jar-${{ hashFiles('open-api/openapitools.json') }}
+
+      - name: The OpenAPI generator's jar where the generator looks for it
+        run: |
+          python3 .github/desktop/openapi_generator_jar.py --cache ~/.cache/immuch360-openapi-generator \
+            --cli "$(mise where npm:@openapitools/openapi-generator-cli)"
+
+      - name: Keep the OpenAPI generator's jar in the cache
+        if: ${{ steps.openapi_jar.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/immuch360-openapi-generator
+          key: ${{ steps.openapi_jar.outputs.cache-primary-key }}
+
+      - name: Dependencies and code generation
+        run: |
+          mise //mobile:install:ci
+          mise //mobile:codegen
+
+      - name: Pack the generated Dart
+        working-directory: mobile
+        run: |
+          git ls-files --others -- lib generated test | grep -v '/\.dart_tool/' > "$RUNNER_TEMP/generated-dart.txt"
+          tar -cf generated-dart.tar -T "$RUNNER_TEMP/generated-dart.txt"
+          echo "$(wc -l < "$RUNNER_TEMP/generated-dart.txt") generated files"
+
+      - name: Upload the generated Dart
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: generated-dart-live
+          path: mobile/generated-dart.tar
+          retention-days: 3
+          if-no-files-found: error
+
+  live:
+    name: Live test, Immich ${{ matrix.server }}
+    needs: codegen
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        server: [v3.4.3, v4.0.0, v4.0.1]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Start Immich ${{ matrix.server }} (compose file of the tag, no machine learning)
+        run: bash .github/immich-live/server.sh "${{ matrix.server }}" "$RUNNER_TEMP/immich"
+
+      - name: The media of the seed
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ffmpeg libimage-exiftool-perl > /dev/null
+          bash .github/immich-live/media.sh "$RUNNER_TEMP/media"
+
+      - name: Install mise
+        uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2.4.4
+        with:
+          install: false
+          cache: true
+
+      - name: Install Flutter
+        run: cd mobile && mise install
+
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: generated-dart-live
+          path: mobile
+
+      - name: Flutter dependencies
+        working-directory: mobile
+        run: |
+          tar -xf generated-dart.tar
+          mise exec -- flutter pub get --enforce-lockfile
+
+      - name: Seed the server (users, partners, uploads, album, shared link, person, tag, memory, comment)
+        run: python3 -I .github/immich-live/seed.py --env-file "$RUNNER_TEMP/server.env" --media "$RUNNER_TEMP/media"
+
+      - name: The server's version
+        run: |
+          curl -fsS http://127.0.0.1:2283/api/server/version; echo
+          docker compose -f "$RUNNER_TEMP/immich/docker-compose.yml" ps
+
+      - name: The live test against Immich ${{ matrix.server }}
+        working-directory: mobile
+        env:
+          IMMUCH_LIVE_IMMICH: ${{ runner.temp }}/server.env
+        run: mise exec -- flutter test --reporter expanded test/infrastructure/immich_server_live_test.dart
+
+      - name: Server logs on failure
+        if: ${{ failure() }}
+        run: docker compose -f "$RUNNER_TEMP/immich/docker-compose.yml" logs --tail 300 immich-server
