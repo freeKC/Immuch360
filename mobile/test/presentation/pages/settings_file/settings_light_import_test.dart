@@ -50,10 +50,9 @@ class _Service extends Fake implements SettingsFileService {
   Future<SettingsFileReport> restore(SettingsFileContent content, SettingsFileRestoreMode mode) async {
     restored.add(content);
     if (!account) {
-      return const SettingsFileReport(
-        [SettingsFileReportItem(SettingsFileSection.settings, 'themeMode', SettingsFileOutcome.restored)],
-        accountRestored: false,
-      );
+      return const SettingsFileReport([
+        SettingsFileReportItem(SettingsFileSection.settings, 'themeMode', SettingsFileOutcome.restored),
+      ], accountRestored: false);
     }
     return const SettingsFileReport(
       [SettingsFileReportItem(SettingsFileSection.account, 'https://photos.example.org', SettingsFileOutcome.restored)],
@@ -209,8 +208,11 @@ void main() {
     unawaited(navigator.push(MaterialPageRoute<void>(builder: (_) => page)));
     await tester.pump();
     await until(tester, () => key('settings_file_restore').evaluate().isNotEmpty);
+    // The page slides in from the side: tapped once it is in place, as a person does
+    await tester.pump(const Duration(milliseconds: 600));
     await tester.tap(key('settings_file_restore'));
     await until(tester, () => key('settings_file_finish').evaluate().isNotEmpty);
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(key('settings_file_finish'));
     await tester.pumpAndSettle();
     expect(find.byType(SettingsFileImportPage), findsNothing);
@@ -247,11 +249,15 @@ void main() {
     unawaited(navigator.push(MaterialPageRoute<void>(builder: (_) => page)));
     await tester.pump();
     await until(tester, () => key('settings_file_open_passphrase').evaluate().isNotEmpty);
+    await tester.pump(const Duration(milliseconds: 600));
     await tester.enterText(key('settings_file_open_passphrase'), _code);
     await tester.tap(key('settings_file_open'));
     await until(tester, () => key('settings_file_restore').evaluate().isNotEmpty);
+    // The page slides in from the side: tapped once it is in place, as a person does
+    await tester.pump(const Duration(milliseconds: 600));
     await tester.tap(key('settings_file_restore'));
     await until(tester, () => key('settings_file_finish').evaluate().isNotEmpty);
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(key('settings_file_finish'));
     await tester.pumpAndSettle();
     expect(find.byType(SettingsFileImportPage), findsOneWidget, reason: 'the first restore page stays');

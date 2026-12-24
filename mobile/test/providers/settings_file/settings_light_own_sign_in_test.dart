@@ -28,9 +28,9 @@ class _MockSessionsApi extends Mock implements SessionsApi {}
 /// The steps, in the order they ran
 class _Steps {
   final steps = <String>[];
-  Object? loginError;
-  Object? deleteError;
-  Object? currentError;
+  Exception? loginError;
+  Exception? deleteError;
+  Exception? currentError;
   String? current = 'child-1';
 
   SettingsLightOwnSignIn get signIn => SettingsLightOwnSignIn(
@@ -80,7 +80,7 @@ class _AuthNotifier extends AuthNotifier {
   }
 
   final List<String> steps;
-  Object? error;
+  Exception? error;
 
   @override
   Future<LoginResponse> login(String email, String password) async {
