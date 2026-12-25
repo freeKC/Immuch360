@@ -14,6 +14,7 @@ import 'package:immich_mobile/providers/api.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/settings.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/user.provider.dart';
 import 'package:immich_mobile/providers/network/network_upload.provider.dart';
+import 'package:immich_mobile/providers/settings_file/settings_light.provider.dart';
 import 'package:immich_mobile/services/api.service.dart';
 import 'package:immich_mobile/services/auth.service.dart';
 import 'package:immich_mobile/services/background_upload.service.dart';
@@ -109,6 +110,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
       _ref.read(networkUploadProvider.notifier).stop();
     } finally {
       await _cleanUp();
+      // Settings by light: the devices passed the settings went with the session (clearLocalData); every sign out
+      // reads the list again, not only the app bar's
+      _ref.invalidate(settingsLightChildrenProvider);
     }
   }
 
