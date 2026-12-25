@@ -197,7 +197,8 @@ void main() {
         failureLog().message,
         'Remote sync failed: step write, data AssetExifV1, cause database (SqliteException)',
       );
-      expect(harness.acks, ['1'], reason: 'nothing acknowledged past the row that was not written');
+      // The refused row also asks the server for everything again, once per install: the same stream ran twice
+      expect(harness.acks.toSet(), {'1'}, reason: 'nothing acknowledged past the row that was not written');
     });
 
     test('a value of a form the app does not expect: the kind of data and the value', () async {
