@@ -452,7 +452,12 @@ void main() {
     _say('SETTINGS code shown $shown');
     expect(shown, formatSettingsLightCode(_settingsCode));
 
-    await _until(tester, () => _key('light_receive_offer').evaluate().isNotEmpty, 240, 'the offer of the settings file');
+    await _until(
+      tester,
+      () => _key('light_receive_offer').evaluate().isNotEmpty,
+      240,
+      'the offer of the settings file',
+    );
     final counts = await tester.runAsync(LightReceiveIosApi().replayCounts);
     _say('REPLAY at the offer: ${counts?.laps} laps, ${counts?.submitted} frames, ${counts?.dropped} left out');
     expect(counts!.submitted, greaterThan(0), reason: 'the offer was read from frames of the test frame source');

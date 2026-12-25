@@ -181,37 +181,37 @@ void main() {
         'keep': 'Keep sending',
       };
       void onEvent(LightSendEvent event) {
-          switch (event) {
-            case LightSendPrepared():
-              _say('PREPARED');
-              if (!prepared.isCompleted) {
-                prepared.complete();
-              }
-            case LightSendPlan():
-              _say('PLAN ${jsonEncode(event.fields)}');
-              // A plan is made again at each change of the area: the first may come while the window is not laid
-              // out yet (1 x 1 px under Xvfb in the CI), the one that counts is the first that fits
-              if (event.ok && !planned.isCompleted) {
-                planned.complete(event);
-              }
-            case LightSendState(:final state):
-              _say('STATE $state');
-              if (state == 'sending' && !sending.isCompleted) {
-                sending.complete();
-              }
-            case LightSendReady(:final name, :final size):
-              _say('READY $name $size');
-            case LightSendStart():
-              started = event;
-              _say('START ${jsonEncode(event.fields)}');
-            case LightSendStop(:final reason, :final seconds):
-              _say('STOP $reason $seconds');
-            case LightSendError():
-              errors.add(event);
-              _say('ERROR ${event.where} ${event.message}');
-            case LightSendKeep() || LightSendClose() || LightSendChooser():
-              _say('EVENT ${event.runtimeType}');
-          }
+        switch (event) {
+          case LightSendPrepared():
+            _say('PREPARED');
+            if (!prepared.isCompleted) {
+              prepared.complete();
+            }
+          case LightSendPlan():
+            _say('PLAN ${jsonEncode(event.fields)}');
+            // A plan is made again at each change of the area: the first may come while the window is not laid
+            // out yet (1 x 1 px under Xvfb in the CI), the one that counts is the first that fits
+            if (event.ok && !planned.isCompleted) {
+              planned.complete(event);
+            }
+          case LightSendState(:final state):
+            _say('STATE $state');
+            if (state == 'sending' && !sending.isCompleted) {
+              sending.complete();
+            }
+          case LightSendReady(:final name, :final size):
+            _say('READY $name $size');
+          case LightSendStart():
+            started = event;
+            _say('START ${jsonEncode(event.fields)}');
+          case LightSendStop(:final reason, :final seconds):
+            _say('STOP $reason $seconds');
+          case LightSendError():
+            errors.add(event);
+            _say('ERROR ${event.where} ${event.message}');
+          case LightSendKeep() || LightSendClose() || LightSendChooser():
+            _say('EVENT ${event.runtimeType}');
+        }
       }
 
       final data = settings;
