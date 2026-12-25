@@ -411,11 +411,11 @@ class SyncStreamRepository extends DatabaseAccessor<Drift> with $SyncStreamRepos
           if (metadata.key == kMobileMetadataKey) {
             final map = metadata.value;
             final companion = RemoteAssetCloudIdEntityCompanion(
-              cloudId: Value(_lenient(map, 'iCloudId')?.toString()),
-              createdAt: Value(DateTime.tryParse('${_lenient(map, 'createdAt')}')),
-              adjustmentTime: Value(DateTime.tryParse('${_lenient(map, 'adjustmentTime')}')),
-              latitude: Value(double.tryParse('${_lenient(map, 'latitude')}')),
-              longitude: Value(double.tryParse('${_lenient(map, 'longitude')}')),
+              cloudId: Value(map['iCloudId']?.toString()),
+              createdAt: Value(DateTime.tryParse('${map['createdAt']}')),
+              adjustmentTime: Value(DateTime.tryParse('${map['adjustmentTime']}')),
+              latitude: Value(double.tryParse('${map['latitude']}')),
+              longitude: Value(double.tryParse('${map['longitude']}')),
             );
             batch.insert(
               _db.remoteAssetCloudIdEntity,
@@ -1007,14 +1007,4 @@ extension on api.AssetEditAction {
     api.AssetEditAction.rotate => AssetEditAction.rotate,
     api.AssetEditAction.mirror => AssetEditAction.mirror,
   };
-}
-
-/// The value of [key] in [map], null when it is absent or a JSON null: the client of the 3.4.3 spec hands such a map
-/// through a cast to non null values, which throws on a null that another tool wrote there
-Object? _lenient(Map<String, Object> map, String key) {
-  try {
-    return map[key];
-  } on TypeError {
-    return null;
-  }
 }
