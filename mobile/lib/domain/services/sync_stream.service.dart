@@ -59,6 +59,9 @@ class SyncStreamService {
 
   bool get isCancelled => _cancellation?.isCompleted ?? false;
 
+  /// The users the server sent during the sync that runs
+  final Set<String> _usersSent = {};
+
   Future<bool> sync() async {
     _logger.info("Remote sync request for user");
     RemoteSyncTrace.at(RemoteSyncStep.serverVersion);
@@ -74,13 +77,16 @@ class SyncStreamService {
     final migrations = (jsonDecode(value) as List).cast<String>();
     int previousLength = migrations.length;
     RemoteSyncTrace.at(RemoteSyncStep.resetProgress);
-    await _resetSessionIfNoUsers();
+    final emptyDatabase = await _resetSessionIfNoUsers();
     await _runPreSyncTasks(migrations, serverSemVer);
 
     if (migrations.length != previousLength) {
       _logger.info("Updated pre-sync migration status: $migrations");
       await Store.put(StoreKey.syncMigrationStatus, jsonEncode(migrations));
     }
+
+    final ownUsersWritten = await _writeSignedInUserIfMissing(emptyDatabase: emptyDatabase);
+    _usersSent.clear();
 
     // Start the sync stream and handle events
     bool shouldReset = false;
@@ -98,6 +104,10 @@ class SyncStreamService {
         serverVersion: serverSemVer,
         abortSignal: _cancellation?.future,
       );
+    }
+
+    if (emptyDatabase && ownUsersWritten.any((id) => !_usersSent.contains(id))) {
+      _logger.warning(_ownUserNotSent);
     }
 
     previousLength = migrations.length;
@@ -192,6 +202,9 @@ class SyncStreamService {
     }
 
     final type = batch.first.type;
+    if (type == SyncEntityType.userV1) {
+      _usersSent.addAll(batch.map((event) => (event.data as SyncUserV1).id));
+    }
     RemoteSyncTrace.at(RemoteSyncStep.write, type.toJson());
     await _handleSyncData(type, batch.map((e) => e.data));
     RemoteSyncTrace.at(RemoteSyncStep.acknowledge);
@@ -570,6 +583,12 @@ class SyncStreamService {
     await _handleRemoteDeleted(remoteIds);
   }
 
+  static const _ownUserNotSent =
+      "The server did not send the signed-in account's own user record: the app wrote it from the account so that "
+      'its photos and videos sync, and the server\'s record replaces it when it comes. If this comes back at every '
+      'sync, the account\'s row on the server may be stamped later than the server\'s clock: select id, "updatedAt", '
+      '"updateId", now() from "user";';
+
   /// An app database with no user of the server, under a session that may have synced before: an account restored
   /// from a settings file (on a new install, or after a sign out, which keeps the pre-sync status), the session of
   /// another install. That session's checkpoints say the users were sent, so its stream would bring the photos
@@ -582,5 +601,17 @@ class SyncStreamService {
     _logger.info("No user in the app's database: the server sends everything again");
     await _syncApiRepository.resetSyncAcks();
     return true;
+  }
+
+  /// The signed-in account missing from the users at the start of a sync: its photos would be refused. It is written
+  /// from the account (the server's own row replaces it when it comes). In a database that holds other users the
+  /// server did not send it (a row stamped later than its clock, as in upstream issue 30630), which the warning tells;
+  /// after a reset of an empty database the stream brings it, which the end of the sync checks
+  Future<List<String>> _writeSignedInUserIfMissing({required bool emptyDatabase}) async {
+    final written = await _syncStreamRepository.writeSignedInUsersMissing();
+    if (written.isNotEmpty && !emptyDatabase) {
+      _logger.warning(_ownUserNotSent);
+    }
+    return written;
   }
 }
