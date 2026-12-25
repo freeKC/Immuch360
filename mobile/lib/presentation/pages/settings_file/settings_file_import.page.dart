@@ -22,6 +22,7 @@ import 'package:immich_mobile/providers/settings_file/settings_file.provider.dar
 import 'package:immich_mobile/providers/settings_file/settings_file_io.dart';
 import 'package:immich_mobile/providers/settings_file/settings_file_share_io.dart';
 import 'package:immich_mobile/routing/router.dart';
+import 'package:immich_mobile/widgets/forms/login/sign_in_completion.dart';
 import 'package:logging/logging.dart';
 
 final _log = Logger('SettingsFileImport');
@@ -193,7 +194,7 @@ class SettingsFileImportPage extends HookConsumerWidget {
       }
     }
 
-    void finish() {
+    Future<void> finish() async {
       final done = report.value;
       if (done?.signIn?.result == SettingsFileSignInResult.refused) {
         // The session of the file ended on the server: its sign in form, the address filled in, above the welcome page
@@ -202,9 +203,11 @@ class SettingsFileImportPage extends HookConsumerWidget {
         return;
       }
       if (done?.accountRestored ?? false) {
-        // The start screen resumes the session restored, as at any start of the app; an expired one leads to the sign
-        // in form, the server filled in
-        unawaited(context.router.replaceAll([SplashScreenRoute()]));
+        // What a sign in asks first, then the start screen resumes the session restored, as at any start of the app; an
+        // expired one leads to the sign in form, the server filled in
+        final appRouter = context.router;
+        await completeRestoredSignIn(ref.read);
+        unawaited(appRouter.replaceAll([SplashScreenRoute()]));
         return;
       }
       final router = context.router;
@@ -225,7 +228,7 @@ class SettingsFileImportPage extends HookConsumerWidget {
       action = FilledButton(
         key: const Key('settings_file_finish'),
         focusNode: finishFocus,
-        onPressed: finish,
+        onPressed: () => unawaited(finish()),
         child: Text(switch (report.value!) {
           SettingsFileReport(signIn: SettingsFileSignIn(result: SettingsFileSignInResult.refused)) =>
             context.t.settings_file_sign_in_again,
