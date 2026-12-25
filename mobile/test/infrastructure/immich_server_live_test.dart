@@ -163,23 +163,30 @@ Future<UploadResult> _upload(File file, String localId) => UploadRepository().up
   logContext: 'live[$localId]',
 );
 
-/// Syncs [sync] into [db] until the remote asset [id] is there: the server streams a new asset once it is a moment old
-/// (the app syncs again on the websocket's event), at most ten times a second apart. A sync right after an upload may
-/// meet the exif of the new asset before the asset (Immich 3.4.3, a FOREIGN KEY of the app's database): the app's next
-/// sync takes both, as this one does a second later
-Future<RemoteAssetEntityData?> _syncUntil(SyncStreamService sync, Drift db, String id) async {
-  for (var attempt = 0; attempt < 10; attempt++) {
+/// Runs the remote sync [sync] as the app does, again a second later when it stops on a FOREIGN KEY of the app's
+/// database: a sync while the server's jobs still work on new uploads may meet the exif of a photo before the photo
+/// (seen on Immich 3.4.3 and 4.0.0, issue 32's lot); the app's next sync takes both, and so does this one. Any other
+/// failure fails the test at once
+Future<bool> _sync(SyncStreamService sync) async {
+  for (var attempt = 1; ; attempt++) {
     try {
-      expect(await sync.sync(), isTrue, reason: 'the sync after the upload');
+      return await sync.sync();
     } on SqliteException catch (error) {
-      if (error.extendedResultCode != 787 || attempt == 9) {
+      if (error.extendedResultCode != 787 || attempt == 10) {
         rethrow;
       }
       // ignore: avoid_print
-      print('the sync after the upload, attempt ${attempt + 1}: ${error.message}; again in a second');
+      print('sync attempt $attempt stopped on ${error.message}; again in a second');
       await Future<void>.delayed(const Duration(seconds: 1));
-      continue;
     }
+  }
+}
+
+/// Syncs [sync] into [db] until the remote asset [id] is there: the server streams a new asset once it is a moment old
+/// (the app syncs again on the websocket's event), at most ten times a second apart
+Future<RemoteAssetEntityData?> _syncUntil(SyncStreamService sync, Drift db, String id) async {
+  for (var attempt = 0; attempt < 10; attempt++) {
+    expect(await _sync(sync), isTrue, reason: 'the sync after the upload');
     final asset = await (db.select(db.remoteAssetEntity)..where((asset) => asset.id.equals(id))).getSingleOrNull();
     if (asset != null) {
       return asset;
@@ -364,7 +371,7 @@ void main() {
         addTearDown(syncDb.close);
         await Store.put(StoreKey.syncMigrationStatus, '[]');
 
-        expect(await _syncService(api, syncDb).sync(), isTrue, reason: 'SyncStreamService.sync() of a fresh install');
+        expect(await _sync(_syncService(api, syncDb)), isTrue, reason: 'SyncStreamService.sync() of a fresh install');
 
         // The four DELETE /sync/ack of a first run are recorded only once each answered
         expect(
@@ -402,7 +409,7 @@ void main() {
         addTearDown(syncDb.close);
         await Store.put(StoreKey.syncMigrationStatus, '[]');
         final sync = _syncService(api, syncDb);
-        expect(await sync.sync(), isTrue);
+        expect(await _sync(sync), isTrue);
 
         final photo = newPhotoFile('IMG_20261224_live.jpg');
         await _devicePhoto(syncDb, 'live-local-1', photo);
@@ -463,14 +470,12 @@ void main() {
           }),
         );
         expect(metadata.statusCode, 200);
-        // A first sync started at once may meet the exif of the photo before the photo (see _syncUntil)
-        await Future<void>.delayed(const Duration(seconds: 3));
 
         final syncDb = _freshDatabase();
         addTearDown(syncDb.close);
         await Store.put(StoreKey.syncMigrationStatus, '[]');
         final sync = _syncService(api, syncDb);
-        expect(await sync.sync(), isTrue, reason: 'release 61 threw here and refused every backup');
+        expect(await _sync(sync), isTrue, reason: 'release 61 threw here and refused every backup');
         final row = await syncDb.select(syncDb.remoteAssetCloudIdEntity).getSingle();
         expect(row.assetId, uploaded.remoteAssetId);
         expect(row.latitude, 40.7);
