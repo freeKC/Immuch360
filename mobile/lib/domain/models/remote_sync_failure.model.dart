@@ -177,12 +177,13 @@ class RemoteSyncFailure {
 
   /// The only foreign key of remote_asset_entity is its owner, and the server sends AssetV1 and AssetV2 for the
   /// account's own photos only
-  static bool _isOwnerMissing(Object error, {required RemoteSyncStep step, String? dataType}) {
+  static bool _isOwnerMissing(Object error, {required RemoteSyncStep step, String? dataType}) =>
+      step == RemoteSyncStep.write && (dataType == 'AssetV2' || dataType == 'AssetV1') && isForeignKey(error);
+
+  /// A row the app's database refused because a row it refers to is not there (SQLite 787), also when drift wraps it
+  static bool isForeignKey(Object error) {
     final sqlite = error is DriftWrappedException ? error.cause : error;
-    return step == RemoteSyncStep.write &&
-        (dataType == 'AssetV2' || dataType == 'AssetV1') &&
-        sqlite is SqliteException &&
-        sqlite.extendedResultCode == _sqliteForeignKey;
+    return sqlite is SqliteException && sqlite.extendedResultCode == _sqliteForeignKey;
   }
 
   static const _sqliteForeignKey = 787;
