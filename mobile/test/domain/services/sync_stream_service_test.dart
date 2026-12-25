@@ -109,6 +109,8 @@ void main() {
 
     when(() => mockSyncApiRepo.ack(any())).thenAnswer((_) async => {});
     when(() => mockSyncApiRepo.deleteSyncAck(any())).thenAnswer((_) async => {});
+    when(() => mockSyncApiRepo.resetSyncAcks()).thenAnswer((_) async {});
+    when(() => mockSyncStreamRepo.attachedDatabase).thenReturn(db);
 
     when(() => mockApi.serverInfoApi).thenReturn(mockServerApi);
     when(

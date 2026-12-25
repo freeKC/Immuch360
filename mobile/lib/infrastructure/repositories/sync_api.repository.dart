@@ -25,6 +25,10 @@ class SyncApiRepository {
     return _api.syncApi.deleteSyncAck(SyncAckDeleteDto(types: Optional.present(types)));
   }
 
+  /// Deletes every checkpoint of this session (DELETE /sync/ack with no types at all: the generated default sends an
+  /// empty list instead), so that the next stream sends everything again, the users first
+  Future<void> resetSyncAcks() => _api.syncApi.deleteSyncAck(SyncAckDeleteDto(types: const Optional.absent()));
+
   Future<void> streamChanges(
     Future<void> Function(List<SyncEvent>, Function() abort, Function() reset) onData, {
     required SemVer serverVersion,
