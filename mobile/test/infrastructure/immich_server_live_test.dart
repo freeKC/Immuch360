@@ -111,6 +111,9 @@ String _password() {
 }
 
 /// The database of a fresh install
+/// The users a broken install's database held before the update (issue 32): none, the other users only, or all of them
+enum _Kept { none, others, all }
+
 Drift _freshDatabase() => Drift(DatabaseConnection(NativeDatabase.memory(), closeStreamsSynchronously: true));
 
 /// The remote sync as the app builds it, writing into [db]
@@ -416,11 +419,13 @@ void main() {
       // say the users were sent, so its stream brought the photos without their owner, and every sync stopped on
       // SQLite 787 (release 61, route A of the investigation of 25 Dec). A broken install could also hold the other
       // users, not the account: a sync of release 61 wrote the row of a user that had changed since (an upload
-      // restamps it), and stopped at the first own photo
-      for (final (name, migrationsKept, otherUsersKept) in [
-        ('a restored session on an empty database (an accounts settings file on a new install)', false, false),
-        ('a sign out, then the account restored on the same install (the pre-sync status kept)', true, false),
-        ('a restored session whose database holds the other users, not the account', false, true),
+      // restamps it), and stopped at the first own photo. After a night the server's quota task restamped every user
+      // row: the broken install then held the account too, and stopped at a photo of the partner that never came
+      for (final (name, migrationsKept, kept) in [
+        ('a restored session on an empty database (an accounts settings file on a new install)', false, _Kept.none),
+        ('a sign out, then the account restored on the same install (the pre-sync status kept)', true, _Kept.none),
+        ('a restored session whose database holds the other users, not the account', false, _Kept.others),
+        ('a restored session broken by release 61, then a night: every user, no partner', false, _Kept.all),
       ]) {
         test('$name: every row comes again, users first', () async {
           await freshSession();
@@ -442,16 +447,20 @@ void main() {
             await pumpEventQueue();
           }
           expect(_doneMigrations(), migrationsKept ? isNotEmpty : isEmpty);
-          if (otherUsersKept) {
+          if (kept != _Kept.none) {
             final others = await (oldDb.select(oldDb.userEntity)..where((user) => user.id.equals(userId).not())).get();
             expect(others, isNotEmpty, reason: 'the partner of the seed');
             expect(partners, isPositive, reason: 'what the old session acknowledged and the new database lacks');
+            final partnerPhotos = oldDb.select(oldDb.remoteAssetEntity)
+              ..where((asset) => asset.ownerId.equals(userId).not());
+            expect(await partnerPhotos.get(), isNotEmpty, reason: 'the photos of the partner, as in issue 32');
             // The restore's sign in writes the account into auth_user_entity, as the old install's stream did
             final account = await oldDb.select(oldDb.authUserEntity).get();
             expect(account.map((user) => user.id), [userId]);
+            final mine = await (oldDb.select(oldDb.userEntity)..where((user) => user.id.equals(userId))).get();
             await newDb.batch(
               (batch) => batch
-                ..insertAll(newDb.userEntity, others)
+                ..insertAll(newDb.userEntity, [...others, if (kept == _Kept.all) ...mine])
                 ..insertAll(newDb.authUserEntity, account),
             );
           }
