@@ -18,7 +18,12 @@
 // - "missing": a build whose vorqalux_rx.framework the driver took out: the library is notLoaded, and the light page
 //   still opens and takes its file (sending needs no library);
 // - "floor": the light page alone on the iOS runtime a floor job downloaded: whether its WebKit runs the page (the
-//   CSP's 'wasm-unsafe-eval', the module Worker), for the oldest iOS that shows it (lightSendMinIos).
+//   CSP's 'wasm-unsafe-eval', the module Worker), for the oldest iOS that shows it (lightSendMinIos);
+// - "export" (lot VQ6-SETTINGS-LIGHT): the export page of the settings as an iPhone or iPad shows it, its fourth button
+//   "Send by light" offered by itself: the code of the other device typed in its dialog, then the long warning (the
+//   first time) and the sheet, and no light page before the sheet's Continue (nothing asked of the service, nothing
+//   presented by UIKit); after it the light page of LightPageViewController takes the settings file sealed with that
+//   code, held in memory, and plans its frame, the code on no screen; then the page is closed.
 //
 // Lines for the driver begin with LIGHT_SIM; nothing here clicks in the page.
 
@@ -29,13 +34,29 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:immich_mobile/constants/locales.dart';
+import 'package:immich_mobile/domain/models/settings_file/settings_file.dart';
 import 'package:immich_mobile/domain/services/light_send/light_send_service.dart';
 import 'package:immich_mobile/domain/services/light_send/light_send_session.dart';
+import 'package:immich_mobile/domain/services/light_send/light_send_store.dart';
 import 'package:immich_mobile/domain/services/media_bridge.service.dart';
+import 'package:immich_mobile/domain/services/pairing/phone_pairing.service.dart';
+import 'package:immich_mobile/domain/services/settings_file/settings_light.dart';
 import 'package:immich_mobile/domain/services/splat_viewer_host.dart';
+import 'package:immich_mobile/generated/codegen_loader.g.dart';
 import 'package:immich_mobile/infrastructure/light_send/pigeon_light_page_host.dart';
+import 'package:immich_mobile/platform/light_receive_ios_api.g.dart';
+import 'package:immich_mobile/presentation/pages/settings_file/settings_file_export.page.dart';
+import 'package:immich_mobile/providers/light_send/light_send.provider.dart';
+import 'package:immich_mobile/providers/settings_file/settings_file_io.dart';
+import 'package:immich_mobile/providers/settings_file/settings_file_share_io.dart';
+import 'package:immich_mobile/providers/settings_file/settings_light.provider.dart';
+import 'package:immich_mobile/utils/fallback_localizations.dart';
 import 'package:immuch_vorqalux/immuch_vorqalux.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:logging/logging.dart';
@@ -205,6 +226,126 @@ Future<void> _page(WidgetTester tester, {required Duration hold, required bool d
   }
 }
 
+/// The code the other device shows, typed on the export page (part "export")
+const _exportCode = 'K7M2Q9XRTH';
+
+/// The real service of the light page, watched: when the app asks it for the page, what the page says, how it ends
+class _WatchedService extends LightSendService {
+  _WatchedService(LightSendHost host)
+    : super(bridge: LocalMediaBridge(), host: host, loadPage: () => loadLightSendPage(rootBundle));
+
+  final asked = <({String name, Uint8List data})>[];
+  final prepared = Completer<void>();
+  final planned = Completer<LightSendPlan>();
+  final ended = Completer<LightSendOutcome>();
+  final errors = <LightSendError>[];
+
+  @override
+  Future<LightSendOutcome> sendData({
+    required Uint8List data,
+    required String name,
+    required String lang,
+    required Map<String, String> texts,
+    required String title,
+    bool raiseBrightness = true,
+    bool tv = false,
+    String? display,
+    Future<void>? stopWhen,
+    void Function(LightSendEvent event)? onEvent,
+  }) async {
+    asked.add((name: name, data: data));
+    _say('EXPORT ASKED $name ${data.length} ${sha256.convert(data)}');
+    final outcome = await super.sendData(
+      data: data,
+      name: name,
+      lang: lang,
+      texts: texts,
+      title: title,
+      raiseBrightness: raiseBrightness,
+      tv: tv,
+      display: display,
+      stopWhen: stopWhen,
+      onEvent: (event) {
+        onEvent?.call(event);
+        switch (event) {
+          case LightSendPrepared():
+            _say('EXPORT PREPARED');
+            if (!prepared.isCompleted) {
+              prepared.complete();
+            }
+          case LightSendPlan():
+            _say('EXPORT PLAN ${jsonEncode(event.fields)}');
+            if (event.ok && !planned.isCompleted) {
+              planned.complete(event);
+            }
+          case LightSendReady(:final name, :final size):
+            _say('EXPORT TAKEN $name $size');
+          case LightSendError():
+            errors.add(event);
+            _say('EXPORT ERROR ${event.where} ${event.message}');
+          default:
+            _say('EXPORT EVENT ${event.runtimeType}');
+        }
+      },
+    );
+    _say('EXPORT CLOSED ${outcome.end.name} sent ${outcome.sent.inMilliseconds} ms');
+    ended.complete(outcome);
+    return outcome;
+  }
+}
+
+/// The settings level needs no session of the server
+class _NoSessions implements PairingSessions {
+  @override
+  Future<({String id, String token})> create({required String deviceType, required String deviceOS}) =>
+      throw const PairingSessionsException(PairingSessionsFailure.refused);
+
+  @override
+  Future<void> delete(String id) async {}
+
+  @override
+  Future<List<({String id, DateTime? createdAt, DateTime? updatedAt})>> list() async => const [];
+}
+
+class _NoChildren implements SettingsLightChildrenStore {
+  @override
+  Future<void> add(SettingsLightChild child) async {}
+
+  @override
+  Future<void> remove(String id) async {}
+
+  @override
+  Future<void> markUsed(String id) async {}
+}
+
+/// Nothing is saved, shared or picked in the part "export"
+class _NoFiles implements SettingsFileIo {
+  @override
+  bool get canPick => true;
+  @override
+  bool get canSave => true;
+  @override
+  bool get canShare => true;
+  @override
+  Future<String?> pick() async => null;
+  @override
+  Future<bool> save(String text, String fileName) async => true;
+  @override
+  Future<void> share(String text, String fileName, {Rect? origin}) async {}
+}
+
+/// [condition] within [seconds], the frames pumped meanwhile
+Future<void> _until(WidgetTester tester, bool Function() condition, int seconds, String what) async {
+  final watch = Stopwatch()..start();
+  while (!condition()) {
+    if (watch.elapsed.inSeconds > seconds) {
+      fail('$what: not within $seconds s');
+    }
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+    await tester.pump();
+  }
+}
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   Logger.root.level = Level.ALL;
@@ -332,4 +473,117 @@ void main() {
     await _page(tester, hold: Duration.zero, driven: false);
     _say('MISSING OK');
   }, skip: _part != 'missing');
+
+  testWidgets('the export page: Send by light reaches the light page only through the sheet, the file sealed', (
+    tester,
+  ) async {
+    final host = PigeonLightPageHost();
+    final service = _WatchedService(host);
+    final ios = LightReceiveIosApi();
+    final folder = Directory.systemTemp.createTempSync('immuch360-export-');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final built = <SettingsFileLevel>[];
+    final sender = SettingsLightSender(
+      build: ({required level, required code, childToken, signedInBy, required ownSignIn}) async {
+        built.add(level);
+        return sealSettingsForLight(
+          content: const SettingsFileContent(
+            server: SettingsFileServer(url: 'https://immich.example.invalid'),
+            settings: {'themeMode': 'dark'},
+          ),
+          level: level,
+          code: code,
+          origin: const SettingsFileOrigin(appVersion: '3.4.11', platform: 'ios'),
+          createdAt: DateTime.now().toUtc(),
+        );
+      },
+      sessions: _NoSessions(),
+      children: _NoChildren(),
+      firstUseKnown: () async => false,
+      deviceName: () async => 'iPhone of the simulator',
+      signedIn: () => false,
+    );
+    Finder key(String name) => find.byKey(Key(name));
+    Future<String?> presented() async => (await tester.runAsync<String?>(ios.presented));
+
+    await tester.pumpWidget(
+      EasyLocalization(
+        supportedLocales: locales.values.toList(),
+        path: translationsPath,
+        startLocale: locales.values.first,
+        fallbackLocale: locales.values.first,
+        saveLocale: false,
+        useFallbackTranslations: true,
+        assetLoader: const CodegenLoader(),
+        child: ProviderScope(
+          overrides: [
+            settingsFileIoProvider.overrideWithValue(_NoFiles()),
+            settingsFileSharesProvider.overrideWithValue(const []),
+            settingsFileSharesOnlyProvider.overrideWithValue(false),
+            lightSendHostProvider.overrideWithValue(host),
+            lightSendServiceProvider.overrideWithValue(service),
+            lightSendStoreProvider.overrideWithValue(
+              LightSendStore(() async => File(p.join(folder.path, 'light_send.json'))),
+            ),
+            settingsLightSenderProvider.overrideWithValue(sender),
+          ],
+          child: Builder(
+            builder: (context) => MaterialApp(
+              debugShowCheckedModeBanner: false,
+              localizationsDelegates: [...context.localizationDelegates, ...fallbackLocalizationDelegates],
+              supportedLocales: context.supportedLocales,
+              locale: context.locale,
+              home: const SettingsFileExportPage(),
+            ),
+          ),
+        ),
+      ),
+    );
+    // Offered by itself on this iPhone or iPad (lightSendOfferedProvider, the real one)
+    await _until(tester, () => key('settings_file_send_light').evaluate().isNotEmpty, 60, 'Send by light');
+    _say('EXPORT button offered');
+    await tester.tap(key('settings_file_send_light'));
+    await _until(tester, () => key('settings_light_code_dialog').evaluate().isNotEmpty, 30, 'the code dialog');
+    await tester.enterText(key('settings_light_code'), _exportCode);
+    await tester.tap(key('settings_light_code_continue'));
+
+    await _until(tester, () => key('light_send_long_warning').evaluate().isNotEmpty, 60, 'the long warning');
+    final atWarning = await presented();
+    _say('EXPORT WARNING asked ${service.asked.length}, presented $atWarning');
+    expect(service.asked, isEmpty, reason: 'no light page before the sheet');
+    expect(atWarning, isNull, reason: 'UIKit presents nothing before the sheet');
+    await tester.tap(key('light_send_understand'));
+
+    await _until(tester, () => key('light_send_sheet').evaluate().isNotEmpty, 60, 'the sheet');
+    final atSheet = await presented();
+    _say('EXPORT SHEET asked ${service.asked.length}, presented $atSheet');
+    expect(service.asked, isEmpty, reason: 'no light page before the sheet');
+    expect(atSheet, isNull);
+    expect(find.textContaining('K7M2Q'), findsNothing, reason: 'the code on no screen of this device');
+    // The driver's screenshot of the sheet
+    await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 3)));
+    await tester.ensureVisible(key('light_send_continue'));
+    await tester.pump();
+    await tester.tap(key('light_send_continue'));
+
+    await _until(tester, () => service.planned.isCompleted, 180, 'the light page took the file and planned its frame');
+    final atPage = await presented();
+    _say('EXPORT PAGE presented $atPage');
+    expect(atPage, contains('LightPage'), reason: 'LightPageViewController, presented once the sheet said Continue');
+    expect(service.asked, hasLength(1));
+    expect(built, [SettingsFileLevel.settings]);
+    final sent = service.asked.single;
+    expect(sent.name, startsWith('immuch360-settings-'));
+    final text = utf8.decode(sent.data);
+    expect(text, isNot(contains(_exportCode)));
+    final opened = await tester.runAsync(() => openSettingsFromLight(text, _exportCode));
+    expect(opened!.level, SettingsFileLevel.settings, reason: 'the file the page holds opens with the code');
+    expect(find.textContaining('K7M2Q'), findsNothing);
+    // The driver's screenshot of the page
+    await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 3)));
+    await tester.runAsync(host.close);
+    await _until(tester, () => service.ended.isCompleted, 60, 'the page closed');
+    expect(service.errors, isEmpty);
+    _say('EXPORT ok');
+  }, skip: _part != 'export');
 }
