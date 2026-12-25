@@ -1,7 +1,9 @@
 // Issue 32, the row proven to stop every sync: a "mobile-app" asset metadata whose latitude and longitude are JSON
 // numbers, which a tool other than the Immich apps can write (the apps write strings). The whole remote sync, from the
-// lines of the stream to the app's database, must take it and the rows after it; so must a JSON null in that value,
-// which the client of the 3.4.3 spec hands through a cast that throws.
+// lines of the stream to the app's database, must take it and the rows after it; so must a date or a coordinate that
+// cannot be read, which is stored as nothing (both stopped the sync before the port of upstream be9eefbcbe). A JSON
+// null in that value already synced before it (the generated client's cast map reads a null as null): its test is a
+// guard that it still does.
 
 import 'package:drift/drift.dart' hide isNull;
 import 'package:flutter_test/flutter_test.dart';
@@ -41,14 +43,31 @@ void main() {
     expect(harness.acks, containsAllInOrder(['meta-ack', 'asset-ack-2', 'complete-ack']));
   });
 
-  test('a JSON null, and a date that is not one: stored as nothing, the sync goes on', () async {
-    await syncMetadata({'iCloudId': 'cloud-1', 'createdAt': null, 'adjustmentTime': true, 'latitude': null});
+  test('a date or a coordinate that cannot be read: stored as nothing, the sync goes on', () async {
+    await syncMetadata({'iCloudId': 'cloud-1', 'createdAt': 'not a date', 'adjustmentTime': true, 'latitude': 'north'});
 
     final row = await harness.db.remoteAssetCloudIdEntity.select().getSingle();
     expect(row.cloudId, 'cloud-1');
     expect(row.createdAt, isNull);
+    expect(row.adjustmentTime, isNull);
     expect(row.latitude, isNull);
     expect(row.longitude, isNull);
+    expect(harness.acks, contains('complete-ack'));
+  });
+
+  test('a JSON null in the value: stored as nothing, the sync goes on', () async {
+    await syncMetadata({
+      'iCloudId': null,
+      'createdAt': null,
+      'adjustmentTime': null,
+      'latitude': null,
+      'longitude': null,
+    });
+
+    final row = await harness.db.remoteAssetCloudIdEntity.select().getSingle();
+    expect(row.cloudId, isNull);
+    expect(row.createdAt, isNull);
+    expect(row.latitude, isNull);
     expect(harness.acks, contains('complete-ack'));
   });
 
