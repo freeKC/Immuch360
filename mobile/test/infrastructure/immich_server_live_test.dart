@@ -446,7 +446,14 @@ void main() {
             final others = await (oldDb.select(oldDb.userEntity)..where((user) => user.id.equals(userId).not())).get();
             expect(others, isNotEmpty, reason: 'the partner of the seed');
             expect(partners, isPositive, reason: 'what the old session acknowledged and the new database lacks');
-            await newDb.batch((batch) => batch.insertAll(newDb.userEntity, others));
+            // The restore's sign in writes the account into auth_user_entity, as the old install's stream did
+            final account = await oldDb.select(oldDb.authUserEntity).get();
+            expect(account.map((user) => user.id), [userId]);
+            await newDb.batch(
+              (batch) => batch
+                ..insertAll(newDb.userEntity, others)
+                ..insertAll(newDb.authUserEntity, account),
+            );
           }
           expect(await _sync(_syncService(api, newDb)), isTrue, reason: 'release 61 stopped on SQLite 787 here');
 
