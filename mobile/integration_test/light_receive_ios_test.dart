@@ -10,7 +10,13 @@
 // - "photo-none" (no access): the JPEG kept in the app under Application Support, offered to Save to Files;
 // - "files": a plain file kept under Application Support (never Documents), Save to Files tapped and the system's
 //   sheet presented, then dismissed; then "Receive another file" and a settings .json kept as a plain file, never
-//   routed to Restore.
+//   routed to Restore;
+// - "settings" (lot VQ6-SETTINGS-LIGHT): Settings by light as a new iPhone or iPad does it, from the first restore
+//   page: "Receive by light" opens the receive page in its settings mode, which shows the code the debug build is
+//   given (IMMUCH360_SETTINGS_LIGHT_CODE_FOR_TEST) and hides it once the camera reads a signal; a settings file sealed
+//   with that code at the level "Settings, accounts and passwords" (.github/ios/settings-light-accounts.json, fake
+//   secrets) comes through the camera's Swift path, Receive is tapped, and the restore page opens with its preview,
+//   its level read from the content and no passphrase asked; the file lands nowhere (no Photos, no kept file).
 //
 // The simulator has no camera: the debug build's test frame source (LightReceiveIosApi.useStates) replays the states
 // of VORQALUX's send_states at the pin, served by the runner on its loopback (IMMUCH360_LIGHT_SIM_STATES), through
@@ -19,6 +25,7 @@
 // iPhone and iPad as its provider makes it (Photos, the kept files under Application Support, Save to Files). Lines for
 // the driver begin with LIGHT_SIM RX.
 
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -30,12 +37,18 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/constants/locales.dart';
 import 'package:immich_mobile/domain/services/light_receive/light_receive_ios_landing.dart';
 import 'package:immich_mobile/domain/services/light_receive/light_receive_landing.dart';
+import 'package:immich_mobile/domain/services/settings_file/settings_light.dart';
 import 'package:immich_mobile/generated/codegen_loader.g.dart';
 import 'package:immich_mobile/infrastructure/light_receive/ios_light_receive.dart';
 import 'package:immich_mobile/platform/light_camera_api.g.dart';
 import 'package:immich_mobile/platform/light_receive_ios_api.g.dart';
 import 'package:immich_mobile/presentation/pages/light_receive/light_receive.page.dart';
+import 'package:immich_mobile/presentation/pages/settings_file/settings_file_import.page.dart';
+import 'package:immich_mobile/providers/infrastructure/tv.provider.dart';
 import 'package:immich_mobile/providers/light_receive/light_receive.provider.dart';
+import 'package:immich_mobile/providers/settings_file/settings_file.provider.dart';
+import 'package:immich_mobile/providers/settings_file/settings_file_io.dart';
+import 'package:immich_mobile/providers/settings_file/settings_file_share_io.dart';
 import 'package:immich_mobile/utils/fallback_localizations.dart';
 import 'package:immuch_vorqalux/immuch_vorqalux.dart';
 import 'package:integration_test/integration_test.dart';
@@ -46,6 +59,8 @@ import 'package:path_provider/path_provider.dart';
 const _part = String.fromEnvironment('IMMUCH360_LIGHT_SIM_PART', defaultValue: 'photo-full');
 const _states = String.fromEnvironment('IMMUCH360_LIGHT_SIM_STATES');
 const _asset = String.fromEnvironment('IMMUCH360_LIGHT_SIM_ASSET');
+// The code the receive page's settings mode shows in a debug build (lot VQ6-SETTINGS-LIGHT)
+const _settingsCode = String.fromEnvironment('IMMUCH360_SETTINGS_LIGHT_CODE_FOR_TEST');
 
 void _say(String line) {
   // One line each: the driver reads them as they come
@@ -212,6 +227,28 @@ Future<(LightLanded, LightReceivedType)> _receive(WidgetTester tester, _Recorded
   return landing.landed.last;
 }
 
+/// The settings file service of a new install: signed in nowhere; this part never restores
+class _NewInstall extends Fake implements SettingsFileService {
+  @override
+  bool get isSignedIn => false;
+}
+
+/// The files of the restore page: nothing is picked or saved in this part
+class _NoFiles implements SettingsFileIo {
+  @override
+  bool get canPick => true;
+  @override
+  bool get canSave => true;
+  @override
+  bool get canShare => true;
+  @override
+  Future<String?> pick() async => null;
+  @override
+  Future<bool> save(String text, String fileName) async => true;
+  @override
+  Future<void> share(String text, String fileName, {Rect? origin}) async {}
+}
+
 Future<LightPhotosRead> _readBack(WidgetTester tester, LightReceiveIosApi ios, String id) async {
   final read = await tester.runAsync(() => ios.readPhoto(id));
   _say('READ $id found ${read!.found}, albums ${read.albums}, ${read.bytes} bytes, ${read.sha256}');
@@ -360,4 +397,89 @@ void main() {
     await endPage(tester, ios);
     _say('PART files ok');
   }, skip: _part != 'files');
+
+  testWidgets('settings by light: a sealed settings file through the Swift path opens the restore page with the code', (
+    tester,
+  ) async {
+    expect(_settingsCode, isNotEmpty, reason: 'IMMUCH360_SETTINGS_LIGHT_CODE_FOR_TEST');
+    final ios = LightReceiveIosApi();
+    final sealed = await useCase(tester, ios, 'immuch360-settings-light.json');
+    expect(utf8.decode(sealed.bytes), isNot(contains('NAS photos')), reason: 'the case is sealed');
+    final support = await tester.runAsync(getApplicationSupportDirectory);
+    final container = ProviderContainer();
+    final made = await tester.runAsync(() => container.read(lightReceiveIosLandingProvider)());
+    container.dispose();
+    final landing = _Recorded(made!);
+    final kept = Directory(made.keptFolder.path);
+    final keptBefore = kept.existsSync() ? kept.listSync(recursive: true).length : 0;
+    await tester.pumpWidget(
+      EasyLocalization(
+        supportedLocales: locales.values.toList(),
+        path: translationsPath,
+        startLocale: locales.values.first,
+        fallbackLocale: locales.values.first,
+        saveLocale: false,
+        useFallbackTranslations: true,
+        assetLoader: const CodegenLoader(),
+        child: ProviderScope(
+          overrides: [
+            lightReceiveIosLandingProvider.overrideWithValue(() async => landing),
+            lightReceiveBackupTakesAlbumProvider.overrideWithValue(false),
+            lightReceiveOpenViewerProvider.overrideWithValue((landed, type) async => _say('VIEWER ${landed.assetId}')),
+            settingsFileServiceProvider.overrideWithValue(_NewInstall()),
+            settingsFileIoProvider.overrideWithValue(_NoFiles()),
+            settingsFileSharesProvider.overrideWithValue(const []),
+            tvModeProvider.overrideWithValue(false),
+          ],
+          child: Builder(
+            builder: (context) => MaterialApp(
+              debugShowCheckedModeBanner: false,
+              localizationsDelegates: [...context.localizationDelegates, ...fallbackLocalizationDelegates],
+              supportedLocales: context.supportedLocales,
+              locale: context.locale,
+              home: const SettingsFileImportPage(),
+            ),
+          ),
+        ),
+      ),
+    );
+    // The first restore page of this iPhone or iPad offers Receive by light by itself (lightReceiveOfferedProvider)
+    await _until(tester, () => _key('settings_file_receive_light').evaluate().isNotEmpty, 60, 'Receive by light');
+    _say('SETTINGS restore page offers Receive by light');
+    await tester.tap(_key('settings_file_receive_light'));
+    await _until(tester, () => _key('settings_light_receive_code').evaluate().isNotEmpty, 60, 'the code shown');
+    final shown = tester.widget<Text>(_key('settings_light_receive_code')).data;
+    _say('SETTINGS code shown $shown');
+    expect(shown, formatSettingsLightCode(_settingsCode));
+
+    await _until(tester, () => _key('light_receive_offer').evaluate().isNotEmpty, 240, 'the offer of the settings file');
+    final counts = await tester.runAsync(LightReceiveIosApi().replayCounts);
+    _say('REPLAY at the offer: ${counts?.laps} laps, ${counts?.submitted} frames, ${counts?.dropped} left out');
+    expect(counts!.submitted, greaterThan(0), reason: 'the offer was read from frames of the test frame source');
+    expect(_key('settings_light_receive_code'), findsNothing, reason: 'the code is hidden once a signal is read');
+    _say('OFFER ${tester.widget<Text>(_key('light_receive_offer_file')).data}');
+    await tester.ensureVisible(_key('light_receive_receive'));
+    await tester.pump();
+    await tester.tap(_key('light_receive_receive'));
+    _say('RECEIVE tapped');
+
+    await _until(
+      tester,
+      () => _key('settings_file_preview_level').evaluate().isNotEmpty,
+      300,
+      'the preview of the restore page',
+    );
+    final level = tester.widget<Text>(_key('settings_file_preview_level')).data;
+    _say('LANDED restore page: level "$level", NAS photos ${find.text('NAS photos').evaluate().isNotEmpty}');
+    expect(find.byType(SettingsFileImportPage), findsOneWidget);
+    expect(_key('settings_file_open_passphrase'), findsNothing, reason: 'opened with the code, no passphrase asked');
+    expect(level, 'Settings, accounts and passwords', reason: 'the level read from the content');
+    expect(find.text('NAS photos'), findsOneWidget);
+    expect(find.textContaining('https://immich.example.invalid'), findsWidgets);
+    expect(landing.landed, isEmpty, reason: 'a settings file lands nowhere: neither Photos nor a kept file');
+    expect(kept.existsSync() ? kept.listSync(recursive: true).length : 0, keptBefore);
+    _say('SETTINGS support folder ${support!.path}');
+    await endPage(tester, ios);
+    _say('PART settings ok');
+  }, skip: _part != 'settings');
 }

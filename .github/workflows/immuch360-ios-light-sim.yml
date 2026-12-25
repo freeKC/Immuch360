@@ -16,7 +16,10 @@ name: Immuch360 iOS Send by light in the simulator
 # source replays the states of a photo, a plain file and a settings file through the camera's own Swift submit path,
 # and the receive page takes the offer, Receive, and lands the file with each access to Photos (full: in the album
 # Immuch360, read back; add-only: without an album, read back; none: kept in the app), a plain file kept and offered to
-# Save to Files, a settings .json kept as a plain file. Two more jobs run the page on older runtimes that Xcode 26 downloads on the image of the 360° player's
+# Save to Files, a settings .json kept as a plain file. Settings by light (lot VQ6-SETTINGS-LIGHT): the export page's
+# Send by light reaches the light page only through the sheet (light_sim.py run, part "export"), and a settings file
+# sealed with the debug build's code comes through the Swift path to the restore page (light_sim.py receive, part
+# "settings"). Two more jobs run the page on older runtimes that Xcode 26 downloads on the image of the 360° player's
 # simulator workflow (macos-15), one runtime each: the oldest where it runs is the WebKit floor (lightSendMinIos). The
 # runtimes 18.5 to 26.2 of that image ran the page in run 50676218457. A job over every runtime of the xcode-27 image
 # never ended, twice (runs 50687470880 and 50701469717), and added nothing to the iPhone and iPad jobs: there is none.
@@ -190,8 +193,9 @@ jobs:
           "$RUNNER_TEMP/idb/bin/python" .github/ios/light_sim.py run --family "${{ matrix.job }}" --out "$RUNNER_TEMP/out" \
             --states http://127.0.0.1:8971 --receive-states "$RECEIVE_STATES"
 
-      # The cases of Receive by light: a JPEG (ffmpeg's test pattern), a plain file and a settings .json, each with the
-      # states send_states writes at the pin (it offers a file under the name it read it from)
+      # The cases of Receive by light: a JPEG (ffmpeg's test pattern), a plain file, a settings .json and a settings file
+      # sealed for Settings by light, each with the states send_states writes at the pin (it offers a file under the
+      # name it read it from)
       - name: The cases of Receive by light
         if: ${{ !cancelled() }}
         run: |
@@ -201,7 +205,10 @@ jobs:
           printf 'Notes received by light.\n' > "$cases/notes.txt"
           printf '{"format":"immuch360-settings","version":1,"server":"https://immich.example.invalid"}\n' \
             > "$cases/immuch360-settings.json"
-          for name in photo.jpg notes.txt immuch360-settings.json; do
+          # Settings by light (lot VQ6-SETTINGS-LIGHT): a settings file sealed with the test code light_sim.py gives
+          # the debug build (SETTINGS_LIGHT_CODE), at the level of the accounts, its secrets fake
+          cp .github/ios/settings-light-accounts.json "$cases/immuch360-settings-light.json"
+          for name in photo.jpg notes.txt immuch360-settings.json immuch360-settings-light.json; do
             "$SEND_STATES" "$cases/$name" "$cases/${name%.*}"
             echo "$name: $(stat -f %z "$cases/$name") bytes, $(ls "$cases/${name%.*}" | wc -l) states, $(shasum -a 256 "$cases/$name")"
           done

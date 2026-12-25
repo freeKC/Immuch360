@@ -1,0 +1,24 @@
+{
+  "format": "immuch360-settings",
+  "version": 1,
+  "app": {
+    "name": "Immuch360",
+    "version": "3.4.11",
+    "build": "62",
+    "platform": "linux"
+  },
+  "createdAt": "2026-12-26T00:00:00.000Z",
+  "level": "accounts",
+  "encryption": {
+    "kdf": {
+      "name": "argon2id",
+      "memoryKiB": 19456,
+      "iterations": 2,
+      "parallelism": 1,
+      "salt": "TiJ4LDj9vdf5HtcHihIsOw=="
+    },
+    "cipher": "aes-256-gcm",
+    "nonce": "NBJzd98p73otYbhu"
+  },
+  "payload": "/ZI1LHZ0Paw8uey39EGe2qkLp8C1R143b2aBGp3/6hXaBI8CZmzW6Cx2F9IgAfxLKzbXqukGMZ3PfiQw+yIWSyCwm7+EiWvcZmnmOI1XH6NvxccQjbAVG7CAiIy+P8LOd8q3RcTER1c1vSRKpZAcdJpwQnzXTZ3SpOJZ7/XAXnbbFy8CZVGe2lAOUWM4hVClG1HmAdA3qen7dvIBJjksFrn8XzXZqkXamw2X3UqQKpl6thtpkAX6avLPi0KRjVWXD/i/5mBTJO+pJxFfFH0rhssrhy4p4x9VhG2naUWdJk26si1HIX4QQ33sJrl+Zvwe7VuNQZQfYU7LILf8pn0U2RQq8ce6kpHOf7OxSKbnpkKIWMd/wecyPtCFBUU4Ru+yGiCpv6RSlG5l4s02"
+}

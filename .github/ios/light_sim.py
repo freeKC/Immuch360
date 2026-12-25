@@ -10,7 +10,10 @@ outside the app what a user does, so that nothing in the app or the page clicks 
       screen is recorded (simctl io recordVideo) and idb taps Start (a trusted tap, the only start the element takes);
       the page stays until the automatic stop or the hold; the recording becomes 8 bit luma PGM frames (ffmpeg, 30 a
       second: each 50 ms state is in one at least) and VORQALUX's receive_states, built at the pin, rebuilds the file,
-      whose SHA-256 must be the one the app printed; part "close": a page that fails while UIKit presents it closes at
+      whose SHA-256 must be the one the app printed; part "export" (lot VQ6-SETTINGS-LIGHT): the export page of the
+      settings, its Send by light, the code typed, the long warning and the sheet with nothing presented by UIKit and
+      nothing asked of the service, then after Continue the light page presented with the sealed settings file, a
+      screenshot of the sheet and of the page; part "close": a page that fails while UIKit presents it closes at
       once and the next page opens, idb swipes a ready page down (closed as "user"), then taps Start and presses Home
       during the sending (closed as "background"), and once the app is back no element of the page shows; part
       "missing": the app built for the simulator, its
@@ -38,8 +41,11 @@ outside the app what a user does, so that nothing in the app or the page clicks 
       the rest: the offer, Receive tapped, the landing. "photo-full": the JPEG in Photos and in the album Immuch360,
       read back (its SHA-256); "photo-addonly": in Photos without an album; "readback": that photo read back with full
       access, in no album Immuch360; "photo-none": Photos refused, the JPEG kept in the app; "files": a plain file kept
-      under Application Support and Save to Files presented, then a settings .json kept as a plain file. A screenshot
-      at each landing and at the sheet.
+      under Application Support and Save to Files presented, then a settings .json kept as a plain file; "settings"
+      (lot VQ6-SETTINGS-LIGHT): from the first restore page, Receive by light in its settings mode with the code the
+      debug build is given (SETTINGS_LIGHT_CODE), a settings file sealed with it (.github/ios/settings-light-accounts.json)
+      through the Swift path, Receive, and the restore page with its preview and no passphrase, nothing landed. A
+      screenshot at each landing and at the sheet.
 
 Each step prints what it saw; every log, the screenshots and a few frames are kept under DIR for the artifact.
 """
@@ -68,7 +74,14 @@ RECEIVE_PARTS = (
     ('readback', (('grant', 'photos'), ('grant', 'photos-add')), 'LIGHT_SIM RX PART readback ok'),
     ('photo-none', (('revoke', 'photos'), ('revoke', 'photos-add')), 'LIGHT_SIM RX PART photo-none ok'),
     ('files', (('grant', 'photos'), ('grant', 'photos-add')), 'LIGHT_SIM RX PART files ok'),
+    # Settings by light (lot VQ6-SETTINGS-LIGHT): the restore page with the code, nothing landed
+    ('settings', (('grant', 'photos'), ('grant', 'photos-add')), 'LIGHT_SIM RX PART settings ok'),
 )
+# The code the receive page's settings mode shows in the debug build, the one .github/ios/settings-light-accounts.json is
+# sealed with (a test code, never a real one), and the one the part "export" types
+SETTINGS_LIGHT_CODE = 'K7M2Q9XRTH'
+# The part "export" of Send by light: the build is there already, the page opens without a sending
+EXPORT_PART_SECONDS = 2700
 # One part: the first builds the app (about 30 minutes on the runner), the others reuse the build
 RECEIVE_PART_SECONDS = 2700
 DEFINES = ['--dart-define=IMMUCH360_LIGHT_LINK=true']
@@ -771,6 +784,30 @@ def part_page(simulator: Simulator, out: pathlib.Path, receive_states: str) -> l
     return problems
 
 
+def part_export(simulator: Simulator, out: pathlib.Path) -> list:
+    """Part "export" (lot VQ6-SETTINGS-LIGHT): the export page reaches the light page only through the sheet; a
+    screenshot of the sheet and of the page"""
+    shots = {'sheet': False, 'page': False}
+
+    def on_line(line: str) -> None:
+        if 'LIGHT_SIM EXPORT SHEET' in line and not shots['sheet']:
+            shots['sheet'] = True
+            time.sleep(1)
+            simulator.screenshot(out / 'export-sheet.png')
+        if 'LIGHT_SIM EXPORT PAGE' in line and not shots['page']:
+            shots['page'] = True
+            time.sleep(1)
+            simulator.screenshot(out / 'export-page.png')
+
+    test = FlutterTest(simulator.udid, 'export', out / 'export.log', [])
+    code = test.finish(EXPORT_PART_SECONDS, on_line=on_line)
+    ok = any('LIGHT_SIM EXPORT ok' in line for line in test.lines)
+    say(f'export part: exit {code}, {"as expected" if ok and code == 0 else "NOT as expected"}')
+    if ok and code == 0:
+        return []
+    return [f'the export part failed (exit {code}, "LIGHT_SIM EXPORT ok" {"seen" if ok else "not seen"})']
+
+
 def screen_points(test: FlutterTest) -> tuple:
     """The screen of the simulator in points, from the app's SCREEN line"""
     screens = test.found(r'LIGHT_SIM SCREEN (\{.*\})')
@@ -939,6 +976,7 @@ def command_run(args) -> int:
         if code != 0:
             problems.append(f'the library part failed (exit {code})')
         problems += part_page(simulator, out, args.receive_states)
+        problems += part_export(simulator, out)
         problems += part_close(simulator, out)
         problems += part_missing(simulator, out)
     finally:
@@ -989,6 +1027,8 @@ def command_receive(args) -> int:
         simulator.privacy(bundle)
         for part, privacy, done in RECEIVE_PARTS:
             extra = [f'--dart-define=IMMUCH360_LIGHT_SIM_STATES={args.states}']
+            if part == 'settings':
+                extra.append(f'--dart-define=IMMUCH360_SETTINGS_LIGHT_CODE_FOR_TEST={SETTINGS_LIGHT_CODE}')
             if part == 'readback':
                 if asset is None:
                     problems.append('no photo of the add-only part to read back')
