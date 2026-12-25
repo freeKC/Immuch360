@@ -4,7 +4,8 @@
 // SYNC-FAIL-TRUTH, issue 32): the remote sync itself (SyncStreamService.sync(), the reset of the first run included)
 // writing the server's stream into the app's Drift database, the candidates of the backup, one upload with the app's
 // upload code and fields, the same file again (a duplicate), the next sync; and an account whose "mobile-app" metadata
-// has numbers for its coordinates, the row that stopped every sync of release 61.
+// has numbers for its coordinates, the row that stopped every sync of release 61; and the first sync of a device signed
+// in by light with a session the other device made for it (lot VQ6-SETTINGS-LIGHT).
 //
 // Run only on a machine with test servers (the build host ai1; the workflow immuch360-immich-live.yml on a GitHub
 // runner): IMMUCH_LIVE_IMMICH lists env files written by the seed of the compat server (URL, email, password of an
@@ -47,6 +48,7 @@ import 'package:immich_mobile/infrastructure/repositories/sync_stream.repository
 import 'package:immich_mobile/infrastructure/repositories/trashed_local_asset.repository.dart';
 import 'package:immich_mobile/infrastructure/repositories/user_api.repository.dart';
 import 'package:immich_mobile/models/search/search_filter.model.dart';
+import 'package:immich_mobile/providers/pairing/phone_pairing.provider.dart';
 import 'package:immich_mobile/repositories/asset_api.repository.dart';
 import 'package:immich_mobile/repositories/asset_media.repository.dart';
 import 'package:immich_mobile/repositories/auth_api.repository.dart';
@@ -59,6 +61,7 @@ import 'package:immich_mobile/services/server_info.service.dart';
 import 'package:immich_mobile/utils/option.dart';
 import 'package:immich_mobile/utils/semver.dart';
 import 'package:immich_mobile/utils/version_compatibility.dart';
+import 'package:logging/logging.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:openapi/api.dart' hide SearchFilter;
 
@@ -475,6 +478,58 @@ void main() {
           expect(newAssets, containsAll(assets), reason: 'every photo of the account, the older ones too');
         });
       }
+
+      // Settings by light (lot VQ6-SETTINGS-LIGHT): the new device is signed in with a session the other device made
+      // for it (POST /sessions, a child of the other device's own, as AppPairingSessions makes it), never used before.
+      // Its first sync, on the empty database of a new install, gets every row with the one reset of an empty database
+      // and no other; its next sync resets nothing; the other device's session stays in use
+      test('a device signed in by light with a session made for it: its first sync gets every row', () async {
+        await freshSession();
+        final parentToken = client.token!;
+        final oldDb = _freshDatabase();
+        addTearDown(oldDb.close);
+        await Store.put(StoreKey.syncMigrationStatus, '[]');
+        expect(await _sync(_syncService(api, oldDb)), isTrue, reason: 'the sync of the device that sends');
+        final (assets, users, partners) = await held(oldDb);
+        expect(assets, isNotEmpty, reason: 'the photos of the seed');
+
+        final child = await AppPairingSessions(
+          api.sessionsApi,
+        ).create(deviceType: 'Android', deviceOS: 'Immuch360 live test');
+        addTearDown(() async {
+          client.token = parentToken;
+          await api.sessionsApi.deleteSession(child.id);
+        });
+        client.token = child.token;
+        final newDb = _freshDatabase();
+        addTearDown(newDb.close);
+        await pumpEventQueue();
+        await Store.put(StoreKey.syncMigrationStatus, '[]');
+        await pumpEventQueue();
+        final resets = <String>[];
+        final listening = Logger.root.onRecord.listen((record) {
+          if (record.loggerName == 'SyncStreamService' && record.message.contains('the server sends everything')) {
+            resets.add(record.message);
+          }
+        });
+        addTearDown(listening.cancel);
+
+        final sync = _syncService(api, newDb);
+        expect(await _sync(sync), isTrue, reason: 'the first sync of the child session');
+        final (newAssets, newUsers, newPartners) = await held(newDb);
+        // ignore: avoid_print
+        print('by light on $url: ${newAssets.length} of ${assets.length} assets, ${newUsers.length} users, $resets');
+        expect(newUsers, containsAll(users));
+        expect(newUsers, contains(userId));
+        expect(newPartners, partners);
+        expect(newAssets, containsAll(assets), reason: 'every photo of the account');
+        expect(resets, ["No user in the app's database: the server sends everything again"]);
+
+        expect(await _sync(sync), isTrue, reason: 'the next sync of the child session');
+        expect(resets, hasLength(1), reason: 'nothing reset again once the database has the account');
+        client.token = parentToken;
+        expect(await UserApiRepository(api.usersApi).getMyUser(), isNotNull, reason: 'the sender is still signed in');
+      });
 
       test('a backup: one upload with the app\'s fields, the same file again a duplicate, nothing left', () async {
         await freshSession();
