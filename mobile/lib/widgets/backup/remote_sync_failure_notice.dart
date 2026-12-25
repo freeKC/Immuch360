@@ -26,6 +26,9 @@ String remoteSyncFailureText(Translations t, RemoteSyncFailure failure) {
   final status = failure.httpStatus;
   final cause = switch (failure.cause) {
     RemoteSyncCause.http => status == null ? null : t.backup_error_sync_cause_http(status: '$status'),
+    // The first request of the sync: the server was never reached, rather than lost
+    RemoteSyncCause.connection when failure.step == RemoteSyncStep.serverVersion =>
+      t.backup_error_sync_cause_unreachable,
     RemoteSyncCause.connection => t.backup_error_sync_cause_connection,
     // The step already says the app could not read it
     RemoteSyncCause.unreadable => failure.step == RemoteSyncStep.read ? null : t.backup_error_sync_cause_unreadable,
