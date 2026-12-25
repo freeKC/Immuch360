@@ -34,6 +34,9 @@ const _foreignKey = RemoteSyncFailure(
   dataType: 'AssetExifV1',
 );
 const _version = RemoteSyncFailure(step: RemoteSyncStep.serverVersion, cause: RemoteSyncCause.http, httpStatus: 401);
+const _unreachable = RemoteSyncFailure(step: RemoteSyncStep.serverVersion, cause: RemoteSyncCause.connection);
+const _resetCut = RemoteSyncFailure(step: RemoteSyncStep.resetProgress, cause: RemoteSyncCause.connection);
+const _finishDatabase = RemoteSyncFailure(step: RemoteSyncStep.finish, cause: RemoteSyncCause.database);
 
 final _texts = {
   'en': {
@@ -45,8 +48,12 @@ final _texts = {
     _unknownType: 'The sync stopped on data from the server that the app could not read: albums.',
     _foreignKey:
         'The sync stopped while saving data from the server on this device: photo details. The app\'s database '
-        'refused to save them.',
+        'refused to save the data.',
     _version: 'The sync stopped while asking the server for its version. The server answered with error 401.',
+    _unreachable: 'The sync stopped while asking the server for its version. The app could not reach the server.',
+    _resetCut:
+        'The sync stopped while asking the server to send some data again. The connection to the server was lost.',
+    _finishDatabase: 'The sync stopped while finishing on this device. The app\'s database refused to save the data.',
   },
   'fr': {
     _metadata:
@@ -62,9 +69,18 @@ final _texts = {
         'La synchronisation s\'est arrêtée sur des données du serveur que l\'application n\'a pas pu lire : albums.',
     _foreignKey:
         'La synchronisation s\'est arrêtée en enregistrant sur cet appareil des données du serveur : détails des '
-        'photos. La base de données de l\'application a refusé de les enregistrer.',
+        'photos. La base de données de l\'application a refusé d\'enregistrer les données.',
     _version:
         'La synchronisation s\'est arrêtée en demandant sa version au serveur. Le serveur a répondu par l\'erreur 401.',
+    _unreachable:
+        'La synchronisation s\'est arrêtée en demandant sa version au serveur. L\'application n\'a pas pu joindre le '
+        'serveur.',
+    _resetCut:
+        'La synchronisation s\'est arrêtée en demandant au serveur de renvoyer certaines données. La connexion au '
+        'serveur a été perdue.',
+    _finishDatabase:
+        'La synchronisation s\'est arrêtée en se terminant sur cet appareil. La base de données de l\'application a '
+        'refusé d\'enregistrer les données.',
   },
 };
 

@@ -1,10 +1,12 @@
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:immich_mobile/domain/models/remote_sync_failure.model.dart';
 import 'package:immich_mobile/domain/models/store.model.dart';
 import 'package:immich_mobile/domain/services/store.service.dart';
 import 'package:immich_mobile/providers/auth.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/db.provider.dart';
+import 'package:immich_mobile/providers/remote_sync_failure.provider.dart';
 import 'package:immich_mobile/routing/router.dart';
 import 'package:immich_mobile/widgets/settings/beta_sync_settings/sync_status_and_actions.dart';
 import 'package:mocktail/mocktail.dart';
@@ -60,6 +62,41 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('Something went wrong, reset the local database with the button below'), findsOneWidget);
     expect(find.text('Reset SQLite Database'), findsOneWidget);
+  });
+
+  group('the Sync Remote row', () {
+    Future<void> pumpPage(WidgetTester tester, RemoteSyncFailure? failure) async {
+      final drift = MockDrift();
+      when(() => drift.localAlbumRepository).thenReturn(MockLocalAlbumRepository());
+      when(() => drift.memoryRepository).thenReturn(MockMemoryRepository());
+      when(() => context.service.asset.service.getAssetCounts()).thenThrow(Exception('corrupt db'));
+
+      await tester.pumpTestWidget(
+        context,
+        const SyncStatusAndActions(),
+        overrides: [driftProvider.overrideWithValue(drift), remoteSyncFailureProvider.overrideWith((ref) => failure)],
+      );
+    }
+
+    // Issue 32: after a failed sync the row says which step stopped, as the backup page does
+    testWidgets('names the step of a failed sync', (tester) async {
+      await pumpPage(tester, const RemoteSyncFailure(step: RemoteSyncStep.stream, cause: RemoteSyncCause.connection));
+
+      expect(
+        find.text(
+          'The sync stopped while receiving the changes from the server. The connection to the server was lost.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Tap to run job'), findsNWidgets(2));
+    });
+
+    testWidgets('offers to run the job while no sync failed', (tester) async {
+      await pumpPage(tester, null);
+
+      expect(find.textContaining('The sync stopped'), findsNothing);
+      expect(find.text('Tap to run job'), findsNWidgets(3));
+    });
   });
 
   group('reset', () {
