@@ -48,6 +48,10 @@ enum RemoteSyncCause {
   /// The app's database refused to write
   database,
 
+  /// The app's database refused the account's own photos: their owner, the account's own user, is not there, since
+  /// the server did not send it before them (SQLite 787, the foreign key of remote_asset_entity.owner_id)
+  ownerMissing,
+
   /// Anything else
   other,
 }
@@ -128,7 +132,9 @@ class RemoteSyncFailure {
 
   /// The failure of [error] thrown at [step], while the sync was on the type [dataType]
   factory RemoteSyncFailure.of(Object error, {required RemoteSyncStep step, String? dataType}) {
-    final cause = _causeOf(error);
+    final cause = _isOwnerMissing(error, step: step, dataType: dataType)
+        ? RemoteSyncCause.ownerMissing
+        : _causeOf(error);
     final network = cause == RemoteSyncCause.http || cause == RemoteSyncCause.connection;
     // Reading and writing run on the device: a network error there is the stream itself, between two batches
     final at = switch (step) {
@@ -168,6 +174,18 @@ class RemoteSyncFailure {
     ];
     return 'Remote sync failed: ${parts.join(', ')}';
   }
+
+  /// The only foreign key of remote_asset_entity is its owner, and the server sends AssetV1 and AssetV2 for the
+  /// account's own photos only
+  static bool _isOwnerMissing(Object error, {required RemoteSyncStep step, String? dataType}) {
+    final sqlite = error is DriftWrappedException ? error.cause : error;
+    return step == RemoteSyncStep.write &&
+        (dataType == 'AssetV2' || dataType == 'AssetV1') &&
+        sqlite is SqliteException &&
+        sqlite.extendedResultCode == _sqliteForeignKey;
+  }
+
+  static const _sqliteForeignKey = 787;
 
   static RemoteSyncCause _causeOf(Object error) {
     if (error is ApiException) {

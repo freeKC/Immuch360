@@ -1323,6 +1323,7 @@
   "backup_error_sync_cause_connection": "La connexion au serveur a été perdue.",
   "backup_error_sync_cause_database": "La base de données de l'application a refusé d'enregistrer les données.",
   "backup_error_sync_cause_http": "Le serveur a répondu par l'erreur {status}.",
+  "backup_error_sync_cause_owner_missing": "Le serveur n'a pas envoyé la fiche de ce compte. Déconnectez-vous, puis reconnectez-vous avec votre mot de passe.",
   "backup_error_sync_cause_unreachable": "L'application n'a pas pu joindre le serveur.",
   "backup_error_sync_cause_unreadable": "Une valeur n'avait pas la forme attendue par l'application.",
   "backup_error_sync_failed": "Échec de synchronisation.",
