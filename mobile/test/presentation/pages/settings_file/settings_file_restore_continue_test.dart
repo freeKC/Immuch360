@@ -3,9 +3,12 @@
 // and marks the message of the new release as seen, as completeSignIn does; then the start screen resumes the session
 // (the websocket, the sync, the hashing and the backup, as at any start of the app).
 
+import 'dart:async';
+
 import 'package:auto_route/auto_route.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/constants/enums.dart';
@@ -79,12 +82,16 @@ class _FakePermissions extends Fake implements DevicePermissionService {
   DevicePermissionStatus status;
   var requests = 0;
 
+  /// Holds the system's dialog open until it completes
+  Completer<void>? dialog;
+
   @override
   Future<DevicePermissionStatus> galleryStatus() async => status;
 
   @override
   Future<DevicePermissionStatus> requestGallery() async {
     requests++;
+    await dialog?.future;
     return status = DevicePermissionStatus.granted;
   }
 }
@@ -92,15 +99,23 @@ class _FakePermissions extends Fake implements DevicePermissionService {
 class _FakeFeatureMessage extends Fake implements FeatureMessageService {
   var marked = 0;
 
+  /// The setting cannot be written (a storage error)
+  var fails = false;
+
   @override
-  Future<void> markSeen() async => marked++;
+  Future<void> markSeen() async {
+    if (fails) {
+      throw PlatformException(code: 'unavailable');
+    }
+    marked++;
+  }
 }
 
 void main() {
   late _FakePermissions permissions;
   late _FakeFeatureMessage featureMessage;
 
-  Future<void> restoreAndContinue(WidgetTester tester, SettingsFileReport report) async {
+  Future<void> restoreAndContinue(WidgetTester tester, SettingsFileReport report, {int taps = 1}) async {
     tester.view
       ..physicalSize = const Size(1200, 4000)
       ..devicePixelRatio = 2;
@@ -158,7 +173,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('settings_file_restore')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('settings_file_finish')));
+    for (var tap = 0; tap < taps; tap++) {
+      await tester.tap(find.byKey(const Key('settings_file_finish')), warnIfMissed: false);
+      await tester.pump();
+    }
     await tester.pumpAndSettle();
   }
 
@@ -189,6 +207,27 @@ void main() {
       expect(permissions.requests, 0, reason: '$status');
       expect(find.text('the start screen'), findsOneWidget);
     }
+  });
+
+  testWidgets('a second tap on Continue while the dialog is open asks nothing more', (tester) async {
+    permissions.dialog = Completer();
+    await restoreAndContinue(tester, signedIn, taps: 2);
+    expect(find.text('the start screen'), findsNothing, reason: 'the dialog is still open');
+
+    permissions.dialog!.complete();
+    await tester.pumpAndSettle();
+
+    expect(permissions.requests, 1);
+    expect(featureMessage.marked, 1);
+    expect(find.text('the start screen'), findsOneWidget);
+  });
+
+  testWidgets('a step of the end of the sign in that fails: the start screen opens all the same', (tester) async {
+    featureMessage.fails = true;
+    await restoreAndContinue(tester, signedIn);
+
+    expect(permissions.requests, 1);
+    expect(find.text('the start screen'), findsOneWidget);
   });
 
   testWidgets('a server that did not answer: the account is kept, the permission asked all the same', (tester) async {

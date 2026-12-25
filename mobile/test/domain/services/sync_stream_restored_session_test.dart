@@ -4,8 +4,10 @@
 // as in the app (SyncStreamService.sync() over the lines of a stream, written by the app's repository into an
 // in-memory Drift database), against a server that keeps the checkpoints of one session: the stream sends only what
 // comes after them, an acknowledgement moves them, and DELETE /sync/ack removes some, or all when no type is given.
-// The server also says when the signed-in user's own row is missing from its stream (a row stamped later than the
-// server's clock, as in upstream issue 30630).
+// The same holds for a database that holds other users but not the account: a broken sync of releases 47 to 61 wrote
+// the row of another user that had changed since, and stopped at the first own photo. The server also says when the
+// signed-in user's own row is missing from its stream (a row stamped later than the server's clock, as in upstream
+// issue 30630).
 
 import 'dart:async';
 import 'dart:convert';
@@ -202,6 +204,37 @@ void main() {
     });
   });
 
+  test('an install broken by releases 47 to 61 whose database holds another user: the old session\'s rows come back, '
+      'and no warning', () async {
+    // The old install synced everything
+    server.syncedEverything();
+    // Later the partner uploaded a photo, which restamps the partner's row. A sync of the broken install wrote that
+    // row, acknowledged it and stopped at the first own photo; the pre-sync tasks had removed the AssetV2 checkpoint
+    server.add('UserV1', {...syncUserJson(id: _partner), 'email': 'partner@example.org'});
+    server.checkpoints['UserV1'] = server.rows['UserV1']!.last.$1;
+    server.checkpoints.remove('AssetV2');
+    await migrationStatus(_allTasksDone);
+    await signedInAs(_me);
+    await db()
+        .into(db().userEntity)
+        .insert(UserEntityCompanion.insert(id: _partner, name: 'Partner', email: 'partner@example.org'));
+
+    expect(await harness.service.sync(), isTrue);
+
+    expect(server.fullResets, 1, reason: 'the account is not among the users: every checkpoint reset');
+    expect(server.deletes.first, isNull, reason: 'the reset comes before the stream');
+    expect(await userIds(), [_me, _partner]);
+    expect(await db().select(db().partnerEntity).get(), hasLength(1), reason: 'the partner of the old session');
+    expect(await assetIds(), ['a1', 'a2']);
+    expect(warnings(), isEmpty, reason: 'the server sent the account itself: not a clock fault');
+
+    // The next sync: the account is among the users now, nothing more is reset
+    server.add('AssetV2', syncAssetJson('a3'));
+    expect(await harness.service.sync(), isTrue);
+    expect(server.fullResets, 1);
+    expect(await assetIds(), ['a1', 'a2', 'a3']);
+  });
+
   test('a fresh sign in: one reset of an empty session, then nothing changes', () async {
     await migrationStatus('[]');
     await signedInAs(_me);
@@ -248,12 +281,17 @@ void main() {
 
       expect(await harness.service.sync(), isTrue);
 
-      expect(server.fullResets, 0, reason: 'the database was not empty');
+      expect(server.fullResets, 1, reason: 'the account was not among the users: a reset first, as for route A');
       final mine = await (db().select(db().userEntity)..where((user) => user.id.equals(_me))).getSingle();
       expect(mine.email, 'test@example.org', reason: 'the row of the signed-in user');
       expect(await assetIds(), ['a1', 'a2']);
-      expect(warnings().single.message, contains('did not send'));
+      expect(warnings().single.message, contains('did not send'), reason: 'the full stream did not bring it either');
       expect(warnings().single.loggerName, 'SyncStreamService');
+
+      // The written row stays until the server's own comes: one reset only
+      expect(await harness.service.sync(), isTrue);
+      expect(server.fullResets, 1);
+      expect(warnings(), hasLength(1));
     });
 
     test('a new install: the account written from the signed-in user, the warning once the stream ended', () async {

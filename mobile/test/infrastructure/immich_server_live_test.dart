@@ -414,10 +414,13 @@ void main() {
 
       // Issue 32: a session that synced before, under a database with no user. The server's checkpoints of the session
       // say the users were sent, so its stream brought the photos without their owner, and every sync stopped on
-      // SQLite 787 (release 61, route A of the investigation of 25 Dec)
-      for (final (name, migrationsKept) in [
-        ('a restored session on an empty database (an accounts settings file on a new install)', false),
-        ('a sign out, then the account restored on the same install (the pre-sync status kept)', true),
+      // SQLite 787 (release 61, route A of the investigation of 25 Dec). A broken install could also hold the other
+      // users, not the account: a sync of release 61 wrote the row of a user that had changed since (an upload
+      // restamps it), and stopped at the first own photo
+      for (final (name, migrationsKept, otherUsersKept) in [
+        ('a restored session on an empty database (an accounts settings file on a new install)', false, false),
+        ('a sign out, then the account restored on the same install (the pre-sync status kept)', true, false),
+        ('a restored session whose database holds the other users, not the account', false, true),
       ]) {
         test('$name: every row comes again, users first', () async {
           await freshSession();
@@ -439,6 +442,12 @@ void main() {
             await pumpEventQueue();
           }
           expect(_doneMigrations(), migrationsKept ? isNotEmpty : isEmpty);
+          if (otherUsersKept) {
+            final others = await (oldDb.select(oldDb.userEntity)..where((user) => user.id.equals(userId).not())).get();
+            expect(others, isNotEmpty, reason: 'the partner of the seed');
+            expect(partners, isPositive, reason: 'what the old session acknowledged and the new database lacks');
+            await newDb.batch((batch) => batch.insertAll(newDb.userEntity, others));
+          }
           expect(await _sync(_syncService(api, newDb)), isTrue, reason: 'release 61 stopped on SQLite 787 here');
 
           final (newAssets, newUsers, newPartners) = await held(newDb);
