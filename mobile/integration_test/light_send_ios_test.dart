@@ -504,7 +504,7 @@ void main() {
       signedIn: () => false,
     );
     Finder key(String name) => find.byKey(Key(name));
-    Future<String?> presented() async => (await tester.runAsync<String?>(ios.presented));
+    Future<String?> presented() => tester.runAsync<String?>(ios.presented);
 
     await tester.pumpWidget(
       EasyLocalization(
