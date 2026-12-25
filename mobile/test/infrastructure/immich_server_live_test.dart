@@ -403,6 +403,54 @@ void main() {
         expect(albums, isNotEmpty, reason: 'the album of the seed');
       });
 
+      /// What a database holds of the server after a sync: the assets of the user, the users, the partners
+      Future<(Set<String>, Set<String>, int)> held(Drift syncDb) async => (
+        (await (syncDb.select(
+          syncDb.remoteAssetEntity,
+        )..where((asset) => asset.ownerId.equals(userId))).get()).map((asset) => asset.id).toSet(),
+        (await syncDb.select(syncDb.userEntity).get()).map((user) => user.id).toSet(),
+        (await syncDb.select(syncDb.partnerEntity).get()).length,
+      );
+
+      // Issue 32: a session that synced before, under a database with no user. The server's checkpoints of the session
+      // say the users were sent, so its stream brought the photos without their owner, and every sync stopped on
+      // SQLite 787 (release 61, route A of the investigation of 25 Dec)
+      for (final (name, migrationsKept) in [
+        ('a restored session on an empty database (an accounts settings file on a new install)', false),
+        ('a sign out, then the account restored on the same install (the pre-sync status kept)', true),
+      ]) {
+        test('$name: every row comes again, users first', () async {
+          await freshSession();
+          // The install that made the file: its sync, to the end
+          final oldDb = _freshDatabase();
+          addTearDown(oldDb.close);
+          await Store.put(StoreKey.syncMigrationStatus, '[]');
+          expect(await _sync(_syncService(api, oldDb)), isTrue);
+          final (assets, users, partners) = await held(oldDb);
+          expect(assets, isNotEmpty, reason: 'the photos of the seed');
+
+          // The other install: an empty database on the same session, the file's token
+          final newDb = _freshDatabase();
+          addTearDown(newDb.close);
+          // The Store's cache follows the database through a stream too: its pending events first, then the check
+          await pumpEventQueue();
+          if (!migrationsKept) {
+            await Store.put(StoreKey.syncMigrationStatus, '[]');
+            await pumpEventQueue();
+          }
+          expect(_doneMigrations(), migrationsKept ? isNotEmpty : isEmpty);
+          expect(await _sync(_syncService(api, newDb)), isTrue, reason: 'release 61 stopped on SQLite 787 here');
+
+          final (newAssets, newUsers, newPartners) = await held(newDb);
+          // ignore: avoid_print
+          print('$name on $url: ${newAssets.length} of ${assets.length} assets, ${newUsers.length} users');
+          expect(newUsers, containsAll(users), reason: 'the users, the account first among them');
+          expect(newUsers, contains(userId));
+          expect(newPartners, partners);
+          expect(newAssets, containsAll(assets), reason: 'every photo of the account, the older ones too');
+        });
+      }
+
       test('a backup: one upload with the app\'s fields, the same file again a duplicate, nothing left', () async {
         await freshSession();
         final syncDb = _freshDatabase();
