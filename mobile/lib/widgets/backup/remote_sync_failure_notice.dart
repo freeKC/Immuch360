@@ -33,6 +33,7 @@ String remoteSyncFailureText(Translations t, RemoteSyncFailure failure) {
     // The step already says the app could not read it
     RemoteSyncCause.unreadable => failure.step == RemoteSyncStep.read ? null : t.backup_error_sync_cause_unreadable,
     RemoteSyncCause.database => t.backup_error_sync_cause_database,
+    RemoteSyncCause.ownerMissing => t.backup_error_sync_cause_owner_missing,
     RemoteSyncCause.other => null,
   };
   return cause == null ? step : '$step $cause';
