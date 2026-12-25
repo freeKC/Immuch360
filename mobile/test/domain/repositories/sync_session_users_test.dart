@@ -119,4 +119,14 @@ void main() {
     await db.into(db.userEntity).insert(UserEntityCompanion.insert(id: 'other', name: 'Other', email: 'o@example.org'));
     expect(await repository.hasNoUsers(), isFalse);
   });
+
+  test('lacksSignedInUser: true while the signed-in account is not among the users, other users aside', () async {
+    expect(await repository.lacksSignedInUser(), isFalse, reason: 'nobody signed in');
+    await signedInAs(_owner);
+    expect(await repository.lacksSignedInUser(), isTrue, reason: 'auth_user_entity is not user_entity');
+    await db.into(db.userEntity).insert(UserEntityCompanion.insert(id: 'other', name: 'Other', email: 'o@example.org'));
+    expect(await repository.lacksSignedInUser(), isTrue, reason: 'another user of the server, not the account');
+    await db.into(db.userEntity).insert(UserEntityCompanion.insert(id: _owner, name: 'Owner', email: 'w@example.org'));
+    expect(await repository.lacksSignedInUser(), isFalse);
+  });
 }
