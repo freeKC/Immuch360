@@ -14,6 +14,7 @@ import 'package:immich_mobile/extensions/platform_extensions.dart';
 import 'package:immich_mobile/infrastructure/repositories/local_asset.repository.dart';
 import 'package:immich_mobile/infrastructure/repositories/sync_api.repository.dart';
 import 'package:immich_mobile/infrastructure/repositories/sync_migration.repository.dart';
+import 'package:immich_mobile/infrastructure/repositories/sync_session_users.dart';
 import 'package:immich_mobile/infrastructure/repositories/sync_stream.repository.dart';
 import 'package:immich_mobile/infrastructure/repositories/trashed_local_asset.repository.dart';
 import 'package:immich_mobile/repositories/asset_media.repository.dart';
@@ -73,6 +74,7 @@ class SyncStreamService {
     final migrations = (jsonDecode(value) as List).cast<String>();
     int previousLength = migrations.length;
     RemoteSyncTrace.at(RemoteSyncStep.resetProgress);
+    await _resetSessionIfNoUsers();
     await _runPreSyncTasks(migrations, serverSemVer);
 
     if (migrations.length != previousLength) {
@@ -566,5 +568,19 @@ class SyncStreamService {
     }
 
     await _handleRemoteDeleted(remoteIds);
+  }
+
+  /// An app database with no user of the server, under a session that may have synced before: an account restored
+  /// from a settings file (on a new install, or after a sign out, which keeps the pre-sync status), the session of
+  /// another install. That session's checkpoints say the users were sent, so its stream would bring the photos
+  /// without their owner, and the database refuses them. An empty database needs everything: every checkpoint of the
+  /// session is reset first, and the stream starts with the users. On a new session there is nothing to reset
+  Future<bool> _resetSessionIfNoUsers() async {
+    if (!await _syncStreamRepository.hasNoUsers()) {
+      return false;
+    }
+    _logger.info("No user in the app's database: the server sends everything again");
+    await _syncApiRepository.resetSyncAcks();
+    return true;
   }
 }
