@@ -4484,7 +4484,7 @@
   "setting_video_viewer_resume_title": "Remember where I stopped",
   "settings": "Settings",
   "settings_file_account_included": "Signed in account included",
-  "settings_file_account_shared_session": "The account comes back as the session of the app that made the file. If that app is still in use, signing out on one signs out the other.",
+  "settings_file_account_shared_session": "The account comes back as the session of the app that made the file, for a reinstall or a device that replaces the old one. If that app is still in use, sign in with your password on this device instead: the two would share one session, and signing out on one would sign out the other.",
   "settings_file_account_signed_in": "This app is signed in already: the file's account will not be used. Sign out first to use it.",
   "settings_file_album_excluded": "excluded",
   "settings_file_album_selected": "backed up",

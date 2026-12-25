@@ -4463,7 +4463,7 @@
   "setting_video_viewer_resume_title": "Reprendre là où je me suis arrêté",
   "settings": "Paramètres",
   "settings_file_account_included": "Compte connecté inclus",
-  "settings_file_account_shared_session": "Le compte revient comme la session de l'application qui a créé le fichier. Si cette application est encore utilisée, se déconnecter sur l'une déconnecte l'autre.",
+  "settings_file_account_shared_session": "Le compte revient comme la session de l'application qui a créé le fichier, pour une réinstallation ou un appareil qui remplace l'ancien. Si cette application est encore utilisée, connectez-vous plutôt avec votre mot de passe sur cet appareil : les deux partageraient une session, et se déconnecter sur l'une déconnecterait l'autre.",
   "settings_file_account_signed_in": "Cette application est déjà connectée : le compte du fichier ne sera pas utilisé. Déconnectez-vous d'abord pour l'utiliser.",
   "settings_file_album_excluded": "exclu",
   "settings_file_album_selected": "sauvegardé",
