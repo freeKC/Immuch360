@@ -61,7 +61,6 @@ import 'package:immich_mobile/services/server_info.service.dart';
 import 'package:immich_mobile/utils/option.dart';
 import 'package:immich_mobile/utils/semver.dart';
 import 'package:immich_mobile/utils/version_compatibility.dart';
-import 'package:logging/logging.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:openapi/api.dart' hide SearchFilter;
 
@@ -75,12 +74,16 @@ class _SignedInClient extends http.BaseClient {
   final http.Client _inner;
   String? token;
 
+  /// Each request sent: its method, its path and the body of a plain request
+  final sent = <String>[];
+
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) {
     final token = this.token;
     if (token != null) {
       request.headers['Authorization'] = 'Bearer $token';
     }
+    sent.add('${request.method} ${request.url.path} ${request is http.Request ? request.body : ''}');
     return _inner.send(request);
   }
 }
@@ -506,27 +509,27 @@ void main() {
         await pumpEventQueue();
         await Store.put(StoreKey.syncMigrationStatus, '[]');
         await pumpEventQueue();
-        final resets = <String>[];
-        final listening = Logger.root.onRecord.listen((record) {
-          if (record.loggerName == 'SyncStreamService' && record.message.contains('the server sends everything')) {
-            resets.add(record.message);
-          }
-        });
-        addTearDown(listening.cancel);
+        // The reset of every checkpoint of the session: DELETE /sync/ack with no types (the pre-sync tasks name theirs)
+        int resets() =>
+            client.sent.where((line) => line.startsWith('DELETE /api/sync/ack') && !line.contains('"types"')).length;
+        client.sent.clear();
 
         final sync = _syncService(api, newDb);
         expect(await _sync(sync), isTrue, reason: 'the first sync of the child session');
         final (newAssets, newUsers, newPartners) = await held(newDb);
         // ignore: avoid_print
-        print('by light on $url: ${newAssets.length} of ${assets.length} assets, ${newUsers.length} users, $resets');
+        print(
+          'by light on $url: ${newAssets.length} of ${assets.length} assets, ${newUsers.length} users, '
+          '${resets()} reset of the session',
+        );
         expect(newUsers, containsAll(users));
         expect(newUsers, contains(userId));
         expect(newPartners, partners);
         expect(newAssets, containsAll(assets), reason: 'every photo of the account');
-        expect(resets, ["No user in the app's database: the server sends everything again"]);
+        expect(resets(), 1, reason: 'the reset of an empty database, once, on a session with nothing to reset');
 
         expect(await _sync(sync), isTrue, reason: 'the next sync of the child session');
-        expect(resets, hasLength(1), reason: 'nothing reset again once the database has the account');
+        expect(resets(), 1, reason: 'nothing reset again once the database has the account');
         client.token = parentToken;
         expect(await UserApiRepository(api.usersApi).getMyUser(), isNotNull, reason: 'the sender is still signed in');
       });
