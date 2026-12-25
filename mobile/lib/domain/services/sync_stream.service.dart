@@ -63,6 +63,17 @@ class SyncStreamService {
   final Set<String> _usersSent = {};
 
   Future<bool> sync() async {
+    try {
+      return await _syncOnce();
+    } catch (error) {
+      if (!await _resetSessionAfterRefusedRow(error)) {
+        rethrow;
+      }
+      return _syncOnce();
+    }
+  }
+
+  Future<bool> _syncOnce() async {
     _logger.info("Remote sync request for user");
     RemoteSyncTrace.at(RemoteSyncStep.serverVersion);
     final serverVersion = await _api.serverInfoApi.getServerVersion();
@@ -583,6 +594,30 @@ class SyncStreamService {
     }
 
     await _handleRemoteDeleted(remoteIds);
+  }
+
+  /// The mark of [_resetSessionAfterRefusedRow] in the pre-sync status of the install (not a task of upstream's list)
+  static const _refusedRowReset = 'immuch360_ResetAfterRefusedRow';
+
+  /// A row of the stream refused by the app's database because a row it refers to never came (SQLite 787): the
+  /// session's checkpoints are ahead of this database. Releases 47 to 61 left such installs behind after a settings
+  /// file restored an account: their database filled under the old install's session, and once the server restamped
+  /// the user rows (its nightly task) they held every user but stopped for good at a photo of a partner that the
+  /// session had acknowledged long before. Every checkpoint of the session is reset and the sync runs again, once per
+  /// install: a passing race of the server (the details of a photo just uploaded, before the photo) costs one full
+  /// stream at most, and a row still refused stops the sync as before
+  Future<bool> _resetSessionAfterRefusedRow(Object error) async {
+    final status = (jsonDecode(Store.get(StoreKey.syncMigrationStatus, "[]")) as List).cast<String>();
+    if (!RemoteSyncFailure.isForeignKey(error) || status.contains(_refusedRowReset)) {
+      return false;
+    }
+    _logger.warning(
+      "A row of the server refers to one this database never received: the server sends everything again, once",
+    );
+    RemoteSyncTrace.at(RemoteSyncStep.resetProgress);
+    await _syncApiRepository.resetSyncAcks();
+    await Store.put(StoreKey.syncMigrationStatus, jsonEncode([...status, _refusedRowReset]));
+    return true;
   }
 
   static const _ownUserNotSent =
