@@ -14,6 +14,10 @@
 //     --dart-define=IMMUCH360_LIGHT_LINK=true --dart-define=IMMUCH360_LIGHT_LINK_CASES=settings-settings \
 //     --dart-define=IMMUCH360_LIGHT_LINK_STATES=http://10.0.2.2:8971 \
 //     --dart-define=IMMUCH360_SETTINGS_LIGHT_CODE_FOR_TEST=K7M2Q9XRTH
+//
+// The states may also be the frames of a recording of the Linux build's light window (the capture proof of lot VQ1,
+// done for a settings file served from memory): the case then holds the sealed file the sending held and the frames
+// in the order recorded, and IMMUCH360_LIGHT_LINK_OFFERED names the file as the sending offered it.
 
 import 'dart:io';
 
@@ -32,6 +36,7 @@ import 'test_utils/lab_server.dart';
 const _cases = String.fromEnvironment('IMMUCH360_LIGHT_LINK_CASES');
 const _states = String.fromEnvironment('IMMUCH360_LIGHT_LINK_STATES');
 const _code = String.fromEnvironment('IMMUCH360_SETTINGS_LIGHT_CODE_FOR_TEST');
+const _offered = String.fromEnvironment('IMMUCH360_LIGHT_LINK_OFFERED');
 
 void _say(String line) {
   // ignore: avoid_print
@@ -55,7 +60,8 @@ void main() {
       final client = HttpClient();
       final run = await fetchReceiveCase(client, name, work);
       client.close();
-      _say('case $name offered as ${run.offered}');
+      final offered = _offered.isEmpty ? run.offered : _offered;
+      _say('case $name offered as $offered');
 
       await startLabApp(tester, overrides: [lightCameraApiProvider.overrideWithValue(ReplayCamera(run.states))]);
       final restore = find.byKey(const Key('welcome_restore_settings'));
@@ -79,7 +85,7 @@ void main() {
         timeout: const Duration(minutes: 3),
       );
       expect(code, findsNothing, reason: 'the code is hidden once a signal is read');
-      expect(find.textContaining(run.offered), findsWidgets);
+      expect(find.textContaining(offered), findsWidgets);
       await tester.ensureVisible(receive);
       await tester.pump(const Duration(milliseconds: 300));
       await tester.tap(receive);

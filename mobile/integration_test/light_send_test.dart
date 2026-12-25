@@ -11,7 +11,10 @@
 //   xvfb-run -a flutter test integration_test/light_send_test.dart -d linux        (the switch of the light transfer on:
 //   .github/desktop/light_link_switch.py on, which declares the page and the sender in the pubspec)
 // Defines: LIGHT_SEND_BYTES (20480), LIGHT_SEND_HOLD_SECONDS (0), LIGHT_SEND_EXPECT_SCALE (any, exact, resamples,
-// unknown).
+// unknown). Settings by light (lot VQ6-SETTINGS-LIGHT): with LIGHT_SEND_SETTINGS_CODE, the page sends a settings file
+// sealed with that code at LIGHT_SEND_SETTINGS_LEVEL (accounts, or settings), built in memory and given to
+// LightSendService.sendData, never written to disk by the sending; for the receiver's check of the capture proof, the
+// test itself writes a copy of the sealed text to LIGHT_SEND_SETTINGS_KEEP when given (fake secrets only).
 
 import 'dart:async';
 import 'dart:convert';
@@ -25,10 +28,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/constants/locales.dart';
 import 'package:immich_mobile/desktop/splat/desktop_splat_viewer_host.dart';
+import 'package:immich_mobile/domain/models/settings_file/settings_file.dart';
 import 'package:immich_mobile/domain/services/light_send/light_send_rules.dart';
 import 'package:immich_mobile/domain/services/light_send/light_send_service.dart';
 import 'package:immich_mobile/domain/services/light_send/light_send_session.dart';
 import 'package:immich_mobile/domain/services/media_bridge.service.dart';
+import 'package:immich_mobile/domain/services/settings_file/settings_light.dart';
 import 'package:immich_mobile/extensions/platform_extensions.dart';
 import 'package:immich_mobile/generated/codegen_loader.g.dart';
 import 'package:immich_mobile/infrastructure/splat/pigeon_splat_viewer_host.dart';
@@ -40,6 +45,20 @@ import 'package:path/path.dart' as p;
 const _bytes = int.fromEnvironment('LIGHT_SEND_BYTES', defaultValue: 20480);
 const _hold = int.fromEnvironment('LIGHT_SEND_HOLD_SECONDS');
 const _expectScale = String.fromEnvironment('LIGHT_SEND_EXPECT_SCALE', defaultValue: 'any');
+const _settingsCode = String.fromEnvironment('LIGHT_SEND_SETTINGS_CODE');
+const _settingsLevel = String.fromEnvironment('LIGHT_SEND_SETTINGS_LEVEL', defaultValue: 'accounts');
+const _settingsKeep = String.fromEnvironment('LIGHT_SEND_SETTINGS_KEEP');
+
+/// What the settings file of the capture proof holds: the server of the emulator's receiver, a share with its password,
+/// an Immich sign in (all fake)
+const _settingsContent = SettingsFileContent(
+  server: SettingsFileServer(url: 'http://10.0.2.2:2283', accessToken: 'not-a-real-session'),
+  settings: {'themeMode': 'dark'},
+  sources: [
+    {'id': 'a1', 'type': 'smb', 'name': 'NAS photos', 'host': '192.168.1.10'},
+  ],
+  sourceSecrets: {'a1': SettingsFileSourceSecrets(password: 'not-a-real-password')},
+);
 
 /// How long the window stays open once the sending began, read at run time
 int _holdSeconds() => _hold;
@@ -119,7 +138,31 @@ void main() {
     final random = Random(_bytes);
     final bytes = Uint8List.fromList(List.generate(_bytes, (_) => random.nextInt(256)));
     final file = File(p.join(folder.path, 'light-$_bytes.bin'))..writeAsBytesSync(bytes);
-    _say('FILE ${p.basename(file.path)} $_bytes ${sha256.convert(bytes)}');
+    // Settings by light: a settings file sealed with the code, held in memory only
+    Uint8List? settings;
+    var settingsName = '';
+    if (_settingsCode.isNotEmpty) {
+      final level = SettingsFileLevel.values.byName(_settingsLevel);
+      final sealed = await tester.runAsync(
+        () => sealSettingsForLight(
+          content: _settingsContent,
+          level: level,
+          code: _settingsCode,
+          origin: SettingsFileOrigin(appVersion: '3.4.11', platform: Platform.operatingSystem),
+          createdAt: DateTime.now().toUtc(),
+        ),
+      );
+      expect(sealed, isNot(contains('NAS photos')));
+      settings = Uint8List.fromList(utf8.encode(sealed!));
+      settingsName = SettingsFile.fileName(DateTime.now());
+      if (_settingsKeep.isNotEmpty) {
+        // The receiver's check only: the sending below never reads it
+        File(_settingsKeep).writeAsBytesSync(settings);
+      }
+      _say('FILE $settingsName ${settings.length} ${sha256.convert(settings)} sealed at ${level.name}, in memory');
+    } else {
+      _say('FILE ${p.basename(file.path)} $_bytes ${sha256.convert(bytes)}');
+    }
 
     final bridge = LocalMediaBridge();
     addTearDown(bridge.stop);
@@ -130,21 +173,14 @@ void main() {
     LightSendStart? started;
     final service = LightSendService(bridge: bridge, host: host, loadPage: () => loadLightSendPage(rootBundle));
     final outcome = await tester.runAsync(() async {
-      final run = service.send(
-        source: file,
-        name: p.basename(file.path),
-        bytes: _bytes,
-        lang: 'en',
-        title: 'Send by light',
-        raiseBrightness: false,
-        texts: {
-          'ready': 'Send by light: {name}',
-          'sending': 'Sending {name}',
-          'stopsIn': 'Stops by itself in {time}',
-          'untilStop': 'Sending until you stop',
-          'keep': 'Keep sending',
-        },
-        onEvent: (event) {
+      const texts = {
+        'ready': 'Send by light: {name}',
+        'sending': 'Sending {name}',
+        'stopsIn': 'Stops by itself in {time}',
+        'untilStop': 'Sending until you stop',
+        'keep': 'Keep sending',
+      };
+      void onEvent(LightSendEvent event) {
           switch (event) {
             case LightSendPrepared():
               _say('PREPARED');
@@ -176,8 +212,29 @@ void main() {
             case LightSendKeep() || LightSendClose() || LightSendChooser():
               _say('EVENT ${event.runtimeType}');
           }
-        },
-      );
+      }
+
+      final data = settings;
+      final run = data != null
+          ? service.sendData(
+              data: data,
+              name: settingsName,
+              lang: 'en',
+              title: 'Send by light',
+              raiseBrightness: false,
+              texts: texts,
+              onEvent: onEvent,
+            )
+          : service.send(
+              source: file,
+              name: p.basename(file.path),
+              bytes: _bytes,
+              lang: 'en',
+              title: 'Send by light',
+              raiseBrightness: false,
+              texts: texts,
+              onEvent: onEvent,
+            );
       try {
         await Future.any([
           Future.wait([prepared.future, planned.future]),
