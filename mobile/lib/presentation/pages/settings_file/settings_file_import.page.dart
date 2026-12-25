@@ -204,9 +204,18 @@ class SettingsFileImportPage extends HookConsumerWidget {
       }
       if (done?.accountRestored ?? false) {
         // What a sign in asks first, then the start screen resumes the session restored, as at any start of the app; an
-        // expired one leads to the sign in form, the server filled in
+        // expired one leads to the sign in form, the server filled in. A second tap while the system's dialog is open
+        // asks nothing more, and a step that fails does not keep the start screen away
+        if (working.value) {
+          return;
+        }
+        working.value = true;
         final appRouter = context.router;
-        await completeRestoredSignIn(ref.read);
+        try {
+          await completeRestoredSignIn(ref.read);
+        } catch (e) {
+          _log.warning('The end of the restored sign in failed: $e');
+        }
         unawaited(appRouter.replaceAll([SplashScreenRoute()]));
         return;
       }

@@ -77,7 +77,7 @@ class SyncStreamService {
     final migrations = (jsonDecode(value) as List).cast<String>();
     int previousLength = migrations.length;
     RemoteSyncTrace.at(RemoteSyncStep.resetProgress);
-    final emptyDatabase = await _resetSessionIfNoUsers();
+    await _resetSessionIfUsersMissing();
     await _runPreSyncTasks(migrations, serverSemVer);
 
     if (migrations.length != previousLength) {
@@ -85,7 +85,7 @@ class SyncStreamService {
       await Store.put(StoreKey.syncMigrationStatus, jsonEncode(migrations));
     }
 
-    final ownUsersWritten = await _writeSignedInUserIfMissing(emptyDatabase: emptyDatabase);
+    final ownUsersWritten = await _syncStreamRepository.writeSignedInUsersMissing();
     _usersSent.clear();
 
     // Start the sync stream and handle events
@@ -106,7 +106,9 @@ class SyncStreamService {
       );
     }
 
-    if (emptyDatabase && ownUsersWritten.any((id) => !_usersSent.contains(id))) {
+    // The signed-in account written before the stream (after the reset above) and still not sent by the server: a
+    // row stamped later than its clock, as in upstream issue 30630. Its photos synced all the same
+    if (ownUsersWritten.any((id) => !_usersSent.contains(id))) {
       _logger.warning(_ownUserNotSent);
     }
 
@@ -593,25 +595,18 @@ class SyncStreamService {
   /// from a settings file (on a new install, or after a sign out, which keeps the pre-sync status), the session of
   /// another install. That session's checkpoints say the users were sent, so its stream would bring the photos
   /// without their owner, and the database refuses them. An empty database needs everything: every checkpoint of the
-  /// session is reset first, and the stream starts with the users. On a new session there is nothing to reset
-  Future<bool> _resetSessionIfNoUsers() async {
-    if (!await _syncStreamRepository.hasNoUsers()) {
-      return false;
+  /// session is reset first, and the stream starts with the users. On a new session there is nothing to reset. The
+  /// same for a database that has other users but not the signed-in account: a sync of releases 47 to 61 wrote the
+  /// row of a user changed since (an upload restamps it) and stopped at the account's first photo, and the rest of
+  /// that session's rows (partners, albums, people, memories) never came
+  Future<void> _resetSessionIfUsersMissing() async {
+    if (await _syncStreamRepository.hasNoUsers()) {
+      _logger.info("No user in the app's database: the server sends everything again");
+    } else if (await _syncStreamRepository.lacksSignedInUser()) {
+      _logger.info("The signed-in account is not among the app's users: the server sends everything again");
+    } else {
+      return;
     }
-    _logger.info("No user in the app's database: the server sends everything again");
     await _syncApiRepository.resetSyncAcks();
-    return true;
-  }
-
-  /// The signed-in account missing from the users at the start of a sync: its photos would be refused. It is written
-  /// from the account (the server's own row replaces it when it comes). In a database that holds other users the
-  /// server did not send it (a row stamped later than its clock, as in upstream issue 30630), which the warning tells;
-  /// after a reset of an empty database the stream brings it, which the end of the sync checks
-  Future<List<String>> _writeSignedInUserIfMissing({required bool emptyDatabase}) async {
-    final written = await _syncStreamRepository.writeSignedInUsersMissing();
-    if (written.isNotEmpty && !emptyDatabase) {
-      _logger.warning(_ownUserNotSent);
-    }
-    return written;
   }
 }

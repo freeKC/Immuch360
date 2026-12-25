@@ -17,6 +17,17 @@ extension SyncSessionUsers on SyncStreamRepository {
     return await query.getSingleOrNull() == null;
   }
 
+  /// Whether a signed-in account is missing from the users although others may be there: the row of another user
+  /// written by a sync that then stopped at the account's first photo (releases 47 to 61 on a restored session)
+  Future<bool> lacksSignedInUser() async {
+    final db = attachedDatabase;
+    final missing = db.selectOnly(db.authUserEntity)
+      ..addColumns([db.authUserEntity.id])
+      ..where(notExistsQuery(db.select(db.userEntity)..where((user) => user.id.equalsExp(db.authUserEntity.id))))
+      ..limit(1);
+    return await missing.getSingleOrNull() != null;
+  }
+
   /// Writes the signed-in account as a user when user_entity does not have it, from what the sign in loaded, so that
   /// the account's own photos have their owner. The server's own row replaces it when the stream brings it (an upsert
   /// of every column). Gives the ids written

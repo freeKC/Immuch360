@@ -115,7 +115,12 @@ void main() {
   late _FakePermissions permissions;
   late _FakeFeatureMessage featureMessage;
 
-  Future<void> restoreAndContinue(WidgetTester tester, SettingsFileReport report, {int taps = 1}) async {
+  Future<void> restoreAndContinue(
+    WidgetTester tester,
+    SettingsFileReport report, {
+    int taps = 1,
+    bool settle = true,
+  }) async {
     tester.view
       ..physicalSize = const Size(1200, 4000)
       ..devicePixelRatio = 2;
@@ -177,7 +182,9 @@ void main() {
       await tester.tap(find.byKey(const Key('settings_file_finish')), warnIfMissed: false);
       await tester.pump();
     }
-    await tester.pumpAndSettle();
+    if (settle) {
+      await tester.pumpAndSettle();
+    }
   }
 
   setUp(() {
@@ -211,7 +218,9 @@ void main() {
 
   testWidgets('a second tap on Continue while the dialog is open asks nothing more', (tester) async {
     permissions.dialog = Completer();
-    await restoreAndContinue(tester, signedIn, taps: 2);
+    // The dialog open: the page waits (its progress turns), so the frames do not settle
+    await restoreAndContinue(tester, signedIn, taps: 2, settle: false);
+    await tester.pump(const Duration(milliseconds: 500));
     expect(find.text('the start screen'), findsNothing, reason: 'the dialog is still open');
 
     permissions.dialog!.complete();
