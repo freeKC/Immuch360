@@ -1008,7 +1008,8 @@ print('SEEN ' + json.dumps({'code': code, 'order': order}))
     // Settings by light (lot VQ6-SETTINGS-LIGHT): the case the receive part "settings" replays is a settings file
     // sealed with the code light_sim.py gives the debug build, at the level of the accounts, with fake secrets only
     test('the sealed settings case of the simulator opens with the code of light_sim.py, and only with it', () async {
-      const read = 'import sys; sys.path.insert(0, sys.argv[1]); import light_sim; print(light_sim.SETTINGS_LIGHT_CODE)';
+      const read =
+          'import sys; sys.path.insert(0, sys.argv[1]); import light_sim; print(light_sim.SETTINGS_LIGHT_CODE)';
       final run = Process.runSync(python!.first, [...python!.skip(1), '-B', '-c', read, _ios]);
       expect(run.exitCode, 0, reason: '${run.stdout}${run.stderr}');
       final code = '${run.stdout}'.trim();
@@ -1063,7 +1064,15 @@ print('SEEN ' + json.dumps({'problems': problems, 'order': order}))
     Map<String, dynamic> exportPart(String scenario) {
       final out = Directory.systemTemp.createTempSync('light-sim-export-$scenario-');
       addTearDown(() => out.deleteSync(recursive: true));
-      final run = Process.runSync(python!.first, [...python!.skip(1), '-B', '-c', exportDrive, _ios, out.path, scenario]);
+      final run = Process.runSync(python!.first, [
+        ...python!.skip(1),
+        '-B',
+        '-c',
+        exportDrive,
+        _ios,
+        out.path,
+        scenario,
+      ]);
       final line = '${run.stdout}'.split('\n').firstWhere((line) => line.startsWith('SEEN '), orElse: () => 'SEEN {}');
       expect(line, isNot('SEEN {}'), reason: '${run.stdout}${run.stderr}');
       return jsonDecode(line.substring(5).trim()) as Map<String, dynamic>;
