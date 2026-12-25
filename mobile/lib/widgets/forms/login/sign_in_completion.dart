@@ -44,6 +44,19 @@ Future<void> completeSignIn(BuildContext context, WidgetRef ref) async {
   unawaited(context.router.replaceAll([const TabShellRoute()]));
 }
 
+/// The steps of a sign in that an account restored from a settings file still needs before the start screen resumes
+/// its session (the start screen then does the rest: the end of a session without a server, the websocket, the sync,
+/// the hashing and the backup): the gallery permission, asked only when this install has no access yet, so that the
+/// backup albums of the file can be read, and the message of the new release marked as seen. The media management
+/// question is not needed: synced deletions never come with a file.
+Future<void> completeRestoredSignIn(T Function<T>(ProviderListenable<T> provider) read) async {
+  final gallery = read(galleryPermissionNotifier.notifier);
+  if (!(await gallery.getGalleryPermissionStatus()).hasAccess) {
+    await gallery.requestGalleryPermission();
+  }
+  await read(featureMessageServiceProvider).markSeen();
+}
+
 bool _isSyncRemoteDeletionsMode() => Platform.isAndroid && Store.get(StoreKey.manageLocalMediaAndroid, false);
 
 Future<void> _syncAfterSignIn(WidgetRef ref) async {
