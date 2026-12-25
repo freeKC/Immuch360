@@ -7,12 +7,16 @@
 // simulator workflow (.github/ios/light_sim.py floor), driven with fakes: its limits, the evidence each round keeps
 // and the verdict it reads from it. Receive by light (lot VQ5-IOS-RX): the camera's usage string in English and French
 // (the app's first InfoPlist.strings, checked by ios_app_checks.py strings), the privacy manifest's DiskSpace, the
-// simulator workflow's receive step and its driver (light_sim.py receive), driven with fakes.
+// simulator workflow's receive step and its driver (light_sim.py receive), driven with fakes. Settings by light (lot
+// VQ6-SETTINGS-LIGHT): the receive part "settings" with the code of the debug build, its sealed case as committed, and
+// the send part "export" of the export page.
 
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:immich_mobile/domain/models/settings_file/settings_file.dart';
+import 'package:immich_mobile/domain/services/settings_file/settings_light.dart';
 import 'package:path/path.dart' as p;
 
 import 'ci_scripts.dart';
@@ -838,9 +842,12 @@ print('FOUND ' + json.dumps(light_sim.app_processes(sys.argv[2], sys.argv[3])))
       expect(sim, contains("      - 'mobile/integration_test/light_receive_ios_test.dart'\n"));
       final light = sim.substring(sim.indexOf('\n  light:\n'), sim.indexOf('\n  floor-older:\n'));
       expect(light, contains('echo "SEND_STATES=\$examples/release/examples/send_states" >> "\$GITHUB_ENV"'));
-      for (final name in ['photo.jpg', 'notes.txt', 'immuch360-settings.json']) {
+      for (final name in ['photo.jpg', 'notes.txt', 'immuch360-settings.json', 'immuch360-settings-light.json']) {
         expect(light, contains(name));
       }
+      // Settings by light: the sealed case as committed, under the name the receive part asks for
+      expect(light, contains('cp .github/ios/settings-light-accounts.json "\$cases/immuch360-settings-light.json"'));
+      expect(sim, contains("      - 'mobile/integration_test/light_send_ios_test.dart'\n"));
       expect(light, contains('"\$SEND_STATES" "\$cases/\$name" "\$cases/\${name%.*}"'));
       expect(light, contains('--directory "\$RECEIVE_CASES"'));
       expect(
@@ -897,7 +904,7 @@ def run(command, keep_output=True, **kwargs):
     return Done()
 class FlutterTest:
     def __init__(self, udid, part, log, extra, test=light_sim.TEST):
-        order.append('test ' + part + ' ' + test + ' ' + ' '.join(e for e in extra if 'ASSET' in e))
+        order.append('test ' + part + ' ' + test + ' ' + ' '.join(e for e in extra if 'ASSET' in e or 'CODE' in e))
         self.part = part
         self.lines = ['LIGHT_SIM RX LANDED %s x' % part]
         if part == 'photo-addonly':
@@ -976,6 +983,11 @@ print('SEEN ' + json.dumps({'code': code, 'order': order}))
         'grant photos-add com.aprogsys.immuch360.dev.debug',
         'test files $test ',
         'shot receive-files-1.png',
+        'stop app',
+        'grant photos com.aprogsys.immuch360.dev.debug',
+        'grant photos-add com.aprogsys.immuch360.dev.debug',
+        'test settings $test --dart-define=IMMUCH360_SETTINGS_LIGHT_CODE_FOR_TEST=K7M2Q9XRTH',
+        'shot receive-settings-1.png',
         'shot receive-last.png',
         'shutdown',
       ]);
@@ -991,6 +1003,94 @@ print('SEEN ' + json.dumps({'code': code, 'order': order}))
       );
       expect(run.output, contains('Receive by light: 1 problems'));
       expect(run.order.last, 'shutdown', reason: 'the simulator is shut down whatever happened');
+    }, skip: skipCiScripts);
+
+    // Settings by light (lot VQ6-SETTINGS-LIGHT): the case the receive part "settings" replays is a settings file
+    // sealed with the code light_sim.py gives the debug build, at the level of the accounts, with fake secrets only
+    test('the sealed settings case of the simulator opens with the code of light_sim.py, and only with it', () async {
+      const read = 'import sys; sys.path.insert(0, sys.argv[1]); import light_sim; print(light_sim.SETTINGS_LIGHT_CODE)';
+      final run = Process.runSync(python!.first, [...python!.skip(1), '-B', '-c', read, _ios]);
+      expect(run.exitCode, 0, reason: '${run.stdout}${run.stderr}');
+      final code = '${run.stdout}'.trim();
+      expect(normalizeSettingsLightCode(code), code, reason: 'a code as the receive page shows it');
+      final text = File(p.join(_ios, 'settings-light-accounts.json')).readAsStringSync();
+      expect(text, isNot(contains('NAS photos')), reason: 'sealed');
+      final opened = await openSettingsFromLight(text, code);
+      expect(opened.level, SettingsFileLevel.accounts);
+      expect(opened.content.server?.url, 'https://immich.example.invalid');
+      expect(opened.content.server?.accessToken, 'not-a-real-session');
+      expect([for (final source in opened.content.sources) source['name']], ['NAS photos']);
+      expect(opened.content.sourceSecrets.values.single.password, 'not-a-real-password');
+      await expectLater(
+        openSettingsFromLight(text, 'K7M2Q9XRTJ'),
+        throwsA(isA<SettingsLightException>().having((e) => e.error, 'error', SettingsLightError.wrongCode)),
+      );
+    }, skip: skipCiScripts);
+
+    // The part "export" of light_sim.py run: a screenshot of the sheet and of the page when the app says it shows
+    // them, and the part fails by its name unless the app says it went as expected
+    const exportDrive = r'''
+import json, pathlib, sys
+sys.path.insert(0, sys.argv[1])
+import light_sim
+out = pathlib.Path(sys.argv[2])
+scenario = sys.argv[3]
+order = []
+class Simulator:
+    udid = 'FAKE'
+    def screenshot(self, path):
+        order.append('shot ' + path.name)
+        return True
+class FlutterTest:
+    def __init__(self, udid, part, log, extra, test=light_sim.TEST):
+        order.append('test ' + part + ' ' + test)
+        self.lines = ['LIGHT_SIM EXPORT WARNING asked 0, presented None', 'LIGHT_SIM EXPORT SHEET asked 0, presented None',
+                      'LIGHT_SIM EXPORT PAGE presented LightPageViewController']
+        if scenario == 'green':
+            self.lines.append('LIGHT_SIM EXPORT ok')
+    def finish(self, seconds, on_line=None):
+        order.append('limit %d' % seconds)
+        for line in self.lines:
+            if on_line:
+                on_line(line)
+        return 0 if scenario == 'green' else 1
+light_sim.FlutterTest = FlutterTest
+light_sim.time.sleep = lambda seconds: None
+problems = light_sim.part_export(Simulator(), out)
+print('SEEN ' + json.dumps({'problems': problems, 'order': order}))
+''';
+
+    Map<String, dynamic> exportPart(String scenario) {
+      final out = Directory.systemTemp.createTempSync('light-sim-export-$scenario-');
+      addTearDown(() => out.deleteSync(recursive: true));
+      final run = Process.runSync(python!.first, [...python!.skip(1), '-B', '-c', exportDrive, _ios, out.path, scenario]);
+      final line = '${run.stdout}'.split('\n').firstWhere((line) => line.startsWith('SEEN '), orElse: () => 'SEEN {}');
+      expect(line, isNot('SEEN {}'), reason: '${run.stdout}${run.stderr}');
+      return jsonDecode(line.substring(5).trim()) as Map<String, dynamic>;
+    }
+
+    test('light_sim.py part "export": the sheet and the page shot as the app says them, within its limit', () {
+      final seen = exportPart('green');
+      expect(seen['problems'], isEmpty);
+      expect(seen['order'], [
+        'test export integration_test/light_send_ios_test.dart',
+        'limit 2700',
+        'shot export-sheet.png',
+        'shot export-page.png',
+      ]);
+      final red = exportPart('red');
+      expect(red['problems'], ['the export part failed (exit 1, "LIGHT_SIM EXPORT ok" not seen)']);
+    }, skip: skipCiScripts);
+
+    test('light_sim.py run: the part "export" after the page and before the close', () {
+      final driver = File(p.join(_ios, 'light_sim.py')).readAsStringSync();
+      final run = driver.substring(driver.indexOf('def command_run('), driver.indexOf('def receive_part('));
+      final page = run.indexOf('problems += part_page(');
+      final export = run.indexOf('problems += part_export(simulator, out)');
+      final close = run.indexOf('problems += part_close(');
+      expect(page, isNonNegative);
+      expect(export, greaterThan(page));
+      expect(close, greaterThan(export));
     }, skip: skipCiScripts);
 
     test('light_sim.py floor takes one runtime, named: without --only it is refused before any simulator', () {
