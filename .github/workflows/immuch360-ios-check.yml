@@ -414,11 +414,14 @@ jobs:
             [ ! -e "$app/$part" ] || { echo "::error::$part is in $app: the light transfer is not off"; exit 1; }
           done
           echo "FIRST_LAUNCH_APP=$app" >> "$GITHUB_ENV"
-          echo "built: $app ($(du -sh "$app" | cut -f1)), $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")"
+          bundle=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")
+          echo "built: $app ($(du -sh "$app" | cut -f1)), $bundle"
 
       - name: Idle first and second launch on a new iPhone and a new iPad (blocking)
         timeout-minutes: 60
-        run: python3 .github/ios-first-launch/first_launch.py idle --app "$FIRST_LAUNCH_APP" --out "$RUNNER_TEMP/first-launch"
+        run: |
+          python3 .github/ios-first-launch/first_launch.py idle --app "$FIRST_LAUNCH_APP" \
+            --out "$RUNNER_TEMP/first-launch"
 
       - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
         if: ${{ !cancelled() }}
