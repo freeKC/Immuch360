@@ -32,11 +32,13 @@ check() {
   if "$@"; then echo "ok: $name"; else echo "FAIL: $name"; failed=1; fi
 }
 
-# run_case NAME FAILS ERROR FIRST_WAIT: runs pull_service redis against the stub; leaves its output in $work/NAME.out,
+# run_case NAME FAILS ERROR FIRST_WAIT [BUDGET]: runs pull_service redis against the stub; leaves its output in $work/NAME.out,
 # its status in $status and the stub's call count in $calls.
 run_case() {
   local name="$1"
   export STUB_STATE="$work/$name.state" STUB_FAILS="$2" STUB_ERROR="$3" IMMICH_LIVE_PULL_FIRST_WAIT="$4"
+  export IMMICH_LIVE_PULL_BUDGET="${5:-1200}"
+  pull_waited=0
   PATH="$work/bin:$PATH" pull_service redis > "$work/$name.out" 2>&1
   status=$?
   calls="$(cat "$STUB_STATE" 2>/dev/null || echo 0)"
@@ -49,8 +51,8 @@ rate='toomanyrequests: retry-after: 427.663µs, allowed: 44000/minute'
 run_case rate_twice 2 "Error response from daemon: $rate" 1
 check "two rate limits then a success: status 0" [ "$status" -eq 0 ]
 check "two rate limits then a success: 3 docker calls" [ "$calls" -eq 3 ]
-check "first wait logged" grep -qx 'pull try 2 of 6 after a rate limit, waiting 1 s' "$work/rate_twice.out"
-check "second wait doubled" grep -qx 'pull try 3 of 6 after a rate limit, waiting 2 s' "$work/rate_twice.out"
+check "first wait logged" grep -qx 'pull try 2 of 8 after a rate limit, waiting 1 s' "$work/rate_twice.out"
+check "second wait doubled" grep -qx 'pull try 3 of 8 after a rate limit, waiting 2 s' "$work/rate_twice.out"
 check "the microsecond retry-after is not taken as seconds" [ "$(grep -c 'waiting' "$work/rate_twice.out")" -eq 2 ]
 check "the stub saw docker compose pull --quiet redis" grep -qx 'docker compose pull --quiet redis' "$work/rate_twice.state.calls"
 
@@ -62,14 +64,19 @@ check "manifest unknown: no wait" bash -c '! grep -q waiting "$1"' _ "$work/mani
 run_case tls 1 'Get "https://ghcr.io/v2/": net/http: TLS handshake timeout' 0
 check "TLS handshake timeout: retried, status 0" [ "$status" -eq 0 ]
 check "TLS handshake timeout: 2 docker calls" [ "$calls" -eq 2 ]
-check "TLS handshake timeout: logged as a network error" grep -qx 'pull try 2 of 6 after a network error, waiting 0 s' "$work/tls.out"
+check "TLS handshake timeout: logged as a network error" grep -qx 'pull try 2 of 8 after a network error, waiting 0 s' "$work/tls.out"
 
 run_case always 99 "$rate" 0
 check "rate limit at every try: status not 0" [ "$status" -ne 0 ]
-check "rate limit at every try: 6 docker calls" [ "$calls" -eq 6 ]
+check "rate limit at every try: 8 docker calls" [ "$calls" -eq 8 ]
+
+run_case budget 99 "$rate" 1 2
+check "the budget of waits: status not 0" [ "$status" -ne 0 ]
+check "the budget of waits: 1 s waited, then 2 s more refused, 2 docker calls" [ "$calls" -eq 2 ]
+check "the budget of waits: logged" grep -q 'would pass the 2 s of waits: giving up' "$work/budget.out"
 
 run_case seconds 1 'toomanyrequests: retry-after: 3s' 1
-check "a retry-after in whole seconds is honoured" grep -qx 'pull try 2 of 6 after a rate limit, waiting 3 s (the registry asks for 3 s)' "$work/seconds.out"
+check "a retry-after in whole seconds is honoured" grep -qx 'pull try 2 of 8 after a rate limit, waiting 3 s (the registry asks for 3 s)' "$work/seconds.out"
 
 echo "work folder: $work"
 if [ "$failed" -ne 0 ]; then

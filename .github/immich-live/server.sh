@@ -8,12 +8,16 @@
 # test_pull.sh, which tests pull_service against a stub docker.
 set -euo pipefail
 
-# pull_service SERVICE: `docker compose pull` of one service, up to IMMICH_LIVE_PULL_TRIES tries (6) with waits that
-# double from IMMICH_LIVE_PULL_FIRST_WAIT seconds (15: 15, 30, 60, 120, 240 s). A retry-after of the registry is
-# honoured when it is a whole number of seconds up to 600. Any other error fails at once.
+# pull_service SERVICE: `docker compose pull` of one service, up to IMMICH_LIVE_PULL_TRIES tries (8) with waits that
+# double from IMMICH_LIVE_PULL_FIRST_WAIT seconds up to 240 s (15, 30, 60, 120, 240, 240, 240 s), and no more than
+# IMMICH_LIVE_PULL_BUDGET seconds (1200) of waits for all the services together, so that the job stays within its
+# 45 minutes. A retry-after of the registry is honoured when it is a whole number of seconds up to 600. Any other
+# error fails at once. On 26 Dec the rate limit of ghcr.io lasted 8 minutes for one job.
+pull_waited=0
 pull_service() {
   local service="$1"
-  local tries="${IMMICH_LIVE_PULL_TRIES:-6}" wait="${IMMICH_LIVE_PULL_FIRST_WAIT:-15}"
+  local tries="${IMMICH_LIVE_PULL_TRIES:-8}" wait="${IMMICH_LIVE_PULL_FIRST_WAIT:-15}"
+  local budget="${IMMICH_LIVE_PULL_BUDGET:-1200}"
   local try=1 out reason after pause note
   while true; do
     if out="$(docker compose pull --quiet "$service" 2>&1)"; then
@@ -45,10 +49,15 @@ pull_service() {
       pause="$after"
       note=" (the registry asks for $after s)"
     fi
+    if [ $((pull_waited + pause)) -gt "$budget" ]; then
+      echo "pull of $service: still $reason at try $try, and $pause s more would pass the $budget s of waits: giving up" >&2
+      return 1
+    fi
     try=$((try + 1))
     echo "pull try $try of $tries after $reason, waiting $pause s$note"
     sleep "$pause"
-    wait=$((wait * 2))
+    pull_waited=$((pull_waited + pause))
+    wait=$((wait * 2 > 240 ? 240 : wait * 2))
   done
 }
 
@@ -60,8 +69,8 @@ tag="$1"
 dir="$2"
 mkdir -p "$dir"
 cd "$dir"
-curl -fsSL --retry 3 "https://raw.githubusercontent.com/immich-app/immich/$tag/docker/docker-compose.yml" -o docker-compose.yml
-curl -fsSL --retry 3 "https://raw.githubusercontent.com/immich-app/immich/$tag/docker/example.env" -o example.env
+curl -fsSL --retry 6 --retry-delay 15 "https://raw.githubusercontent.com/immich-app/immich/$tag/docker/docker-compose.yml" -o docker-compose.yml
+curl -fsSL --retry 6 --retry-delay 15 "https://raw.githubusercontent.com/immich-app/immich/$tag/docker/example.env" -o example.env
 pw="$(python3 -c 'import secrets, string; print("".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(32)))')"
 if [ "${GITHUB_ACTIONS:-}" = true ]; then
   echo "::add-mask::$pw"
