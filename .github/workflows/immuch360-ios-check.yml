@@ -16,10 +16,27 @@ name: Immuch360 iOS compile check
 # swiftc, no simulator), beside the build, with the rules of Send by light's page. It builds code that may come
 # from branches, so it reads the repository only, keeps no token in the checkout and uses no secret, under the rules of
 # .github/desktop/check_workflow.py (check_workflow.py --workflow .github/workflows/immuch360-ios-check.yml).
+#
+# The "off" leg also archives the app as the paid build does ("Signed archive and IPA", here without signing) and keeps
+# its symbols with the same .github/desktop/keep_ios_symbols.py keep as codemagic.yaml: the dSYMs the paid build keeps
+# are proven to be there, of the right UUID, and read back to a Swift function and line, before a build is paid for.
+#
+# The job "First launch" builds the app for the simulator with the light transfer off, as the App Store build has it,
+# installs it on a NEW iPhone and a NEW iPad simulator and starts it twice without a tap, each launch watched: these
+# idle launches block. Then the first screens with Maestro, reported only until that path is steady
+# (.github/ios-first-launch/first_launch.py). ITS LIMIT: it runs a DEBUG build in a SIMULATOR, so it cannot clear the
+# release build on a real iPhone or iPad (App Store 3.4.10, build 48, passed the same launches and was rejected for a
+# crash after the first launch). It catches a crash any device would show at start; the release build still needs a
+# fresh install on a device before it goes to Apple.
+#
+# Besides the push of a release branch (release-62-candidate) and the hand, it runs on the tags of the release kit:
+# the release tag the paid build is made from (v3.4.11-62) and the tag of an iPhone build of its own (ios-v3.4.9-59,
+# ios-v3.4.10-61b); the paths do not hold for tags.
 
 on:
   push:
     branches: ['release-*']
+    tags: ['v[0-9]*.[0-9]*.[0-9]*-*', 'ios-v[0-9]*']
     paths:
       - 'mobile/ios/**'
       - 'mobile/pubspec.yaml'
@@ -30,6 +47,8 @@ on:
       - '.github/desktop/light_link_switch.py'
       - '.github/ios/**'
       - '.github/workflows/immuch360-ios-check.yml'
+      - '.github/desktop/keep_ios_symbols.py'
+      - '.github/ios-first-launch/**'
   workflow_dispatch:
 
 permissions:
@@ -206,3 +225,238 @@ jobs:
             [ -f "$assets/$name" ] || { echo "::error::no $name of libsmb2 in $app"; exit 1; }
           done
           echo "built: $app ($(du -sh "$app" | cut -f1))"
+
+      # The archive of the paid build ("Signed archive and IPA" of codemagic.yaml: xcode-project build-ipa runs this
+      # xcodebuild archive from mobile/ into build/ios/xcarchive), here without signing, in the leg that builds as
+      # codemagic.yaml does (the light transfer off); nothing else changes. Under mise exec, as the build step above:
+      # the build hook of the native code calls rustup, and on this runner the mise shim of rustup refuses the hook's
+      # environment ("Config files ... are not trusted", run 50808729057); under mise exec the PATH mise sets finds the
+      # Rust toolchain's own rustup first, as during "flutter build ios"
+      - name: Archive as the paid build archives, without signing
+        if: ${{ matrix.light == 'off' }}
+        working-directory: mobile
+        run: |
+          log="$RUNNER_TEMP/archive.log"
+          if ! mise exec -- xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner -config Release \
+            -archivePath build/ios/xcarchive/Runner_check.xcarchive archive \
+            -skipMacroValidation -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO > "$log" 2>&1; then
+            tail -100 "$log"
+            exit 1
+          fi
+          tail -3 "$log"
+          echo "dSYM generation steps: $(grep -c '^GenerateDSYMFile ' "$log")"
+          grep -o 'DEBUG_INFORMATION_FORMAT = [a-z-]*' "$log" | sort | uniq -c || true
+
+      # The same command as the step "Symbols of the archive (dSYMs) and its Info.plist" of codemagic.yaml
+      - name: Symbols of the archive, as the paid build keeps them
+        if: ${{ matrix.light == 'off' }}
+        run: |
+          python3 .github/desktop/keep_ios_symbols.py keep --archives mobile/build/ios/xcarchive \
+            --out mobile/build/ios/symbols --commit "$GITHUB_SHA"
+          python3 .github/desktop/keep_ios_symbols.py check-codemagic
+          ls -l mobile/build/ios/symbols
+
+      # Read back with Apple's own tools: each dSYM's UUID against its binary in the archive, the entry point of the
+      # stripped executable and a function of the app's own Swift to their file and line, the load commands of the
+      # executable (compared off the runner with those of a shipped build)
+      - name: The symbols read back
+        if: ${{ matrix.light == 'off' }}
+        run: |
+          proof="$RUNNER_TEMP/symbols-proof"
+          mkdir -p "$proof"
+          archive=$(ls -d mobile/build/ios/xcarchive/*.xcarchive)
+          app=$(ls -d "$archive"/Products/Applications/*.app)
+          exe=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist")
+          dwarf="$archive/dSYMs/$exe.app.dSYM/Contents/Resources/DWARF/$exe"
+          dart="$archive/dSYMs/App.framework.dSYM/Contents/Resources/DWARF/App"
+          ls -1 "$archive/dSYMs" | tee "$proof/dsyms.txt"
+          for d in "$archive"/dSYMs/*.dSYM; do dwarfdump --uuid "$d"; done | tee "$proof/dsym-uuids.txt"
+          dwarfdump --uuid "$app/$exe" "$app/Frameworks/App.framework/App" | tee "$proof/binary-uuids.txt"
+          for binary in "$app/$exe" "$app/Frameworks/App.framework/App"; do
+            uuid=$(dwarfdump --uuid "$binary" | awk '{print $2}')
+            grep -q "$uuid" "$proof/dsym-uuids.txt" || { echo "::error::no dSYM of UUID $uuid ($binary)"; exit 1; }
+          done
+          # Every binary of the app, its frameworks and its extensions: the dSYM of its UUID, or none (a framework
+          # shipped without symbols); only the executable and App.framework are required above
+          for bundle in "$app" "$app"/Frameworks/*.framework "$app"/PlugIns/*.appex; do
+            name=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$bundle/Info.plist" 2>/dev/null || true)
+            [ -n "$name" ] && [ -f "$bundle/$name" ] || continue
+            uuid=$(dwarfdump --uuid "$bundle/$name" | awk 'NR==1 {print $2}')
+            dsym=$(grep -F "$uuid" "$proof/dsym-uuids.txt" | head -1 | sed 's|.*/dSYMs/||; s|/Contents/.*||')
+            rel="${bundle#"$app"}"
+            rel="${rel#/}"
+            echo "${rel:+$rel/}$name $uuid ${dsym:-no dSYM}"
+          done | tee "$proof/binaries-dsyms.txt"
+          python3 .github/desktop/keep_ios_symbols.py macho "$app/$exe" | tee "$proof/runner-macho.json"
+          otool -L "$app/$exe" > "$proof/runner-otool-L.txt"
+          # Not runner-otool-l.txt: the runner's file system ignores case, and that name overwrote the -L listing
+          otool -l "$app/$exe" > "$proof/runner-otool-load-commands.txt"
+          entry=$(python3 -c 'import json,sys; print(hex(0x100000000 + json.load(open(sys.argv[1]))["entryoff"]))' \
+            "$proof/runner-macho.json")
+          echo "entry point $entry:"
+          atos -arch arm64 -o "$dwarf" -l 0x100000000 "$entry" | tee "$proof/atos.txt"
+          # Every function of AppHealthChannel.swift the optimiser kept (a closure may be all that is left of a
+          # function inlined into its caller), each address 8 bytes into it
+          nm -n "$dwarf" | grep -E ' [tT] .*16AppHealthChannel' | head -20 | tee "$proof/swift-symbols.txt"
+          addresses=$(python3 -c 'import sys; print(" ".join(hex(int(line.split()[0], 16) + 8) for line in open(sys.argv[1]) if line.strip()))' \
+            "$proof/swift-symbols.txt")
+          echo "functions of the app's Swift:"
+          atos -arch arm64 -o "$dwarf" -l 0x100000000 $addresses | tee -a "$proof/atos.txt"
+          grep -qE 'AppHealthChannel\.swift:[0-9]+' "$proof/atos.txt" \
+            || { echo "::error::no Swift function, file and line read from the dSYM"; exit 1; }
+          dart_symbol=$(nm -n "$dart" | grep -E ' [tT] ' | sed -n '100p')
+          echo "a symbol of the Dart code: $dart_symbol" | tee -a "$proof/atos.txt"
+          cp mobile/build/ios/symbols/*.json mobile/build/ios/symbols/*.plist "$proof/"
+          unzip -l mobile/build/ios/symbols/*-dSYMs.zip | tail -3 | tee "$proof/zip-listing.txt"
+          # The check the release kit runs on the paid build's IPA, here on the archived app zipped as an IPA (Payload/)
+          mkdir -p "$RUNNER_TEMP/unsigned-ipa/Payload"
+          cp -R "$app" "$RUNNER_TEMP/unsigned-ipa/Payload/"
+          (cd "$RUNNER_TEMP/unsigned-ipa" && zip -qry "$RUNNER_TEMP/unsigned.ipa" Payload)
+          python3 .github/desktop/keep_ios_symbols.py verify --dsyms mobile/build/ios/symbols/*-dSYMs.zip \
+            --ipa "$RUNNER_TEMP/unsigned.ipa" | tee "$proof/verify-ipa.txt"
+          grep -q 'is the build of these symbols' "$proof/verify-ipa.txt" \
+            || { echo "::error::keep_ios_symbols.py verify refused the archived app"; exit 1; }
+
+      - name: Upload the symbols proof (no dSYM, the listings only)
+        if: ${{ matrix.light == 'off' && !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ios-symbols-proof
+          path: ${{ runner.temp }}/symbols-proof
+          retention-days: 14
+          if-no-files-found: ignore
+
+  first-launch:
+    # A debug build in a simulator: it cannot clear the release build on a real iPhone or iPad (see the top)
+    name: First launch in new iPhone and iPad simulators (debug build, not a release build on a device)
+    # Queued after the other jobs, and run whatever their result: the macOS jobs of this repository often run one at a
+    # time, and a job left in the queue behind the release build was cancelled unstarted twice on 22 December 2026
+    # ("not acquired by Runner of type hosted even after multiple attempts")
+    needs: [swift-tests, ios]
+    if: ${{ !cancelled() }}
+    runs-on: xcode-27
+    timeout-minutes: 180
+    env:
+      XCODE_VERSION: '27.2'
+      # The Maestro of the probes of 21 December 2026 (its installer reads MAESTRO_VERSION)
+      MAESTRO_VERSION: '2.14.0'
+      # Maestro's driver given 5 minutes to start (milliseconds) on a simulator just booted
+      MAESTRO_DRIVER_STARTUP_TIMEOUT: '300000'
+      MAESTRO_CLI_NO_ANALYTICS: '1'
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Xcode with the iOS 27 SDK and its simulators
+        run: |
+          xcode="/Applications/Xcode_$XCODE_VERSION.app"
+          if [ ! -d "$xcode" ]; then
+            echo "::error::No Xcode $XCODE_VERSION on this runner image: set XCODE_VERSION to one its readme lists"
+            ls /Applications | grep "^Xcode" || true
+            exit 1
+          fi
+          sudo xcode-select -s "$xcode/Contents/Developer"
+          xcodebuild -version
+          xcrun simctl list runtimes
+
+      - name: Install mise
+        uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2.4.4
+        with:
+          install: false
+          cache: true
+
+      - name: Install toolchains (Flutter 3.47.2, Java 21, OpenAPI generator)
+        run: |
+          mise install node java "npm:@openapitools/openapi-generator-cli"
+          cd mobile && mise install
+          mise exec -- flutter --version
+
+      - name: The OpenAPI generator's jar from the cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/immuch360-openapi-generator
+          key: openapi-generator-jar-${{ hashFiles('open-api/openapitools.json') }}
+
+      - name: The OpenAPI generator's jar where the generator looks for it
+        run: |
+          python3 .github/desktop/openapi_generator_jar.py --cache ~/.cache/immuch360-openapi-generator \
+            --cli "$(mise where npm:@openapitools/openapi-generator-cli)"
+
+      - name: Flutter dependencies and code generation
+        run: |
+          mise //mobile:install:ci
+          mise //mobile:codegen
+
+      - name: Metal toolchain of the Xcode (compiles the Spatial shaders)
+        run: xcodebuild -downloadComponent MetalToolchain
+
+      # The App Store build has the light transfer off (codemagic.yaml builds the pubspec as git has it): the same
+      # script as the "off" leg, which leaves LIGHT_LINK_DEFINE empty
+      - name: The light transfer off, as in the App Store build
+        run: |
+          bash .github/ios/light_steps.sh prepare off
+          python3 .github/desktop/light_link_switch.py status
+
+      # Flutter builds no release or profile app for a simulator: this line keeps its answer in the log
+      - name: A release build for the simulator (refused by Flutter, its answer kept)
+        working-directory: mobile
+        run: mise exec -- flutter build ios --simulator --release --no-pub 2>&1 | tail -5 || true
+
+      - name: iOS simulator build (debug, the light transfer off)
+        working-directory: mobile
+        run: |
+          mise exec -- flutter build ios --simulator --debug $LIGHT_LINK_DEFINE
+          app=$(ls -d "$PWD"/build/ios/iphonesimulator/*.app | head -1)
+          # The library and the web sender are what a debug build shows of the switch (its Dart is not in App.framework)
+          (cd .. && bash .github/ios/light_steps.sh check off "$app") || true
+          for part in Frameworks/vorqalux_rx.framework Frameworks/App.framework/flutter_assets/assets/vorqalux_sender \
+            Frameworks/App.framework/flutter_assets/assets/light_page; do
+            [ ! -e "$app/$part" ] || { echo "::error::$part is in $app: the light transfer is not off"; exit 1; }
+          done
+          echo "FIRST_LAUNCH_APP=$app" >> "$GITHUB_ENV"
+          echo "built: $app ($(du -sh "$app" | cut -f1)), $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")"
+
+      - name: Idle first and second launch on a new iPhone and a new iPad (blocking)
+        timeout-minutes: 60
+        run: python3 .github/ios-first-launch/first_launch.py idle --app "$FIRST_LAUNCH_APP" --out "$RUNNER_TEMP/first-launch"
+
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        if: ${{ !cancelled() }}
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Maestro
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
+          curl -fsSL --retry 4 "https://get.maestro.mobile.dev" | bash
+          "$HOME/.maestro/bin/maestro" --version
+
+      # Reported only until the path is steady: this step never fails the job
+      - name: The first screens with Maestro (reported, never fails the job)
+        if: ${{ !cancelled() && env.FIRST_LAUNCH_APP != '' }}
+        continue-on-error: true
+        timeout-minutes: 90
+        run: |
+          python3 .github/ios-first-launch/first_launch.py path --app "$FIRST_LAUNCH_APP" \
+            --flows .github/ios-first-launch/flows --out "$RUNNER_TEMP/first-launch"
+
+      - name: Verdict (the idle launches block, the path is reported)
+        if: ${{ !cancelled() }}
+        run: python3 .github/ios-first-launch/first_launch.py verdict --out "$RUNNER_TEMP/first-launch"
+
+      - name: Simulators deleted
+        if: ${{ always() }}
+        run: python3 .github/ios-first-launch/first_launch.py cleanup --out "$RUNNER_TEMP/first-launch"
+
+      - name: Upload the logs, screenshots and crash reports
+        if: ${{ always() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ios-first-launch
+          path: ${{ runner.temp }}/first-launch
+          retention-days: 14
+          if-no-files-found: ignore
