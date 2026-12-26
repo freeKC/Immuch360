@@ -198,19 +198,29 @@ void main() {
         'while [ \$# -gt 0 ]; do [ "\$1" = --out ] && : > "\$2"; shift; done\n';
     // Maestro: the welcome page and a timeline with a day header for "hierarchy"; "test" fails as Maestro does when its
     // flow file is not where it looks (run 51079782021: "Flow path does not exist"), and with FAKE_DRIVER_LATE its
-    // first flow ends on the late driver of a simulator just booted
+    // first flow ends on the late driver of a simulator just booted. With FAKE_LATE_PROMPT the notification prompt
+    // comes over the welcome page after it was read (run 51937755259 on the iPhone): the first p2-restore fails on its
+    // tap, the hierarchy then shows the prompt until answer-prompts.yaml has run
     const maestro =
         '#!/bin/sh\n'
         'bin="\$(dirname "\$0")/../../../bin"\n'
         'echo "maestro \$@" >> "\$bin/calls.txt"\n'
         'case " \$* " in\n'
-        '  *" hierarchy "*) cat "\$(dirname "\$0")/tree.json" ;;\n'
+        '  *" hierarchy "*) if [ -f "\$bin/prompt" ] && [ ! -f "\$bin/answered" ]; then\n'
+        '      cat "\$(dirname "\$0")/prompt.json"; else cat "\$(dirname "\$0")/tree.json"; fi ;;\n'
         '  *" test "*) for last; do :; done\n'
         '    [ -f "\$last" ] || { echo "Flow path does not exist: \$PWD/\$last"; exit 1; }\n'
         '    if [ -n "\$FAKE_DRIVER_LATE" ] && [ ! -f "\$bin/late" ]; then\n'
         '      : > "\$bin/late"; echo "iOS driver not ready in time"; exit 1\n'
-        '    fi ;;\n'
-        'esac\n';
+        '    fi\n'
+        '    case "\$last" in\n'
+        '      *answer-prompts.yaml) [ -f "\$bin/prompt" ] && : > "\$bin/answered" ;;\n'
+        '      *p2-restore.yaml) if [ -n "\$FAKE_LATE_PROMPT" ] && [ ! -f "\$bin/prompt" ]; then\n'
+        '          : > "\$bin/prompt"; echo \'Tap on "(?s).*Restore settings from a file.*"... FAILED\'; exit 1\n'
+        '        fi ;;\n'
+        '    esac ;;\n'
+        'esac\n'
+        'exit 0\n';
 
     /// A folder with the fakes, [runtimes] as the listing, the app's Info.plist and a crash report of the app
     Directory fakes(List<Map<String, Object?>> runtimes) {
@@ -225,6 +235,13 @@ void main() {
             ('[0,88][402,224]', 'December\nMon, Dec 21, 2026'),
             ('[0,800][100,874]', 'Photos\nTab 1 of 4'),
           ]),
+        ),
+        'home/.maestro/bin/prompt.json': jsonEncode(
+          _tree(402, 874, [
+            ('[41,300][361,620]', '\u201cImmuch360-Debug\u201d Would Like to Send You Notifications'),
+            ('[57,550][190,598]', 'Don\u2019t Allow'),
+            ('[210,550][345,598]', 'Allow'),
+          ], root: ' '),
         ),
         'home/Library/Logs/DiagnosticReports/.keep': '',
         'home/crash.ips': _ips(
@@ -411,6 +428,46 @@ void main() {
       ]);
       expect(steps.last, containsPair('step', 'the 48 MP photo opened in the viewer'));
       expect(steps.last, containsPair('ok', false));
+    });
+
+    // Run 51937755259: on the iPhone the notification prompt came over the welcome page after the page was read, and
+    // the tap on "Restore settings from a file" failed under it. A flow that fails while a system prompt holds the
+    // screen runs once more after the prompt is answered
+    test('a flow that failed under a system prompt runs once more after answer-prompts.yaml', () {
+      final root = fakes(_runtimes());
+      final out = p.join(root.path, 'out');
+      final run = script(
+        root,
+        [
+          'path',
+          '--app',
+          p.join(root.path, 'Runner.app'),
+          '--flows',
+          p.join(root.path, 'flows'),
+          '--out',
+          out,
+          '--family',
+          'iphone',
+        ],
+        extra: {'FAKE_LATE_PROMPT': '1'},
+      );
+      expect(run.exitCode, 0, reason: '$run');
+      const udid = 'UDID-first-launch-path-iphone';
+      expect(
+        calls(root),
+        containsAllInOrder([
+          allOf(startsWith('maestro --device $udid test'), endsWith('p2-restore.yaml')),
+          'maestro --device $udid hierarchy',
+          allOf(startsWith('maestro --device $udid test'), endsWith('answer-prompts.yaml')),
+          allOf(startsWith('maestro --device $udid test'), endsWith('p2-restore.yaml')),
+        ]),
+      );
+      final steps = (((results(out)['phases']! as List).first as Map)['steps'] as List).cast<Map<String, Object?>>();
+      final restore = steps.firstWhere(
+        (step) => step['step'] == 'Restore settings from a file, the file picker opened',
+      );
+      expect(restore['ok'], isTrue, reason: '$steps');
+      expect(restore['note'], contains('a notification prompt answered, the flow run again'));
     });
   }, skip: Platform.isWindows ? 'shell scripts stand for xcrun, ps, sips and Maestro' : skipCiScripts);
 
