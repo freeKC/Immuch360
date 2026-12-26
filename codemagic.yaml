@@ -268,9 +268,21 @@ workflows:
           SOURCES=$(grep -oE "$ASSETS/Immuch360-libsmb2-sources[.]tar[.]gz\$" "$LISTING" | head -1)
           unzip -p "$IPA" "$SOURCES" | cmp - mobile/packages/dart_smb2/libsmb2/Immuch360-libsmb2-sources.tar.gz
           echo "$IPA holds the four libsmb2 files under ${SOURCES%/*}"
+      # The symbols of the archive the IPA was exported from: the dSYMs of the app's executable, of its Dart code
+      # (App.framework) and of its frameworks and extensions, zipped under the version and build number, and the
+      # archive's Info.plist, kept as artifacts so that a crash log of this build can be read to the line (none was
+      # kept up to build 48, rejected by App Review with a crash and no way to read it). It reads the archive only:
+      # the app is built, signed and exported above as before. It fails when the dSYM of the executable or of
+      # App.framework is missing or is not of this build (.github/desktop/keep_ios_symbols.py)
+      - name: Symbols of the archive (dSYMs) and its Info.plist
+        script: |
+          set -euo pipefail
+          python3 .github/desktop/keep_ios_symbols.py keep --archives mobile/build/ios/xcarchive \
+            --out mobile/build/ios/symbols --commit "${CM_COMMIT:-unknown}"
     artifacts:
       - mobile/build/ios/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log
+      - mobile/build/ios/symbols/*
     publishing:
       app_store_connect:
         # The App Store Connect API key lives in the apple_signing variable group of the Codemagic app
