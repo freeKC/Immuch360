@@ -1,11 +1,11 @@
 // .github/ios-first-launch/first_launch.py, the job "First launch" of the iOS check (lot IOS-LAUNCH-INFRA, from the job
 // of release-61-ios-b): the parts that need no simulator, and the phases driven with fakes of xcrun, ps, sips and
-// Maestro. The idle launches block: each new simulator made ready by .github/ios/light_sim.py (Settings launched before
-// the app is installed), one simulator at a time, two launches each watched, a launch whose process ends or a crash
-// report of the app fails them. The first screens with Maestro are reported only. The shapes are those the probes of the
-// rejection of App Store 3.4.10 met (21 and 22 December 2026): the newest iPhone told apart by the order of a listing,
-// tap points that fell between the tiles, the iPad's window switcher read for the app, crash reports of the system's
-// services among those of a new simulator, Maestro's driver late on a simulator just booted.
+// Maestro. The idle launches block: each new simulator made ready by .github/ios/light_sim.py (Settings launched
+// before the app is installed), one simulator at a time, two launches each watched, a launch whose process ends or a
+// crash report of the app fails them. The first screens with Maestro are reported only. The shapes are those the
+// probes of the rejection of App Store 3.4.10 met (21 and 22 December 2026): the newest iPhone told apart by the order
+// of a listing, tap points that fell between the tiles, the iPad's window switcher read for the app, crash reports of
+// the system's services among those of a new simulator, Maestro's driver late on a simulator just booted.
 
 import 'dart:convert';
 import 'dart:io';
@@ -323,7 +323,12 @@ void main() {
         );
       }
       expect(lines.indexOf('simctl delete $iphone'), lessThan(lines.indexOf('simctl boot $ipad')));
-      expect(lines, contains(startsWith('simctl create first-launch-idle-iphone com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro ')));
+      expect(
+        lines,
+        contains(
+          startsWith('simctl create first-launch-idle-iphone com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro '),
+        ),
+      );
       final phases = results(out)['phases']! as List;
       expect(phases.map((phase) => '${(phase as Map)['phase']} ${phase['family']} ${phase['ok']}'), [
         'idle iphone true',
@@ -373,15 +378,11 @@ void main() {
       final root = fakes(_runtimes());
       final out = p.join(root.path, 'out');
       final flows = p.relative(p.join(root.path, 'flows'), from: Directory.current.path);
-      final run = script(root, [
-        'path',
-        '--app',
-        p.join(root.path, 'Runner.app'),
-        '--flows',
-        flows,
-        '--out',
-        out,
-      ], extra: {'FAKE_DRIVER_LATE': '1'});
+      final run = script(
+        root,
+        ['path', '--app', p.join(root.path, 'Runner.app'), '--flows', flows, '--out', out],
+        extra: {'FAKE_DRIVER_LATE': '1'},
+      );
       expect(run.exitCode, 0, reason: '$run');
       expect(run.output, contains('the path: NOT every step passed (reported only)'));
       final lines = calls(root);
@@ -591,7 +592,9 @@ void main() {
         'ok': ok,
         'alive': ok,
         'watched': 150.2,
-        'note': ok ? 'pid 123 running at each of 30 checks, 5 s apart, watched 150.2 s' : 'NOT RUNNING 20 s after the launch',
+        'note': ok
+            ? 'pid 123 running at each of 30 checks, 5 s apart, watched 150.2 s'
+            : 'NOT RUNNING 20 s after the launch',
       };
       final install = {'step': 'fresh install', 'ok': true, 'alive': null, 'note': ''};
       return {
@@ -626,7 +629,10 @@ void main() {
         environment: {'GITHUB_STEP_SUMMARY': ''},
       );
       final kit = File(p.join(root.path, 'out', 'first-launch.json'));
-      return ScriptRun(run.exitCode, '${run.output}\nfirst-launch.json: ${kit.existsSync() ? kit.readAsStringSync() : ''}');
+      return ScriptRun(
+        run.exitCode,
+        '${run.output}\nfirst-launch.json: ${kit.existsSync() ? kit.readAsStringSync() : ''}',
+      );
     }
 
     test('green when both idle launches ran on both devices and only the services of the simulators left reports', () {
@@ -638,12 +644,15 @@ void main() {
       expect(run.output, contains('| idle | iPad Pro 13-inch (M5) | iOS 27.2 (24B8117) | idle launch 2 | ok |'));
       final kit = jsonDecode(run.output.substring(run.output.indexOf('first-launch.json: ') + 19)) as Map;
       expect(kit['idle_ok'], isTrue);
-      expect((kit['idle'] as List).map((entry) => '${(entry as Map)['device']} ${entry['launch']} ${entry['watched']}'), [
-        'iPhone 17 Pro idle launch 1 150.2',
-        'iPhone 17 Pro idle launch 2 150.2',
-        'iPad Pro 13-inch (M5) idle launch 1 150.2',
-        'iPad Pro 13-inch (M5) idle launch 2 150.2',
-      ]);
+      expect(
+        (kit['idle'] as List).map((entry) => '${(entry as Map)['device']} ${entry['launch']} ${entry['watched']}'),
+        [
+          'iPhone 17 Pro idle launch 1 150.2',
+          'iPhone 17 Pro idle launch 2 150.2',
+          'iPad Pro 13-inch (M5) idle launch 1 150.2',
+          'iPad Pro 13-inch (M5) idle launch 2 150.2',
+        ],
+      );
     });
 
     test('fails on a crash report of the app during the idle launches, on a failed launch, or without them', () {
@@ -667,7 +676,10 @@ void main() {
       expect(run.exitCode, 0, reason: '$run');
       expect(run.output, contains('- crash: Runner-2026-12-21-2.ips (path iphone) (the path: reported only)'));
       expect(run.output, contains('::warning::a crash report of the app in the path (path iphone)'));
-      expect(run.output, contains('- the path on iPhone 17 Pro: NOT passed (1 of 2 steps; reported only, never blocking)'));
+      expect(
+        run.output,
+        contains('- the path on iPhone 17 Pro: NOT passed (1 of 2 steps; reported only, never blocking)'),
+      );
     });
   }, skip: skipCiScripts);
 
@@ -737,8 +749,13 @@ void main() {
     test('the off leg archives as the paid build does and keeps its symbols with the same command', () {
       final text = workflow.readAsStringSync();
       final archive = text.substring(text.indexOf('      - name: Archive as the paid build archives, without signing'));
-      expect(archive, startsWith('      - name: Archive as the paid build archives, without signing\n'
-          "        if: \${{ matrix.light == 'off' }}\n"));
+      expect(
+        archive,
+        startsWith(
+          '      - name: Archive as the paid build archives, without signing\n'
+          "        if: \${{ matrix.light == 'off' }}\n",
+        ),
+      );
       for (final name in ['Symbols of the archive, as the paid build keeps them', 'The symbols read back']) {
         expect(text, contains("      - name: $name\n        if: \${{ matrix.light == 'off' }}\n"), reason: name);
       }
