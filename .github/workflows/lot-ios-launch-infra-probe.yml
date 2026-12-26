@@ -1,0 +1,127 @@
+name: Probe IOS-LAUNCH-INFRA (tests red then green, suite, analyze, format)
+
+# Temporary probe of lot IOS-LAUNCH-INFRA, on its own branch, started by its own push only: the tests the lot touches
+# (mobile/test/desktop/ci: ios_symbols_test.dart, ios_light_ci_test.dart, ios_first_launch_test.dart) at the commits
+# before their code (red) and after it (green), and at the base and the head the analysis and the whole mobile suite
+# (the steps of the job "Analyze, mobile suite, plugin baseline" of immuch360-desktop.yml, without the native fakes on
+# both sides). No secret, no token kept.
+
+on:
+  push:
+    branches: ['lot-ios-launch-infra-probe']
+    paths: ['.github/workflows/lot-ios-launch-infra-probe.yml']
+
+permissions:
+  contents: read
+
+env:
+  MISE_YES: '1'
+  MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+
+jobs:
+  probe:
+    name: ${{ matrix.label }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: red 7, the late prompt test alone (40253459ce)
+            sha: 40253459ce088afa519d13682489be0f6d57d5f2
+            mode: new
+          - label: head 307ee8a7fc (the tests, suite, analysis, format)
+            sha: 307ee8a7fc8bbede785b5c8499e0fa0d75c0901c
+            mode: head
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.sha }}
+          persist-credentials: false
+
+      - name: The commit
+        run: git log -1 --format='%H %s' | cut -c1-200
+
+      - name: Install mise
+        uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2.4.4
+        with:
+          install: false
+          cache: true
+
+      - name: Install toolchains
+        run: |
+          mise install node java "npm:@openapitools/openapi-generator-cli"
+          cd mobile && mise install
+          mise exec -- flutter --version
+
+      - name: The OpenAPI generator's jar from the cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/immuch360-openapi-generator
+          key: openapi-generator-jar-${{ hashFiles('open-api/openapitools.json') }}
+
+      - name: The OpenAPI generator's jar where the generator looks for it
+        run: |
+          python3 .github/desktop/openapi_generator_jar.py --cache ~/.cache/immuch360-openapi-generator \
+            --cli "$(mise where npm:@openapitools/openapi-generator-cli)"
+
+      - name: Dependencies and code generation
+        run: |
+          mise //mobile:install:ci
+          mise //mobile:codegen
+
+      - name: The tests of the lot
+        if: ${{ matrix.mode != 'full' }}
+        working-directory: mobile
+        continue-on-error: ${{ matrix.mode == 'new' }}
+        run: |
+          files=""
+          for name in ios_symbols_test.dart ios_light_ci_test.dart ios_first_launch_test.dart; do
+            [ -f "test/desktop/ci/$name" ] && files="$files test/desktop/ci/$name"
+          done
+          mise exec -- flutter test $files --reporter expanded 2>&1 | tee "$RUNNER_TEMP/lot-tests.log" | tail -300
+          test ${PIPESTATUS[0]} -eq 0
+
+      - name: The failures of the lot's tests
+        if: ${{ matrix.mode != 'full' && !cancelled() }}
+        run: |
+          grep -E '\[E\]|^[0-9]+:[0-9]+ \+[0-9]+' "$RUNNER_TEMP/lot-tests.log" | tail -60 || true
+
+      - name: Format of the lot's test files (and the formatted files kept)
+        if: ${{ matrix.mode == 'head' && !cancelled() }}
+        working-directory: mobile
+        run: |
+          mkdir -p "$RUNNER_TEMP/formatted"
+          files="test/desktop/ci/ios_symbols_test.dart test/desktop/ci/ios_light_ci_test.dart test/desktop/ci/ios_first_launch_test.dart"
+          status=0
+          mise exec -- dart format --output=none --set-exit-if-changed $files || status=$?
+          mise exec -- dart format $files
+          cp $files "$RUNNER_TEMP/formatted/"
+          git diff --stat
+          exit $status
+
+      - name: Upload the formatted files
+        if: ${{ matrix.mode == 'head' && !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: formatted
+          path: ${{ runner.temp }}/formatted
+          retention-days: 3
+
+      - name: Analyze
+        if: ${{ matrix.mode != 'new' && !cancelled() }}
+        working-directory: mobile
+        run: |
+          git checkout -- test/desktop/ci || true
+          mise exec -- flutter analyze
+
+      - name: The whole suite
+        if: ${{ matrix.mode != 'new' && !cancelled() }}
+        working-directory: mobile
+        run: |
+          git checkout -- test/desktop/ci || true
+          mise exec -- flutter test 2>&1 | tee "$RUNNER_TEMP/suite.log" | tail -400; test ${PIPESTATUS[0]} -eq 0
+
+      - name: The counts of the suite
+        if: ${{ matrix.mode != 'new' && !cancelled() }}
+        run: tail -c 3000 "$RUNNER_TEMP/suite.log" | tr '\r' '\n' | grep -E '^[0-9]+:[0-9]+ \+[0-9]+' | tail -3
