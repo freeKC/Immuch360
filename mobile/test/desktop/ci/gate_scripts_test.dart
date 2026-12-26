@@ -1073,6 +1073,33 @@ abstract class SyncEvents {
       expect(over.output, contains('(+3.800 %), more than 3.7 % (threshold of the aab kind: 3.7 %)'));
     });
 
+    test('against release 61 four kinds have the one-time threshold of build 62, the two others keep 1 %', () {
+      // Release 62 grows by its compiled Dart and texts alone (measured on 26 December 2026 at the candidate): the App
+      // Bundle, armeabi-v7a, x86_64 and the universal APK over 1 %, arm64-v8a and the Quest APK under it. The sizes
+      // come from the file
+      const against61 = ['--release', 'v3.4.10-61'];
+      final run = check({
+        'app-arm64-v8a-phone-release.apk': 100900,
+        'app-phone-release.apk': 203500,
+        'app-quest-release.apk': 100800,
+        'app-phone-release.aab': 153100,
+      }, options: against61);
+      expect(run.exitCode, 0, reason: '$run');
+      expect(run.output, contains('aab: one-time threshold of 2.1 % against v3.4.10-61'));
+      expect(run.output, contains('(+1.750 %), ok (threshold of the universal kind: 1.8 %)'));
+      expect(run.output, contains('(+2.067 %), ok (threshold of the aab kind: 2.1 %)'));
+      expect(
+        LineSplitter.split(run.output),
+        contains('app-arm64-v8a-phone-release.apk: arm64-v8a, 100900 bytes against 100000 (+0.900 %), ok'),
+      );
+      expect(run.output, isNot(contains('quest: one-time')));
+
+      final over = check({'app-quest-release.apk': 101100, 'app-phone-release.aab': 153200}, options: against61);
+      expect(over.exitCode, 1, reason: '$over');
+      expect(over.output, contains('(+1.100 %), more than 1 %'));
+      expect(over.output, contains('(+2.133 %), more than 2.1 % (threshold of the aab kind: 2.1 %)'));
+    });
+
     test('against release 35 the Quest APK has the one-time threshold of the splats, the phone packages keep 1 %', () {
       // The release of the Gaussian splats: the splat module is in the Quest APK alone, +0.908 % against release 35 on
       // 30 October 2026, 0.09 point under 1 %. The sizes come from the file, --release names the release they stand for

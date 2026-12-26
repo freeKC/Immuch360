@@ -222,6 +222,29 @@ ONE_TIME_KIND_THRESHOLDS = {
         'aab': 3.7,
         'quest': 2.0,
     },
+    # 26 December 2026, for Android build 62 (3.4.11), compared with release 61. The packages of release-62-candidate
+    # at 61f8e16ca1 (Android release run 51964903800) against those of v3.4.10-61, by zip entry: the growth is the
+    # compiled Dart in libapp.so and nothing else of weight (dex about +6 to +14 KB, flutter_assets +3,415 bytes in the
+    # GitHub APKs and +58 in the Quest APK and the App Bundle, no native library, no resource changed; libvorqalux_rx.so
+    # the same bytes as in 61). libapp.so: +1,376,256 bytes arm64-v8a, +1,589,248 armeabi-v7a, +1,441,792 x86_64,
+    # +4,407,296 universal (three ABIs), +1,441,792 the Quest APK, +2,247,835 compressed in the App Bundle (three
+    # ABIs), whose debug symbols in BUNDLE-METADATA (not installed on a device) grow by about 2,287,910 bytes more. It
+    # holds the lots of release 62 (Receive by light, the settings by light, the sync failure notice and its steps,
+    # the restored account's sync, the raw 360° videos of iPhone, the TV's 360° video look) and their texts: 105 new
+    # and 3 changed in 89 languages, 9,396 strings for the 87 other languages, compiled into libapp.so by
+    # CodegenLoader.
+    #   Measured: armeabi-v7a 113,398,627 bytes against 111,789,583 (+1.439 %), the App Bundle 300,940,732 against
+    #   296,398,465 (+1.532 %), x86_64 119,176,791 against 117,715,199 (+1.242 %), universal 366,987,193 against
+    #   362,560,097 (+1.221 %); under 1 %: arm64-v8a 171,812,257 against 170,416,201 (+0.819 %) and the Quest APK
+    #   192,615,296 against 191,173,444 (+0.754 %), which keep the ordinary threshold. The four kinds over 1 % get the
+    #   measure plus half a point, rounded up to a tenth. Build 63 compares with build 62 and the ordinary threshold
+    #   again.
+    'v3.4.10-61': {
+        'aab': 2.1,
+        'armeabi-v7a': 2.0,
+        'universal': 1.8,
+        'x86_64': 1.8,
+    },
 }
 
 
