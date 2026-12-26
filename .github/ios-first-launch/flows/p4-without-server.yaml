@@ -1,0 +1,19 @@
+# "Use without a server", and the photo prompt answered "Allow Full Access" when it shows. The timeline is then read
+# by first_launch.py.
+appId: ${APP_ID}
+---
+- tapOn:
+    text: "(?s)Use without a server.*"
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: "(?s).*(Allow Full Access|Allow Access to All Photos|Tab 1 of 4).*"
+    timeout: 45000
+    optional: true
+- runFlow:
+    when:
+      visible: "(?s).*(Allow Full Access|Allow Access to All Photos).*"
+    commands:
+      - tapOn:
+          text: "(?s).*(Allow Full Access|Allow Access to All Photos).*"
+          retryTapIfNoChange: false
+- takeScreenshot: p4-after-photo-prompt

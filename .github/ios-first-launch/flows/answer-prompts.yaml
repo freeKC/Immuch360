@@ -1,0 +1,18 @@
+# A system prompt left on screen after the flow that would have answered it (it came late): the photo prompt answered
+# "Allow Full Access", the notification prompt "Allow". Run by first_launch.py when Maestro's tree shows one.
+appId: ${APP_ID}
+---
+- runFlow:
+    when:
+      visible: "(?s).*(Allow Full Access|Allow Access to All Photos).*"
+    commands:
+      - tapOn:
+          text: "(?s).*(Allow Full Access|Allow Access to All Photos).*"
+          retryTapIfNoChange: false
+- runFlow:
+    when:
+      visible: "Allow"
+    commands:
+      - tapOn:
+          text: "Allow"
+          retryTapIfNoChange: false

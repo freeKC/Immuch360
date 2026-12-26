@@ -1,0 +1,8 @@
+# The app sent to the background with the Home button; first_launch.py brings it back.
+appId: ${APP_ID}
+---
+- pressKey: Home
+- extendedWaitUntil:
+    visible: "never shown, a pause 3e1b"
+    timeout: 5000
+    optional: true

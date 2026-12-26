@@ -1,0 +1,25 @@
+# The welcome page's "Restore settings from a file": its page, then "Choose a file" opens the Files picker. The picker
+# runs outside the app, so its buttons are not in Maestro's tree of the app (on iOS 27 it shows a close button and no
+# Cancel button): it is seen open when it covers the page ("Choose a file" no longer in the tree). first_launch.py then
+# closes it by a relaunch of the app (the swipe down that closed the iPhone's sheet missed the iPad's, which sits in the
+# middle of the screen: run 51203550105 of release-61-ios-b). Every step must pass.
+appId: ${APP_ID}
+---
+- tapOn:
+    text: "(?s).*Restore settings from a file.*"
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: "(?s).*Choose a file.*"
+    timeout: 30000
+- takeScreenshot: p2-restore-page
+- tapOn:
+    text: "(?s).*Choose a file.*"
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    notVisible: "(?s).*Choose a file.*"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "never shown, a pause 3e1b"
+    timeout: 4000
+    optional: true
+- takeScreenshot: p2-file-picker
