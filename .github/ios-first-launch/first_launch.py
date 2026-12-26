@@ -388,6 +388,8 @@ class Device:
         self.out.mkdir(parents=True, exist_ok=True)
         self.bundle, self.executable = light_sim.app_of(app)
         self.steps = []
+        # What the flows did on their own since the last step (a flow run again), added to the next step's note
+        self.events = []
         self.simulator = None
         self.log = None
         self.ready = {}
@@ -459,6 +461,9 @@ class Device:
         if shot and self.simulator is not None:
             screenshot(self.udid, self.out / f'{len(self.steps) + 1:02d}-{name}.bmp')
         passed = ok and (running is not False)
+        if self.events:
+            note = '; '.join(filter(None, [note, *self.events]))
+            self.events = []
         self.steps.append({'step': name, 'ok': passed, 'alive': running, 'note': note, 'time': time.time(), **extra})
         say(f'  {self.family} {name}: {"ok" if passed else "FAILED"}, app running {running}' +
             (f', {note}' if note else ''))
@@ -524,7 +529,9 @@ def hierarchy(udid: str, path: pathlib.Path) -> dict:
 
 
 def flow(device: Device, name: str, **env: str) -> tuple:
-    """Runs the Maestro flow NAME, once more when it ended on Maestro's late driver; (exit code, its output)"""
+    """Runs the Maestro flow NAME; once more when it ended on Maestro's late driver, or when it failed while a system
+    prompt holds the screen (the prompt answered first: the notification prompt came over the welcome page after the
+    page was read, run 51937755259); (exit code, its output)"""
     output = ''
     code = 1
     for attempt in (1, 2):
@@ -544,8 +551,19 @@ def flow(device: Device, name: str, **env: str) -> tuple:
         say('\n'.join(line for line in output.splitlines()
                       if re.search(r'COMPLETED|FAILED|WARNED|SKIPPED|Error', line)))
         say('::endgroup::')
-        if code == 0 or DRIVER_LATE not in output:
+        if code == 0 or attempt == 2:
             break
+        if DRIVER_LATE in output:
+            device.events.append(f'{name}: Maestro\'s driver was late, the flow run again')
+            continue
+        if name == 'answer-prompts':
+            break
+        state = screen_state(hierarchy(device.udid, device.out / f'hierarchy-{name}-failed.json'))
+        if state['state'] != 'prompt':
+            break
+        kind = 'photo' if any('Photo' in text or 'photo' in text for text in state['texts']) else 'notification'
+        answered, _ = flow(device, 'answer-prompts')
+        device.events.append(f'a {kind} prompt answered, the flow run again (answer-prompts exit {answered})')
     return code, output
 
 
