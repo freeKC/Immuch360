@@ -566,8 +566,12 @@ void main() {
     await tester.pump();
     await tester.tap(key('light_send_continue'));
 
-    await _until(tester, () => service.planned.isCompleted, 180, 'the light page took the file and planned its frame');
-    final atPage = await presented();
+    // From here the light page covers the app and UIKit draws no frame of Flutter: nothing is pumped until it closes
+    // (a pump there waits for a frame that never comes), the waits run in real time
+    final atPage = await tester.runAsync(() async {
+      await service.planned.future.timeout(const Duration(seconds: 180));
+      return ios.presented();
+    });
     _say('EXPORT PAGE presented $atPage');
     expect(atPage, contains('LightPage'), reason: 'LightPageViewController, presented once the sheet said Continue');
     expect(service.asked, hasLength(1));
@@ -579,10 +583,14 @@ void main() {
     final opened = await tester.runAsync(() => openSettingsFromLight(text, _exportCode));
     expect(opened!.level, SettingsFileLevel.settings, reason: 'the file the page holds opens with the code');
     expect(find.textContaining('K7M2Q'), findsNothing);
-    // The driver's screenshot of the page
-    await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 3)));
-    await tester.runAsync(host.close);
-    await _until(tester, () => service.ended.isCompleted, 60, 'the page closed');
+    final outcome = await tester.runAsync(() async {
+      // The driver's screenshot of the page, then the page closed
+      await Future<void>.delayed(const Duration(seconds: 3));
+      await host.close();
+      return service.ended.future.timeout(const Duration(seconds: 60));
+    });
+    _say('EXPORT ended ${outcome?.end.name}');
+    expect(outcome?.end, LightSendEnd.closed);
     expect(service.errors, isEmpty);
     _say('EXPORT ok');
   }, skip: _part != 'export');
