@@ -79,8 +79,8 @@ final _texts = {
         'La synchronisation s\'est arrêtée en demandant au serveur de renvoyer certaines données. La connexion au '
         'serveur a été perdue.',
     _finishDatabase:
-        'La synchronisation s\'est arrêtée en se terminant sur cet appareil. La base de données de l\'application a '
-        'refusé d\'enregistrer les données.',
+        'La synchronisation s\'est arrêtée alors qu\'elle se terminait sur cet appareil. La base de données de '
+        'l\'application a refusé d\'enregistrer les données.',
   },
 };
 
