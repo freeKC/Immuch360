@@ -331,7 +331,7 @@ void main() {
       ]);
       final steps = ((phases.first as Map)['steps'] as List).cast<Map<String, Object?>>();
       expect(steps.map((step) => step['step']), ['fresh install', 'idle launch 1', 'idle launch 2']);
-      expect(steps[1]['watched'] as num, greaterThanOrEqualTo(0.3));
+      expect(steps[1]['watched']! as num, greaterThanOrEqualTo(0.3));
       expect(steps[1]['note'], contains('pid 123 running at each of'));
       expect(run.output, contains('idle launch 2: ok, app running True'));
     });

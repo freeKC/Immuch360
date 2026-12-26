@@ -393,11 +393,9 @@ jobs:
         run: xcodebuild -downloadComponent MetalToolchain
 
       # The App Store build has the light transfer off (codemagic.yaml builds the pubspec as git has it): the same
-      # script as the "off" leg, which leaves LIGHT_LINK_DEFINE empty
+      # script as the "off" leg, which leaves LIGHT_LINK_DEFINE empty (the only way to the switch in this workflow)
       - name: The light transfer off, as in the App Store build
-        run: |
-          bash .github/ios/light_steps.sh prepare off
-          python3 .github/desktop/light_link_switch.py status
+        run: bash .github/ios/light_steps.sh prepare off
 
       # Flutter builds no release or profile app for a simulator: this line keeps its answer in the log
       - name: A release build for the simulator (refused by Flutter, its answer kept)
