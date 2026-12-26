@@ -2,7 +2,60 @@
 # Starts the Immich server of tag $1 with the compose file and the example env of that tag (its database and Redis
 # images), without the machine learning container, in folder $2, for the live test of the app (workflow
 # immuch360-immich-live.yml). The database password is made here and masked; never printed.
+#
+# The images are pulled one service at a time before `up`, with retries on a registry rate limit or a network error
+# only (ghcr.io answers "toomanyrequests" to the hosted runners at times), and `up` never pulls. Sourced by
+# test_pull.sh, which tests pull_service against a stub docker.
 set -euo pipefail
+
+# pull_service SERVICE: `docker compose pull` of one service, up to IMMICH_LIVE_PULL_TRIES tries (6) with waits that
+# double from IMMICH_LIVE_PULL_FIRST_WAIT seconds (15: 15, 30, 60, 120, 240 s). A retry-after of the registry is
+# honoured when it is a whole number of seconds up to 600. Any other error fails at once.
+pull_service() {
+  local service="$1"
+  local tries="${IMMICH_LIVE_PULL_TRIES:-6}" wait="${IMMICH_LIVE_PULL_FIRST_WAIT:-15}"
+  local try=1 out reason after pause note
+  while true; do
+    if out="$(docker compose pull --quiet "$service" 2>&1)"; then
+      if [ -n "$out" ]; then printf '%s\n' "$out"; fi
+      echo "pull of $service: done at try $try of $tries"
+      return 0
+    fi
+    printf '%s\n' "$out"
+    reason=""
+    if printf '%s\n' "$out" | grep -qiE 'manifest unknown|denied|unauthorized|not found|no such service'; then
+      : # an error that a retry cannot mend, even beside a rate limit
+    elif printf '%s\n' "$out" | grep -qiE 'toomanyrequests|too many requests|\b429\b'; then
+      reason="a rate limit"
+    elif printf '%s\n' "$out" | grep -qiE 'TLS handshake timeout|i/o timeout|connection reset|Internal Server Error|Bad Gateway|Service Unavailable|Gateway Timeout|status:? 5[0-9][0-9]\b'; then
+      reason="a network error"
+    fi
+    if [ -z "$reason" ]; then
+      echo "pull of $service: failed at try $try, not a rate limit nor a network error: no retry" >&2
+      return 1
+    fi
+    if [ "$try" -ge "$tries" ]; then
+      echo "pull of $service: still $reason at try $try of $tries: giving up" >&2
+      return 1
+    fi
+    after="$(printf '%s\n' "$out" | grep -oiE 'retry-after: *[0-9][^ ,;]*' | head -n 1 | grep -iE '^retry-after: *[0-9]+s?$' | grep -oE '[0-9]+' || true)"
+    pause="$wait"
+    note=""
+    if [ -n "$after" ] && [ "$after" -ge 1 ] && [ "$after" -le 600 ] && [ "$after" -gt "$wait" ]; then
+      pause="$after"
+      note=" (the registry asks for $after s)"
+    fi
+    try=$((try + 1))
+    echo "pull try $try of $tries after $reason, waiting $pause s$note"
+    sleep "$pause"
+    wait=$((wait * 2))
+  done
+}
+
+if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then
+  return 0
+fi
+
 tag="$1"
 dir="$2"
 mkdir -p "$dir"
@@ -24,5 +77,7 @@ grep -v -E '^(IMMICH_VERSION|DB_PASSWORD|UPLOAD_LOCATION|DB_DATA_LOCATION)=' exa
 umask 022
 echo "compose file of $tag: services $(docker compose config --services | tr '\n' ' ')"
 docker compose config --images
-docker compose pull --quiet immich-server redis database
-docker compose up -d immich-server
+for service in immich-server redis database; do
+  pull_service "$service"
+done
+docker compose up -d --pull never immich-server

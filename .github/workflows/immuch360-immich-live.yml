@@ -49,6 +49,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: The image pull retry of server.sh, against a stub docker
+        run: bash .github/immich-live/test_pull.sh
+
       - name: Install mise
         uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2.4.4
         with:
@@ -115,6 +118,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      # The three jobs of a run, and the runs of the two main branches pushed at the same second, do not pull from the
+      # registry at the same second: 20 s per matrix index, plus 0 to 19 s from the branch name (immuch360 16, desktop 4)
+      - name: Start delay against the registry's rate limit
+        env:
+          JOB_INDEX: ${{ strategy.job-index }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          delay=$(( 20 * JOB_INDEX + $(printf '%s' "$REF_NAME" | cksum | cut -d' ' -f1) % 20 ))
+          echo "start delay $delay s (job index $JOB_INDEX, branch $REF_NAME)"
+          sleep "$delay"
 
       - name: Start Immich ${{ matrix.server }} (compose file of the tag, no machine learning)
         run: bash .github/immich-live/server.sh "${{ matrix.server }}" "$RUNNER_TEMP/immich"
