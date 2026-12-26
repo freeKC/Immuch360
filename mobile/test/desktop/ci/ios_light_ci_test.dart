@@ -314,19 +314,21 @@ void main() {
     expect(resources.substring(0, resources.indexOf('};')), contains('/* PrivacyInfo.xcprivacy in Resources */,'));
   }, skip: skipCiScripts);
 
-  // Receive by light (lot VQ5-IOS-RX): the camera's usage string names it, in English in Info.plist and in the app's
-  // first InfoPlist.strings (en and fr, a variant group of the Runner's resources, fr a known region), the other usage
-  // strings and the two Files keys unchanged; Swift's DEBUG in the Runner's debug configuration only (the test frame
-  // source)
+  // The camera's usage string, in English in Info.plist and in the app's first InfoPlist.strings (en and fr, a variant
+  // group of the Runner's resources, fr a known region; lot VQ5-IOS-RX), the other usage strings and the two Files keys
+  // unchanged; Swift's DEBUG in the Runner's debug configuration only (the test frame source). The string says what the
+  // App Store build does with the camera: it is built with the light transfer off (codemagic.yaml), so it names no
+  // Receive by light (lot IOS-LAUNCH-INFRA); the clause comes back with the switch, in the lot that turns it on there
+  // (VQ-STORES)
   test("the Runner's camera string in English and French, and nothing that shares Documents", () {
     String read(List<String> parts) =>
         File(p.joinAll([repositoryRoot, 'mobile', 'ios', ...parts])).readAsStringSync().replaceAll('\r\n', '\n');
     final info = read(['Runner', 'Info.plist']);
     const camera =
-        'The front camera tracks the position of your head for the Spatial 2.5D video mode, the camera scans the code '
-        'a TV or computer shows to sign it in, and the back camera receives a file another screen shows by light. The '
-        'images stay on the device and are never stored or sent.';
+        'The front camera tracks the position of your head for the Spatial 2.5D video mode, and the camera scans the '
+        'code a TV or computer shows to sign it in. The images stay on the device and are never stored or sent.';
     expect(info, contains('<key>NSCameraUsageDescription</key>\n    <string>$camera</string>'));
+    expect(info, isNot(contains('by light')));
     expect(
       info,
       contains('<key>NSPhotoLibraryUsageDescription</key>\n    <string>We need to manage backup your photos album'),
@@ -335,8 +337,15 @@ void main() {
     expect(info, isNot(contains('UIFileSharingEnabled')));
     expect(read(['Runner', 'en.lproj', 'InfoPlist.strings']), contains('"NSCameraUsageDescription" = "$camera";'));
     final french = read(['Runner', 'fr.lproj', 'InfoPlist.strings']);
-    expect(french, contains('"NSCameraUsageDescription" = "La caméra avant suit la position de votre tête'));
-    expect(french, contains('et la caméra arrière reçoit par la lumière un fichier'));
+    expect(
+      french,
+      contains(
+        '"NSCameraUsageDescription" = "La caméra avant suit la position de votre tête pour le mode vidéo Spatial 2.5D, '
+        'et la caméra lit le code affiché par un téléviseur ou un ordinateur pour le connecter. Les images restent sur '
+        'l\'appareil et ne sont jamais enregistrées ni envoyées.";',
+      ),
+    );
+    expect(french, isNot(contains('lumière')));
     final project = read(['Runner.xcodeproj', 'project.pbxproj']);
     expect(project, contains('knownRegions = (\n\t\t\t\ten,\n\t\t\t\tBase,\n\t\t\t\tfr,\n\t\t\t);'));
     expect(project, contains('/* InfoPlist.strings in Resources */ = {isa = PBXBuildFile;'));
