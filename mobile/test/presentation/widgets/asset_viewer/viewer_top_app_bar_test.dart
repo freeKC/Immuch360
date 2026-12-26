@@ -308,8 +308,8 @@ void main() {
     'leftRight': '3D, side by side',
     ...englishCoverageLabels,
     ...englishSpatialLabels,
-    // The hint of the native 360° video player for the arrows of a remote control
-    'remoteLookHint': 'Arrows to look around, OK to pause and show the controls, Back to close',
+    // The hint of the native 360° video player for the arrows and the zoom keys of a remote control
+    'remoteLookHint': 'Arrows to look around, P+ and P- to zoom, OK to pause and show the controls, Back to close',
   };
   // The texts of a panorama generated beyond the edges of a photo, which every opening of the immersive viewer carries:
   // the viewer finds such a panorama by itself, previous and next included (generatedPanoramaViewerLabels)
