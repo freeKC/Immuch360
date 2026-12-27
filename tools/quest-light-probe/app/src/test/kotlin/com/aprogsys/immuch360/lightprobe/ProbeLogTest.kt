@@ -86,28 +86,36 @@ class ProbeLogTest {
   fun `the line a second, with the library's snapshot`() {
     val snapshot = SnapshotDigest(
       state = "RECEIVING",
-      locked = true,
-      macroCellPx = 6.18,
-      quad = listOf(listOf(1.5, 2.0), listOf(3.0, 4.0), listOf(5.0, 6.0), listOf(7.0, 8.25)),
-      tilesWithPackets = 11,
-      screenAngleDeg = null,
-      timeToLockMs = 850,
+      error = null,
+      refusal = null,
+      framesSubmitted = 1800,
+      framesAccepted = 1760,
+      framesQueueFull = 40,
       framesProcessed = 1700,
       framesLocked = 1500,
-      framesNoScreen = 150,
-      framesInvalid = 0,
-      framesBusyDropped = 30,
-      framesBacklogDropped = 2,
-      fpsCaptureSensor5s = 59.3,
-      procMsAvg5s = 8.7,
+      framesWithBanner = 1320,
+      framesCameraDropped = 12,
+      statesDecoded = 410,
+      blocksShown = 2460,
+      blocksDecoded = 2100,
+      blocksLostCrc = 60,
+      blocksLostNotConverged = 200,
+      blocksLostErased = 100,
+      tracked = 1400,
+      fullNotLocked = 200,
+      fullLost = 8,
+      realtimeHeld = false,
+      fpsSensor5s = 59.3,
+      fpsProcessed5s = 58.2,
+      statesPerSecond5s = 14.5,
       offerName = "IMG_0042.jpg",
       offerSize = 348160,
       verifiedBytes = 262144,
       fileSize = 348160,
       bytesPerSecond5s = 13107.2,
       bytesPerSecondAvg = 11234.56789,
-      packetsValid = 4210,
-      error = null,
+      usefulKibPerSecondSensor = null,
+      cpuCores1s = 1.85,
     )
     val line = ProbeLog.line(
       SecondLine(
@@ -128,12 +136,15 @@ class ProbeLogTest {
     assertEquals(
       """{"format":1,"kind":"second","run":"m3-tv-130","mode":"receive","t":30,"frames":1800,"accepted":1760,""" +
         """"queue_full":30,"refused":10,"fps_1s":59.5,"exposure_ns":null,"iso":null,"focused":false,"resumed":true,""" +
-        """"cpu_ms":null,"thermal":null,"events":[],"snapshot":{"state":"RECEIVING","locked":true,"macro_cell_px":6.18,""" +
-        """"quad":[[1.5,2],[3,4],[5,6],[7,8.25]],"tiles_with_packets":11,"screen_angle_deg":null,"time_to_lock_ms":850,""" +
-        """"frames_processed":1700,"frames_locked":1500,"frames_no_screen":150,"frames_invalid":0,""" +
-        """"frames_busy_dropped":30,"frames_backlog_dropped":2,"fps_capture_sensor_5s":59.3,"proc_ms_avg_5s":8.7,""" +
-        """"offer_name":"IMG_0042.jpg","offer_size":348160,"verified_bytes":262144,"file_size":348160,""" +
-        """"bytes_per_s_5s":13107.2,"bytes_per_s_avg":11234.568,"packets_valid":4210,"error":null}}""",
+        """"cpu_ms":null,"thermal":null,"events":[],"snapshot":{"state":"RECEIVING","error":null,"refusal":null,""" +
+        """"frames_submitted":1800,"frames_accepted":1760,"frames_queue_full":40,"frames_processed":1700,""" +
+        """"frames_locked":1500,"frames_with_banner":1320,"frames_camera_dropped":12,"states_decoded":410,""" +
+        """"blocks_shown":2460,"blocks_decoded":2100,"blocks_lost_crc":60,"blocks_lost_not_converged":200,""" +
+        """"blocks_lost_erased":100,"tracked":1400,"full_not_locked":200,"full_lost":8,"realtime_held":false,""" +
+        """"fps_sensor_5s":59.3,"fps_processed_5s":58.2,"states_per_s_5s":14.5,"offer_name":"IMG_0042.jpg",""" +
+        """"offer_size":348160,"verified_bytes":262144,"file_size":348160,"bytes_per_s_5s":13107.2,""" +
+        """"bytes_per_s_avg":11234.568,"useful_kib_per_s_sensor":null,"cpu_cores_1s":1.85,"screen_locked":null,""" +
+        """"macro_cell_px":null,"quad":null}}""",
       line,
     )
   }

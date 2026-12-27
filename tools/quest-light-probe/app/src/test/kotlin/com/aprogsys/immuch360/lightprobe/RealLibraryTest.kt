@@ -2,6 +2,7 @@ package com.aprogsys.immuch360.lightprobe
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -65,13 +66,21 @@ class RealLibraryTest {
       Thread.sleep(500)
       val raw = rx.snapshotJson()
       assertNotNull(raw)
-      println("snapshot: ${raw!!.take(2000)}")
+      // The whole snapshot once, for the notes: which sections the FF1 session has at the pin
+      println("snapshot keys: ${Json.parseObject(raw!!).keys}")
+      println("snapshot: $raw")
       val d = SnapshotDigest.parse(raw)
-      assertTrue("state ${d.state}", d.state == "SEARCHING" || d.state == "MANIFEST_PENDING")
-      assertEquals(false, d.locked)
+      assertEquals("SEARCHING", d.state)
+      assertEquals(30L, d.framesSubmitted)
       assertTrue("frames processed ${d.framesProcessed}", (d.framesProcessed ?: -1) >= 0)
-      assertTrue("frames without a screen ${d.framesNoScreen}", d.framesNoScreen != null)
-      assertEquals(null, d.quad)
+      assertEquals(0L, d.framesLocked)
+      assertEquals(0L, d.framesWithBanner)
+      assertEquals(0L, d.statesDecoded)
+      assertNull(d.verifiedBytes)
+      assertNull(d.offerName)
+      // The FF1 session's snapshot has no screen geometry at the pin
+      assertNull(d.macroCellPx)
+      assertNull(d.quad)
       assertEquals(null, rx.pendingOffer())
       val progress = rx.progress()
       assertNotNull(progress)

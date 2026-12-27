@@ -57,8 +57,13 @@ d'environ 870 px à 1280 donnée par la communauté (et 1174 px à 1728 si le ch
 Le cadre de la TV (168 cm) tient dans l'image à partir d'environ 1,15 m (1124 px sur 1280 à 1,3 m). Comparé aux
 mesures de VORQALUX (S24+ en 1280x720 : tout lu à 32 cm d'un portable, seulement le type le plus grossier à 64 cm),
 la TV à 1,3 m paraît **peu probable à 1280 et indécise à 1728**, l'ordinateur à 40 cm plausible, le téléphone hors
-de portée. La sonde enregistre la taille mesurée par la bibliothèque elle-même (`macro_cell_px`, une macro-cellule
-vaut deux sous-cellules dans le code de VORQALUX) : c'est elle qui tranchera, avec l'exposition réelle.
+de portée.
+
+La bibliothèque ne donne pas la taille des modules qu'elle voit : le récepteur FF1 que l'application utilise n'a
+ni les coins de l'écran ni la taille des cellules dans son instantané (la critique les avait lus dans un autre module
+de VORQALUX, celui du profil P0). La sonde enregistre ce qu'il donne : images verrouillées, images où un bandeau est
+lu, états et blocs décodés ou perdus, octets prouvés et débit. Les 4 s d'images gardées permettent de mesurer la
+taille réelle d'un module sur D:, à comparer au tableau ci-dessus.
 
 ## Le déroulé (le script `measure.sh`, mené par la session principale)
 
