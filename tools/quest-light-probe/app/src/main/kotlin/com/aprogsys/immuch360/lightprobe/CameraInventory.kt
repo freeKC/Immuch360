@@ -45,7 +45,9 @@ object CameraInventory {
     val capabilities = c.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)?.toList().orEmpty()
     return CameraCaps(
       yuvSizes = yuv,
-      aeFpsRanges = c.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)?.map { FpsRange(it.lower, it.upper) }.orEmpty(),
+      aeFpsRanges = c.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)
+        ?.map { FpsRange(it.lower, it.upper) }
+        .orEmpty(),
       aeModes = c.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_MODES)?.toList().orEmpty(),
       manualSensor = CameraMetadata.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR in capabilities,
       aeLockAvailable = c.get(CameraCharacteristics.CONTROL_AE_LOCK_AVAILABLE) == true,
@@ -110,8 +112,8 @@ object CameraInventory {
       "list_error" to listError,
       "passthrough" to linkedMapOf(
         "chosen_id" to chosen?.id,
-        "left" to PassthroughCameraPicker.pick(descriptors, PassthroughCameraPicker.LEFT)?.takeIf { it.position == 0 }?.id,
-        "right" to PassthroughCameraPicker.pick(descriptors, PassthroughCameraPicker.RIGHT)?.takeIf { it.position == 1 }?.id,
+        "left" to descriptors.firstOrNull { it.cameraSource == 0 && it.position == PassthroughCameraPicker.LEFT }?.id,
+        "right" to descriptors.firstOrNull { it.cameraSource == 0 && it.position == PassthroughCameraPicker.RIGHT }?.id,
       ),
       "cameras" to cameras,
     )

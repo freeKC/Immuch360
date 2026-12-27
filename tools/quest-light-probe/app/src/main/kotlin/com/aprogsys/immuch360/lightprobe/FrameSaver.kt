@@ -6,12 +6,18 @@ import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
 
 /**
- * Saves the luminance of the camera's frames for [maxFrames] frames into a FrameFile, off the frame thread: each frame is
- * copied into a buffer of a small pool and written by a thread of its own, so that the camera is never held by the
+ * Saves the luminance of the camera's frames for [maxFrames] frames into a FrameFile, off the frame thread: each frame
+ * is copied into a buffer of a small pool and written by a thread of its own, so that the camera is never held by the
  * storage; a frame that finds the pool empty is dropped and counted (dropped_by_saver in frames.json). The caller
  * checks the free space with SpaceRule first.
  */
-class FrameSaver(dir: File, private val width: Int, private val height: Int, rowStride: Int, private val maxFrames: Int) {
+class FrameSaver(
+  dir: File,
+  private val width: Int,
+  private val height: Int,
+  rowStride: Int,
+  private val maxFrames: Int,
+) {
   private val writer = FrameFile.Writer(dir, width, height, rowStride)
   private val free = ArrayBlockingQueue<ByteArray>(POOL)
   private val full = ArrayBlockingQueue<Pair<ByteArray, Long>>(POOL)

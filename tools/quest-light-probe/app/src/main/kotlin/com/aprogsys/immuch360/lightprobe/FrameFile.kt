@@ -85,7 +85,9 @@ object FrameFile {
     private val data = File(dir, DATA)
 
     init {
-      val index = Json.parseObject(File(dir, INDEX).takeIf { it.isFile }?.readText() ?: throw IllegalArgumentException("no $INDEX in $dir"))
+      val indexFile = File(dir, INDEX)
+      require(indexFile.isFile) { "no $INDEX in $dir" }
+      val index = Json.parseObject(indexFile.readText())
       require(index.str("format") == FORMAT) { "$INDEX: not a probe frame file" }
       require(index.long("version") == VERSION) { "$INDEX: version ${index["version"]} unknown" }
       width = index.int("width") ?: throw IllegalArgumentException("$INDEX: no width")
@@ -95,12 +97,14 @@ object FrameFile {
       frames = (index.list("frames") ?: throw IllegalArgumentException("$INDEX: no frames")).map {
         @Suppress("UNCHECKED_CAST")
         val f = it as? Map<String, Any?> ?: throw IllegalArgumentException("$INDEX: a frame is not an object")
-        SavedFrame(f.long("t_ns") ?: throw IllegalArgumentException("$INDEX: a frame without t_ns"), f.long("exposure_ns"), f.int("iso"))
+        val t = f.long("t_ns") ?: throw IllegalArgumentException("$INDEX: a frame without t_ns")
+        SavedFrame(t, f.long("exposure_ns"), f.int("iso"))
       }
       timestampsNs = frames.map { it.timestampNs }
       val expected = width.toLong() * height * frames.size
       require(data.isFile && data.length() == expected) {
-        "$DATA: ${if (data.isFile) data.length() else 0} bytes, $expected expected for ${frames.size} frames of ${width}x$height"
+        val bytes = if (data.isFile) data.length() else 0
+        "$DATA: $bytes bytes, $expected expected for ${frames.size} frames of ${width}x$height"
       }
     }
 

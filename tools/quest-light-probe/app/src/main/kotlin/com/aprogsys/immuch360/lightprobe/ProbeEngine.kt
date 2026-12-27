@@ -228,7 +228,8 @@ object ProbeEngine {
       val need = SpaceRule.bytesFor(entry.size.width, entry.size.height, entry.fps.upper, saveSeconds)
       val free = StatFs(root().path).availableBytes
       if (SpaceRule.canSave(free, need)) {
-        saver = FrameSaver(saveDir, entry.size.width, entry.size.height, entry.size.width, entry.fps.upper * saveSeconds)
+        val size = entry.size
+        saver = FrameSaver(saveDir, size.width, size.height, size.width, entry.fps.upper * saveSeconds)
       } else {
         event("frames not saved: $free bytes free, $need needed, 2 GiB kept free")
       }
@@ -359,7 +360,11 @@ object ProbeEngine {
     cpuMs = o?.cpuMs ?: Process.getElapsedCpuTime(),
     thermalMax = o?.thermalMax,
     events = synchronized(events) { events.toList() } +
-      listOfNotNull(o?.capture?.let { ProbeEvent(-1, "result keys not android.*: ${it.vendorResultKeys}; skew ${it.rollingShutterSkewNs}") }),
+      listOfNotNull(
+        o?.capture?.let {
+          ProbeEvent(-1, "result keys not android.*: ${it.vendorResultKeys}; skew ${it.rollingShutterSkewNs}")
+        },
+      ),
     error = error ?: o?.error,
   )
 
@@ -391,7 +396,14 @@ object ProbeEngine {
     val plan = ProbePlan.build(caps, c.entrySeconds)
     write(
       File(dir, "matrix.json"),
-      Json.write(linkedMapOf("camera_id" to id, "chosen_by" to by, "cut" to plan.cut, "entries" to plan.entries.map(ProbeLog::entry))) + "\n",
+      Json.write(
+        linkedMapOf(
+          "camera_id" to id,
+          "chosen_by" to by,
+          "cut" to plan.cut,
+          "entries" to plan.entries.map(ProbeLog::entry),
+        ),
+      ) + "\n",
     )
     Log.i(ProbeLog.TAG, "matrix ${dir.name}: ${plan.entries.size} entries, ${plan.cut} cut by the time budget")
     for (entry in plan.entries) {

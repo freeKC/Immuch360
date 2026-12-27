@@ -12,8 +12,18 @@ import java.nio.ByteBuffer
 class RxReceiver private constructor(private val handle: Long) : Receiver, FrameSink, AutoCloseable {
   @Volatile private var open = true
 
-  override fun submit(plane: ByteBuffer, width: Int, height: Int, rowStride: Int, timestampNs: Long, frameNumber: Long): Int =
-    if (!open) CLOSED else RxNative.nativeSubmitFrame(handle, plane, width, height, rowStride, timestampNs, frameNumber, PRESENT)
+  override fun submit(
+    plane: ByteBuffer,
+    width: Int,
+    height: Int,
+    rowStride: Int,
+    timestampNs: Long,
+    frameNumber: Long,
+  ): Int = if (!open) {
+    CLOSED
+  } else {
+    RxNative.nativeSubmitFrame(handle, plane, width, height, rowStride, timestampNs, frameNumber, PRESENT)
+  }
 
   override fun pendingOffer(): RxOffer? {
     val id = ByteArray(32)
@@ -81,7 +91,11 @@ class RxReceiver private constructor(private val handle: Long) : Receiver, Frame
     fun load(dir: File? = null): Result<Unit> {
       loaded?.let { return it }
       val result = runCatching {
-        if (dir != null) System.load(File(dir, System.mapLibraryName("vorqalux_rx")).absolutePath) else System.loadLibrary("vorqalux_rx")
+        if (dir != null) {
+          System.load(File(dir, System.mapLibraryName("vorqalux_rx")).absolutePath)
+        } else {
+          System.loadLibrary("vorqalux_rx")
+        }
         val status = RxNative.nativeCheckAbi(ABI_MAJOR, ABI_MINOR)
         check(status == 0) { "ABI ${RxNative.nativeAbiVersion()}: ${RxNative.nativeLastError()}" }
       }

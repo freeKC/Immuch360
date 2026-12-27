@@ -29,10 +29,10 @@ fun interface FrameConsumer {
 
 /**
  * One capture of the probe: Camera2 on the chosen camera, an ImageReader of YUV_420_888 frames of the entry's size
- * (maxImages 3, as the app's receivers, no preview output), one repeating request of the entry's rate and exposure. Every
- * capture result is kept (timestamp, exposure, sensitivity, frame duration, AE state), every image's timestamp and mean
- * luminance, and the luminance plane goes to [consumer] then the image is closed at once. Device only: proven on the
- * headset, not in the JVM tests.
+ * (maxImages 3, as the app's receivers, no preview output), one repeating request of the entry's rate and exposure.
+ * Every capture result is kept (timestamp, exposure, sensitivity, frame duration, AE state), every image's timestamp
+ * and mean luminance, and the luminance plane goes to [consumer] then the image is closed at once. Device only: proven
+ * on the headset, not in the JVM tests.
  */
 class ProbeCapture(
   context: Context,
@@ -192,7 +192,8 @@ class ProbeCapture(
   private fun request(t: Template, lock: Boolean): CaptureRequest? {
     val d = device ?: return null
     val r = reader ?: return null
-    val b = d.createCaptureRequest(if (t == Template.RECORD) CameraDevice.TEMPLATE_RECORD else CameraDevice.TEMPLATE_PREVIEW)
+    val kind = if (t == Template.RECORD) CameraDevice.TEMPLATE_RECORD else CameraDevice.TEMPLATE_PREVIEW
+    val b = d.createCaptureRequest(kind)
     b.addTarget(r.surface)
     b.set(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_AUTO)
     val e = entry.exposure
@@ -213,8 +214,10 @@ class ProbeCapture(
       }
     }
     // As the app's receivers: no denoising or sharpening where the camera can leave them out
-    val nr = characteristics.get(CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES)?.toList().orEmpty()
-    if (CameraMetadata.NOISE_REDUCTION_MODE_OFF in nr) b.set(CaptureRequest.NOISE_REDUCTION_MODE, CameraMetadata.NOISE_REDUCTION_MODE_OFF)
+    val nr = characteristics.get(CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES)?.toList()
+    if (CameraMetadata.NOISE_REDUCTION_MODE_OFF in nr.orEmpty()) {
+      b.set(CaptureRequest.NOISE_REDUCTION_MODE, CameraMetadata.NOISE_REDUCTION_MODE_OFF)
+    }
     val edge = characteristics.get(CameraCharacteristics.EDGE_AVAILABLE_EDGE_MODES)?.toList().orEmpty()
     if (CameraMetadata.EDGE_MODE_OFF in edge) b.set(CaptureRequest.EDGE_MODE, CameraMetadata.EDGE_MODE_OFF)
     return b.build()
@@ -239,13 +242,15 @@ class ProbeCapture(
       val exposure = result.get(CaptureResult.SENSOR_EXPOSURE_TIME)
       val iso = result.get(CaptureResult.SENSOR_SENSITIVITY)
       if (results.size < MAX_RECORDS) {
-        results[ts] = ResultMeta(exposure, iso, result.get(CaptureResult.SENSOR_FRAME_DURATION), result.get(CaptureResult.CONTROL_AE_STATE))
+        val duration = result.get(CaptureResult.SENSOR_FRAME_DURATION)
+        results[ts] = ResultMeta(exposure, iso, duration, result.get(CaptureResult.CONTROL_AE_STATE))
       }
       if (exposure != null) lastExposureNs = exposure
       if (iso != null) lastIso = iso
       if (lockFromNs == null && request.get(CaptureRequest.CONTROL_AE_LOCK) == true) lockFromNs = ts
       if (vendorResultKeys.isEmpty()) {
-        vendorResultKeys = result.keys.map { it.name }.filterNot { it.startsWith("android.") }.ifEmpty { listOf("none") }
+        vendorResultKeys = result.keys.map { it.name }.filterNot { it.startsWith("android.") }
+          .ifEmpty { listOf("none") }
         rollingShutterSkewNs = result.get(CaptureResult.SENSOR_ROLLING_SHUTTER_SKEW)
       }
     }
@@ -261,7 +266,9 @@ class ProbeCapture(
       try {
         val plane = image.planes[0]
         val buffer = plane.buffer
-        if (images.size < MAX_RECORDS) images[image.timestamp] = meanLuma(buffer, image.width, image.height, plane.rowStride)
+        if (images.size < MAX_RECORDS) {
+          images[image.timestamp] = meanLuma(buffer, image.width, image.height, plane.rowStride)
+        }
         frames.incrementAndGet()
         consumer?.onFrame(buffer, image.width, image.height, plane.rowStride, image.timestamp)
       } catch (e: IllegalStateException) {
@@ -281,7 +288,8 @@ class ProbeCapture(
   fun summary(): FrameSummary = FrameStats.of(records(), lockFromNs)
 
   /** The capture result of the frame [timestampNs], as saved with the frame */
-  fun saved(timestampNs: Long): SavedFrame = results[timestampNs].let { SavedFrame(timestampNs, it?.exposureNs, it?.iso) }
+  fun saved(timestampNs: Long): SavedFrame =
+    results[timestampNs].let { SavedFrame(timestampNs, it?.exposureNs, it?.iso) }
 
   fun stop() {
     val ch = cameraHandler ?: return

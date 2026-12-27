@@ -28,7 +28,8 @@ class LightProbeActivity : Activity() {
   private val refresh = object : Runnable {
     override fun run() {
       val focus = getString(if (ProbeEngine.focused) R.string.probe_focused else R.string.probe_not_focused)
-      statusView.text = getString(R.string.probe_status, ProbeEngine.status.ifEmpty { getString(R.string.probe_ready) }, focus)
+      val status = ProbeEngine.status.ifEmpty { getString(R.string.probe_ready) }
+      statusView.text = getString(R.string.probe_status, status, focus)
       main.postDelayed(this, 500)
     }
   }
@@ -90,7 +91,8 @@ class LightProbeActivity : Activity() {
     }
     Log.i(ProbeLog.TAG, "command $command")
     if (command.mode == Mode.ASK) {
-      val asked = listOfNotNull(CameraInventory.HEADSET_CAMERA, Manifest.permission.CAMERA.takeIf { command.withCamera })
+      val camera = Manifest.permission.CAMERA.takeIf { command.withCamera }
+      val asked = listOfNotNull(CameraInventory.HEADSET_CAMERA, camera)
       ProbeEngine.event("asking $asked")
       requestPermissions(asked.toTypedArray(), ASK)
       return
@@ -100,7 +102,9 @@ class LightProbeActivity : Activity() {
 
   override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
     super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-    val answers = permissions.zip(grantResults.toList()).joinToString { (p, r) -> "$p=${if (r == 0) "granted" else "refused"}" }
+    val answers = permissions.zip(grantResults.toList()).joinToString { (p, r) ->
+      "$p=${if (r == 0) "granted" else "refused"}"
+    }
     ProbeEngine.event("permission answer: $answers")
   }
 

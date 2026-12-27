@@ -24,7 +24,9 @@ object ReplayPlan {
     return when (pace) {
       Pace.EVERY_FRAME -> timestampsNs.indices.map { ReplayStep(it, 0, true) }
       Pace.EVERY_SECOND_FRAME -> timestampsNs.indices.filter { it % 2 == 0 }.map { ReplayStep(it, 0, true) }
-      Pace.ORIGINAL_TIMING -> timestampsNs.indices.map { ReplayStep(it, (timestampsNs[it] - first).coerceAtLeast(0), false) }
+      Pace.ORIGINAL_TIMING -> timestampsNs.indices.map {
+        ReplayStep(it, (timestampsNs[it] - first).coerceAtLeast(0), false)
+      }
     }
   }
 }
@@ -67,7 +69,11 @@ data class ReplayCounts(
 )
 
 /** A saved run handed to [sink] again at a [Pace], with the original timestamps and frame numbers */
-class OfflineReplay(private val source: FrameSource, private val sink: FrameSink, private val clock: Clock = Clock.SYSTEM) {
+class OfflineReplay(
+  private val source: FrameSource,
+  private val sink: FrameSink,
+  private val clock: Clock = Clock.SYSTEM,
+) {
   /** Stops the replay at its next frame */
   @Volatile var stopped = false
 

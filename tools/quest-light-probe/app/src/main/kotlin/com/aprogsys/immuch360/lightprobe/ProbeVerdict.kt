@@ -126,7 +126,8 @@ object ProbeVerdict {
 
   fun tvLine(attempts: List<Attempt>): TvLine {
     val near = attempts.filter {
-      it.sender == Sender.TV && it.largestSize && it.distanceM >= TV_WHOLE_FRAME_M - 1e-9 && it.distanceM <= TV_FAR_M + 1e-9
+      it.sender == Sender.TV && it.largestSize &&
+        it.distanceM >= TV_WHOLE_FRAME_M - 1e-9 && it.distanceM <= TV_FAR_M + 1e-9
     }
     if (near.isEmpty()) return TvLine.NOT_MEASURED
     return if (near.any { it.rebuilt || it.verifiedBytes > 0 }) TvLine.RECEIVES else TvLine.NO_GO

@@ -47,7 +47,7 @@ data class SnapshotDigest(
   val screenLocked: Boolean? = null,
   /** P0 snapshots only: the size of a macro cell at the centre of the screen, in camera pixels */
   val macroCellPx: Double? = null,
-  /** P0 snapshots only: the sending screen's corners in the luminance plane (top left, top right, bottom right, left) */
+  /** P0 snapshots only: the sending screen's corners in the luminance plane, clockwise from the top left */
   val quad: List<List<Double>>? = null,
 ) {
   /** The digest as the probe logs it, keys in a fixed order */

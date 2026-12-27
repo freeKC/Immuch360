@@ -76,5 +76,6 @@ object FrameStats {
     return Spread(sorted.first(), sorted[(sorted.size - 1) / 2], sorted.last())
   }
 
-  private fun lowerMedian(values: List<Long>): Long? = values.sorted().let { if (it.isEmpty()) null else it[(it.size - 1) / 2] }
+  private fun lowerMedian(values: List<Long>): Long? =
+    values.sorted().let { if (it.isEmpty()) null else it[(it.size - 1) / 2] }
 }

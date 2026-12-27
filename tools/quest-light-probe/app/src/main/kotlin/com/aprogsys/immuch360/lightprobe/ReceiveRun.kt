@@ -2,7 +2,14 @@ package com.aprogsys.immuch360.lightprobe
 
 /** Where the probe's frames go: the receiving library (RxReceiver), or a test's fake. The status of vorqalux.h */
 interface FrameSink {
-  fun submit(plane: java.nio.ByteBuffer, width: Int, height: Int, rowStride: Int, timestampNs: Long, frameNumber: Long): Int
+  fun submit(
+    plane: java.nio.ByteBuffer,
+    width: Int,
+    height: Int,
+    rowStride: Int,
+    timestampNs: Long,
+    frameNumber: Long,
+  ): Int
 
   companion object {
     const val OK = 0

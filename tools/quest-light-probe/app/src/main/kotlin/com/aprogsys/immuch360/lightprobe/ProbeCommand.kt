@@ -71,12 +71,15 @@ object ProbeCommands {
   const val MAX_SAVE_SECONDS = 10
   const val MAX_ENTRY_SECONDS = 120
   private val RUN_NAME = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,47}")
+  private val CAMERA_ID = Regex("[0-9A-Za-z_.-]{1,16}")
 
   /** [extras] of the intent (String, Int, Long, Float, Double or Boolean values); [now] names a run given no name */
   fun parse(extras: Map<String, Any?>, now: String): ProbeCommand {
     val mode = text(extras, "mode")?.let { Mode.parse(it) ?: bad("mode '$it' unknown") } ?: Mode.INVENTORY
     val run = text(extras, "run") ?: "${mode.label}-$now"
-    if (!RUN_NAME.matches(run) || run.contains("..")) bad("run '$run': letters, digits, dot, dash, underscore, 48 at most")
+    if (!RUN_NAME.matches(run) || run.contains("..")) {
+      bad("run '$run': letters, digits, dot, dash, underscore, 48 at most")
+    }
     val seconds = number(extras, "seconds")?.toInt() ?: when (mode) {
       Mode.RECEIVE -> 120
       Mode.SAVE -> 4
@@ -89,16 +92,20 @@ object ProbeCommands {
     }
     val size = text(extras, "size")?.let { Size.parse(it) ?: bad("size '$it': WIDTHxHEIGHT") }
     val fps = number(extras, "fps")?.toInt()?.also { if (it !in 1..240) bad("fps $it") }
-    val exposure = text(extras, "exposure")?.let { ExposureKind.parse(it) ?: bad("exposure '$it': auto, compensated_lock, manual") }
+    val exposure = text(extras, "exposure")?.let {
+      ExposureKind.parse(it) ?: bad("exposure '$it': auto, compensated_lock, manual")
+    }
     val position = when (val p = text(extras, "camera")?.lowercase()) {
       null, "left" -> PassthroughCameraPicker.LEFT
       "right" -> PassthroughCameraPicker.RIGHT
       else -> bad("camera '$p': left or right")
     }
-    val cameraId = text(extras, "camera_id")?.also { if (!Regex("[0-9A-Za-z_.-]{1,16}").matches(it)) bad("camera_id '$it'") }
+    val cameraId = text(extras, "camera_id")?.also { if (!CAMERA_ID.matches(it)) bad("camera_id '$it'") }
     val sender = text(extras, "sender")?.let { Sender.parse(it) ?: bad("sender '$it': tv, computer, phone") }
     val distance = number(extras, "distance")?.toDouble()?.also { if (it <= 0 || it > 10) bad("distance $it m") }
-    val sha = text(extras, "sha256")?.lowercase()?.also { if (ReceiveRun.unhex(it) == null) bad("sha256: 64 hexadecimal digits") }
+    val sha = text(extras, "sha256")?.lowercase()?.also {
+      if (ReceiveRun.unhex(it) == null) bad("sha256: 64 hexadecimal digits")
+    }
     val entrySeconds = number(extras, "entry_seconds")?.toInt() ?: ProbePlan.SECONDS_PER_ENTRY
     if (entrySeconds !in 3..MAX_ENTRY_SECONDS) bad("entry_seconds $entrySeconds: 3 to $MAX_ENTRY_SECONDS")
     val saveSeconds = number(extras, "save_seconds")?.toInt() ?: 0
@@ -119,8 +126,8 @@ object ProbeCommands {
       distanceM = distance,
       sha256 = sha,
       entrySeconds = entrySeconds,
-      secondAfter = (number(extras, "second_after")?.toInt() ?: 0).also { if (it < 0) bad("second_after $it") },
-      secondCloseAfter = (number(extras, "second_close_after")?.toInt() ?: 0).also { if (it < 0) bad("second_close_after $it") },
+      secondAfter = nonNegative(extras, "second_after"),
+      secondCloseAfter = nonNegative(extras, "second_close_after"),
       saveSeconds = saveSeconds,
       from = from,
       withCamera = bool(extras, "with_camera") ?: false,
@@ -129,12 +136,18 @@ object ProbeCommands {
 
   private fun bad(why: String): Nothing = throw IllegalArgumentException(why)
 
-  private fun text(extras: Map<String, Any?>, key: String): String? = extras[key]?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+  private fun nonNegative(extras: Map<String, Any?>, key: String): Int =
+    (number(extras, key)?.toInt() ?: 0).also { if (it < 0) bad("$key $it") }
+
+  private fun text(extras: Map<String, Any?>, key: String): String? =
+    extras[key]?.toString()?.trim()?.takeIf { it.isNotEmpty() }
 
   private fun number(extras: Map<String, Any?>, key: String): Number? = when (val v = extras[key]) {
     null -> null
     is Number -> v
-    is String -> v.trim().takeIf { it.isNotEmpty() }?.let { it.toLongOrNull() ?: it.toDoubleOrNull() ?: bad("$key '$it' is not a number") }
+    is String -> v.trim().takeIf { it.isNotEmpty() }?.let {
+      it.toLongOrNull() ?: it.toDoubleOrNull() ?: bad("$key '$it' is not a number")
+    }
     else -> bad("$key is not a number")
   }
 

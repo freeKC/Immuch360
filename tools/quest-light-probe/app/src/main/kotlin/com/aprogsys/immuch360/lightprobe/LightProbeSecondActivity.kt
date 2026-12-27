@@ -44,7 +44,8 @@ class LightProbeSecondActivity : Activity() {
 
   override fun onWindowFocusChanged(hasFocus: Boolean) {
     super.onWindowFocusChanged(hasFocus)
-    ProbeEngine.lifecycle(if (hasFocus) "second activity focused" else "second activity lost the focus", focused = hasFocus)
+    val what = if (hasFocus) "second activity focused" else "second activity lost the focus"
+    ProbeEngine.lifecycle(what, focused = hasFocus)
   }
 
   override fun onDestroy() {
