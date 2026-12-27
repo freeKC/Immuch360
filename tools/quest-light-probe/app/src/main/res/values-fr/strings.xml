@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="app_name">Sonde lumière Immuch360</string>
+  <string name="probe_ready">Prête. Lancez une mesure par adb ou avec un bouton.</string>
+  <string name="probe_status">%1$s\n\n%2$s</string>
+  <string name="probe_focused">Le panneau a le focus.</string>
+  <string name="probe_not_focused">Le panneau n\'a pas le focus.</string>
+  <string name="probe_refused">Commande non lancée : %1$s</string>
+  <string name="probe_inventory">Lister les caméras</string>
+  <string name="probe_receive">Recevoir pendant 60 s</string>
+  <string name="probe_ask">Autoriser la caméra du casque</string>
+  <string name="probe_stop">Arrêter</string>
+  <string name="probe_second_text">Deuxième panneau de la sonde. La caméra continue de filmer derrière lui pendant que la sonde mesure ce qu\'elle reçoit.</string>
+  <string name="probe_back">Retour</string>
+</resources>

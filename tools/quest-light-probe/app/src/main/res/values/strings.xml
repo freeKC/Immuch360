@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="app_name">Immuch360 light probe</string>
+  <string name="probe_ready">Ready. Start a measure from adb or with a button.</string>
+  <string name="probe_status">%1$s\n\n%2$s</string>
+  <string name="probe_focused">The panel has the focus.</string>
+  <string name="probe_not_focused">The panel does not have the focus.</string>
+  <string name="probe_refused">Command not run: %1$s</string>
+  <string name="probe_inventory">List the cameras</string>
+  <string name="probe_receive">Receive for 60 s</string>
+  <string name="probe_ask">Allow the headset camera</string>
+  <string name="probe_stop">Stop</string>
+  <string name="probe_second_text">Second panel of the probe. The camera keeps running behind it while the probe measures what it receives.</string>
+  <string name="probe_back">Back</string>
+</resources>

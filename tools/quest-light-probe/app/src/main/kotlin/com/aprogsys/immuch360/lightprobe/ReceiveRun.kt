@@ -1,0 +1,126 @@
+package com.aprogsys.immuch360.lightprobe
+
+/** Where the probe's frames go: the receiving library (RxReceiver), or a test's fake. The status of vorqalux.h */
+interface FrameSink {
+  fun submit(plane: java.nio.ByteBuffer, width: Int, height: Int, rowStride: Int, timestampNs: Long, frameNumber: Long): Int
+
+  companion object {
+    const val OK = 0
+    const val SKIPPED = 3
+
+    /** VQ_E_QUEUE_FULL: the frame was dropped and counted, not fatal */
+    const val QUEUE_FULL = -9
+  }
+}
+
+/** A file the sender offers (vqrx_offer) */
+class RxOffer(val sessionId: ByteArray, val sha256: ByteArray, val size: Long, val chunkCount: Int, val name: String)
+
+/** nativeProgress, the values the probe reads */
+data class RxProgress(
+  val state: Int,
+  val flags: Long,
+  val chunkCount: Int,
+  val chunksVerified: Int,
+  val fileSize: Long,
+  val verifiedBytes: Long,
+  val framesSubmitted: Long,
+  val framesAccepted: Long,
+  val framesProcessed: Long,
+) {
+  val complete: Boolean get() = state == STATE_COMPLETE
+
+  companion object {
+    const val STATE_SEARCHING = 1
+    const val STATE_RECEIVING = 4
+    const val STATE_COMPLETE = 6
+    const val STATE_ERROR = 9
+  }
+}
+
+/** nativeFinalize: VQRX_RESULT_* and the SHA-256 read back from the published file (zeros when none) */
+class RxCompletion(val status: Int, val size: Long, val sha256: ByteArray) {
+  val passed: Boolean get() = status == RESULT_PASS
+
+  companion object {
+    const val RESULT_PASS = 1
+    const val RESULT_NOTHING_RECEIVED = 6
+  }
+}
+
+/** The receiving library as the receive run uses it */
+interface Receiver {
+  fun pendingOffer(): RxOffer?
+
+  fun confirm(sessionId: ByteArray): Int
+
+  fun progress(): RxProgress?
+
+  fun snapshotJson(): String?
+
+  /** Blocking: the frames left are processed and a complete file is published after its SHA-256 is read back */
+  fun complete(): RxCompletion?
+}
+
+data class ReceiveOutcome(
+  val firstOfferMs: Long?,
+  val endMs: Long?,
+  val offerName: String?,
+  val fileSize: Long?,
+  val verifiedBytes: Long,
+  /** VQRX_RESULT_* of the finalization, null when it could not run */
+  val resultStatus: Int?,
+  val sha256: String?,
+  /** The SHA-256 read back equals the one given on the command line, or, without one, the sender's manifest */
+  val shaEqual: Boolean?,
+  /** Checked bytes over the time from the consent to the end (or to the last look), in KiB/s */
+  val kibPerSecond: Double?,
+)
+
+/**
+ * One reception, driven by [poll] every 200 ms from the probe's loop, times in milliseconds since the run started: the
+ * first offer is confirmed at once (probe only: the app asks the user), the reception is finalized once the library
+ * says complete, or at [finish] when the time is up.
+ */
+class ReceiveRun(private val receiver: Receiver, private val expectedSha256: ByteArray? = null) {
+  var firstOfferMs: Long? = null
+    private set
+  var endMs: Long? = null
+    private set
+  private var offer: RxOffer? = null
+  private var lastProgress: RxProgress? = null
+  private var lastPollMs: Long = 0
+  private var completion: RxCompletion? = null
+  private var finalized = false
+
+  val done: Boolean get() = finalized
+
+  /** One look; true once the reception is finalized */
+  fun poll(nowMs: Long): Boolean {
+    TODO("written in the next commit")
+  }
+
+  /** The time is up (or the reception finished): finalized if it is not yet, and its outcome */
+  fun finish(nowMs: Long): ReceiveOutcome {
+    TODO("written in the next commit")
+  }
+
+  private fun finalizeOnce() {
+    if (finalized) return
+    finalized = true
+    completion = receiver.complete()
+  }
+
+  fun outcome(): ReceiveOutcome {
+    TODO("written in the next commit")
+  }
+
+  companion object {
+    fun hex(bytes: ByteArray): String = TODO("written in the next commit")
+
+    /** A SHA-256 written as 64 hexadecimal digits, null when it is not one */
+    fun unhex(text: String): ByteArray? {
+      TODO("written in the next commit")
+    }
+  }
+}

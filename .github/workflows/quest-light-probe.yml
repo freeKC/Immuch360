@@ -1,0 +1,176 @@
+name: Quest light probe
+
+# The light probe of the Meta Quest 3 (lot QUEST-LIGHT-RX-0, tools/quest-light-probe): a standalone Android app in
+# Gradle and Kotlin, outside mobile/, with no Flutter, no mise, no OpenAPI and no Rust build. VORQALUX's RxNative.kt
+# comes from the app's submodule at its pin; libvorqalux_rx.so out of the published arm64 APK of release v3.4.11-62 (and,
+# for the JVM tests, out of the Linux .deb of desktop build 43), each file checked against the SHA-256 of
+# rx-library.lock.json. It runs on the push of its own branch only, and by hand; nothing of it is released: the debug
+# APKs are an artifact kept 3 days, for the measures on the headset.
+
+on:
+  push:
+    branches: [quest-light-probe]
+    paths:
+      - 'tools/quest-light-probe/**'
+      - '.github/workflows/quest-light-probe.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quest-light-probe-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  GRADLE_VERSION: '8.14'
+  GRADLE_SHA256: 61ad310d3c7d3e5da131b76bbf22b5a4c0786e9d892dae8c1658d4b484de3caa
+  PROBE: tools/quest-light-probe
+  RXNATIVE: mobile/packages/immuch_vorqalux/third_party/vorqalux/apps/android/sdk/src/main/java/com/vorqalux/sdk/internal/RxNative.kt
+
+jobs:
+  tests:
+    name: JVM tests, the real receiver on the JVM, the scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # RxNative.kt and VORQALUX's licence, from the app's submodule, which must sit at the pin the published libraries
+      # were built from
+      - name: VORQALUX at the pin of the libraries
+        run: |
+          git -c core.autocrlf=false submodule update --init --depth 1 mobile/packages/immuch_vorqalux/third_party/vorqalux
+          pin=$(git rev-parse HEAD:mobile/packages/immuch_vorqalux/third_party/vorqalux)
+          want=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["vorqalux_pin"])' "$PROBE/rx-library.lock.json")
+          echo "VORQALUX pin $pin, libraries built at $want"
+          if [ "$pin" != "$want" ]; then
+            echo "::error::the app's VORQALUX pin moved to $pin: the published libraries of rx-library.lock.json are of $want"
+            exit 1
+          fi
+
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: 'platforms;android-36 build-tools;36.0.0'
+
+      - name: Gradle ${{ env.GRADLE_VERSION }}, its SHA-256 checked
+        run: |
+          curl -fsSL --retry 4 --retry-delay 5 -o "$RUNNER_TEMP/gradle.zip" \
+            "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip"
+          echo "${GRADLE_SHA256}  $RUNNER_TEMP/gradle.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/gradle-${GRADLE_VERSION}/bin" >> "$GITHUB_PATH"
+
+      - name: Tests of the scripts
+        run: python3 -m unittest discover -s "$PROBE/scripts" -p 'test_*.py' -v
+
+      - name: The receiving library of the Linux desktop build 43, for the JVM
+        run: |
+          python3 "$PROBE/scripts/fetch_rx_library.py" --which linux --out "$RUNNER_TEMP/rx-linux"
+          python3 "$PROBE/scripts/check_probe_apk.py" library --so "$RUNNER_TEMP/rx-linux/libvorqalux_rx.so" \
+            --machine x86_64 --rxnative "$RXNATIVE"
+
+      - name: JVM tests
+        working-directory: ${{ env.PROBE }}
+        env:
+          PROBE_RX_LINUX_DIR: ${{ runner.temp }}/rx-linux
+          PROBE_RX_REQUIRED: '1'
+        run: gradle :app:testOptionalDebugUnitTest --console=plain --no-daemon
+
+      - name: Counts of the JVM tests
+        if: ${{ !cancelled() }}
+        run: python3 "$PROBE/scripts/test_counts.py" "$PROBE/app/build/test-results/testOptionalDebugUnitTest"
+
+      - name: Test reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: quest-light-probe-tests
+          path: |
+            ${{ env.PROBE }}/app/build/reports/tests/
+            ${{ env.PROBE }}/app/build/test-results/
+          retention-days: 3
+          if-no-files-found: ignore
+
+  apk:
+    name: The two probe APKs, their manifests and library read back
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: VORQALUX at the pin of the libraries
+        run: |
+          git -c core.autocrlf=false submodule update --init --depth 1 mobile/packages/immuch_vorqalux/third_party/vorqalux
+          pin=$(git rev-parse HEAD:mobile/packages/immuch_vorqalux/third_party/vorqalux)
+          want=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["vorqalux_pin"])' "$PROBE/rx-library.lock.json")
+          if [ "$pin" != "$want" ]; then
+            echo "::error::the app's VORQALUX pin moved to $pin: the published libraries of rx-library.lock.json are of $want"
+            exit 1
+          fi
+
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: 'platforms;android-36 build-tools;36.0.0'
+
+      - name: Gradle ${{ env.GRADLE_VERSION }}, its SHA-256 checked
+        run: |
+          curl -fsSL --retry 4 --retry-delay 5 -o "$RUNNER_TEMP/gradle.zip" \
+            "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip"
+          echo "${GRADLE_SHA256}  $RUNNER_TEMP/gradle.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/gradle-${GRADLE_VERSION}/bin" >> "$GITHUB_PATH"
+
+      - name: The receiving library out of the published arm64 APK of v3.4.11-62
+        run: |
+          python3 "$PROBE/scripts/fetch_rx_library.py" --which android --out "$RUNNER_TEMP/rx-android"
+          python3 "$PROBE/scripts/check_probe_apk.py" library --so "$RUNNER_TEMP/rx-android/arm64-v8a/libvorqalux_rx.so" \
+            --machine aarch64 --rxnative "$RXNATIVE"
+
+      - name: The two debug APKs (HEADSET_CAMERA feature optional, then required)
+        working-directory: ${{ env.PROBE }}
+        run: |
+          gradle :app:assembleOptionalDebug :app:assembleRequiredDebug -PrxLibDir="$RUNNER_TEMP/rx-android" \
+            --console=plain --no-daemon
+
+      - name: The APKs read back
+        run: |
+          out="$RUNNER_TEMP/quest-light-probe"
+          mkdir -p "$out"
+          cp "$PROBE/app/build/outputs/apk/optional/debug/app-optional-debug.apk" "$out/quest-light-probe-optional-debug.apk"
+          cp "$PROBE/app/build/outputs/apk/required/debug/app-required-debug.apk" "$out/quest-light-probe-required-debug.apk"
+          cp "$RUNNER_TEMP/rx-android/rx-library.json" "$out/"
+          so=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["so_sha256"])' "$out/rx-library.json")
+          aapt="$ANDROID_HOME/build-tools/36.0.0/aapt"
+          python3 "$PROBE/scripts/check_probe_apk.py" apk --apk "$out/quest-light-probe-optional-debug.apk" --aapt "$aapt" \
+            --package com.aprogsys.immuch360.lightprobe --feature-required false --rxnative "$RXNATIVE" --so-sha256 "$so" \
+            --out "$out/optional"
+          python3 "$PROBE/scripts/check_probe_apk.py" apk --apk "$out/quest-light-probe-required-debug.apk" --aapt "$aapt" \
+            --package com.aprogsys.immuch360.lightprobe.required --feature-required true --rxnative "$RXNATIVE" --so-sha256 "$so" \
+            --out "$out/required"
+          cp "$PROBE/measure/measure.sh" "$PROBE/measure/NOTE-FreeKC.md" "$out/"
+          (cd "$out" && sha256sum ./*.apk | tee SHA256SUMS)
+
+      - name: The probe APKs (3 days)
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: quest-light-probe-apk
+          path: ${{ runner.temp }}/quest-light-probe/
+          retention-days: 3
+          if-no-files-found: error

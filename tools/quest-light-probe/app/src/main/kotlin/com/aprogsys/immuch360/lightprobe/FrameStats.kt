@@ -1,0 +1,63 @@
+package com.aprogsys.immuch360.lightprobe
+
+/** One frame as the probe saw it: the image's timestamp, and what the capture result of that frame said */
+data class FrameRecord(
+  val timestampNs: Long,
+  val exposureNs: Long? = null,
+  val iso: Int? = null,
+  val frameDurationNs: Long? = null,
+  val aeState: Int? = null,
+  val meanLuma: Double? = null,
+)
+
+data class Spread(val min: Long, val median: Long, val max: Long)
+
+data class FrameSummary(
+  val frames: Int,
+  /** Frames a second over the run, from the first and the last timestamp */
+  val fps: Double?,
+  val medianGapNs: Long?,
+  /** Gaps over 1.5 times the median gap: frames the camera skipped */
+  val skips: Int,
+  val longestGapNs: Long?,
+  val exposureNs: Spread?,
+  val iso: Spread?,
+  val frameDurationNs: Spread?,
+  /** null without a lock, or without an exposure reported after it */
+  val lockHeld: Boolean?,
+  val meanLuma: Double?,
+)
+
+/** The statistics of a run's frames (the median is the lower one of an even count, so that it is one of the values) */
+object FrameStats {
+  const val SKIP_FACTOR = 1.5
+  const val LOCK_TOLERANCE = 0.02
+
+  /** CONTROL_AE_STATE_LOCKED */
+  const val AE_STATE_LOCKED = 3
+
+  /**
+   * [records] in any order; [lockFromNs] the timestamp of the first frame taken with the lock asked: the lock held when
+   * every exposure reported from then on (on frames whose AE state says locked, when the camera reports a state) stays
+   * within 2 % of the first one
+   */
+  fun of(records: List<FrameRecord>, lockFromNs: Long? = null): FrameSummary {
+    TODO("written in the next commit")
+  }
+
+  private fun lockHeld(frames: List<FrameRecord>, lockFromNs: Long?): Boolean? {
+    if (lockFromNs == null) return null
+    val after = frames.filter { it.timestampNs >= lockFromNs && it.exposureNs != null }
+      .filter { it.aeState == null || it.aeState == AE_STATE_LOCKED }
+    val first = after.firstOrNull()?.exposureNs ?: return null
+    return after.all { Math.abs(it.exposureNs!! - first) <= first * LOCK_TOLERANCE }
+  }
+
+  fun spread(values: List<Long>): Spread? {
+    if (values.isEmpty()) return null
+    val sorted = values.sorted()
+    return Spread(sorted.first(), sorted[(sorted.size - 1) / 2], sorted.last())
+  }
+
+  private fun lowerMedian(values: List<Long>): Long? = values.sorted().let { if (it.isEmpty()) null else it[(it.size - 1) / 2] }
+}

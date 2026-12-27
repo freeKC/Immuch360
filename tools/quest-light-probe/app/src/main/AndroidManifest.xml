@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The light probe of the Meta Quest 3 (lot QUEST-LIGHT-RX-0): a separate app with its own id, beside Immuch360, never
+     published. No INTERNET permission: what the camera sees leaves the headset only through adb pull. The two flavours
+     differ in the HEADSET_CAMERA feature alone (required="false" in optional, "true" in required), the permission
+     declared in both, CAMERA too, so that each inventory can be taken with HEADSET_CAMERA alone granted, then with
+     CAMERA as well. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:horizonos="http://schemas.horizonos/sdk">
+
+  <!-- As the app's manifest: Horizon OS SDK 69 -->
+  <horizonos:uses-horizonos-sdk horizonos:minSdkVersion="69" horizonos:targetSdkVersion="69" />
+
+  <uses-permission android:name="horizonos.permission.HEADSET_CAMERA" />
+  <uses-permission android:name="android.permission.CAMERA" />
+  <uses-feature android:name="horizonos.feature.HEADSET_CAMERA" android:required="${headsetCameraRequired}" />
+  <uses-feature android:name="android.hardware.camera2.any" android:required="false" />
+  <!-- Implied by CAMERA otherwise, as required -->
+  <uses-feature android:name="android.hardware.camera" android:required="false" />
+  <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+
+  <application
+    android:label="@string/app_name"
+    android:allowBackup="false"
+    android:hasFragileUserData="false">
+
+    <activity
+      android:name=".LightProbeActivity"
+      android:exported="true"
+      android:launchMode="singleTop"
+      android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|density|uiMode">
+      <!-- Panel size on Meta Quest -->
+      <layout android:defaultWidth="1024dp" android:defaultHeight="640dp" />
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+        <category android:name="com.oculus.intent.category.2D" />
+      </intent-filter>
+    </activity>
+
+    <activity
+      android:name=".LightProbeSecondActivity"
+      android:exported="true"
+      android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|density|uiMode">
+      <layout android:defaultWidth="800dp" android:defaultHeight="500dp" />
+    </activity>
+  </application>
+</manifest>

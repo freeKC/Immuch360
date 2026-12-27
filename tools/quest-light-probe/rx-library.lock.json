@@ -1,0 +1,22 @@
+{
+  "comment": "The receiving library of the probe, taken out of published Immuch360 files, never built here. Both were built from VORQALUX at the pin of the app's submodule, whose RxNative.kt the probe compiles. The SHA-256 of each file is the digest GitHub gives for the release asset.",
+  "vorqalux_pin": "1a011c5022d36f3ad4ac734ce37fb318b6c9f8a6",
+  "android": {
+    "release": "v3.4.11-62",
+    "asset": "Immuch360-v3.4.11-62-arm64-v8a-release.apk",
+    "url": "https://github.com/freeKC/Immuch360/releases/download/v3.4.11-62/Immuch360-v3.4.11-62-arm64-v8a-release.apk",
+    "sha256": "85d2aa37e76f8d9aecef70c97c9492a27e9d21986142e100dd1fb196f74ad339",
+    "member": "lib/arm64-v8a/libvorqalux_rx.so",
+    "machine": "aarch64",
+    "so_sha256": null
+  },
+  "linux": {
+    "release": "desktop-v3.4.11-43",
+    "asset": "Immuch360-Desktop-3.4.11-desktop.43-linux-amd64.deb",
+    "url": "https://github.com/freeKC/Immuch360/releases/download/desktop-v3.4.11-43/Immuch360-Desktop-3.4.11-desktop.43-linux-amd64.deb",
+    "sha256": "867de71c565ae5316e071548265ba9c6a8d15058a896ac9b15d3708ae9cb5166",
+    "member": "opt/immuch360/lib/libvorqalux_rx.so",
+    "machine": "x86_64",
+    "so_sha256": null
+  }
+}
