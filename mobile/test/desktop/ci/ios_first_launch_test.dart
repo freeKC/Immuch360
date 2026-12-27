@@ -742,11 +742,12 @@ void main() {
 
   group('this repository', () {
     final workflow = File(p.join(repositoryRoot, '.github', 'workflows', 'immuch360-ios-check.yml'));
+    // Read with LF line endings: the Windows checkout gives these files CRLF, and the checks below end lines in \n
 
     // The tags and branches of the release kit (release 61: release-61-candidate, v3.4.10-61, ios-v3.4.10-61b), by
     // hand, and no other push: a branch outside release-* starts nothing
     test('the iOS check runs on release branches, on the release kit tags and by hand', () {
-      final text = workflow.readAsStringSync();
+      final text = workflow.readAsStringSync().replaceAll('\r\n', '\n');
       final on = text.substring(text.indexOf('\non:\n'), text.indexOf('\npermissions:'));
       expect(on, contains("    branches: ['release-*']\n"));
       expect(on, contains("    tags: ['v[0-9]*.[0-9]*.[0-9]*-*', 'ios-v[0-9]*']\n"));
@@ -757,7 +758,7 @@ void main() {
     });
 
     test('the first launch job: the light off, the idle launches blocking, the path reported only, its limit said', () {
-      final text = workflow.readAsStringSync();
+      final text = workflow.readAsStringSync().replaceAll('\r\n', '\n');
       expect(text, contains('  first-launch:\n'));
       expect(text, contains('(debug build, not a release build on a device)'));
       expect(text, contains('ITS LIMIT: it runs a DEBUG build in a SIMULATOR, so it cannot clear the'));
@@ -797,14 +798,14 @@ void main() {
     test('the restore flow sees the picker open by the page it covers, and leaves its closing to a relaunch', () {
       final flow = File(
         p.join(repositoryRoot, '.github', 'ios-first-launch', 'flows', 'p2-restore.yaml'),
-      ).readAsStringSync();
+      ).readAsStringSync().replaceAll('\r\n', '\n');
       expect(flow, isNot(contains('"Cancel"')));
       expect(flow, contains('notVisible: "(?s).*Choose a file.*"'));
       expect(flow, isNot(contains('- swipe:')));
     });
 
     test('the off leg archives as the paid build does and keeps its symbols with the same command', () {
-      final text = workflow.readAsStringSync();
+      final text = workflow.readAsStringSync().replaceAll('\r\n', '\n');
       final archive = text.substring(text.indexOf('      - name: Archive as the paid build archives, without signing'));
       expect(
         archive,
