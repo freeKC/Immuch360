@@ -10,6 +10,6 @@
   <string name="probe_receive">Receive for 60 s</string>
   <string name="probe_ask">Allow the headset camera</string>
   <string name="probe_stop">Stop</string>
-  <string name="probe_second_text">Second panel of the probe. The camera keeps running behind it while the probe measures what it receives.</string>
+  <string name="probe_second_text">Second panel of the probe. The probe keeps measuring behind this panel.</string>
   <string name="probe_back">Back</string>
 </resources>

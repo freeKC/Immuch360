@@ -13,8 +13,13 @@
 #   awake start|stop        Meta's proximity override re-sent every 20 s, then undone (automation_disable)
 #   logcat start|stop       the probe's log lines (tag Immuch360Probe) to logcat.txt
 #   run <flavour> <mode> <run name> [am extras]   one mode of the probe, for example
-#                           run optional receive m3-tv-130 --ei seconds 120 --es sender tv --es distance 1.3
-#   wait <run name> [s]     waits for the summary of a run (300 s at most by default)
+#                           run optional receive m3-tv-130 --ei seconds 120 --es sender tv --es distance 1.3 \
+#                             --es size 1728x1728 --es sha256 <the original's SHA-256>
+#                           (always give the original's sha256: without it the file is only compared with the
+#                           sender's own manifest)
+#   wait <run name> [s]     waits for the end of the run started by "run" under that name (300 s at most by default;
+#                           a matrix lasts up to 15 min: give 1000), then prints its summaries and its end line, which
+#                           names the run's folder (name-2 and so on when the name was taken)
 #   focus <s> [flavour]     another app (Android settings) in front for that long, then the probe again
 #   pull                    the probe's files (both flavours) to OUT, with their total size
 #   uninstall               both probe packages removed (their files on the headset with them), awake stop
@@ -60,8 +65,9 @@ case "$step" in
       qsh df -h /sdcard
     } > "$f"
     echo "Written $f ($(wc -l < "$f") lines). Cameras listed: $(grep -cE '^\s*Device [0-9]+ is open|Camera ID: ' "$f" || true)"
-    echo "If dumpsys lists no camera, the shell is simply not shown them (seen by others on a 3S): the probe app's"
-    echo "inventory answers instead."
+    echo "If dumpsys lists no camera, it may mean that the shell is not shown them (seen by others on a 3S), or that"
+    echo "this OS does not give them to apps yet (cameras from v74, Camera2 from v76: see the version above). The probe"
+    echo "app's inventory answers instead."
     ;;
   guard)
     echo "## In front"
@@ -156,19 +162,36 @@ case "$step" in
     name=${3:?the run name}
     shift 3
     pkg=$(pkg_of "$flavour")
+    # The headset's clock when the run starts: wait reads the log from there, never an earlier run of the same name
+    qsh "date '+%m-%d %H:%M:%S.000'" > "$OUT/since-$name.txt"
     qsh am start -n "$pkg/$PKG$ACTIVITY" --es mode "$mode" --es run "$name" "$@"
     ;;
   wait)
     name=${1:?the run name}
     limit=${2:-300}
+    since=""
+    if [ -s "$OUT/since-$name.txt" ]; then
+      since=$(cat "$OUT/since-$name.txt")
+    else
+      echo "no start time for $name (not started by 'run'): the whole log is read" >&2
+    fi
     for _ in $(seq 1 "$limit"); do
-      if qadb logcat -d -s Immuch360Probe:I | grep -q "summary {\"format\":1,\"kind\":\"summary\",\"run\":\"$name"; then
-        qadb logcat -d -s Immuch360Probe:I | grep "\"run\":\"$name" | grep -E 'summary|verdict' | tail -1
-        exit 0
+      if [ -n "$since" ]; then
+        log=$(qadb logcat -d -T "$since" -s Immuch360Probe:I || true)
+      else
+        log=$(qadb logcat -d -s Immuch360Probe:I || true)
+      fi
+      end=$(grep -F '"kind":"end"' <<< "$log" | grep -F "\"asked\":\"$name\"" | tail -1 || true)
+      if [ -n "$end" ]; then
+        # The summaries of the run (one per entry for a matrix), its inventory or verdict line, then its end
+        grep -E ' (summary \{|inventory |verdict over )' <<< "$log" | tail -60 || true
+        echo "$end"
+        if grep -qF '"error":null' <<< "$end"; then exit 0; fi
+        exit 4
       fi
       sleep 1
     done
-    echo "no summary of $name after $limit s" >&2
+    echo "no end of $name after $limit s" >&2
     exit 1
     ;;
   focus)
@@ -196,7 +219,7 @@ case "$step" in
     echo "Both probe packages removed with their files on the headset."
     ;;
   *)
-    sed -n '2,24p' "$0"
+    sed -n '2,27p' "$0"
     exit 2
     ;;
 esac

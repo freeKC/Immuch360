@@ -10,6 +10,6 @@
   <string name="probe_receive">Recevoir pendant 60 s</string>
   <string name="probe_ask">Autoriser la caméra du casque</string>
   <string name="probe_stop">Arrêter</string>
-  <string name="probe_second_text">Deuxième panneau de la sonde. La caméra continue de filmer derrière lui pendant que la sonde mesure ce qu\'elle reçoit.</string>
+  <string name="probe_second_text">Deuxième panneau de la sonde. La sonde continue de mesurer derrière ce panneau.</string>
   <string name="probe_back">Retour</string>
 </resources>

@@ -25,10 +25,11 @@ Si Horizon affiche sa fenêtre d'application inconnue après l'installation : Fe
 
 ## La règle de décision, posée avant toute mesure
 
-* **Ça marche** si un fichier de 256 Kio (ou la photo de 200 à 500 Ko) est reconstruit avec le même SHA-256 en
-  120 s au plus, depuis la TV à une distance où tout son cadre est dans l'image (1,15 m ou plus pour la TV de 85
-  pouces), ou depuis l'ordinateur à 40 cm ou plus. On note alors la classe de débit : une fonction de fichiers
-  seulement au-dessus d'environ 20 Kio/s ; en dessous, les réglages et les petits fichiers.
+* **Ça marche** si un fichier de 256 Kio ou plus est reconstruit avec le même SHA-256 en 120 s au plus, depuis la
+  TV à une distance où tout son cadre est dans l'image (1,15 m ou plus pour la TV de 85 pouces), ou depuis
+  l'ordinateur à 40 cm ou plus. La photo compte si elle fait au moins 256 Kio : en prendre une de 270 à 500 Ko. On
+  note alors la classe de débit : une fonction de fichiers seulement au-dessus d'environ 20 Kio/s ; en dessous, les
+  réglages et les petits fichiers.
 * **Réglages seulement** si seul le petit fichier (environ 1 Ko, la taille des réglages scellés) est reconstruit en
   30 s au plus, depuis la TV ou l'ordinateur.
 * **Non** si rien n'est reconstruit nulle part, ni en direct ni en relecture. Deux questions viendraient alors : un
@@ -55,7 +56,8 @@ d'environ 870 px à 1280 donnée par la communauté (et 1174 px à 1728 si le ch
 | Téléphone, module 0,62 mm, 25 cm | 2,2 | 2,9 |
 
 Le cadre de la TV (168 cm) tient dans l'image à partir d'environ 1,15 m (1124 px sur 1280 à 1,3 m). Comparé aux
-mesures de VORQALUX (S24+ en 1280x720 : tout lu à 32 cm d'un portable, seulement le type le plus grossier à 64 cm),
+mesures de VORQALUX (S24+ en 1280x720 : c4:3 et c8:0 lus à 32 cm d'un portable, seulement c8:0, le plus grossier, à
+64 cm),
 la TV à 1,3 m paraît **peu probable à 1280 et indécise à 1728**, l'ordinateur à 40 cm plausible, le téléphone hors
 de portée.
 
@@ -68,20 +70,29 @@ taille réelle d'un module sur D:, à comparer au tableau ci-dessus.
 ## Le déroulé (le script `measure.sh`, mené par la session principale)
 
 0. `p0` en lecture seule avant toute installation : version d'Horizon OS, caméras (`dumpsys media.camera`),
-   fonctions (`pm list features`), place libre. Si `dumpsys` ne liste aucune caméra, cela veut seulement dire que le
-   shell ne les voit pas (déjà vu sur un 3S) : l'inventaire de la sonde répond à sa place.
+   fonctions (`pm list features`), place libre. Si `dumpsys` ne liste aucune caméra, cela peut vouloir dire que le
+   shell ne les voit pas (déjà vu sur un 3S), ou que cette version d'Horizon OS ne les donne pas encore aux
+   applications (les caméras à partir de v74, Camera2 à partir de v76 : `p0` donne la version). L'inventaire de la
+   sonde répond à sa place.
 1. `install`, puis `grant` (HEADSET_CAMERA seule), inventaire des deux versions ; puis `grant camera` (CAMERA en plus)
    et un nouvel inventaire : quatre inventaires.
 2. La matrice devant la TV à 1,3 m pendant qu'elle envoie une photo : chaque taille et cadence offertes, exposition
    automatique, compensée puis verrouillée, manuelle si la caméra le permet ; cadence réelle, images sautées,
    exposition, ce que la bibliothèque accepte.
-3. La réception à la meilleure entrée : TV à 1,3 m, 1,6 m et 2 m, la photo puis le fichier d'environ 1 Ko.
+3. La réception à la meilleure entrée : TV à 1,3 m, 1,6 m et 2 m, une photo de 270 à 500 Ko puis le fichier
+   d'environ 1 Ko. À 1,3 m, une réception de plus à la plus grande taille d'image (1728x1728, ou la plus grande de
+   l'inventaire) : c'est celle que lit la règle de la TV.
 4. L'ordinateur à 40 cm et 60 cm : fichiers de 1 Kio, 64 Kio et 256 Kio.
 5. 4 s d'images gardées par émetteur et distance, relues sur le casque à trois rythmes.
 6. Une seconde activité ouverte pendant que la caméra filme, puis une autre application devant pendant 10 s : les
    images continuent-elles, reviennent-elles ?
 7. Une réception de 5 minutes avec l'état thermique et le temps processeur.
 8. `verdict`, `pull`, `uninstall` (les images gardées sur le casque partent avec la sonde), `awake stop`.
+
+Chaque réception se lance avec le SHA-256 de l'original (`--es sha256`) : sans lui, le fichier n'est comparé qu'à
+ce que l'émetteur annonce lui-même, ce qui ne prouve pas qu'il est identique à l'original. Après les quatre
+inventaires, toutes les mesures se font dans une seule des deux versions de la sonde, une qui voit les caméras :
+chacune a ses propres fichiers, et `verdict` ne lit que les siens.
 
 Le regard sur une surimpression dans le casque passe à l'étape 3 du projet : cette sonde n'en dessine pas.
 
