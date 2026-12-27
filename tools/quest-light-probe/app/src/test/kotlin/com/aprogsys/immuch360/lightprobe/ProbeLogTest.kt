@@ -158,12 +158,44 @@ class ProbeLogTest {
         """"reachable":true},"template":"RECORD","sender":"tv","distance_m":1.3,"largest_size":true,""" +
         """"started_at_ms":1798000000000,"seconds":45.2,"frames":{"frames":1200,"fps":59.3,"median_gap_ns":16666667,""" +
         """"skips":8,"longest_gap_ns":33333334,"exposure_ns":[8000000,8000000,16000000],"iso":null,""" +
-        """"frame_duration_ns":null,"lock_held":null,"mean_luma":101.25},"counts":{"frames":1200,"accepted":1180,""" +
+        """"frame_duration_ns":null,"lock_held":null,"exposure_ns_after_lock":null,"ae_states_after_lock":null,""" +
+        """"mean_luma":101.25},"counts":{"frames":1200,"accepted":1180,""" +
         """"queue_full":15,"refused":5},"receive":{"first_offer_ms":2400,"end_ms":45200,"offer_name":"IMG_0042.jpg",""" +
         """"file_size":348160,"verified_bytes":348160,"result":1,"sha256":"$sha","sha_equal":true,"kib_per_s":7.944},""" +
         """"replays":[],"cpu_ms":30000,"thermal_max":1,"events":[{"t_ms":1200,"what":"camera 50 opened"}],""" +
         """"error":null}""" + "\n",
       ProbeLog.summary(summary()),
+    )
+  }
+
+  @Test
+  fun `the frames of a run with a lock asked, the AE states and the exposure from the lock on`() {
+    val locked = summary(mode = Mode.MATRIX).let {
+      it.copy(
+        frames = it.frames!!.copy(
+          lockHeld = false,
+          exposureAfterLockNs = Spread(14_000_000, 20_800_000, 27_800_000),
+          aeStatesAfterLock = mapOf(2 to 1180, 3 to 4),
+        ),
+      )
+    }
+    assertTrue(
+      ProbeLog.summary(locked).contains(
+        """"lock_held":false,"exposure_ns_after_lock":[14000000,20800000,27800000],""" +
+          """"ae_states_after_lock":{"2":1180,"3":4},"mean_luma":101.25}""",
+      ),
+    )
+  }
+
+  @Test
+  fun `the line that ends every run, with the folder it wrote and the name it was asked`() {
+    assertEquals(
+      """{"format":1,"kind":"end","run":"m2-tv-130-2","asked":"m2-tv-130","mode":"matrix","error":null}""",
+      ProbeLog.end(asked = "m2-tv-130", folder = "m2-tv-130-2", mode = Mode.MATRIX, error = null),
+    )
+    assertEquals(
+      """{"format":1,"kind":"end","run":null,"asked":"x","mode":"receive","error":"no camera"}""",
+      ProbeLog.end(asked = "x", folder = null, mode = Mode.RECEIVE, error = "no camera"),
     )
   }
 

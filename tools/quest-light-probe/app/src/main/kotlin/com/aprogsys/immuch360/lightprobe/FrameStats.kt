@@ -26,6 +26,10 @@ data class FrameSummary(
   /** null without a lock, or without an exposure reported after it */
   val lockHeld: Boolean?,
   val meanLuma: Double?,
+  /** The exposure of the frames from the lock on; null without a lock or without an exposure reported after it */
+  val exposureAfterLockNs: Spread? = null,
+  /** How many frames from the lock on reported each CONTROL_AE_STATE (2 converged, 3 locked); null without a lock */
+  val aeStatesAfterLock: Map<Int, Int>? = null,
 )
 
 /** The statistics of a run's frames (the median is the lower one of an even count, so that it is one of the values) */

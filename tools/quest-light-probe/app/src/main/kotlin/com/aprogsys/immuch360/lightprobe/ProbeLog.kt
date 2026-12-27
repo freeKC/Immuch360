@@ -207,6 +207,13 @@ object ProbeLog {
     return list
   }
 
+  /**
+   * The line that ends every run, whatever its mode and even when it failed: [folder] is the run's folder (the name
+   * asked, or name-2 and so on when that one exists; null when the run failed before it had one), so that the measure
+   * script waits for the end of the run it started and finds its files
+   */
+  fun end(asked: String, folder: String?, mode: Mode, error: String?): String = TODO("written in the next commit")
+
   /** The go rule as the probe logs it */
   fun verdict(v: Verdict): String = Json.write(
     linkedMapOf(
