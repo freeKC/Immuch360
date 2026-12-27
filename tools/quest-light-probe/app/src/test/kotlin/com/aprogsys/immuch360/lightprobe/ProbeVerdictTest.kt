@@ -22,7 +22,7 @@ class ProbeVerdictTest {
   ) = Attempt(sender, distance, largest, bytes, verified, rebuilt, seconds, rate, live)
 
   @Test
-  fun `GO: 256 KiB from the TV at 1,3 m in 100 s, a slow rate class under 20 KiB per s`() {
+  fun `GO, 256 KiB from the TV at 1,3 m in 100 s, a slow rate class under 20 KiB per s`() {
     val v = ProbeVerdict.of(listOf(a(Sender.TV, 1.3, 256 * kib, 100.0)))
     assertEquals(Decision.GO, v.decision)
     assertEquals(RateClass.SETTINGS_AND_SMALL_FILES, v.rateClass)
@@ -31,7 +31,7 @@ class ProbeVerdictTest {
   }
 
   @Test
-  fun `GO with the file class: the computer at 40 cm at 25 KiB per s`() {
+  fun `GO with the file class, the computer at 40 cm at 25 KiB per s`() {
     val v = ProbeVerdict.of(listOf(a(Sender.COMPUTER, 0.40, 256 * kib, 256 / 25.0), a(Sender.TV, 2.0, 0, null, rebuilt = false)))
     assertEquals(Decision.GO, v.decision)
     assertEquals(RateClass.FILES, v.rateClass)
@@ -47,7 +47,7 @@ class ProbeVerdictTest {
   }
 
   @Test
-  fun `not GO: over 120 s, the TV closer than its whole frame, the computer under 40 cm, a phone`() {
+  fun `not GO, over 120 s, the TV closer than its whole frame, the computer under 40 cm, a phone`() {
     assertEquals(Decision.UNDECIDED, ProbeVerdict.of(listOf(a(Sender.TV, 1.3, 256 * kib, 121.0))).decision)
     assertEquals(Decision.UNDECIDED, ProbeVerdict.of(listOf(a(Sender.TV, 1.0, 256 * kib, 60.0))).decision)
     assertEquals(Decision.UNDECIDED, ProbeVerdict.of(listOf(a(Sender.COMPUTER, 0.35, 256 * kib, 60.0))).decision)
@@ -56,7 +56,7 @@ class ProbeVerdictTest {
   }
 
   @Test
-  fun `SETTINGS_ONLY: only the 1 KB file, in 30 s at most, from the TV or the computer`() {
+  fun `SETTINGS_ONLY, only the 1 KB file, in 30 s at most, from the TV or the computer`() {
     val v = ProbeVerdict.of(listOf(a(Sender.TV, 1.3, 877, 12.0), a(Sender.TV, 1.3, 256 * kib, 120.0, rebuilt = false, verified = 40_000)))
     assertEquals(Decision.SETTINGS_ONLY, v.decision)
     assertEquals(RateClass.SETTINGS_AND_SMALL_FILES, v.rateClass)
@@ -64,13 +64,13 @@ class ProbeVerdictTest {
   }
 
   @Test
-  fun `not SETTINGS_ONLY: the small file in over 30 s, or from a phone`() {
+  fun `not SETTINGS_ONLY, the small file in over 30 s, or from a phone`() {
     assertEquals(Decision.UNDECIDED, ProbeVerdict.of(listOf(a(Sender.TV, 1.3, 877, 31.0))).decision)
     assertEquals(Decision.UNDECIDED, ProbeVerdict.of(listOf(a(Sender.PHONE, 0.2, 877, 5.0))).decision)
   }
 
   @Test
-  fun `NO_GO: nothing rebuilt anywhere, live or in replay`() {
+  fun `NO_GO, nothing rebuilt anywhere, live or in replay`() {
     val v = ProbeVerdict.of(
       listOf(
         a(Sender.TV, 1.3, 256 * kib, 120.0, rebuilt = false),
@@ -91,7 +91,7 @@ class ProbeVerdictTest {
   }
 
   @Test
-  fun `the TV line: nothing at all at 1,15 to 1,3 m at the largest size is a no go for the TV`() {
+  fun `the TV line, nothing at all at 1,15 to 1,3 m at the largest size is a no go for the TV`() {
     assertEquals(TvLine.NO_GO, ProbeVerdict.tvLine(listOf(a(Sender.TV, 1.15, 256 * kib, 120.0, rebuilt = false))))
     assertEquals(TvLine.NO_GO, ProbeVerdict.tvLine(listOf(a(Sender.TV, 1.3, 877, 30.0, rebuilt = false))))
     assertEquals(TvLine.RECEIVES, ProbeVerdict.tvLine(listOf(a(Sender.TV, 1.2, 256 * kib, 120.0, rebuilt = false, verified = 1))))

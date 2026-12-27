@@ -26,7 +26,7 @@ class JsonTest {
   }
 
   @Test
-  fun `read: objects, arrays, numbers as Long or Double, booleans, null, spaces`() {
+  fun `read, objects, arrays, numbers as Long or Double, booleans, null, spaces`() {
     val v = Json.parseObject(""" { "n" : 12 , "x": -1.5e2, "big": 12345678901234, "t": true, "f": false, "z": null, "l": [1, [2], {}] } """)
     assertEquals(12L, v["n"])
     assertEquals(-150.0, v["x"])

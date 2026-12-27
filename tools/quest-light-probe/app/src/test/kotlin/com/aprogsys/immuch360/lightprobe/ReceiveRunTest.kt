@@ -94,7 +94,7 @@ class ReceiveRunTest {
   }
 
   @Test
-  fun `the time is up before the end: finalized once, what was checked so far, not rebuilt`() {
+  fun `the time is up before the end, finalized once, what was checked so far, not rebuilt`() {
     val r = FakeReceiver(completeAtMs = null, result = RxCompletion(3, 0, ByteArray(32)))
     val run = ReceiveRun(r)
     drive(r, run, 5_000)
@@ -113,7 +113,7 @@ class ReceiveRunTest {
   }
 
   @Test
-  fun `nothing offered: no offer time, no rate, the finalization says nothing received`() {
+  fun `nothing offered, no offer time, no rate, the finalization says nothing received`() {
     val r = FakeReceiver(offerAtMs = null, completeAtMs = null, result = RxCompletion(RxCompletion.RESULT_NOTHING_RECEIVED, 0, ByteArray(32)))
     val run = ReceiveRun(r)
     drive(r, run, 3_000)

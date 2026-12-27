@@ -102,7 +102,7 @@ class OfflineReplayTest {
   }
 
   @Test
-  fun `the original timing: each frame at its time from the first, one the queue refused is lost`() {
+  fun `the original timing, each frame at its time from the first, one the queue refused is lost`() {
     val src = source(5)
     val clock = FakeClock()
     val sink = FakeSink(clock, fullOnce = setOf(2L))

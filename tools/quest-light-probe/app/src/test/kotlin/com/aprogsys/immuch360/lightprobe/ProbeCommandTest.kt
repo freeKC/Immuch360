@@ -45,7 +45,7 @@ class ProbeCommandTest {
   }
 
   @Test
-  fun `defaults: an inventory named by the time, 120 s for a receive, 4 s for a save`() {
+  fun `defaults, an inventory named by the time, 120 s for a receive, 4 s for a save`() {
     val c = parse()
     assertEquals(Mode.INVENTORY, c.mode)
     assertEquals("inventory-20261228-200000", c.run)

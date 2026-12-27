@@ -60,7 +60,7 @@ class SnapshotDigestTest {
   """.trimIndent()
 
   @Test
-  fun `a receiving snapshot: the locked screen, its corners and cell size, the frames, the bytes and the rate`() {
+  fun `a receiving snapshot, the locked screen, its corners and cell size, the frames, the bytes and the rate`() {
     val d = SnapshotDigest.parse(receiving)
     assertEquals("RECEIVING", d.state)
     assertEquals(true, d.locked)
@@ -88,7 +88,7 @@ class SnapshotDigestTest {
   }
 
   @Test
-  fun `a searching snapshot: nulls stay null, the counts are read`() {
+  fun `a searching snapshot, nulls stay null, the counts are read`() {
     val d = SnapshotDigest.parse(searching)
     assertEquals("SEARCHING", d.state)
     assertEquals(false, d.locked)
@@ -110,7 +110,7 @@ class SnapshotDigestTest {
   }
 
   @Test
-  fun `a snapshot of another shape gives nulls, never a crash; an error is kept`() {
+  fun `a snapshot of another shape gives nulls, never a crash, an error is kept`() {
     val d = SnapshotDigest.parse("""{"state":"ERROR","error":"store in use","screen":{"quad":[[1,2],[3,4]]},"frames":[]}""")
     assertEquals("ERROR", d.state)
     assertEquals("store in use", d.error)

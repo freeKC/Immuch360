@@ -195,7 +195,7 @@ class ProbeLogTest {
   }
 
   @Test
-  fun `no sender or distance, no reception for the go rule; a result that did not pass is not rebuilt`() {
+  fun `no sender or distance, no reception for the go rule, a result that did not pass is not rebuilt`() {
     assertEquals(emptyList<Attempt>(), ProbeLog.attempts(ProbeLog.summary(summary(sender = null))))
     assertEquals(emptyList<Attempt>(), ProbeLog.attempts("""{"kind":"second"}"""))
     val failed = ProbeLog.summary(summary()).replace("\"result\":1", "\"result\":2")

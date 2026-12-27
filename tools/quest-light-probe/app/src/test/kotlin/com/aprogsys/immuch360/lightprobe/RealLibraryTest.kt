@@ -53,7 +53,7 @@ class RealLibraryTest {
   }
 
   @Test
-  fun `a receiver takes camera frames with no sender in them: searching, nothing offered, its snapshot parsed`() {
+  fun `a receiver takes camera frames with no sender in them, searching, nothing offered, its snapshot parsed`() {
     RxReceiver.open(folder.newFolder("store")).use { rx ->
       var accepted = 0
       for (i in 0 until 30) {

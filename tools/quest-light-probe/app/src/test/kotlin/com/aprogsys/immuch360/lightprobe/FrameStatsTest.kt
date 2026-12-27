@@ -65,14 +65,14 @@ class FrameStatsTest {
   }
 
   @Test
-  fun `a lock held: every exposure after it within 2 percent of the first one`() {
+  fun `a lock held, every exposure after it within 2 percent of the first one`() {
     val list = frames(100) { if (it < 50) 20_000_000L + it * 100_000L else if (it % 2 == 0) 10_000_000L else 10_150_000L }
     val s = FrameStats.of(list, lockFromNs = list[50].timestampNs)
     assertEquals(true, s.lockHeld)
   }
 
   @Test
-  fun `a lock not held: the exposure moved after it`() {
+  fun `a lock not held, the exposure moved after it`() {
     val list = frames(100) { if (it < 70) 10_000_000L else 12_000_000L }
     assertEquals(false, FrameStats.of(list, lockFromNs = list[50].timestampNs).lockHeld)
   }
@@ -102,7 +102,7 @@ class FrameStatsTest {
   }
 
   @Test
-  fun `no frame or a single one: no rate`() {
+  fun `no frame or a single one, no rate`() {
     val none = FrameStats.of(emptyList())
     assertEquals(0, none.frames)
     assertNull(none.fps)
