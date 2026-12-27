@@ -31,7 +31,16 @@ object FrameFile {
 
     /** The first [width] bytes of each of [height] rows of [rowStride] bytes of [plane], from its position */
     fun add(plane: ByteBuffer, rowStride: Int, frame: SavedFrame) {
-      TODO("written in the next commit")
+      check(!closed) { "the frame file is closed" }
+      require(rowStride >= width) { "row stride $rowStride under the width $width" }
+      val base = plane.position()
+      for (y in 0 until height) {
+        val view = plane.duplicate()
+        view.position(base + y * rowStride)
+        view.get(row, 0, width)
+        out.write(row)
+      }
+      frames.add(frame)
     }
 
     /**
@@ -39,7 +48,31 @@ object FrameFile {
      * timestamp when they were not known as it was saved (the capture result can come after the image)
      */
     fun close(lookup: ((Long) -> SavedFrame?)? = null): Int {
-      TODO("written in the next commit")
+      if (closed) return frames.size
+      closed = true
+      out.close()
+      if (lookup != null) {
+        for (i in frames.indices) {
+          val f = frames[i]
+          val found = lookup(f.timestampNs) ?: continue
+          frames[i] = f.copy(exposureNs = f.exposureNs ?: found.exposureNs, iso = f.iso ?: found.iso)
+        }
+      }
+      val index = linkedMapOf<String, Any?>(
+        "format" to FORMAT,
+        "version" to VERSION,
+        "width" to width,
+        "height" to height,
+        "stride" to width,
+        "camera_row_stride" to cameraRowStride,
+        "count" to frames.size,
+        "dropped_by_saver" to droppedBySaver,
+        "frames" to frames.map {
+          linkedMapOf("t_ns" to it.timestampNs, "exposure_ns" to it.exposureNs, "iso" to it.iso)
+        },
+      )
+      File(dir, INDEX).writeText(Json.write(index) + "\n")
+      return frames.size
     }
   }
 
@@ -92,7 +125,7 @@ object FrameFile {
 object SpaceRule {
   const val MIN_FREE_BYTES = 2L * 1024 * 1024 * 1024
 
-  fun bytesFor(width: Int, height: Int, fps: Int, seconds: Int): Long = TODO("written in the next commit")
+  fun bytesFor(width: Int, height: Int, fps: Int, seconds: Int): Long = width.toLong() * height * fps * seconds
 
-  fun canSave(freeBytes: Long, neededBytes: Long): Boolean = TODO("written in the next commit")
+  fun canSave(freeBytes: Long, neededBytes: Long): Boolean = freeBytes - neededBytes >= MIN_FREE_BYTES
 }

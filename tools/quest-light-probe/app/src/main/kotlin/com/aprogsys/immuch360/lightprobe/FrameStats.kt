@@ -42,7 +42,24 @@ object FrameStats {
    * within 2 % of the first one
    */
   fun of(records: List<FrameRecord>, lockFromNs: Long? = null): FrameSummary {
-    TODO("written in the next commit")
+    val frames = records.sortedBy { it.timestampNs }
+    val gaps = frames.zipWithNext { a, b -> b.timestampNs - a.timestampNs }
+    val median = lowerMedian(gaps)
+    val skips = if (median == null || median <= 0) 0 else gaps.count { it > median * SKIP_FACTOR }
+    val span = if (frames.size >= 2) frames.last().timestampNs - frames.first().timestampNs else 0L
+    val fps = if (span > 0) (frames.size - 1) * 1e9 / span else null
+    return FrameSummary(
+      frames = frames.size,
+      fps = fps,
+      medianGapNs = median,
+      skips = skips,
+      longestGapNs = gaps.maxOrNull(),
+      exposureNs = spread(frames.mapNotNull { it.exposureNs }),
+      iso = spread(frames.mapNotNull { it.iso?.toLong() }),
+      frameDurationNs = spread(frames.mapNotNull { it.frameDurationNs }),
+      lockHeld = lockHeld(frames, lockFromNs),
+      meanLuma = frames.mapNotNull { it.meanLuma }.takeIf { it.isNotEmpty() }?.average(),
+    )
   }
 
   private fun lockHeld(frames: List<FrameRecord>, lockFromNs: Long?): Boolean? {

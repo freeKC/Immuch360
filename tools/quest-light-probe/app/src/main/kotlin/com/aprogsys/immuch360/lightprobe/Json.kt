@@ -11,10 +11,15 @@ import java.util.Locale
  * decimals, never with an exponent. NaN and the infinities are written as null.
  */
 object Json {
-  fun write(value: Any?): String = TODO("written in the next commit")
+  fun write(value: Any?): String = StringBuilder().also { append(it, value) }.toString()
 
   fun parse(text: String): Any? {
-    TODO("written in the next commit")
+    val reader = Reader(text)
+    reader.space()
+    val value = reader.value()
+    reader.space()
+    if (reader.at < text.length) throw IllegalArgumentException("JSON: unexpected text at ${reader.at}")
+    return value
   }
 
   /** [text] as an object, or an IllegalArgumentException */

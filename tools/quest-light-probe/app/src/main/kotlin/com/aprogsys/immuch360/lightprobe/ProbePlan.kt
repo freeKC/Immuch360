@@ -108,26 +108,62 @@ object ProbePlan {
   val TEMPLATES = listOf(Template.RECORD, Template.PREVIEW)
 
   fun sizes(caps: CameraCaps): List<Size> {
-    TODO("written in the next commit")
+    val offered = caps.yuvSizes.map { it.size }.distinct()
+    val known = KNOWN_SIZES.filter { it in offered }
+    val largest = offered.maxWithOrNull(compareBy<Size>({ it.area }, { it.width }))
+    val order = compareByDescending<Size> { it.area }.thenByDescending { it.width }
+    return (known + listOfNotNull(largest)).distinct().sortedWith(order)
   }
 
   fun rates(caps: CameraCaps): List<FpsRange> {
-    TODO("written in the next commit")
+    val fixed = listOf(FpsRange(60, 60), FpsRange(30, 30)).filter { it in caps.aeFpsRanges }
+    if (fixed.isNotEmpty()) return fixed
+    val best = caps.aeFpsRanges.maxWithOrNull(compareBy<FpsRange>({ it.upper }, { it.lower })) ?: return emptyList()
+    return listOf(best)
   }
 
   fun exposures(caps: CameraCaps): List<Exposure> {
-    TODO("written in the next commit")
+    val list = mutableListOf(Exposure(ExposureKind.AUTO))
+    val range = caps.aeCompensationRange?.takeIf { it.first < it.second }
+    val step = caps.aeCompensationStepEv?.takeIf { it > 0 }
+    val compensation = if (range != null && step != null) {
+      Math.round(COMPENSATION_EV / step).toInt().coerceIn(range.first, range.second)
+    } else {
+      null
+    }
+    if (compensation != null || caps.aeLockAvailable) {
+      list.add(Exposure(ExposureKind.COMPENSATED_LOCK, compensation = compensation, lock = caps.aeLockAvailable))
+    }
+    if (caps.manualSensor && CameraCaps.AE_MODE_OFF in caps.aeModes) {
+      val ns = caps.exposureRangeNs?.let { MANUAL_EXPOSURE_NS.coerceIn(it.first, it.second) } ?: MANUAL_EXPOSURE_NS
+      val iso = caps.isoRange?.let { MANUAL_ISO.coerceIn(it.first, it.second) } ?: MANUAL_ISO
+      list.add(Exposure(ExposureKind.MANUAL, exposureNs = ns, iso = iso))
+    }
+    return list
   }
 
   /** The size [size] can be delivered at [fps] by its minimum frame duration (an unknown duration does not refuse) */
   fun reachable(caps: CameraCaps, size: Size, fps: FpsRange): Boolean {
-    TODO("written in the next commit")
+    val min = caps.yuvSizes.firstOrNull { it.size == size }?.minFrameDurationNs ?: return false
+    if (min <= 0) return true
+    return min <= 1_000_000_000L / fps.upper * 101 / 100
   }
 
   fun build(caps: CameraCaps, secondsPerEntry: Int = SECONDS_PER_ENTRY, budgetSeconds: Int = BUDGET_SECONDS): Matrix {
-    TODO("written in the next commit")
+    val seconds = secondsPerEntry.coerceAtLeast(1)
+    val all = mutableListOf<MatrixEntry>()
+    for (size in sizes(caps)) {
+      for (fps in rates(caps)) {
+        val ok = reachable(caps, size, fps)
+        for (exposure in exposures(caps)) all.add(MatrixEntry(0, size, fps, exposure, seconds, ok))
+      }
+    }
+    val ordered = all.filter { it.reachable } + all.filterNot { it.reachable }
+    val keep = (budgetSeconds.coerceAtLeast(0) / seconds).coerceAtMost(ordered.size)
+    val entries = ordered.take(keep).mapIndexed { i, e -> e.copy(index = i) }
+    return Matrix(entries, cut = ordered.size - keep, templates = TEMPLATES)
   }
 
   /** The template to try after [failed], null when none is left */
-  fun nextTemplate(failed: Template): Template? = TODO("written in the next commit")
+  fun nextTemplate(failed: Template): Template? = TEMPLATES.getOrNull(TEMPLATES.indexOf(failed) + 1)
 }

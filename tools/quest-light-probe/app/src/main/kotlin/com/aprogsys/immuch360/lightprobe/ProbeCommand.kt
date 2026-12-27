@@ -26,7 +26,7 @@ enum class Mode(val label: String) {
   STOP("stop");
 
   companion object {
-    fun parse(text: String): Mode? = TODO("written in the next commit")
+    fun parse(text: String): Mode? = entries.firstOrNull { it.label == text.trim().lowercase() }
   }
 }
 
@@ -74,7 +74,57 @@ object ProbeCommands {
 
   /** [extras] of the intent (String, Int, Long, Float, Double or Boolean values); [now] names a run given no name */
   fun parse(extras: Map<String, Any?>, now: String): ProbeCommand {
-    TODO("written in the next commit")
+    val mode = text(extras, "mode")?.let { Mode.parse(it) ?: bad("mode '$it' unknown") } ?: Mode.INVENTORY
+    val run = text(extras, "run") ?: "${mode.label}-$now"
+    if (!RUN_NAME.matches(run) || run.contains("..")) bad("run '$run': letters, digits, dot, dash, underscore, 48 at most")
+    val seconds = number(extras, "seconds")?.toInt() ?: when (mode) {
+      Mode.RECEIVE -> 120
+      Mode.SAVE -> 4
+      else -> 0
+    }
+    when (mode) {
+      Mode.RECEIVE -> if (seconds !in 1..MAX_RECEIVE_SECONDS) bad("seconds $seconds: 1 to $MAX_RECEIVE_SECONDS")
+      Mode.SAVE -> if (seconds !in 1..MAX_SAVE_SECONDS) bad("seconds $seconds: 1 to $MAX_SAVE_SECONDS")
+      else -> Unit
+    }
+    val size = text(extras, "size")?.let { Size.parse(it) ?: bad("size '$it': WIDTHxHEIGHT") }
+    val fps = number(extras, "fps")?.toInt()?.also { if (it !in 1..240) bad("fps $it") }
+    val exposure = text(extras, "exposure")?.let { ExposureKind.parse(it) ?: bad("exposure '$it': auto, compensated_lock, manual") }
+    val position = when (val p = text(extras, "camera")?.lowercase()) {
+      null, "left" -> PassthroughCameraPicker.LEFT
+      "right" -> PassthroughCameraPicker.RIGHT
+      else -> bad("camera '$p': left or right")
+    }
+    val cameraId = text(extras, "camera_id")?.also { if (!Regex("[0-9A-Za-z_.-]{1,16}").matches(it)) bad("camera_id '$it'") }
+    val sender = text(extras, "sender")?.let { Sender.parse(it) ?: bad("sender '$it': tv, computer, phone") }
+    val distance = number(extras, "distance")?.toDouble()?.also { if (it <= 0 || it > 10) bad("distance $it m") }
+    val sha = text(extras, "sha256")?.lowercase()?.also { if (ReceiveRun.unhex(it) == null) bad("sha256: 64 hexadecimal digits") }
+    val entrySeconds = number(extras, "entry_seconds")?.toInt() ?: ProbePlan.SECONDS_PER_ENTRY
+    if (entrySeconds !in 3..MAX_ENTRY_SECONDS) bad("entry_seconds $entrySeconds: 3 to $MAX_ENTRY_SECONDS")
+    val saveSeconds = number(extras, "save_seconds")?.toInt() ?: 0
+    if (saveSeconds !in 0..MAX_SAVE_SECONDS) bad("save_seconds $saveSeconds: 0 to $MAX_SAVE_SECONDS")
+    val from = text(extras, "from")?.also { if (!RUN_NAME.matches(it) || it.contains("..")) bad("from '$it'") }
+    if (mode == Mode.REPLAY && from == null) bad("replay needs from, the run whose frames are saved")
+    return ProbeCommand(
+      mode = mode,
+      run = run,
+      seconds = seconds,
+      entry = number(extras, "entry")?.toInt()?.also { if (it < 0) bad("entry $it") },
+      size = size,
+      fps = fps,
+      exposure = exposure,
+      position = position,
+      cameraId = cameraId,
+      sender = sender,
+      distanceM = distance,
+      sha256 = sha,
+      entrySeconds = entrySeconds,
+      secondAfter = (number(extras, "second_after")?.toInt() ?: 0).also { if (it < 0) bad("second_after $it") },
+      secondCloseAfter = (number(extras, "second_close_after")?.toInt() ?: 0).also { if (it < 0) bad("second_close_after $it") },
+      saveSeconds = saveSeconds,
+      from = from,
+      withCamera = bool(extras, "with_camera") ?: false,
+    )
   }
 
   private fun bad(why: String): Nothing = throw IllegalArgumentException(why)

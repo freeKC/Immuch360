@@ -86,10 +86,49 @@ object ProbeVerdict {
   const val COMPUTER_MIN_M = 0.40
 
   fun of(attempts: List<Attempt>): Verdict {
-    TODO("written in the next commit")
+    val reasons = mutableListOf<String>()
+    val fromTvOrComputer = { a: Attempt -> a.sender == Sender.TV || a.sender == Sender.COMPUTER }
+    val go = attempts.filter {
+      it.rebuilt && it.fileBytes >= GO_BYTES && (it.secondsToEnd ?: Double.MAX_VALUE) <= GO_SECONDS &&
+        ((it.sender == Sender.TV && it.distanceM >= TV_WHOLE_FRAME_M) ||
+          (it.sender == Sender.COMPUTER && it.distanceM >= COMPUTER_MIN_M))
+    }
+    val settings = attempts.filter {
+      it.rebuilt && fromTvOrComputer(it) && it.fileBytes <= SMALL_FILE_BYTES &&
+        (it.secondsToEnd ?: Double.MAX_VALUE) <= SETTINGS_SECONDS
+    }
+    val rebuilt = attempts.filter { it.rebuilt }
+    val tv = tvLine(attempts)
+    val best = rebuilt.mapNotNull { it.kibPerSecond }.maxOrNull()
+    return when {
+      go.isNotEmpty() -> {
+        val rate = go.mapNotNull { it.kibPerSecond }.maxOrNull()
+        if (go.none { it.live }) reasons.add("rebuilt in a replay only")
+        Verdict(
+          Decision.GO,
+          if (rate != null && rate >= FILE_FEATURE_KIB_PER_S) RateClass.FILES else RateClass.SETTINGS_AND_SMALL_FILES,
+          rate,
+          tv,
+          reasons,
+        )
+      }
+      settings.isNotEmpty() -> {
+        if (settings.none { it.live }) reasons.add("rebuilt in a replay only")
+        Verdict(Decision.SETTINGS_ONLY, RateClass.SETTINGS_AND_SMALL_FILES, best, tv, reasons)
+      }
+      rebuilt.isEmpty() -> Verdict(Decision.NO_GO, null, null, tv, listOf("nothing rebuilt, live or in replay"))
+      else -> {
+        reasons.add("rebuilt under none of the rules: ${rebuilt.size} reception(s), read the measures")
+        Verdict(Decision.UNDECIDED, null, best, tv, reasons)
+      }
+    }
   }
 
   fun tvLine(attempts: List<Attempt>): TvLine {
-    TODO("written in the next commit")
+    val near = attempts.filter {
+      it.sender == Sender.TV && it.largestSize && it.distanceM >= TV_WHOLE_FRAME_M - 1e-9 && it.distanceM <= TV_FAR_M + 1e-9
+    }
+    if (near.isEmpty()) return TvLine.NOT_MEASURED
+    return if (near.any { it.rebuilt || it.verifiedBytes > 0 }) TvLine.RECEIVES else TvLine.NO_GO
   }
 }

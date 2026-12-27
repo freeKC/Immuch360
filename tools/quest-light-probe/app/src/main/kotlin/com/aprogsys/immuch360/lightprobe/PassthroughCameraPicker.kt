@@ -21,6 +21,8 @@ object PassthroughCameraPicker {
 
   /** The camera of [prefer] (LEFT or RIGHT) among [cameras], else the other one, null when there is none */
   fun pick(cameras: List<CameraDescriptor>, prefer: Int = LEFT): CameraDescriptor? {
-    TODO("written in the next commit")
+    val passthrough = cameras.filter { it.cameraSource == SOURCE_PASSTHROUGH }
+    val other = if (prefer == RIGHT) LEFT else RIGHT
+    return passthrough.firstOrNull { it.position == prefer } ?: passthrough.firstOrNull { it.position == other }
   }
 }

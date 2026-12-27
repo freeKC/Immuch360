@@ -8,7 +8,7 @@
     "sha256": "85d2aa37e76f8d9aecef70c97c9492a27e9d21986142e100dd1fb196f74ad339",
     "member": "lib/arm64-v8a/libvorqalux_rx.so",
     "machine": "aarch64",
-    "so_sha256": null
+    "so_sha256": "951c371b0961a09bfcbd590c12e7a2ef2e271ead7b64f4018b9125272fd8abc6"
   },
   "linux": {
     "release": "desktop-v3.4.11-43",
@@ -17,6 +17,6 @@
     "sha256": "867de71c565ae5316e071548265ba9c6a8d15058a896ac9b15d3708ae9cb5166",
     "member": "opt/immuch360/lib/libvorqalux_rx.so",
     "machine": "x86_64",
-    "so_sha256": null
+    "so_sha256": "3681110ca4a3ac1e4379788bc93e6319ef153dd4810f227e62b3c6c30032efff"
   }
 }

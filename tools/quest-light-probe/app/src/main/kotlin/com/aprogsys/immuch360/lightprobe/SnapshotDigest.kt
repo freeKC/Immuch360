@@ -62,7 +62,38 @@ data class SnapshotDigest(
   companion object {
     /** The digest of a snapshot; an IllegalArgumentException when [json] is not a JSON object */
     fun parse(json: String): SnapshotDigest {
-      TODO("written in the next commit")
+      val root = Json.parseObject(json)
+      val screen = root.obj("screen")
+      val frames = root.obj("frames")
+      val progress = root.obj("progress")
+      val throughput = root.obj("throughput")
+      val manifest = root.obj("manifest") ?: root.obj("pending_manifest")
+      val counters = root.obj("counters")
+      return SnapshotDigest(
+        state = root.str("state"),
+        locked = screen?.bool("locked"),
+        macroCellPx = screen?.double("macro_cell_px"),
+        quad = screen?.list("quad")?.let(::corners),
+        tilesWithPackets = screen?.int("tiles_with_packets"),
+        screenAngleDeg = screen?.double("screen_angle_deg"),
+        timeToLockMs = screen?.long("time_to_lock_ms"),
+        framesProcessed = frames?.long("processed"),
+        framesLocked = frames?.long("locked"),
+        framesNoScreen = frames?.long("no_screen"),
+        framesInvalid = frames?.long("invalid"),
+        framesBusyDropped = frames?.long("busy_dropped"),
+        framesBacklogDropped = frames?.long("backlog_dropped"),
+        fpsCaptureSensor5s = frames?.double("fps_capture_sensor_5s"),
+        procMsAvg5s = frames?.double("proc_ms_avg_5s"),
+        offerName = manifest?.str("safe_name"),
+        offerSize = manifest?.long("file_size"),
+        verifiedBytes = progress?.long("verified_bytes"),
+        fileSize = progress?.long("file_size"),
+        bytesPerSecond5s = throughput?.double("verified_bytes_per_s_5s"),
+        bytesPerSecondAvg = throughput?.double("verified_bytes_per_s_avg"),
+        packetsValid = counters?.long("packets_valid"),
+        error = root.str("error"),
+      )
     }
 
     /** Four [x, y] corners, or null when the list is not that */

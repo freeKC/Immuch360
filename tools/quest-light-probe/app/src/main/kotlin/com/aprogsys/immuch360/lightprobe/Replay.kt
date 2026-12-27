@@ -19,7 +19,13 @@ data class ReplayStep(val index: Int, val dueNs: Long, val retryWhenFull: Boolea
 
 object ReplayPlan {
   fun steps(timestampsNs: List<Long>, pace: Pace): List<ReplayStep> {
-    TODO("written in the next commit")
+    if (timestampsNs.isEmpty()) return emptyList()
+    val first = timestampsNs.first()
+    return when (pace) {
+      Pace.EVERY_FRAME -> timestampsNs.indices.map { ReplayStep(it, 0, true) }
+      Pace.EVERY_SECOND_FRAME -> timestampsNs.indices.filter { it % 2 == 0 }.map { ReplayStep(it, 0, true) }
+      Pace.ORIGINAL_TIMING -> timestampsNs.indices.map { ReplayStep(it, (timestampsNs[it] - first).coerceAtLeast(0), false) }
+    }
   }
 }
 
@@ -66,7 +72,47 @@ class OfflineReplay(private val source: FrameSource, private val sink: FrameSink
   @Volatile var stopped = false
 
   fun run(pace: Pace, maxRetries: Int = 2_000): ReplayCounts {
-    TODO("written in the next commit")
+    val steps = ReplayPlan.steps(source.timestampsNs, pace)
+    val buffer = ByteBuffer.allocateDirect(source.width * source.height)
+    var submitted = 0
+    var accepted = 0
+    var queueFull = 0
+    var refused = 0
+    var lost = 0
+    val start = clock.nowNs()
+    for (step in steps) {
+      if (stopped) break
+      val wait = start + step.dueNs - clock.nowNs()
+      if (wait > 0) clock.sleepNs(wait)
+      source.load(step.index, buffer)
+      var tries = 0
+      while (true) {
+        buffer.rewind()
+        val status = sink.submit(
+          buffer, source.width, source.height, source.width, source.timestampsNs[step.index], step.index.toLong(),
+        )
+        submitted++
+        when {
+          status >= 0 -> {
+            accepted++
+            break
+          }
+          status == FrameSink.QUEUE_FULL -> {
+            queueFull++
+            if (!step.retryWhenFull || ++tries > maxRetries) {
+              lost++
+              break
+            }
+            clock.sleepNs(RETRY_NS)
+          }
+          else -> {
+            refused++
+            break
+          }
+        }
+      }
+    }
+    return ReplayCounts(pace, steps.size, submitted, accepted, queueFull, refused, lost)
   }
 
   companion object {

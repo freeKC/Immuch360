@@ -97,12 +97,31 @@ class ReceiveRun(private val receiver: Receiver, private val expectedSha256: Byt
 
   /** One look; true once the reception is finalized */
   fun poll(nowMs: Long): Boolean {
-    TODO("written in the next commit")
+    if (finalized) return true
+    lastPollMs = nowMs
+    if (offer == null) {
+      receiver.pendingOffer()?.let { pending ->
+        receiver.confirm(pending.sessionId)
+        offer = pending
+        firstOfferMs = nowMs
+      }
+    }
+    val progress = receiver.progress()
+    if (progress != null) lastProgress = progress
+    if (progress?.complete == true) {
+      endMs = nowMs
+      finalizeOnce()
+    }
+    return finalized
   }
 
   /** The time is up (or the reception finished): finalized if it is not yet, and its outcome */
   fun finish(nowMs: Long): ReceiveOutcome {
-    TODO("written in the next commit")
+    if (!finalized) {
+      lastPollMs = nowMs
+      finalizeOnce()
+    }
+    return outcome()
   }
 
   private fun finalizeOnce() {
@@ -112,15 +131,40 @@ class ReceiveRun(private val receiver: Receiver, private val expectedSha256: Byt
   }
 
   fun outcome(): ReceiveOutcome {
-    TODO("written in the next commit")
+    val c = completion
+    val o = offer
+    val verified = if (c?.passed == true) c.size else lastProgress?.verifiedBytes ?: 0L
+    val shaEqual = when {
+      c == null -> null
+      !c.passed -> false
+      expectedSha256 != null -> c.sha256.contentEquals(expectedSha256)
+      o != null -> c.sha256.contentEquals(o.sha256)
+      else -> null
+    }
+    val from = firstOfferMs
+    val to = endMs ?: lastPollMs
+    val kib = if (from != null && to > from) verified / 1024.0 / ((to - from) / 1000.0) else null
+    return ReceiveOutcome(
+      firstOfferMs = firstOfferMs,
+      endMs = endMs,
+      offerName = o?.name,
+      fileSize = o?.size,
+      verifiedBytes = verified,
+      resultStatus = c?.status,
+      sha256 = c?.takeIf { it.passed }?.sha256?.let { hex(it) },
+      shaEqual = shaEqual,
+      kibPerSecond = kib,
+    )
   }
 
   companion object {
-    fun hex(bytes: ByteArray): String = TODO("written in the next commit")
+    fun hex(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it.toInt() and 0xff) }
 
     /** A SHA-256 written as 64 hexadecimal digits, null when it is not one */
     fun unhex(text: String): ByteArray? {
-      TODO("written in the next commit")
+      val t = text.trim().lowercase()
+      if (t.length != 64 || t.any { it !in "0123456789abcdef" }) return null
+      return ByteArray(32) { t.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
     }
   }
 }

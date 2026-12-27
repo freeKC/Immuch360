@@ -61,9 +61,66 @@ object ProbeLog {
   const val TAG = "Immuch360Probe"
   const val FORMAT = 1L
 
-  fun line(s: SecondLine): String = TODO("written in the next commit")
+  fun line(s: SecondLine): String = Json.write(
+    linkedMapOf(
+      "format" to FORMAT,
+      "kind" to "second",
+      "run" to s.run,
+      "mode" to s.mode.label,
+      "t" to s.t,
+      "frames" to s.counts.frames,
+      "accepted" to s.counts.accepted,
+      "queue_full" to s.counts.queueFull,
+      "refused" to s.counts.refused,
+      "fps_1s" to s.fps1s,
+      "exposure_ns" to s.exposureNs,
+      "iso" to s.iso,
+      "focused" to s.focused,
+      "resumed" to s.resumed,
+      "cpu_ms" to s.cpuMs,
+      "thermal" to s.thermal,
+      "events" to s.events,
+      "snapshot" to s.snapshot?.toMap(),
+    ),
+  )
 
-  fun summary(s: RunSummary): String = TODO("written in the next commit")
+  fun summary(s: RunSummary): String = Json.write(
+    linkedMapOf(
+      "format" to FORMAT,
+      "kind" to "summary",
+      "run" to s.run,
+      "mode" to s.mode.label,
+      "variant" to s.variant,
+      "camera_id" to s.cameraId,
+      "chosen_by" to s.chosenBy,
+      "entry" to s.entry?.let(::entry),
+      "template" to s.template?.name,
+      "sender" to s.sender?.label,
+      "distance_m" to s.distanceM,
+      "largest_size" to s.largestSize,
+      "started_at_ms" to s.startedAtMs,
+      "seconds" to s.seconds,
+      "frames" to s.frames?.let(::frames),
+      "counts" to s.counts?.let(::counts),
+      "receive" to s.receive?.let(::receive),
+      "replays" to s.replays.map { r ->
+        linkedMapOf(
+          "pace" to r.counts.pace.label,
+          "frames" to r.counts.frames,
+          "submitted" to r.counts.submitted,
+          "accepted" to r.counts.accepted,
+          "queue_full" to r.counts.queueFull,
+          "refused" to r.counts.refused,
+          "lost" to r.counts.lost,
+          "receive" to r.receive?.let(::receive),
+        )
+      },
+      "cpu_ms" to s.cpuMs,
+      "thermal_max" to s.thermalMax,
+      "events" to s.events.map { linkedMapOf("t_ms" to it.tMs, "what" to it.what) },
+      "error" to s.error,
+    ),
+  ) + "\n"
 
   fun entry(e: MatrixEntry): Map<String, Any?> = linkedMapOf(
     "index" to e.index,
@@ -118,9 +175,48 @@ object ProbeLog {
    * timing of a replay (the other paces are diagnostics); none when the run has no sender or distance
    */
   fun attempts(summaryJson: String): List<Attempt> {
-    TODO("written in the next commit")
+    val s = Json.parseObject(summaryJson)
+    if (s.str("kind") != "summary") return emptyList()
+    val sender = s.str("sender")?.let { Sender.parse(it) } ?: return emptyList()
+    val distance = s.double("distance_m") ?: return emptyList()
+    val largest = s.bool("largest_size") ?: false
+    val list = mutableListOf<Attempt>()
+    fun add(r: Map<String, Any?>?, live: Boolean) {
+      r ?: return
+      val end = r.long("end_ms")
+      list.add(
+        Attempt(
+          sender = sender,
+          distanceM = distance,
+          largestSize = largest,
+          fileBytes = r.long("file_size") ?: 0,
+          verifiedBytes = r.long("verified_bytes") ?: 0,
+          rebuilt = r.long("result") == RxCompletion.RESULT_PASS.toLong() && r.bool("sha_equal") == true,
+          secondsToEnd = end?.let { it / 1000.0 },
+          kibPerSecond = r.double("kib_per_s"),
+          live = live,
+        ),
+      )
+    }
+    if (s.str("mode") == Mode.RECEIVE.label) add(s.obj("receive"), live = true)
+    s.list("replays")?.forEach {
+      @Suppress("UNCHECKED_CAST")
+      val r = it as? Map<String, Any?> ?: return@forEach
+      if (r.str("pace") == Pace.ORIGINAL_TIMING.label) add(r.obj("receive"), live = false)
+    }
+    return list
   }
 
   /** The go rule as the probe logs it */
-  fun verdict(v: Verdict): String = TODO("written in the next commit")
+  fun verdict(v: Verdict): String = Json.write(
+    linkedMapOf(
+      "format" to FORMAT,
+      "kind" to "verdict",
+      "decision" to v.decision.name,
+      "rate_class" to v.rateClass?.name,
+      "best_kib_per_s" to v.bestKibPerSecond,
+      "tv" to v.tv.name,
+      "reasons" to v.reasons,
+    ),
+  )
 }
