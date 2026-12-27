@@ -26,6 +26,9 @@ Each line links to the section that explains it. The limits by design, such as t
 - **Tapo: H.265 recordings are not converted yet**, and a clip plays once it is fully fetched: [Tapo cameras](user-guide.md#tapo-cameras-live-view-and-the-recordings-of-the-memory-card).
 - **A turn kept on the device is not shown everywhere** (from build 27): the slideshow, the memories, the thumbnails and casting show the photo as it is; a turn saved on the server through Immich's photo editor shows everywhere: [Turn a photo with one key](user-guide.md#turn-a-photo-with-one-key).
 - **A photo of the device that may be 360°** (2:1, or "pano" or "360" in its name) gets the rotate button only once the 360° scan has read it: [Turn a photo with one key](user-guide.md#turn-a-photo-with-one-key).
+- **Fixed in build 62 and desktop build 43: a restore from a settings file that left the timeline empty**, or the Backup page saying "Sync failed" ([issue 32](https://github.com/freeKC/Immuch360/issues/32)): update over the earlier build, and the next sync fetches everything again, with no sign out. If an earlier build restored your account from a settings file and your albums, people or memories still look incomplete, sign out, then sign in with your password: [Keep your settings in a file](user-guide.md#keep-your-settings-in-a-file-from-build-46).
+- **Two installs restored from one settings file with accounts share one session**: signing out on one signs out the other. If the other install is still in use, sign in with your password on the new one instead: [Keep your settings in a file](user-guide.md#keep-your-settings-in-a-file-from-build-46).
+- **Fixed in build 62 and desktop build 43: "Sync failed" without a reason** ([issue 32](https://github.com/freeKC/Immuch360/issues/32)): the line under it names the step that stopped and why, with "Open the logs": [When the Backup page says "Sync failed"](user-guide.md#when-the-backup-page-says-sync-failed).
 
 ## Android phones and tablets
 
@@ -65,6 +68,7 @@ Each line links to the section that explains it. The limits by design, such as t
 - **"Custom range" of the date filter** opens the date range picker of the system, which was not tried with the remote: [Watch on your TV](user-guide.md#watch-on-your-tv-android-tv-and-google-tv).
 - **The Plex and Tapo pages have not been opened on a TV**, not even on the emulator: [Watch on your TV](user-guide.md#watch-on-your-tv-android-tv-and-google-tv).
 - **The Settings page of a TV still lists the Backup section** when a server is connected, although backup is hidden everywhere else on a TV, and it still shows the setting of Spatial 2.5D, whose button is hidden: [Watch on your TV](user-guide.md#watch-on-your-tv-android-tv-and-google-tv).
+- **Fixed in build 62: a 360° video stopped about 45° short of the top and the bottom, and did not zoom** ([issue 31](https://github.com/freeKC/Immuch360/issues/31)): hold Up or Down to look straight up or down, and zoom with the channel keys (P+ and P-), the zoom keys or page up and page down. If a key of your remote does nothing there, the Logs page gives its code; please post it in the issue: [Photos and videos with the remote](user-guide.md#photos-and-videos-with-the-remote).
 - **The decoders of a real TV are not measured yet**: the Google TV emulator decodes in software: [Watch on your TV](user-guide.md#watch-on-your-tv-android-tv-and-google-tv).
 - **Signing in with OAuth is not possible** on a TV: [Watch on your TV](user-guide.md#watch-on-your-tv-android-tv-and-google-tv).
 - **On a TV with little memory, 360° photos are shown at 4096x2048 at most** (from build 27, a TV with 3 GB of memory or less counts as one): [Watch on your TV](user-guide.md#watch-on-your-tv-android-tv-and-google-tv).
@@ -162,4 +166,4 @@ If something goes wrong, please open an [issue](https://github.com/freeKC/Immuch
 - **A real Linux PC and a real Mac**: [macOS and Linux](platform-support.md#macos-and-linux).
 - **Everything checked so far**, device by device and server by server: [Servers and devices checked](compatibility.md#servers-and-devices-checked).
 
-Last updated: 22 October 2026 (build 28, desktop build 8, webOS 0.2.0)
+Last updated: 27 December 2026, for the lines of build 62 and desktop build 43 (issues 31 and 32); the other lines as of 22 October 2026 (build 28, desktop build 8, webOS 0.2.0)
