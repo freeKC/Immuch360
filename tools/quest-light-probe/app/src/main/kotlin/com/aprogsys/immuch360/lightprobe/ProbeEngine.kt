@@ -80,13 +80,18 @@ object ProbeEngine {
       stopAsked = false
       runStartMs = SystemClock.elapsedRealtime()
       synchronized(events) { events.clear() }
+      var folder: File? = null
+      var error: String? = null
       try {
-        run(command)
+        folder = run(command) { folder = it }
       } catch (e: Throwable) {
         Log.e(ProbeLog.TAG, "run ${command.run} failed", e)
+        error = e.toString()
         setStatus("${command.run}: ${e.message}")
       } finally {
         runStartMs = 0
+        // The last line of every run: measure.sh waits for it
+        Log.i(ProbeLog.TAG, "end " + ProbeLog.end(command.run, folder?.name, command.mode, error))
       }
     }
   }
@@ -108,16 +113,22 @@ object ProbeEngine {
 
   fun now(): String = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(Date())
 
-  private fun run(c: ProbeCommand) {
+  /** The run of [c]; [made] hears of its folder as soon as it exists, so that a run that fails still names it */
+  private fun run(c: ProbeCommand, made: (File) -> Unit): File? {
+    val dir = when (c.mode) {
+      Mode.ASK, Mode.STOP -> return null
+      else -> runDir(c.run).also(made)
+    }
     when (c.mode) {
-      Mode.INVENTORY -> inventory(c)
-      Mode.MATRIX -> matrix(c)
-      Mode.RECEIVE -> receive(c)
-      Mode.SAVE -> save(c)
-      Mode.REPLAY -> replay(c)
-      Mode.VERDICT -> verdict(c)
+      Mode.INVENTORY -> inventory(c, dir)
+      Mode.MATRIX -> matrix(c, dir)
+      Mode.RECEIVE -> receive(c, dir)
+      Mode.SAVE -> save(c, dir)
+      Mode.REPLAY -> replay(c, dir)
+      Mode.VERDICT -> verdict(c, dir)
       Mode.ASK, Mode.STOP -> Unit
     }
+    return dir
   }
 
   private fun write(file: File, text: String) {
@@ -125,8 +136,7 @@ object ProbeEngine {
     file.writeText(text)
   }
 
-  private fun inventory(c: ProbeCommand) {
-    val dir = runDir(c.run)
+  private fun inventory(c: ProbeCommand, dir: File) {
     setStatus("${dir.name}: listing the cameras")
     val map = CameraInventory.take(app, dir.name, variant())
     write(File(dir, "inventory.json"), Json.write(map) + "\n")
@@ -388,8 +398,7 @@ object ProbeEngine {
     return chosen
   }
 
-  private fun matrix(c: ProbeCommand) {
-    val dir = runDir(c.run)
+  private fun matrix(c: ProbeCommand, dir: File) {
     val startedAt = System.currentTimeMillis()
     val (id, by) = cameraOrFail(c, dir, startedAt) ?: return
     val caps = capsOf(id)
@@ -419,8 +428,7 @@ object ProbeEngine {
     setStatus("${dir.name}: matrix done")
   }
 
-  private fun receive(c: ProbeCommand) {
-    val dir = runDir(c.run)
+  private fun receive(c: ProbeCommand, dir: File) {
     val startedAt = System.currentTimeMillis()
     val (id, by) = cameraOrFail(c, dir, startedAt) ?: return
     val caps = capsOf(id)
@@ -429,8 +437,7 @@ object ProbeEngine {
     finishRun(dir, summaryOf(c, dir, id, by, entry, caps, o, startedAt))
   }
 
-  private fun save(c: ProbeCommand) {
-    val dir = runDir(c.run)
+  private fun save(c: ProbeCommand, dir: File) {
     val startedAt = System.currentTimeMillis()
     val (id, by) = cameraOrFail(c, dir, startedAt) ?: return
     val caps = capsOf(id)
@@ -439,8 +446,7 @@ object ProbeEngine {
     finishRun(dir, summaryOf(c, dir, id, by, entry, caps, o, startedAt))
   }
 
-  private fun replay(c: ProbeCommand) {
-    val dir = runDir(c.run)
+  private fun replay(c: ProbeCommand, dir: File) {
     val startedAt = System.currentTimeMillis()
     val source = File(root(), c.from!!)
     val frames = File(source, "frames")
@@ -493,13 +499,12 @@ object ProbeEngine {
     finishRun(dir, s.copy(largestSize = from?.bool("largest_size")))
   }
 
-  private fun verdict(c: ProbeCommand) {
+  private fun verdict(c: ProbeCommand, dir: File) {
     val attempts = root().walkTopDown().filter { it.name == "summary.json" }.flatMap { file ->
       runCatching { ProbeLog.attempts(file.readText()) }.getOrDefault(emptyList())
     }.toList()
     val v = ProbeVerdict.of(attempts)
     val text = ProbeLog.verdict(v)
-    val dir = runDir(c.run)
     write(File(dir, "verdict.json"), text + "\n")
     Log.i(ProbeLog.TAG, "verdict over ${attempts.size} reception(s): $text")
     setStatus("verdict: ${v.decision} ${v.rateClass ?: ""}, TV ${v.tv}")

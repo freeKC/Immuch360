@@ -148,6 +148,8 @@ object ProbeLog {
     "iso" to spread(f.iso),
     "frame_duration_ns" to spread(f.frameDurationNs),
     "lock_held" to f.lockHeld,
+    "exposure_ns_after_lock" to spread(f.exposureAfterLockNs),
+    "ae_states_after_lock" to f.aeStatesAfterLock,
     "mean_luma" to f.meanLuma,
   )
 
@@ -212,7 +214,16 @@ object ProbeLog {
    * asked, or name-2 and so on when that one exists; null when the run failed before it had one), so that the measure
    * script waits for the end of the run it started and finds its files
    */
-  fun end(asked: String, folder: String?, mode: Mode, error: String?): String = TODO("written in the next commit")
+  fun end(asked: String, folder: String?, mode: Mode, error: String?): String = Json.write(
+    linkedMapOf(
+      "format" to FORMAT,
+      "kind" to "end",
+      "run" to folder,
+      "asked" to asked,
+      "mode" to mode.label,
+      "error" to error,
+    ),
+  )
 
   /** The go rule as the probe logs it */
   fun verdict(v: Verdict): String = Json.write(

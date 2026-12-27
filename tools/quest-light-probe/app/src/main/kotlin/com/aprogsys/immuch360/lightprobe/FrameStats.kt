@@ -23,7 +23,11 @@ data class FrameSummary(
   val exposureNs: Spread?,
   val iso: Spread?,
   val frameDurationNs: Spread?,
-  /** null without a lock, or without an exposure reported after it */
+  /**
+   * false when the camera reports AE states from the lock on and none says LOCKED, or one says another state after a
+   * LOCKED, or an exposure moved by more than 2 %; null without a lock, or when nothing after it says the lock was
+   * refused and no exposure can be compared
+   */
   val lockHeld: Boolean?,
   val meanLuma: Double?,
   /** The exposure of the frames from the lock on; null without a lock or without an exposure reported after it */
@@ -43,7 +47,9 @@ object FrameStats {
   /**
    * [records] in any order; [lockFromNs] the timestamp of the first frame taken with the lock asked: the lock held when
    * every exposure reported from then on (on frames whose AE state says locked, when the camera reports a state) stays
-   * within 2 % of the first one
+   * within 2 % of the first one, and the camera, when it reports its AE state, says LOCKED and stays so. A camera that
+   * lists the lock and ignores it is what the probe has to catch, so a state that never says LOCKED is a lock not held,
+   * not an unknown one.
    */
   fun of(records: List<FrameRecord>, lockFromNs: Long? = null): FrameSummary {
     val frames = records.sortedBy { it.timestampNs }
@@ -63,15 +69,26 @@ object FrameStats {
       frameDurationNs = spread(frames.mapNotNull { it.frameDurationNs }),
       lockHeld = lockHeld(frames, lockFromNs),
       meanLuma = frames.mapNotNull { it.meanLuma }.takeIf { it.isNotEmpty() }?.average(),
+      exposureAfterLockNs = lockFromNs?.let { from -> spread(after(frames, from).mapNotNull { it.exposureNs }) },
+      aeStatesAfterLock = lockFromNs?.let { from ->
+        after(frames, from).mapNotNull { it.aeState }.groupingBy { it }.eachCount().toSortedMap()
+      },
     )
   }
 
+  private fun after(frames: List<FrameRecord>, lockFromNs: Long) = frames.filter { it.timestampNs >= lockFromNs }
+
   private fun lockHeld(frames: List<FrameRecord>, lockFromNs: Long?): Boolean? {
     if (lockFromNs == null) return null
-    val after = frames.filter { it.timestampNs >= lockFromNs && it.exposureNs != null }
-      .filter { it.aeState == null || it.aeState == AE_STATE_LOCKED }
-    val first = after.firstOrNull()?.exposureNs ?: return null
-    return after.all { Math.abs(it.exposureNs!! - first) <= first * LOCK_TOLERANCE }
+    val after = after(frames, lockFromNs)
+    val states = after.mapNotNull { it.aeState }
+    // The camera says how its exposure stands and never says LOCKED: it did not take the lock
+    if (states.isNotEmpty() && AE_STATE_LOCKED !in states) return false
+    // LOCKED, then another state: the lock was let go
+    if (states.dropWhile { it != AE_STATE_LOCKED }.any { it != AE_STATE_LOCKED }) return false
+    val judged = after.filter { it.exposureNs != null && (it.aeState == null || it.aeState == AE_STATE_LOCKED) }
+    val first = judged.firstOrNull()?.exposureNs ?: return null
+    return judged.all { Math.abs(it.exposureNs!! - first) <= first * LOCK_TOLERANCE }
   }
 
   fun spread(values: List<Long>): Spread? {
