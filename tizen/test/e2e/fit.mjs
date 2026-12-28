@@ -78,12 +78,14 @@ export const fitCheck = (messages, {vertical = false} = {}) => `(function (messa
 	};
 	var W = window.innerWidth;
 	var H = window.innerHeight;
-	// The safe area of a TV screen, which the pages keep clear (--overscan of webos/src/styles/tokens.less, LG's 20 px)
+	// The safe area of a TV screen, which the pages keep clear (--overscan of webos/src/styles/tokens.less, LG's 20 px),
+	// read inside the app, whose root carries the class of the screen type that sets it at 1280 x 720
+	var host = document.querySelector('#root > *') || document.body;
 	var probe = document.createElement('div');
 	probe.style.cssText = 'position:absolute;visibility:hidden;width:var(--overscan, 0px)';
-	document.body.appendChild(probe);
+	host.appendChild(probe);
 	var SAFE = probe.getBoundingClientRect().width;
-	document.body.removeChild(probe);
+	host.removeChild(probe);
 	var shown = function (r) { return r.width > 0 && r.height > 0 && r.right > 0 && r.left < W && r.bottom > 0 && r.top < H; };
 	var visible = function (e) {
 		for (var a = e; a && a.nodeType === 1; a = a.parentNode) {
