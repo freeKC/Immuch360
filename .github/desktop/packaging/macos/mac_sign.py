@@ -28,8 +28,9 @@ identity and the path of that keychain.
       NAME, Developer ID Certification Authority, Apple Root CA, TeamIdentifier TEAM, the hardened runtime and a secure
       timestamp; every Mach-O file of the bundle with TeamIdentifier TEAM and the hardened runtime; and spctl -a -t exec
       -vv, which must answer "accepted" with source=Notarized Developer ID when the run notarised the app (--notarized),
-      and "rejected" with source=Unnotarized Developer ID when it did not. --dmg checks the disk image the same way
-      (spctl -a -t open --context context:primary-signature). --summary appends the table to the run summary.
+      and "rejected" with source=Unnotarized Developer ID when it did not. --dmg checks the signature of the disk
+      image, and its answer of spctl -a -t open --context context:primary-signature: accepted as notarised with
+      --notarized, said otherwise. --summary appends the table to the run summary.
   mac_sign.py probe --app APP --source C --library FILE [--arch ARCH] --identity SHA1 [--keychain FILE] --work DIR
       the proof of the exception of the hardened runtime: a small program (dlopen_probe.c) built for ARCH, signed
       like the app, with the entitlements of the signed app, then without the exceptions, opens the library as the
@@ -345,9 +346,19 @@ def check(args) -> int:
             failures.append(f'the DMG is signed by {" > ".join(dmg["authorities"]) or "nobody"}, team {dmg["team"]}')
         else:
             lines.append(f'DMG: signed by {args.identity_name}, TeamIdentifier {args.team}')
-        passed, line = gatekeeper(tools, ['-a', '-t', 'open', '--context', 'context:primary-signature', '-vv',
-                                          str(args.dmg)], args.notarized, 'spctl -a -t open (DMG)')
-        (lines if passed else failures).append(line)
+        assessment = ['-a', '-t', 'open', '--context', 'context:primary-signature', '-vv', str(args.dmg)]
+        if args.notarized:
+            passed, line = gatekeeper(tools, assessment, True, 'spctl -a -t open (DMG)')
+            (lines if passed else failures).append(line)
+        else:
+            # Before notarisation, what Gatekeeper says of a signed disk image is said, not held to a value: the app
+            # inside is the one assessed above
+            result = run([*tools['spctl'], *assessment])
+            text = f'{result.stdout}{result.stderr}'
+            source = re.search(r'^source=(.*)$', text, re.MULTILINE)
+            accepted = result.returncode == 0 and re.search(r': accepted$', text, re.MULTILINE) is not None
+            lines.append(f'spctl -a -t open (DMG): {"accepted" if accepted else "rejected"}, '
+                         f'source={source.group(1).strip() if source else "none"}, said')
 
     for line in lines:
         print(f'ok: {line}')

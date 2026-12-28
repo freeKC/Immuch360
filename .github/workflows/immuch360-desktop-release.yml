@@ -348,6 +348,8 @@ jobs:
       LABEL: ${{ needs.build.outputs.label }}
       IDENTITY_NAME: 'Developer ID Application: Frédéric RENAUD (667AL77CC2)'
       TEAM_ID: 667AL77CC2
+      # The Xcode of the macOS build (immuch360-desktop.yml), for swift, clang, notarytool and stapler
+      XCODE_VERSION: '26.3'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -363,6 +365,10 @@ jobs:
       # The keychain of the job and the app it signs, in the runner's temporary folder
       - name: The two macOS files of the build
         run: |
+          xcode="/Applications/Xcode_$XCODE_VERSION.app"
+          [ -d "$xcode" ] || { echo "::error::No Xcode $XCODE_VERSION on this runner image"; exit 1; }
+          sudo xcode-select -s "$xcode/Contents/Developer"
+          xcodebuild -version
           echo "KEYCHAIN=$RUNNER_TEMP/immuch360-signing.keychain-db" >> "$GITHUB_ENV"
           echo "APP=$RUNNER_TEMP/app/Immuch360 Desktop.app" >> "$GITHUB_ENV"
           ls -l unsigned
