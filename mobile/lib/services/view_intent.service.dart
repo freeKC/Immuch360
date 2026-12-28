@@ -26,6 +26,15 @@ class ViewIntentService {
     }
   }
 
+  /// Immuch360: back to the app that handed the file over ("Open with"), this one staying as it is behind it
+  Future<void> returnToCaller() async {
+    try {
+      await _viewIntentHostApi.returnToCaller();
+    } catch (_) {
+      // The app then stays where it is
+    }
+  }
+
   Future<void> setManagedTempFilePath(String path) async {
     final previous = _managedTempFilePath;
     if (previous == path) {
