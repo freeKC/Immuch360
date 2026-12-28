@@ -176,4 +176,56 @@ describe('APIClient head of a media file', () => {
 		global.fetch = jest.fn(() => Promise.reject(new TypeError('Failed to fetch'))) as typeof fetch;
 		expect(await client().fetchMediaHead('http://x/a', 131072)).toBeNull();
 	});
+
+	// Chromium 53 (webOS 4): the AbortController of src/polyfills.ts, whose signal fetch does not listen to
+	describe('on an engine whose fetch ignores the signal', () => {
+		afterEach(() => {
+			jest.useRealTimers();
+		});
+
+		test('a server that never answers gives null at the time limit', async () => {
+			jest.useFakeTimers();
+			global.fetch = jest.fn(() => new Promise<Response>(() => {})) as typeof fetch;
+			let result: Uint8Array | null | undefined;
+			void client()
+				.fetchMediaHead('http://x/a', 131072, undefined, 50)
+				.then((head) => {
+					result = head;
+				});
+			await jest.advanceTimersByTimeAsync(49);
+			expect(result).toBeUndefined();
+			await jest.advanceTimersByTimeAsync(1);
+			expect(result).toBeNull();
+		});
+
+		test('an answer whose body stops coming gives null at the time limit, and its reader is let go', async () => {
+			jest.useFakeTimers();
+			let cancelled = false;
+			const reader = {
+				read: () => new Promise(() => {}),
+				cancel: () => {
+					cancelled = true;
+					return Promise.resolve();
+				},
+			};
+			global.fetch = jest.fn(() => Promise.resolve({ok: true, status: 200, body: {getReader: () => reader}} as unknown as Response)) as typeof fetch;
+			let result: Uint8Array | null | undefined;
+			void client()
+				.fetchMediaHead('http://x/a', 131072, undefined, 50)
+				.then((head) => {
+					result = head;
+				});
+			await jest.advanceTimersByTimeAsync(50);
+			expect(result).toBeNull();
+			expect(cancelled).toBe(true);
+		});
+
+		test('the viewer that closes gets null at once', async () => {
+			global.fetch = jest.fn(() => new Promise<Response>(() => {})) as typeof fetch;
+			const controller = new AbortController();
+			const head = client().fetchMediaHead('http://x/a', 131072, controller.signal, 60000);
+			controller.abort();
+			expect(await head).toBeNull();
+		});
+	});
 });

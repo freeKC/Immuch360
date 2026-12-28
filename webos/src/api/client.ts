@@ -158,37 +158,59 @@ export class APIClient {
 
 	// Immuch360: the first [length] bytes of a media URL (credentials in the query), read from the answer as it comes and
 	// the rest left unread: a Range header would need a CORS preflight. Null when the answer is an error, has no body to
-	// read as it comes (an engine without fetch streams) or does not come within timeoutMs. Never throws.
-	public async fetchMediaHead(url: string, length: number, signal?: AbortSignal, timeoutMs = PROBE_TIMEOUT_MS): Promise<Uint8Array | null> {
+	// read as it comes (an engine without fetch streams), does not come within timeoutMs or is no longer wanted (signal).
+	// Never throws. The time limit and the signal end the promise themselves: the fetch of Chromium 53 (webOS 4) does
+	// not listen to the AbortController of src/polyfills.ts, so aborting alone would leave it waiting.
+	public fetchMediaHead(url: string, length: number, signal?: AbortSignal, timeoutMs = PROBE_TIMEOUT_MS): Promise<Uint8Array | null> {
 		const controller = typeof AbortController === 'undefined' ? null : new AbortController();
-		const stop = () => controller?.abort();
-		signal?.addEventListener('abort', stop);
-		const timer = setTimeout(stop, timeoutMs);
-		try {
-			const response = await fetch(url, controller ? {signal: controller.signal} : undefined);
-			const reader = response.ok && response.body && typeof response.body.getReader === 'function' ? response.body.getReader() : null;
-			if (!reader) {
-				stop();
-				return null;
+		let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+		let finished = false;
+		const letGo = (body: {cancel: () => Promise<void>} | null) => {
+			try {
+				body?.cancel().catch(() => {});
+			} catch {
+				// Nothing more to let go
 			}
-			const head = new Uint8Array(length);
-			let filled = 0;
-			while (filled < length) {
-				const {done, value} = await reader.read();
-				if (done || !value) break;
-				const take = Math.min(value.length, length - filled);
-				head.set(value.subarray(0, take), filled);
-				filled += take;
+		};
+		return new Promise<Uint8Array | null>((resolve) => {
+			let timer: ReturnType<typeof setTimeout> | null = null;
+			const finish = (head: Uint8Array | null) => {
+				if (finished) return;
+				finished = true;
+				if (timer !== null) clearTimeout(timer);
+				signal?.removeEventListener('abort', giveUp);
+				controller?.abort();
+				letGo(reader);
+				resolve(head);
+			};
+			const giveUp = () => finish(null);
+			if (signal?.aborted) {
+				giveUp();
+				return;
 			}
-			reader.cancel().catch(() => {});
-			return head.subarray(0, filled);
-		} catch {
-			return null;
-		} finally {
-			clearTimeout(timer);
-			signal?.removeEventListener('abort', stop);
-			stop();
-		}
+			signal?.addEventListener('abort', giveUp);
+			timer = setTimeout(giveUp, timeoutMs);
+			(async () => {
+				const response = await fetch(url, controller ? {signal: controller.signal} : undefined);
+				const body = response.ok && response.body && typeof response.body.getReader === 'function' ? response.body : null;
+				if (finished || !body) {
+					// An answer that came too late, or one that cannot be read as it comes: its body is not downloaded
+					if (response.body && typeof response.body.cancel === 'function') letGo(response.body);
+					return null;
+				}
+				reader = body.getReader();
+				const head = new Uint8Array(length);
+				let filled = 0;
+				while (filled < length && !finished) {
+					const {done, value} = await reader.read();
+					if (done || !value) break;
+					const take = Math.min(value.length, length - filled);
+					head.set(value.subarray(0, take), filled);
+					filled += take;
+				}
+				return head.subarray(0, filled);
+			})().then(finish, giveUp);
+		});
 	}
 
 	// Immuch360: the bytes of a media URL (credentials in the query, as for <img>), for the WebGL sphere, which needs

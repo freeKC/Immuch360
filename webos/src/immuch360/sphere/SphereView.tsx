@@ -65,6 +65,8 @@ interface Motion {
 	pitch: number;
 	fov: number;
 	fovTarget: number;
+	/** Whether the user turned the view since the photo opened: a label that comes later then leaves it there */
+	turned: boolean;
 	held: Partial<Record<Direction, {since: number; seen: number}>>;
 	drag: {x: number; y: number} | null;
 	last: number;
@@ -79,7 +81,7 @@ export const SphereView = forwardRef<SphereViewHandle, SphereViewProps>(
 		const canvasRef = useRef<HTMLCanvasElement>(null);
 		const rendererRef = useRef<SphereRenderer | null>(null);
 		const frameRef = useRef<{width: number; height: number; gpano: GPanoTags | null} | null>(null);
-		const motion = useRef<Motion>({yaw: 0, pitch: 0, fov: DEFAULT_FIELD_OF_VIEW, fovTarget: DEFAULT_FIELD_OF_VIEW, held: {}, drag: null, last: 0, raf: 0});
+		const motion = useRef<Motion>({yaw: 0, pitch: 0, fov: DEFAULT_FIELD_OF_VIEW, fovTarget: DEFAULT_FIELD_OF_VIEW, turned: false, held: {}, drag: null, last: 0, raf: 0});
 		const [status, setStatus] = useState<'loading' | 'ready'>('loading');
 		// Immuch360: a panorama of ours (its packet), and whether its sentence and the outline of its photo show
 		const [generated, setGenerated] = useState<GeneratedPanorama | null>(null);
@@ -258,8 +260,11 @@ export const SphereView = forwardRef<SphereViewHandle, SphereViewProps>(
 			frameRef.current = null;
 			const m = motion.current;
 			m.held = {};
+			m.turned = false;
 			m.fov = m.fovTarget = DEFAULT_FIELD_OF_VIEW;
-			// The head of the original, read meanwhile for our packet (the server's preview has the GPano tags only)
+			// The head of the original, read meanwhile for our packet (the server's preview has the GPano tags only). The
+			// sphere does not wait for it: its label, its outline and the turn to the photo come when it does, as on
+			// Android TV (a NAS disk that sleeps answers late, webOS 4 within the 5 s of fetchMediaHead)
 			const originalHead = repository.fetchOriginalHead ? repository.fetchOriginalHead(assetId, GENERATED_HEAD_LENGTH, controller?.signal).catch(() => null) : Promise.resolve(null);
 			(async () => {
 				const bytes = await repository.fetchPreviewBytes(assetId, controller?.signal);
@@ -267,12 +272,6 @@ export const SphereView = forwardRef<SphereViewHandle, SphereViewProps>(
 				const gpano = readGPanoTags(new Uint8Array(bytes));
 				// Our packet in the picture itself (a share gives the original), else in the head of the original
 				const inPicture = generatedPanoramaOfHead(new Uint8Array(bytes, 0, Math.min(bytes.byteLength, GENERATED_HEAD_LENGTH)));
-				let ours = inPicture;
-				if (!ours) {
-					const head = await originalHead;
-					ours = head ? generatedPanoramaOfHead(head) : null;
-				}
-				if (cancelled) return;
 				const renderer = rendererRef.current;
 				if (!renderer) return;
 				const decoded = await decodeFrame(bytes, sniffImageType(bytes), Math.min(TEXTURE_CAP, renderer.maxTextureSize()));
@@ -286,17 +285,25 @@ export const SphereView = forwardRef<SphereViewHandle, SphereViewProps>(
 				const initial = gpano?.initialView ? initialViewDirection(gpano.initialView) : {longitude: 0, latitude: 0};
 				m.yaw = initial.longitude;
 				m.pitch = initial.latitude;
-				// A panorama generated around a photo writes no initial view: it opens on the photo, outlined
-				const region = ours?.generated ? ours.region : null;
-				if (region && !gpano?.initialView) {
-					m.yaw = wrapYaw(region.yaw);
-					m.pitch = Math.max(-90, Math.min(90, region.pitch));
-				}
-				outlineRef.current = region ? photoRegionOutline(region) : null;
-				outlineShownRef.current = !!region;
-				setGenerated(ours);
-				setNoticeShown(!!ours);
+				const label = (ours: GeneratedPanorama | null) => {
+					// A panorama generated around a photo writes no initial view: it opens on the photo, outlined, unless
+					// the user has turned the view meanwhile
+					const region = ours?.generated ? ours.region : null;
+					if (region && !gpano?.initialView && !m.turned) {
+						m.yaw = wrapYaw(region.yaw);
+						m.pitch = Math.max(-90, Math.min(90, region.pitch));
+					}
+					outlineRef.current = region ? photoRegionOutline(region) : null;
+					outlineShownRef.current = !!region;
+					setGenerated(ours);
+					setNoticeShown(!!ours);
+				};
+				label(inPicture);
 				setStatus('ready');
+				if (inPicture) return;
+				const head = await originalHead;
+				const ours = head ? generatedPanoramaOfHead(head) : null;
+				if (!cancelled && ours) label(ours);
 			})().catch((error: unknown) => {
 				if (!cancelled) failedRef.current(t('webos_360_error', {reason: error instanceof Error ? error.message : String(error)}));
 			});
@@ -338,6 +345,11 @@ export const SphereView = forwardRef<SphereViewHandle, SphereViewProps>(
 			fitCanvas();
 		}, [status, details, chosenLayout, chosenCoverage, fitCanvas]);
 
+		// A label that comes after the first frame: the outline is drawn, and the view shown where it now looks
+		useEffect(() => {
+			if (generated) draw(true);
+		}, [generated, draw]);
+
 		// The remote: arrows held turn, channel keys zoom; in the capture phase, ahead of Spotlight
 		useEffect(() => {
 			if (!keysEnabled) return undefined;
@@ -350,6 +362,7 @@ export const SphereView = forwardRef<SphereViewHandle, SphereViewProps>(
 					if (held) held.seen = now;
 					else {
 						m.held[action] = {since: now, seen: now};
+						m.turned = true;
 						// A press turns at once by a step; a held key goes on turning (tick)
 						const step = remoteTapStep(m.fov);
 						if (action === 'left') m.yaw -= step;
@@ -401,6 +414,7 @@ export const SphereView = forwardRef<SphereViewHandle, SphereViewProps>(
 					const canvas = canvasRef.current;
 					if (!m.drag || !canvas) return;
 					const degreesPerPixel = m.fov / Math.max(1, canvas.clientHeight);
+					m.turned = true;
 					m.yaw -= (x - m.drag.x) * degreesPerPixel;
 					m.pitch += (y - m.drag.y) * degreesPerPixel;
 					m.drag = {x, y};
