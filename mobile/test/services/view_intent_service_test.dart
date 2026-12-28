@@ -80,6 +80,32 @@ void main() {
     expect(await nonManagedFile.exists(), isTrue);
   });
 
+  test('a file of the user named like a copy, in a folder named cache elsewhere, is never deleted', () async {
+    // Opened with the app by its path ("Open with"), then another file opened after it
+    final elsewhere = Directory('${tempRoot.path}/Movies/cache')..createSync(recursive: true);
+    final userFile = File('${elsewhere.path}/view_intent_x.mp4')..writeAsStringSync("the user's video");
+    final copy = File('${cacheDir.path}/view_intent_copy.mp4')..writeAsStringSync('copy');
+
+    await service.setManagedTempFilePath(userFile.path);
+    await service.setManagedTempFilePath(copy.path);
+    await service.cleanupTempFile(userFile.path);
+
+    expect(await userFile.exists(), isTrue);
+
+    // The app's own copy still goes
+    await service.cleanupManagedTempFile();
+    expect(await copy.exists(), isFalse);
+  });
+
+  test("a file named like a copy in a sub folder of the app's cache is not one of its copies", () async {
+    final inner = Directory('${cacheDir.path}/cache')..createSync();
+    final other = File('${inner.path}/view_intent_y.jpg')..writeAsStringSync('other');
+
+    await service.cleanupTempFile(other.path);
+
+    expect(await other.exists(), isTrue);
+  });
+
   test('cleanupStaleTempFiles removes view-intent temp files and keeps unrelated files', () async {
     final firstFile = File('${cacheDir.path}/view_intent_first.jpg')..writeAsStringSync('first');
     final secondFile = File('${cacheDir.path}/view_intent_second.jpg')..writeAsStringSync('second');
