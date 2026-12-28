@@ -15,9 +15,9 @@ identity and the path of that keychain.
       frameworks (Versions/Current, the name at the top) are never followed.
   mac_sign.py entitlements --app APP --release FILE --out FILE [--out-without-exceptions FILE]
       the entitlements the signature of the built app carries, which must be those of FILE (Release.entitlements of
-      mobile/macos/Runner, which Xcode signs the build with), written to --out with the exceptions of the hardened
-      runtime below and nothing else; --out-without-exceptions writes them without the exceptions (the probe's
-      counterproof)
+      mobile/macos/Runner, which Xcode signs the build with) once get-task-allow is dropped (Xcode adds it to an app
+      signed to run locally), written to --out with the exceptions of the hardened runtime below and nothing else;
+      --out-without-exceptions writes them without the exceptions (the probe's counterproof)
   mac_sign.py identity --keychain FILE --name NAME
       the SHA-1 of the one valid code signing identity of the keychain named NAME; none or two is an error
   mac_sign.py sign --app APP --identity SHA1 [--keychain FILE] --entitlements FILE
@@ -50,6 +50,7 @@ import re
 import subprocess
 import sys
 import time
+import unicodedata
 
 # The bundles that hold code of their own, signed by their folder (a framework by its version folder)
 CODE_BUNDLES = ('.app', '.appex', '.xpc', '.bundle', '.plugin', '.framework')
@@ -63,6 +64,9 @@ CHAIN = ('Developer ID Certification Authority', 'Apple Root CA')
 HARDENED_RUNTIME_EXCEPTIONS = {
     'com.apple.security.cs.disable-library-validation': True,
 }
+# The entitlement Xcode adds to an app signed to run locally (Sign to Run Locally), so that a debugger may attach to
+# it: never in a Developer ID signature, which the notary service refuses with it
+DROPPED = ('com.apple.security.get-task-allow',)
 TIMESTAMP_FAILURE = re.compile(r'timestamp service is not available|timestamp.*(?:failed|unavailable)', re.IGNORECASE)
 
 
@@ -168,6 +172,8 @@ def entitlements(args) -> int:
     tools = load_tools(args.tools)
     result = run([*tools['codesign'], '-d', '--entitlements', '-', '--xml', str(args.app)])
     built = read_plist(result.stdout)
+    dropped = [key for key in DROPPED if key in built]
+    built = {key: value for key, value in built.items() if key not in DROPPED}
     release = plistlib.loads(args.release.read_bytes())
     if built != release:
         keys = sorted({key for key in set(built) | set(release) if built.get(key) != release.get(key)})
@@ -179,17 +185,29 @@ def entitlements(args) -> int:
     if args.out_without_exceptions:
         args.out_without_exceptions.write_bytes(plistlib.dumps(release))
     print(f'entitlements of the build, as {args.release.name}: {", ".join(f"{k}={v}" for k, v in release.items())}')
+    for key in dropped:
+        print(f'{key} dropped: Xcode adds it to an app signed to run locally')
     print(f'exceptions of the hardened runtime added: {", ".join(HARDENED_RUNTIME_EXCEPTIONS)}')
     return 0
+
+
+def same_name(printed: str, name: str) -> bool:
+    """Whether a name printed by security or codesign is NAME: its bytes may come as octal escapes (\\303\\251 for
+    é), its accented letters composed or not"""
+    def plain(text: str) -> str:
+        raw = re.sub(rb'\\([0-7]{3})', lambda match: bytes([int(match.group(1), 8)]), text.encode('utf-8'))
+        return unicodedata.normalize('NFC', raw.decode('utf-8', errors='replace'))
+    return plain(printed) == plain(name)
 
 
 def identity(args) -> int:
     tools = load_tools(args.tools)
     result = run([*tools['security'], 'find-identity', '-v', '-p', 'codesigning', str(args.keychain)])
-    found = [match.group(1) for match in re.finditer(r'^\s*\d+\)\s+([0-9A-F]{40})\s+"(.*)"\s*$', result.stdout,
-                                                    re.MULTILINE) if match.group(2) == args.name]
+    listed = re.findall(r'^\s*\d+\)\s+([0-9A-F]{40})\s+"(.*)"\s*$', result.stdout, re.MULTILINE)
+    found = [sha1 for sha1, name in listed if same_name(name, args.name)]
     if len(found) != 1:
-        print(f'{len(found)} valid code signing identities named {args.name} in the keychain', file=sys.stderr)
+        print(f'{len(found)} valid code signing identities named {args.name} in the keychain; it lists:\n'
+              f'{result.stdout.strip()}', file=sys.stderr)
         return 1
     print(found[0])
     return 0
@@ -282,7 +300,7 @@ def check(args) -> int:
     top = display(tools, app)
     print(top['text'].strip())
     wanted = [args.identity_name, *CHAIN]
-    if top['authorities'][:3] != wanted:
+    if len(top['authorities']) < 3 or not all(same_name(a, b) for a, b in zip(top['authorities'], wanted)):
         chain = ' > '.join(top['authorities']) or 'no authority'
         failures.append(f'the app is signed by {chain}, not {" > ".join(wanted)}')
     else:
@@ -322,7 +340,8 @@ def check(args) -> int:
         if dmg_verify.returncode != 0:
             failures.append(f'the DMG: {(dmg_verify.stdout + dmg_verify.stderr).strip()}')
         dmg = display(tools, args.dmg)
-        if dmg['team'] != args.team or dmg['authorities'][:1] != [args.identity_name]:
+        signer = dmg['authorities'][0] if dmg['authorities'] else ''
+        if dmg['team'] != args.team or not same_name(signer, args.identity_name):
             failures.append(f'the DMG is signed by {" > ".join(dmg["authorities"]) or "nobody"}, team {dmg["team"]}')
         else:
             lines.append(f'DMG: signed by {args.identity_name}, TeamIdentifier {args.team}')
