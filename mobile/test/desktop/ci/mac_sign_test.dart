@@ -250,14 +250,14 @@ void main() {
   /// Release.entitlements, or [entitlements]) and Release.entitlements
   ({Directory root, String app, String tools}) fixture({String? entitlements}) {
     // The temporary folder of macOS is behind a link (/var to /private/var): the paths of the fixture are its own
-    final made = fixtureTree({
+    final folder = fixtureTree({
       'fake_codesign.py': _fakeCodesign,
       'fake_spctl.py': _fakeSpctl,
       'fake_security.py': _fakeSecurity,
       'Release.entitlements': _releaseEntitlements,
     });
-    folders.add(made);
-    final root = Directory(made.resolveSymbolicLinksSync());
+    folders.add(folder);
+    final root = Directory(folder.resolveSymbolicLinksSync());
     final app = p.join(root.path, 'Immuch360 Desktop.app');
     final made = Process.runSync(python!.first, [...python!.skip(1), '-c', _makeApp, app]);
     expect(made.exitCode, 0, reason: '${made.stdout}${made.stderr}');
