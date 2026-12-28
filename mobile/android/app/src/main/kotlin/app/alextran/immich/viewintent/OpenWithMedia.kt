@@ -8,7 +8,8 @@ package app.alextran.immich.viewintent
  *
  * A file browser of a TV box often gives a plain file path, with no type or with application/octet-stream when it
  * does not know the extension (the raw files of 360° cameras): the extension decides then, in any letter case. A type
- * of its own (image/..., video/...) is taken as it is. Anything else (audio, documents, folders) is no photo nor video.
+ * of its own (image/..., video/...) is taken as it is, unless the extension names the other family (image/jpeg for a
+ * .mp4): the extension wins then. Anything else (audio, documents, folders) is no photo nor video.
  */
 object OpenWithMedia {
   /**
@@ -75,19 +76,22 @@ object OpenWithMedia {
   }
 
   /**
-   * The type to open the file with: [givenType] when it names a photo or a video (its parameters dropped), else, when
-   * it says nothing of the content (none, star slash star, application/octet-stream), the type of [name] by its
-   * extension. Null for anything else: a document, a sound, a folder, an unknown extension.
+   * The type to open the file with: [givenType] when it names a photo or a video (its parameters dropped) of the
+   * family the extension of [name] names, or of any family when the extension names none; the type of the extension
+   * when the given one is of the other family (a sender that took a video for a photo, or the reverse: the photo
+   * decoder given a video shows nothing). When it says nothing of the content (none, star slash star,
+   * application/octet-stream), the type of [name] by its extension. Null for anything else: a document, a sound, a
+   * folder, an unknown extension.
    */
   fun typeOf(givenType: String?, name: String?): String? {
     val type = givenType?.substringBefore(';')?.trim()?.lowercase().orEmpty()
     if (type.startsWith("image/") || type.startsWith("video/")) {
-      // A wildcard says only the family: the extension gives the type when it is of the same family
-      if (type.endsWith("/*")) {
-        val byName = typeOfName(name)
-        return if (byName != null && byName.substringBefore('/') == type.substringBefore('/')) byName else type
+      val byName = typeOfName(name)
+      if (byName != null && byName.substringBefore('/') != type.substringBefore('/')) {
+        return byName
       }
-      return type
+      // A wildcard says only the family: the extension gives the type when it is of the same family
+      return if (type.endsWith("/*") && byName != null) byName else type
     }
     if (type.isEmpty() || type in unknownTypes) {
       return typeOfName(name)
