@@ -113,18 +113,24 @@
 }
 
 // Immuch360: the title and the line under a tile go on as many lines as they need under it, rather than ending with an
-// ellipsis ("Choisir une bibliothèque de films", "Per la seva adreça i el seu testimoni")
+// ellipsis ("Choisir une bibliothèque de films", "Per la seva adreça i el seu testimoni"). A word longer than the tile
+// (a library or folder named "Photos_2019_Vacances_Bretagne_Famille_Juillet") breaks inside it rather than running
+// over the next tile; word-wrap is the older name of overflow-wrap
 .tileTitle {
 	margin-top: 16px;
 	font-size: var(--font-body);
 	font-weight: 600;
 	color: @text;
+	overflow-wrap: break-word;
+	word-wrap: break-word;
 }
 
 .tileSecondary {
 	margin-top: 4px;
 	font-size: var(--font-caption);
 	color: @text-subtle;
+	overflow-wrap: break-word;
+	word-wrap: break-word;
 }
 
 .form {
