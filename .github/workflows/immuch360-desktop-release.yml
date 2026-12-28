@@ -2,7 +2,7 @@ name: Immuch360 Desktop release
 
 # On the push of a desktop release tag, desktop-v<version>-<n> for desktop build n (desktop-v3.3.0-rc.0-5), the
 # packages of Immuch360 Desktop are built from the tag by immuch360-desktop.yml, called here with its own read-only
-# permissions, the Windows files are signed, then all are attached to the GitHub release of the tag: the Windows ZIP
+# permissions, the Windows files and the macOS app are signed, then all are attached to the GitHub release of the tag: the Windows ZIP
 # and installer, the Linux .deb, .rpm and AppImage (from desktop build 38 named without "linux", with its .zsync and
 # the corresponding source of the LGPL libraries it brings), the macOS ZIP and DMG, the sources of the libsmb2 library
 # the Linux packages carry (LGPL), and SHA256SUMS.txt for every file of the release; the release appimage-update then
@@ -17,6 +17,13 @@ name: Immuch360 Desktop release
 # APROGSYS: every .exe and .dll of the ZIP that has no signature yet, then the installer, made again from the signed
 # folder so that Inno Setup signs its uninstaller too (.github/desktop/windows_sign.py). The signed ZIP and installer
 # replace the artifacts of the build under the same names, and the release job checks that it attaches those.
+# The sign-macos job signs the macOS app with the Developer ID of the project, "Developer ID Application: Frédéric
+# RENAUD (667AL77CC2)": every piece of code of the bundle inside out, with the hardened runtime and a secure timestamp
+# (.github/desktop/packaging/macos/mac_sign.py), then the ZIP and the DMG made again from it, the DMG signed too. With
+# the App Store Connect key of the notary service in the secrets, both are notarised and their tickets stapled. The
+# signed app runs the first start of the build, and its signature is checked down to every Mach-O file and to
+# Gatekeeper's answer; the signed ZIP and DMG then replace the artifacts of the build under the same names. Without
+# the certificate in the secrets (a fork), the macOS files are those of the build, as before.
 # Run by hand with sign_test, the workflow builds and signs, keeps the signed files as artifacts of the run, and skips
 # the release job: no release is created or touched, whatever the ref.
 #
@@ -42,8 +49,10 @@ name: Immuch360 Desktop release
 # A release of the app never builds it, and a run with with_sdcpp_seedvr2 never reaches the release job.
 #
 # This is the one desktop workflow that writes to the repository, its release job only, with "contents: write", and
-# the one that holds secrets, its sign-windows job only, which reads the repository and gets the three credentials of
-# the signing account in the steps that sign; it runs on desktop-v* tags and by hand, never on a pull request.
+# the one that holds secrets, its sign-windows job, which reads the repository and gets the three credentials of the
+# signing account in the steps that sign, and its sign-macos job, which reads it too and gets the Developer ID
+# certificate and the notary key in the steps that use them; it runs on desktop-v* tags and by hand, never on a pull
+# request.
 # .github/desktop/check_workflow.py --release holds it to that.
 
 on:
@@ -52,7 +61,7 @@ on:
   workflow_dispatch:
     inputs:
       sign_test:
-        description: Build and sign only, the signed Windows files kept as artifacts of the run; no release is touched
+        description: Build and sign only, the signed Windows and macOS files kept as artifacts of the run; no release is touched
         type: boolean
         default: false
       with_sdcpp:
@@ -313,9 +322,342 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+  # The macOS app signed with the Developer ID of the project, "Developer ID Application: Frédéric RENAUD
+  # (667AL77CC2)" (Developer ID Certification Authority G2, Apple Root CA), on the image of the macOS build: every piece
+  # of code of the bundle inside out with the hardened runtime and a secure timestamp, the app last with the
+  # entitlements of its build and the one exception of the hardened runtime it needs
+  # (.github/desktop/packaging/macos/mac_sign.py), then the ZIP and the DMG made again from it, the DMG signed too.
+  # With the App Store Connect key of the notary service in the secrets, the app and the DMG are notarised and their
+  # tickets stapled; without it that step is skipped and said so. The signed app then runs the first start of the
+  # build, its launcher and the probe of ONNX Runtime under the same signature, and its signature is checked down to
+  # every Mach-O file and the answer of Gatekeeper. Without the certificate in the secrets (a fork), the job does
+  # nothing more and the release attaches the files of the build as before.
+  sign-macos:
+    name: Sign the macOS app
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    outputs:
+      signed: ${{ steps.available.outputs.certificate }}
+      notarized: ${{ steps.available.outputs.notary }}
+      zip_sha256: ${{ steps.files.outputs.zip_sha256 }}
+      dmg_sha256: ${{ steps.files.outputs.dmg_sha256 }}
+    env:
+      LABEL: ${{ needs.build.outputs.label }}
+      IDENTITY_NAME: 'Developer ID Application: Frédéric RENAUD (667AL77CC2)'
+      TEAM_ID: 667AL77CC2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: Immuch360-Desktop-*-macos.*
+          merge-multiple: true
+          skip-decompress: true
+          path: unsigned
+
+      # The keychain of the job and the app it signs, in the runner's temporary folder
+      - name: The two macOS files of the build
+        run: |
+          echo "KEYCHAIN=$RUNNER_TEMP/immuch360-signing.keychain-db" >> "$GITHUB_ENV"
+          echo "APP=$RUNNER_TEMP/app/Immuch360 Desktop.app" >> "$GITHUB_ENV"
+          ls -l unsigned
+          for file in "unsigned/Immuch360-Desktop-$LABEL-macos.zip" "unsigned/Immuch360-Desktop-$LABEL-macos.dmg"; do
+            [ -f "$file" ] || { echo "::error::no $file"; exit 1; }
+          done
+
+      # Which secrets this repository has, said without their values: the certificate (both of its secrets) signs, the
+      # notary key (its three secrets, with the certificate) notarises
+      - name: The signing secrets
+        id: available
+        env:
+          APPLE_DEVID_P12_BASE64: ${{ secrets.APPLE_DEVID_P12_BASE64 }}
+          APPLE_DEVID_P12_PASSWORD: ${{ secrets.APPLE_DEVID_P12_PASSWORD }}
+          APPLE_NOTARY_KEY_P8_BASE64: ${{ secrets.APPLE_NOTARY_KEY_P8_BASE64 }}
+          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+        run: |
+          certificate=false
+          notary=false
+          if [ -n "$APPLE_DEVID_P12_BASE64" ] && [ -n "$APPLE_DEVID_P12_PASSWORD" ]; then
+            certificate=true
+          fi
+          keys=0
+          for value in "$APPLE_NOTARY_KEY_P8_BASE64" "$APPLE_NOTARY_KEY_ID" "$APPLE_NOTARY_ISSUER_ID"; do
+            if [ -n "$value" ]; then
+              keys=$((keys + 1))
+            fi
+          done
+          if [ "$certificate" = true ] && [ "$keys" = 3 ]; then
+            notary=true
+          fi
+          echo "certificate=$certificate" >> "$GITHUB_OUTPUT"
+          echo "notary=$notary" >> "$GITHUB_OUTPUT"
+          if [ "$certificate" = false ]; then
+            echo "::notice::No Developer ID certificate in the secrets (APPLE_DEVID_P12_BASE64, APPLE_DEVID_P12_PASSWORD): the macOS files are those of the build, as before"
+            {
+              echo "### Immuch360 Desktop for macOS: the files of the build"
+              echo
+              echo "No Developer ID certificate in the secrets of this repository: the ZIP and the DMG are those of the build, signed to run locally only."
+            } >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$notary" = false ]; then
+            if [ "$keys" != 0 ]; then
+              echo "::warning::$keys of the three secrets of the notary key only: all three are needed"
+            fi
+            echo "::notice::No App Store Connect key of the notary service in the secrets (APPLE_NOTARY_KEY_P8_BASE64, APPLE_NOTARY_KEY_ID, APPLE_NOTARY_ISSUER_ID): the app is signed with the Developer ID, the notary step is skipped, and Gatekeeper still asks once at the first start"
+          fi
+
+      # A keychain of this job, unlocked for six hours, the identity imported with access for codesign only, and the
+      # intermediate of Apple from its own page, checked by its SHA-256 (or the one the runner has, by the same sum).
+      # The container is decoded into the runner's temporary folder and goes as soon as it is imported; the password of
+      # the keychain is random and the job's own
+      - name: A keychain with the Developer ID certificate
+        id: keychain
+        if: steps.available.outputs.certificate == 'true'
+        env:
+          APPLE_DEVID_P12_BASE64: ${{ secrets.APPLE_DEVID_P12_BASE64 }}
+          APPLE_DEVID_P12_PASSWORD: ${{ secrets.APPLE_DEVID_P12_PASSWORD }}
+          G2_SHA256: f16cd3c54c7f83cea4bf1a3e6a0819c8aaa8e4a1528fd144715f350643d2df3a
+        run: |
+          umask 077
+          mkdir -p "$RUNNER_TEMP/devid"
+          base64 --decode <<< "$APPLE_DEVID_P12_BASE64" > "$RUNNER_TEMP/devid/devid.p12"
+          keychain_password=$(openssl rand -hex 24)
+          echo "::add-mask::$keychain_password"
+          security create-keychain -p "$keychain_password" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$keychain_password" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/devid/devid.p12" -k "$KEYCHAIN" -f pkcs12 -P "$APPLE_DEVID_P12_PASSWORD" \
+            -T /usr/bin/codesign
+          rm -f "$RUNNER_TEMP/devid/devid.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$KEYCHAIN" \
+            > /dev/null
+          g2="$RUNNER_TEMP/devid/DeveloperIDG2CA.cer"
+          if curl -sSfL --retry 3 -o "$g2" https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer \
+            && [ "$(shasum -a 256 "$g2" | cut -d' ' -f1)" = "$G2_SHA256" ]; then
+            security import "$g2" -k "$KEYCHAIN"
+            echo "Developer ID Certification Authority (G2) from apple.com, SHA-256 $G2_SHA256"
+          elif security find-certificate -a -Z -c 'Developer ID Certification Authority' /Library/Keychains/System.keychain \
+            | grep -qi "SHA-256 hash: $G2_SHA256"; then
+            echo "Developer ID Certification Authority (G2) of the runner's System keychain, SHA-256 $G2_SHA256"
+          else
+            echo "::error::no Developer ID Certification Authority (G2) of SHA-256 $G2_SHA256, from apple.com or the runner"
+            exit 1
+          fi
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          identity=$(python3 .github/desktop/packaging/macos/mac_sign.py identity --keychain "$KEYCHAIN" \
+            --name "$IDENTITY_NAME")
+          echo "identity=$identity" >> "$GITHUB_OUTPUT"
+          echo "$IDENTITY_NAME, SHA-1 $identity"
+
+      # The app of the build's ZIP, inside out, never with --deep; its entitlements are those its build was signed with
+      # (Release.entitlements), with the exception of the hardened runtime the probe below proves
+      - name: Sign the app, inside out
+        if: steps.available.outputs.certificate == 'true'
+        env:
+          IDENTITY: ${{ steps.keychain.outputs.identity }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/app"
+          ditto -x -k "unsigned/Immuch360-Desktop-$LABEL-macos.zip" "$RUNNER_TEMP/app"
+          [ -d "$APP" ] || { echo "::error::no Immuch360 Desktop.app in the ZIP of the build"; exit 1; }
+          codesign -dv "$APP" 2>&1 | grep -E '^(Identifier|Format|Signature|TeamIdentifier)=' || true
+          python3 .github/desktop/packaging/macos/mac_sign.py plan --app "$APP"
+          python3 .github/desktop/packaging/macos/mac_sign.py entitlements --app "$APP" \
+            --release mobile/macos/Runner/Release.entitlements --out "$RUNNER_TEMP/signing.entitlements"
+          python3 .github/desktop/packaging/macos/mac_sign.py sign --app "$APP" --identity "$IDENTITY" \
+            --keychain "$KEYCHAIN" --entitlements "$RUNNER_TEMP/signing.entitlements"
+
+      # With the notary key: the signed app sent to Apple's notary service (notarytool, its API key), its ticket stapled
+      # to the app before the ZIP and the DMG are made of it, and the stapled app validated
+      - name: Notarise the app and staple its ticket
+        if: steps.available.outputs.notary == 'true'
+        env:
+          APPLE_NOTARY_KEY_P8_BASE64: ${{ secrets.APPLE_NOTARY_KEY_P8_BASE64 }}
+          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+        run: |
+          umask 077
+          mkdir -p "$RUNNER_TEMP/notary"
+          base64 --decode <<< "$APPLE_NOTARY_KEY_P8_BASE64" > "$RUNNER_TEMP/notary/AuthKey.p8"
+          ditto -c -k --keepParent "$APP" "$RUNNER_TEMP/notary/app.zip"
+          bash .github/desktop/packaging/macos/notarize.sh "$RUNNER_TEMP/notary/app.zip" "$RUNNER_TEMP/notary/AuthKey.p8" \
+            app
+          xcrun stapler staple "$APP"
+          xcrun stapler validate "$APP"
+
+      # The ZIP and the DMG as the build makes them, of the signed app, under the same names; the DMG signed too. A time
+      # limit of its own for hdiutil, which has hung on the arm64 image
+      - name: ZIP and DMG of the signed app
+        id: package
+        if: steps.available.outputs.certificate == 'true'
+        timeout-minutes: 15
+        env:
+          IDENTITY: ${{ steps.keychain.outputs.identity }}
+        run: |
+          mkdir -p signed "$RUNNER_TEMP/dmg"
+          zip="signed/Immuch360-Desktop-$LABEL-macos.zip"
+          dmg="signed/Immuch360-Desktop-$LABEL-macos.dmg"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "$zip"
+          ditto "$APP" "$RUNNER_TEMP/dmg/Immuch360 Desktop.app"
+          ln -s /Applications "$RUNNER_TEMP/dmg/Applications"
+          hdiutil create -volname "Immuch360 Desktop" -srcfolder "$RUNNER_TEMP/dmg" -fs HFS+ -format UDZO -ov "$dmg"
+          codesign --force --timestamp --sign "$IDENTITY" --keychain "$KEYCHAIN" "$dmg"
+          echo "zip=$zip" >> "$GITHUB_OUTPUT"
+          echo "dmg=$dmg" >> "$GITHUB_OUTPUT"
+
+      - name: Notarise the DMG and staple its ticket
+        if: steps.available.outputs.notary == 'true'
+        env:
+          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+          DMG: ${{ steps.package.outputs.dmg }}
+        run: |
+          bash .github/desktop/packaging/macos/notarize.sh "$DMG" "$RUNNER_TEMP/notary/AuthKey.p8" dmg
+          xcrun stapler staple "$DMG"
+          xcrun stapler validate "$DMG"
+
+      # The signed launcher of the programs of the app, under the hardened runtime: the checks of the build on it
+      - name: immuch360-run of the signed app
+        if: steps.available.outputs.certificate == 'true'
+        run: |
+          codesign --verify --strict --verbose=2 "$APP/Contents/MacOS/immuch360-run"
+          bash .github/desktop/packaging/macos/check_launcher.sh "$APP/Contents/MacOS/immuch360-run"
+
+      # The proof of the exception of the hardened runtime: ONNX Runtime as the app downloads it (ai-components-1, the
+      # SHA-256 of the catalogue), signed by Microsoft, opened by a probe signed as the app, with the entitlements of the
+      # signed app (it must load) and without the exception (library validation must refuse it), 1.31.0 on Apple
+      # silicon and 1.23.2 on Intel (through Rosetta when the runner has it)
+      - name: ONNX Runtime the app downloads, opened under the signature of the app
+        if: steps.available.outputs.certificate == 'true'
+        env:
+          IDENTITY: ${{ steps.keychain.outputs.identity }}
+        run: |
+          set -o pipefail
+          ort="$RUNNER_TEMP/ort-probe"
+          mkdir -p "$ort"
+          base=https://github.com/freeKC/Immuch360/releases/download/ai-components-1
+          curl -sSfL --retry 3 "$base/onnxruntime-1.31.0-osx-arm64.dylib.gz" | gunzip -c > "$ort/libonnxruntime.1.31.0.dylib"
+          curl -sSfL --retry 3 "$base/onnxruntime-1.23.2-osx-x86_64.dylib.gz" | gunzip -c > "$ort/libonnxruntime.1.23.2.dylib"
+          shasum -a 256 -c - <<SUMS
+          2a50a63e7f41f8d4d551d3ee47248df3864f6540109fce8ad520ca3b51af4b70  $ort/libonnxruntime.1.31.0.dylib
+          8c9c78de65ea3786f987c0d980e9c1b13a3a5fbc6b3e2965ba05b450e6e4c054  $ort/libonnxruntime.1.23.2.dylib
+          SUMS
+          codesign -dv --verbose=2 "$ort/libonnxruntime.1.31.0.dylib" 2>&1 | grep -E '^(Authority|TeamIdentifier)=' || true
+          probe() {
+            python3 .github/desktop/packaging/macos/mac_sign.py probe --app "$APP" \
+              --source .github/desktop/packaging/macos/dlopen_probe.c --library "$1" --arch "$2" \
+              --identity "$IDENTITY" --keychain "$KEYCHAIN" --work "$ort/$2" | tee -a "$ort/probe.txt"
+          }
+          probe "$ort/libonnxruntime.1.31.0.dylib" arm64
+          if arch -x86_64 /usr/bin/true 2>/dev/null; then
+            probe "$ort/libonnxruntime.1.23.2.dylib" x86_64
+          else
+            echo "::notice::no Rosetta on this runner: ONNX Runtime 1.23.2 of the Intel Macs is not probed"
+          fi
+          {
+            echo "#### ONNX Runtime under the signature of the app"
+            echo
+            echo '```'
+            cat "$ort/probe.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # The first start of the build (.github/desktop/packaging/macos/first_start.sh) on the signed app: under the
+      # hardened runtime, its frameworks load (library validation), libmpv plays the video and the y4m, the keychain
+      # answers, the Finder's way opens the photo; a failed check fails the job
+      - name: Self check of the signed app on the runner
+        if: steps.available.outputs.certificate == 'true'
+        run: bash .github/desktop/packaging/macos/first_start.sh "$APP" "$PWD/first-start"
+
+      - name: What the self check of the signed app found
+        if: ${{ always() && steps.available.outputs.certificate == 'true' }}
+        run: |
+          set -o pipefail
+          python3 .github/desktop/packaging/macos/self_check_summary.py first-start --strict | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the first start of the signed app
+        if: ${{ always() && steps.available.outputs.certificate == 'true' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: macos-signed-first-start
+          path: first-start/
+          retention-days: 14
+          if-no-files-found: ignore
+
+      # The signature down to every Mach-O file, and Gatekeeper's answer, which must be the one of this case: rejected as
+      # an unnotarised Developer ID without the notary key, accepted as a notarised one with it. Last of the checks:
+      # Gatekeeper's assessments are turned on for it when the image has them off
+      - name: Check the signatures and Gatekeeper's answer
+        id: files
+        if: steps.available.outputs.certificate == 'true'
+        env:
+          NOTARIZED: ${{ steps.available.outputs.notary == 'true' && '--notarized' || '' }}
+          ZIP: ${{ steps.package.outputs.zip }}
+          DMG: ${{ steps.package.outputs.dmg }}
+        run: |
+          spctl --status || true
+          if spctl --status 2>&1 | grep -q disabled; then
+            sudo spctl --global-enable 2>/dev/null || sudo spctl --master-enable
+            spctl --status
+          fi
+          python3 .github/desktop/packaging/macos/mac_sign.py check --app "$APP" --team "$TEAM_ID" \
+            --identity-name "$IDENTITY_NAME" $NOTARIZED --dmg "$DMG" --summary "$GITHUB_STEP_SUMMARY"
+          spctl -a -t exec -vv "$APP" 2>&1 || true
+          echo "zip_sha256=$(shasum -a 256 "$ZIP" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "dmg_sha256=$(shasum -a 256 "$DMG" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          if [ -n "$NOTARIZED" ]; then
+            what="universal, signed with the Developer ID of $TEAM_ID, notarized and stapled"
+          else
+            what="universal, signed with the Developer ID of $TEAM_ID"
+          fi
+          {
+            echo "### Immuch360 Desktop for macOS ($what)"
+            echo
+            echo "| File | Size | SHA-256 |"
+            echo "|---|---|---|"
+            for file in "$DMG" "$ZIP"; do
+              echo "| \`$(basename "$file")\` | $(( $(stat -f %z "$file") / 1048576 )) MB | \`$(shasum -a 256 "$file" | cut -d' ' -f1)\` |"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # In place of the artifacts of the build, under the same names
+      - name: Upload the signed ZIP
+        if: steps.available.outputs.certificate == 'true'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: Immuch360-Desktop-${{ env.LABEL }}-macos.zip
+          path: ${{ steps.package.outputs.zip }}
+          archive: false
+          overwrite: true
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload the signed DMG
+        if: steps.available.outputs.certificate == 'true'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: Immuch360-Desktop-${{ env.LABEL }}-macos.dmg
+          path: ${{ steps.package.outputs.dmg }}
+          archive: false
+          overwrite: true
+          retention-days: 14
+          if-no-files-found: error
+
+      # The keychain of the job and whatever was decoded go, even after a failure
+      - name: Remove the signing keychain
+        if: always()
+        run: |
+          security delete-keychain "${KEYCHAIN:-$RUNNER_TEMP/immuch360-signing.keychain-db}" 2>/dev/null || true
+          rm -rf "$RUNNER_TEMP/devid" "$RUNNER_TEMP/notary" "$RUNNER_TEMP/signing.entitlements"
+          security list-keychains -d user
+
   release:
     name: Attach the packages to the release
-    needs: [build, sign-windows]
+    needs: [build, sign-windows, sign-macos]
     # A sign test never reaches a release, nor a build of stable-diffusion.cpp for ai-components-3 or 7 or of COLMAP
     # and Brush for ai-components-4 (the AV2 decoder is built and signed by immuch360/av2-companion)
     if: ${{ !inputs.sign_test && !inputs.with_sdcpp && !inputs.with_splat && !inputs.with_sdcpp_seedvr2 }}
@@ -346,6 +688,18 @@ jobs:
           echo "$ZIP_SHA256  release/Immuch360-Desktop-$LABEL-windows-x64.zip" > "$RUNNER_TEMP/signed.sha256"
           echo "$SETUP_SHA256  release/Immuch360-Desktop-$LABEL-windows-x64-setup.exe" >> "$RUNNER_TEMP/signed.sha256"
           sha256sum -c "$RUNNER_TEMP/signed.sha256"
+
+      # The macOS files are the ones the sign-macos job signed and checked, when the certificate is in the secrets
+      - name: The signed macOS files
+        if: needs.sign-macos.outputs.signed == 'true'
+        env:
+          LABEL: ${{ needs.build.outputs.label }}
+          ZIP_SHA256: ${{ needs.sign-macos.outputs.zip_sha256 }}
+          DMG_SHA256: ${{ needs.sign-macos.outputs.dmg_sha256 }}
+        run: |
+          echo "$ZIP_SHA256  release/Immuch360-Desktop-$LABEL-macos.zip" > "$RUNNER_TEMP/signed-macos.sha256"
+          echo "$DMG_SHA256  release/Immuch360-Desktop-$LABEL-macos.dmg" >> "$RUNNER_TEMP/signed-macos.sha256"
+          sha256sum -c "$RUNNER_TEMP/signed-macos.sha256"
 
       # The ten files of the build, all there and nothing else, before anything is attached
       - name: The files of the build
