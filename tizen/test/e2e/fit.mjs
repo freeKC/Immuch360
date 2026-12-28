@@ -7,7 +7,8 @@
 // * its text, laid out on its lines, is wider than the room inside a box that holds it and nothing else (or taller by
 //   more than half a line where that box clips): cut with an ellipsis, rolled by a marquee only while it has the
 //   focus, or spilling out of its column;
-// * its text reaches past the left or the right edge of the screen;
+// * its text reaches past the left or the right edge of the screen's safe area (the 20 px of --overscan that the
+//   pages keep clear, as LG asks);
 // * it is the placeholder of an empty field and does not fit in it;
 // and the side menu fails when its entries do not all fit in its height. An element off the screen as a whole (a page
 // kept aside, a row scrolled away) or under a layer (a viewer, a player, a popup) is not looked at.
@@ -77,6 +78,12 @@ export const fitCheck = (messages, {vertical = false} = {}) => `(function (messa
 	};
 	var W = window.innerWidth;
 	var H = window.innerHeight;
+	// The safe area of a TV screen, which the pages keep clear (--overscan of webos/src/styles/tokens.less, LG's 20 px)
+	var probe = document.createElement('div');
+	probe.style.cssText = 'position:absolute;visibility:hidden;width:var(--overscan, 0px)';
+	document.body.appendChild(probe);
+	var SAFE = probe.getBoundingClientRect().width;
+	document.body.removeChild(probe);
 	var shown = function (r) { return r.width > 0 && r.height > 0 && r.right > 0 && r.left < W && r.bottom > 0 && r.top < H; };
 	var visible = function (e) {
 		for (var a = e; a && a.nodeType === 1; a = a.parentNode) {
@@ -121,10 +128,10 @@ export const fitCheck = (messages, {vertical = false} = {}) => `(function (messa
 		if (seenBox.right <= seenBox.left || seenBox.bottom <= seenBox.top) continue;
 		var hit = document.elementFromPoint((seenBox.left + seenBox.right) / 2, (seenBox.top + seenBox.bottom) / 2);
 		if (hit && hit !== e && !e.contains(hit) && !hit.contains(e)) continue;
-		if (r.right > W + 1) add(text, 'past the right edge of the screen (' + Math.round(r.right) + ' of ' + W + ')', r);
-		if (r.left < -1) add(text, 'past the left edge of the screen', r);
-		if (vertical && r.bottom > H + 1) add(text, 'past the bottom edge of the screen (' + Math.round(r.bottom) + ' of ' + H + ')', r);
-		if (vertical && r.top < -1) add(text, 'past the top edge of the screen', r);
+		if (r.right > W - SAFE + 1) add(text, 'past the right edge of the safe area of the screen (' + Math.round(r.right) + ' of ' + Math.round(W - SAFE) + ')', r);
+		if (r.left < SAFE - 1) add(text, 'past the left edge of the safe area of the screen', r);
+		if (vertical && r.bottom > H - SAFE + 1) add(text, 'past the bottom edge of the safe area of the screen (' + Math.round(r.bottom) + ' of ' + Math.round(H - SAFE) + ')', r);
+		if (vertical && r.top < SAFE - 1) add(text, 'past the top edge of the safe area of the screen', r);
 		// The boxes that hold this text and nothing else, the element and its parents of the same text: the text laid out
 		// on its lines (the range, which an ellipsis or a clip does not shorten) against the room inside each box. Not
 		// scrollWidth alone: the focus frame of a Sandstone button reaches a few pixels past its box, its label does not.
