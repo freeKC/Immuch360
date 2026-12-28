@@ -10,6 +10,7 @@ import 'package:immich_mobile/domain/models/store.model.dart';
 import 'package:immich_mobile/domain/services/store.service.dart';
 import 'package:immich_mobile/infrastructure/repositories/store.repository.dart';
 import 'package:immich_mobile/routing/auth_guard.dart';
+import 'package:immich_mobile/routing/outside_file_pass.dart';
 import 'package:immich_mobile/routing/router.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:openapi/api.dart';
@@ -137,5 +138,45 @@ void main() {
     expect(find.text('login'), findsOneWidget);
     expect(router.stack.map((page) => page.name), [WelcomeRoute.name, LoginRoute.name]);
     verify(() => authService.clearLocalData()).called(1);
+  });
+
+  testWidgets('lets the viewer of a file another app handed over through without a session, and no other', (
+    tester,
+  ) async {
+    final opened = Object();
+    OutsideFilePass.allow(opened);
+    addTearDown(OutsideFilePass.clear);
+    final router = RootStackRouter.build(
+      routes: [
+        AutoRoute(
+          path: '/',
+          initial: true,
+          page: PageInfo('HomeRoute', builder: (_) => const Text('home')),
+        ),
+        AutoRoute(
+          path: '/viewer',
+          guards: [AuthGuard(apiService, authService)],
+          page: PageInfo(AssetViewerRoute.name, builder: (_) => const Text('viewer')),
+        ),
+        AutoRoute(
+          path: '/welcome',
+          page: PageInfo(WelcomeRoute.name, builder: (_) => const Text('welcome')),
+        ),
+      ],
+    );
+    await tester.pumpWidget(MaterialApp.router(routerConfig: router.config()));
+    await tester.pumpAndSettle();
+
+    unawaited(router.push(PageRouteInfo(AssetViewerRoute.name, args: opened)));
+    await tester.pumpAndSettle();
+    expect(find.text('viewer'), findsOneWidget);
+    verifyNever(() => apiService.authenticationApi);
+
+    // Another viewer, or the same once the pass is cleared, needs a session
+    OutsideFilePass.clear();
+    unawaited(router.push(PageRouteInfo(AssetViewerRoute.name, args: opened)));
+    await tester.pumpAndSettle();
+    expect(find.text('welcome'), findsOneWidget);
+    expect(router.stack.map((page) => page.name), [WelcomeRoute.name]);
   });
 }

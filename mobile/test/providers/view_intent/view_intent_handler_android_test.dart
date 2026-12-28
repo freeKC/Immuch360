@@ -4,22 +4,32 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
+import 'package:immich_mobile/domain/models/events.model.dart';
 import 'package:immich_mobile/domain/models/timeline.model.dart';
 import 'package:immich_mobile/domain/services/asset.service.dart';
+import 'package:immich_mobile/domain/services/local_panorama.service.dart';
 import 'package:immich_mobile/domain/services/timeline.service.dart';
 import 'package:immich_mobile/domain/services/user.service.dart';
+import 'package:immich_mobile/domain/utils/event_stream.dart';
+import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/models/auth/auth_state.model.dart';
 import 'package:immich_mobile/platform/view_intent_api.g.dart';
+import 'package:immich_mobile/providers/asset_viewer/local_panorama.provider.dart';
 import 'package:immich_mobile/providers/auth.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/asset.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/immersive.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/local_session.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/toast.provider.dart';
 import 'package:immich_mobile/providers/settings_file/settings_file_open.dart';
+import 'package:immich_mobile/providers/view_intent/view_intent_file_path.provider.dart';
 import 'package:immich_mobile/providers/view_intent/view_intent_handler_android.dart';
 import 'package:immich_mobile/providers/view_intent/view_intent_pending.provider.dart';
+import 'package:immich_mobile/routing/outside_file_pass.dart';
 import 'package:immich_mobile/routing/router.dart';
 import 'package:immich_mobile/services/api.service.dart';
 import 'package:immich_mobile/services/auth.service.dart';
 import 'package:immich_mobile/services/secure_storage.service.dart';
+import 'package:immich_mobile/services/toast.service.dart';
 import 'package:immich_mobile/services/view_intent.service.dart';
 import 'package:immich_mobile/services/view_intent_asset_resolver.service.dart';
 import 'package:immich_mobile/services/widget.service.dart';
@@ -45,6 +55,16 @@ class MockWidgetService extends Mock implements WidgetService {}
 
 class FakePageRouteInfo extends Fake implements PageRouteInfo<dynamic> {}
 
+class MockRouteData extends Mock implements RouteData {}
+
+/// The lines the handler says (ToastService.error)
+class RecordingToastService extends Fake implements ToastService {
+  final errors = <String>[];
+
+  @override
+  Future<void> error(String message, {ToastOption? toast}) async => errors.add(message);
+}
+
 class FakeTimelineService extends Fake implements TimelineService {}
 
 class FakeAssetService extends Fake implements AssetService {
@@ -55,6 +75,7 @@ class FakeAssetService extends Fake implements AssetService {
 class TestViewIntentService extends ViewIntentService {
   ViewIntentPayload? consumedAttachment;
   int cleanupStaleTempFilesCalls = 0;
+  int returnToCallerCalls = 0;
 
   TestViewIntentService() : super(MockViewIntentHostApi());
 
@@ -65,6 +86,17 @@ class TestViewIntentService extends ViewIntentService {
   Future<void> cleanupStaleTempFiles() async {
     cleanupStaleTempFilesCalls++;
   }
+
+  @override
+  Future<void> returnToCaller() async {
+    returnToCallerCalls++;
+  }
+
+  @override
+  Future<void> setManagedTempFilePath(String path) async {}
+
+  @override
+  Future<void> cleanupManagedTempFile() async {}
 }
 
 class TestAuthNotifier extends AuthNotifier {
@@ -85,7 +117,46 @@ class TestAuthNotifier extends AuthNotifier {
   }
 }
 
-final _handlerProvider = Provider<AndroidViewIntentHandler>((ref) => AndroidViewIntentHandler(ref));
+/// What the handler is given in the tests: which paths it can read, whether the photos and videos of the device are
+/// allowed (and after asking), what reading a file tells of its projection, and the routes on the stack
+final _readable = <String>{};
+final _readableOnceAllowed = <String>{};
+var _mediaAllowed = false;
+var _mediaAllowedOnAsk = false;
+var _mediaAsks = 0;
+LocalPanoramaProbe? _probeResult;
+final _probed = <String>[];
+var _stack = <String>[];
+
+final _handlerProvider = Provider<AndroidViewIntentHandler>(
+  (ref) => AndroidViewIntentHandler(
+    ref,
+    canRead: (path) async => _readable.contains(path),
+    mediaAccess: ({required ask}) async {
+      if (ask) {
+        _mediaAsks++;
+        _mediaAllowed = _mediaAllowedOnAsk;
+        if (_mediaAllowed) {
+          _readable.addAll(_readableOnceAllowed);
+        }
+      }
+      return _mediaAllowed;
+    },
+    probe: (path, {required isVideo}) async {
+      _probed.add(path);
+      return _probeResult;
+    },
+    nextFrame: () async {},
+    splashLimit: const Duration(milliseconds: 50),
+    returnDelay: Duration.zero,
+  ),
+);
+
+List<RouteData> _routes(List<String> names) => [for (final name in names) MockRouteData()..stubName(name)];
+
+extension on MockRouteData {
+  void stubName(String name) => when(() => this.name).thenReturn(name);
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -99,12 +170,16 @@ void main() {
   late ViewIntentPayload payload;
   late LocalAsset deepLinkAsset;
   late TimelineService deepLinkTimelineService;
+  late RecordingToastService toasts;
+  var isHorizonOs = false;
   final settingsOpened = <(String, bool)>[];
 
   setUpAll(() {
     registerFallbackValue(FakePageRouteInfo());
     registerFallbackValue(<PageRouteInfo<dynamic>>[]);
     registerFallbackValue(FakeTimelineService());
+    void noListener() {}
+    registerFallbackValue(noListener);
     registerFallbackValue(
       ViewIntentPayload(path: '/tmp/fallback.jpg', mimeType: 'image/jpeg', localAssetId: 'fallback'),
     );
@@ -119,6 +194,18 @@ void main() {
     deepLinkTimelineService = await _createReadyTimelineService([deepLinkAsset], TimelineOrigin.deepLink);
 
     when(() => router.replaceAll(any())).thenAnswer((_) async {});
+    _stack = [];
+    when(() => router.stackData).thenAnswer((_) => _routes(_stack));
+    _readable.clear();
+    _readableOnceAllowed.clear();
+    _mediaAllowed = false;
+    _mediaAllowedOnAsk = false;
+    _mediaAsks = 0;
+    _probeResult = null;
+    _probed.clear();
+    isHorizonOs = false;
+    OutsideFilePass.clear();
+    toasts = RecordingToastService();
 
     container = ProviderContainer(
       overrides: [
@@ -135,6 +222,8 @@ void main() {
           settingsOpened.add((path, hasSession));
           return true;
         }),
+        toastServiceProvider.overrideWithValue(toasts),
+        isHorizonOsProvider.overrideWith((ref) async => isHorizonOs),
       ],
     );
     settingsOpened.clear();
@@ -267,6 +356,275 @@ void main() {
     expect(routes, hasLength(2));
     expect(routes[0].routeName, TabShellRoute.name);
     expect(routes[1].routeName, AssetViewerRoute.name);
+  });
+
+  group('Open with, a photo or a video handed over by another app', () {
+    final t = StaticTranslations.instance;
+
+    ViewIntentPayload fromBrowser(String path, {String type = 'video/mp4'}) =>
+        ViewIntentPayload(path: path, mimeType: type, name: path.split('/').last, source: path);
+
+    void resolvesWithItsPath() {
+      when(() => resolver.resolve(any())).thenAnswer(
+        (invocation) async => ViewIntentResolvedAsset(
+          asset: deepLinkAsset,
+          timelineService: deepLinkTimelineService,
+          viewIntentFilePath: (invocation.positionalArguments.single as ViewIntentPayload).path,
+        ),
+      );
+    }
+
+    Future<void> settle(WidgetTester tester) async {
+      for (var i = 0; i < 6; i++) {
+        await tester.pump();
+      }
+      await tester.idle();
+    }
+
+    /// The stacks the router was given, each as its route names
+    List<List<String>> stacks() => [
+      for (final call in verify(() => router.replaceAll(captureAny())).captured)
+        [for (final route in call as List<PageRouteInfo<dynamic>>) route.routeName],
+    ];
+
+    test('a sound or a document is said in one line, and nothing opens', () async {
+      await handler.handle(
+        ViewIntentPayload(mimeType: 'audio/mpeg', name: 'song.mp3', source: '/storage/emulated/0/Music/song.mp3'),
+      );
+      await handler.handle(ViewIntentPayload(mimeType: 'application/octet-stream', source: '/sdcard/Download/a'));
+
+      expect(toasts.errors, [
+        t.view_intent_not_media(name: 'song.mp3'),
+        t.view_intent_not_media(name: '/sdcard/Download/a'),
+      ]);
+      verifyNever(() => resolver.resolve(any()));
+      verifyNever(() => router.replaceAll(any()));
+      expect(container.read(viewIntentPendingProvider), isNull);
+    });
+
+    test('a link that could not be copied is said with the link', () async {
+      const link = 'content://com.example.files/root/VID_1.insv';
+      await handler.handle(ViewIntentPayload(mimeType: 'video/mp4', name: 'VID_1.insv', source: link));
+
+      expect(toasts.errors, [t.view_intent_cannot_read(path: link)]);
+      verifyNever(() => resolver.resolve(any()));
+    });
+
+    testWidgets('a path the app can read opens in the viewer from there, nothing asked', (tester) async {
+      const path = '/storage/1234-ABCD/Vidéos/Été 2024.12/clip final.v2.MKV';
+      _readable.add(path);
+      resolvesWithItsPath();
+
+      unawaited(handler.handle(fromBrowser(path, type: 'video/x-matroska')));
+      await settle(tester);
+
+      expect(_mediaAsks, 0);
+      expect(toasts.errors, isEmpty);
+      expect(stacks(), [
+        [TabShellRoute.name, AssetViewerRoute.name],
+      ]);
+      expect(container.read(viewIntentFilePathProvider), path);
+    });
+
+    testWidgets('a path it cannot read asks for the photos and videos, and opens once they are allowed', (
+      tester,
+    ) async {
+      const path = '/storage/emulated/0/Movies/flat.mp4';
+      _readableOnceAllowed.add(path);
+      _mediaAllowedOnAsk = true;
+      resolvesWithItsPath();
+
+      unawaited(handler.handle(fromBrowser(path)));
+      await settle(tester);
+
+      expect(_mediaAsks, 1);
+      expect(toasts.errors, isEmpty);
+      expect(stacks(), [
+        [TabShellRoute.name, AssetViewerRoute.name],
+      ]);
+    });
+
+    test('refused, the line asks to allow access, with the path; nothing opens', () async {
+      const path = '/storage/emulated/0/Movies/flat.mp4';
+      _readableOnceAllowed.add(path);
+
+      await handler.handle(fromBrowser(path));
+
+      expect(_mediaAsks, 1);
+      expect(toasts.errors, [t.view_intent_permission_needed(path: path)]);
+      verifyNever(() => resolver.resolve(any()));
+      verifyNever(() => router.replaceAll(any()));
+    });
+
+    test('allowed already, a file that cannot be read is said with its path, nothing asked again', () async {
+      const path = '/mnt/media_rw/1234-ABCD/gone.mp4';
+      _mediaAllowed = true;
+
+      await handler.handle(fromBrowser(path));
+
+      expect(_mediaAsks, 0);
+      expect(toasts.errors, [t.view_intent_cannot_read(path: path)]);
+      verifyNever(() => router.replaceAll(any()));
+    });
+
+    testWidgets('with no session, it opens above the welcome page, which stays, and no session starts', (tester) async {
+      const path = '/storage/emulated/0/Movies/flat.mp4';
+      authNotifier.setAuthenticated(false);
+      _stack = [WelcomeRoute.name];
+      _readable.add(path);
+      resolvesWithItsPath();
+
+      unawaited(handler.handle(fromBrowser(path)));
+      await settle(tester);
+
+      final routes = verify(() => router.replaceAll(captureAny())).captured.single as List<PageRouteInfo<dynamic>>;
+      expect(routes.map((route) => route.routeName), [WelcomeRoute.name, AssetViewerRoute.name]);
+      // The guard lets that viewer through, and no other
+      expect(OutsideFilePass.allows(routes.last.args), isTrue);
+      expect(OutsideFilePass.allows(Object()), isFalse);
+      expect(container.read(viewIntentPendingProvider), isNull);
+      expect(container.read(localSessionProvider), isFalse);
+    });
+
+    testWidgets('while the splash page shows, the file waits for it to leave', (tester) async {
+      const path = '/storage/emulated/0/Movies/flat.mp4';
+      authNotifier.setAuthenticated(false);
+      _stack = [SplashScreenRoute.name];
+      _readable.add(path);
+      resolvesWithItsPath();
+      void Function()? listener;
+      when(() => router.addListener(any())).thenAnswer((invocation) {
+        listener = invocation.positionalArguments.single as void Function();
+      });
+
+      unawaited(handler.handle(fromBrowser(path)));
+      await settle(tester);
+      verifyNever(() => router.replaceAll(any()));
+
+      _stack = [WelcomeRoute.name];
+      listener!();
+      await settle(tester);
+
+      expect(stacks(), [
+        [WelcomeRoute.name, AssetViewerRoute.name],
+      ]);
+    });
+
+    testWidgets('while a server session resumes, the file opens once signed in, without waiting for the sync', (
+      tester,
+    ) async {
+      const path = '/storage/emulated/0/Movies/flat.mp4';
+      authNotifier.setAuthenticated(false);
+      _stack = [TabShellRoute.name];
+      _readable.add(path);
+      resolvesWithItsPath();
+
+      unawaited(handler.handle(fromBrowser(path)));
+      await settle(tester);
+      expect(container.read(viewIntentPendingProvider)?.path, path);
+      verifyNever(() => router.replaceAll(any()));
+
+      authNotifier.setAuthenticated(true);
+      await settle(tester);
+
+      expect(container.read(viewIntentPendingProvider), isNull);
+      expect(stacks(), [
+        [TabShellRoute.name, AssetViewerRoute.name],
+      ]);
+    });
+
+    testWidgets('a viewer on screen goes a frame before the new file opens', (tester) async {
+      const path = '/storage/emulated/0/Movies/flat.mp4';
+      _stack = [TabShellRoute.name, AssetViewerRoute.name];
+      _readable.add(path);
+      resolvesWithItsPath();
+
+      unawaited(handler.handle(fromBrowser(path)));
+      await settle(tester);
+
+      expect(stacks(), [
+        [TabShellRoute.name],
+        [TabShellRoute.name, AssetViewerRoute.name],
+      ]);
+    });
+
+    /// The events of the viewer come through a broadcast stream, delivered after a turn of the event loop
+    Future<void> drain() async {
+      for (var i = 0; i < 10; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+    }
+
+    test('closing its viewer goes back to the app that gave the file, once', () async {
+      const path = '/storage/emulated/0/Movies/flat.mp4';
+      _readable.add(path);
+      resolvesWithItsPath();
+      await handler.handle(fromBrowser(path));
+
+      EventStream.shared.emit(ViewerClosedEvent(_localAsset(id: 'another')));
+      await drain();
+      expect(viewIntentService.returnToCallerCalls, 0);
+
+      EventStream.shared.emit(ViewerClosedEvent(deepLinkAsset));
+      await drain();
+      expect(viewIntentService.returnToCallerCalls, 1);
+
+      EventStream.shared.emit(ViewerClosedEvent(deepLinkAsset));
+      await drain();
+      expect(viewIntentService.returnToCallerCalls, 1);
+    });
+
+    test('a file the app gives itself (a light transfer) goes back nowhere', () async {
+      when(() => resolver.resolve(payload)).thenAnswer(
+        (_) async => ViewIntentResolvedAsset(asset: deepLinkAsset, timelineService: deepLinkTimelineService),
+      );
+      await handler.handle(payload);
+
+      EventStream.shared.emit(ViewerClosedEvent(deepLinkAsset));
+      await drain();
+
+      expect(viewIntentService.returnToCallerCalls, 0);
+    });
+
+    test('on the Meta Quest, closing the viewer stays in the app as before', () async {
+      const path = '/storage/emulated/0/Movies/flat.mp4';
+      isHorizonOs = true;
+      _readable.add(path);
+      resolvesWithItsPath();
+      await handler.handle(fromBrowser(path));
+
+      EventStream.shared.emit(ViewerClosedEvent(deepLinkAsset));
+      await drain();
+
+      expect(viewIntentService.returnToCallerCalls, 0);
+    });
+
+    testWidgets('a 360° file is told by reading it, and gets its 360° view', (tester) async {
+      const path = '/storage/emulated/0/Movies/VID_360.mp4';
+      _readable.add(path);
+      _probeResult = (isPanorama: true, halfSphere: false, raw360: false);
+      resolvesWithItsPath();
+
+      unawaited(handler.handle(fromBrowser(path)));
+      await settle(tester);
+
+      expect(_probed, [path]);
+      final record = container.read(openedFilePanoramasProvider)[deepLinkAsset.id];
+      expect(record?.isPanorama, isTrue);
+      expect(record?.halfSphere, isFalse);
+    });
+
+    testWidgets('a flat file is told flat', (tester) async {
+      const path = '/storage/emulated/0/Movies/flat.mp4';
+      _readable.add(path);
+      _probeResult = (isPanorama: false, halfSphere: null, raw360: false);
+      resolvesWithItsPath();
+
+      unawaited(handler.handle(fromBrowser(path)));
+      await settle(tester);
+
+      expect(container.read(openedFilePanoramasProvider)[deepLinkAsset.id]?.isPanorama, isFalse);
+    });
   });
 }
 

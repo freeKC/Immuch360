@@ -91,4 +91,13 @@ void main() {
     expect(await secondFile.exists(), isFalse);
     expect(await unrelatedFile.exists(), isTrue);
   });
+
+  test('returnToCaller asks the platform, and an error leaves the app where it is', () async {
+    when(() => hostApi.returnToCaller()).thenAnswer((_) async {});
+    await service.returnToCaller();
+    verify(() => hostApi.returnToCaller()).called(1);
+
+    when(() => hostApi.returnToCaller()).thenThrow(Exception('no activity'));
+    await expectLater(service.returnToCaller(), completes);
+  });
 }

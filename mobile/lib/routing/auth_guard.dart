@@ -5,6 +5,7 @@ import 'package:auto_route/auto_route.dart';
 import 'package:immich_mobile/domain/models/store.model.dart';
 import 'package:immich_mobile/domain/services/store.service.dart';
 import 'package:immich_mobile/entities/store.entity.dart';
+import 'package:immich_mobile/routing/outside_file_pass.dart';
 import 'package:immich_mobile/routing/router.dart';
 import 'package:immich_mobile/services/api.service.dart';
 import 'package:immich_mobile/services/auth.service.dart';
@@ -24,6 +25,11 @@ class AuthGuard extends AutoRouteGuard {
   void onNavigation(NavigationResolver resolver, StackRouter router) {
     // A session without a server has no token to check
     if (Store.get(StoreKey.localSession, false)) {
+      resolver.next(true);
+      return;
+    }
+    // Immuch360: the viewer of a file another app handed over, which needs no session (outside_file_pass.dart)
+    if (OutsideFilePass.allows(resolver.route.args)) {
       resolver.next(true);
       return;
     }

@@ -323,6 +323,10 @@ class ImmichAppState extends ConsumerState<ImmichApp> with WidgetsBindingObserve
       route = await deepLinkHandler.handleScheme(deepLink, ref);
     } else if (deepLink.uri.host == "my.immich.app") {
       route = await deepLinkHandler.handleMyImmichApp(deepLink, ref);
+    } else if (deepLink.uri.scheme == 'file' || deepLink.uri.scheme == 'content') {
+      // Immuch360: a photo or a video another app hands over ("Open with"), which the view intent handler opens. Its
+      // path is no route of the app: taken as one, it sent an app already open back to its splash page.
+      return isColdStart ? DeepLink.defaultPath : DeepLink.none;
     } else {
       return DeepLink.path(deepLink.path);
     }
