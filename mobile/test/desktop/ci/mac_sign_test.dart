@@ -323,6 +323,7 @@ void main() {
     bool notarized = false,
     String spctl = 'unnotarized',
     String broken = '',
+    String? dmg,
   }) => runCiScript(
     'packaging/macos/mac_sign.py',
     [
@@ -336,6 +337,7 @@ void main() {
       '--identity-name',
       _identity,
       if (notarized) '--notarized',
+      if (dmg != null) ...['--dmg', dmg],
     ],
     environment: {'FAKE_SPCTL': spctl, 'FAKE_CODESIGN_BROKEN': broken},
   );
@@ -482,6 +484,38 @@ void main() {
       final timestamp = check(g, broken: 'timestamp');
       expect(timestamp.exitCode, 1, reason: '$timestamp');
       expect(timestamp.output, contains('no secure timestamp'));
+    });
+
+    test('the DMG is signed by the identity; its Gatekeeper answer must be accepted once notarised, said before', () {
+      final f = fixture();
+      expect(sign(f).exitCode, 0);
+      final dmg = p.join(f.root.path, 'Immuch360-Desktop-test-macos.dmg');
+      File(dmg).writeAsStringSync('a disk image');
+      // Not signed: refused
+      final unsigned = check(f, dmg: dmg);
+      expect(unsigned.exitCode, 1, reason: '$unsigned');
+      expect(unsigned.output, contains('the DMG is signed by nobody'));
+      final signed = Process.runSync(python!.first, [
+        ...python!.skip(1),
+        p.join(f.root.path, 'fake_codesign.py'),
+        '--force',
+        '--timestamp',
+        '--options',
+        'runtime',
+        '--sign',
+        _hash,
+        dmg,
+      ]);
+      expect(signed.exitCode, 0, reason: '${signed.stderr}');
+      // Without notarisation the answer of Gatekeeper on a disk image is said, not held to a value
+      final said = check(f, dmg: dmg);
+      expect(said.exitCode, 0, reason: '$said');
+      expect(said.output, contains('DMG: signed by $_identity, TeamIdentifier $_team'));
+      expect(said.output, contains('spctl -a -t open (DMG): rejected, source=Unnotarized Developer ID, said'));
+      // Notarised: accepted as Notarized Developer ID, or the check fails
+      final notarized = check(f, dmg: dmg, notarized: true, spctl: 'notarized');
+      expect(notarized.exitCode, 0, reason: '$notarized');
+      expect(notarized.output, contains('spctl -a -t open (DMG): accepted, source=Notarized Developer ID'));
     });
 
     test('Gatekeeper must answer as the case of the run says: notarised or not', () {
