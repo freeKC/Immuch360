@@ -158,7 +158,7 @@ def signing_plan(app: pathlib.Path) -> list:
 
 
 def plan(args) -> int:
-    app = args.app.resolve()
+    app = args.app.absolute()
     for kind, path in signing_plan(app):
         print(f'{kind}\t{path.relative_to(app).as_posix() if path != app else "."}')
     return 0
@@ -234,7 +234,7 @@ def codesign_sign(tools: dict, path: pathlib.Path, args, with_entitlements: path
 
 def sign(args) -> int:
     tools = load_tools(args.tools)
-    app = args.app.resolve()
+    app = args.app.absolute()
     items = signing_plan(app)
     if not args.entitlements.is_file():
         raise Refused(f'no entitlements file {args.entitlements}')
@@ -285,7 +285,7 @@ def gatekeeper(tools: dict, arguments: list, notarized: bool, what: str) -> tupl
 
 def check(args) -> int:
     tools = load_tools(args.tools)
-    app = args.app.resolve()
+    app = args.app.absolute()
     failures, lines = [], []
 
     verify = run([*tools['codesign'], '--verify', '--deep', '--strict', '--verbose=2', str(app)])
