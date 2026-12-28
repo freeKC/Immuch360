@@ -107,8 +107,19 @@ export const fitCheck = (messages, {vertical = false} = {}) => `(function (messa
 		range.selectNodeContents(e);
 		var r = range.getBoundingClientRect();
 		if (!shown(r) || !visible(e)) continue;
-		// Under a layer (a viewer, a player, a popup over the page): not seen, not looked at
-		var hit = document.elementFromPoint((Math.max(r.left, 0) + Math.min(r.right, W)) / 2, (Math.max(r.top, 0) + Math.min(r.bottom, H)) / 2);
+		// Under a layer (a viewer, a player, a popup over the page): not seen, not looked at. Asked at the middle of what
+		// shows of the element's own box, within the screen and the boxes that clip it, not of its text, which a cut text
+		// reaches past
+		var eb = e.getBoundingClientRect();
+		var seenBox = {left: Math.max(eb.left, 0), top: Math.max(eb.top, 0), right: Math.min(eb.right, W), bottom: Math.min(eb.bottom, H)};
+		for (var c = e.parentNode; c && c.nodeType === 1 && c !== document.body; c = c.parentNode) {
+			var cs = getComputedStyle(c);
+			if (cs.overflowX === 'visible' && cs.overflowY === 'visible') continue;
+			var cb = c.getBoundingClientRect();
+			seenBox = {left: Math.max(seenBox.left, cb.left), top: Math.max(seenBox.top, cb.top), right: Math.min(seenBox.right, cb.right), bottom: Math.min(seenBox.bottom, cb.bottom)};
+		}
+		if (seenBox.right <= seenBox.left || seenBox.bottom <= seenBox.top) continue;
+		var hit = document.elementFromPoint((seenBox.left + seenBox.right) / 2, (seenBox.top + seenBox.bottom) / 2);
 		if (hit && hit !== e && !e.contains(hit) && !hit.contains(e)) continue;
 		if (r.right > W + 1) add(text, 'past the right edge of the screen (' + Math.round(r.right) + ' of ' + W + ')', r);
 		if (r.left < -1) add(text, 'past the left edge of the screen', r);
