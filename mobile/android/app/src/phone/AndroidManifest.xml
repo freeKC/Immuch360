@@ -1,0 +1,1079 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:tools="http://schemas.android.com/tools">
+
+  <!-- Open with (phones, tablets, TV boxes; not the Horizon Store build, whose manifest is unchanged): the app is
+       offered for a photo or a video that a file browser hands over, by a file path (file://) as well as by a content
+       link, with its type or without one. The content links with a type are in the main manifest. The extensions are
+       those of OpenWithMedia.kt, and OpenWithManifestTest checks both against each other, and that no filter of the
+       activity takes anything but photos and videos.
+
+       By the path, when no type is given or the type says nothing (application/octet-stream): host * makes Android
+       read the path (without a host it would match every file), pathSuffix ends it with the extension from Android 12
+       (API 31), pathPattern before: its .* stops at the first dot, so one pattern per number of dots in the path, up
+       to 8, in lower and upper case, as VLC and Next Player declare theirs. -->
+  <application>
+    <activity android:name=".MainActivity">
+      <!-- A photo or a video by its file path, with its type -->
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="file" />
+        <data android:mimeType="image/*" />
+        <data android:mimeType="video/*" />
+      </intent-filter>
+
+      <!-- A photo or a video by its path or its link, with no type: by its extension -->
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="file" />
+        <data android:scheme="content" />
+        <data android:host="*" />
+        <!-- Videos -->
+        <data android:pathSuffix=".mp4" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.mp4" />
+        <data android:pathPattern=".*\\..*\\.mp4" />
+        <data android:pathPattern=".*\\..*\\..*\\.mp4" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.mp4" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.mp4" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.mp4" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.mp4" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.mp4" />
+        <data android:pathSuffix=".MP4" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.MP4" />
+        <data android:pathPattern=".*\\..*\\.MP4" />
+        <data android:pathPattern=".*\\..*\\..*\\.MP4" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.MP4" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.MP4" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.MP4" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.MP4" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.MP4" />
+        <data android:pathSuffix=".m4v" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.m4v" />
+        <data android:pathPattern=".*\\..*\\.m4v" />
+        <data android:pathPattern=".*\\..*\\..*\\.m4v" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.m4v" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.m4v" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.m4v" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.m4v" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.m4v" />
+        <data android:pathSuffix=".M4V" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.M4V" />
+        <data android:pathPattern=".*\\..*\\.M4V" />
+        <data android:pathPattern=".*\\..*\\..*\\.M4V" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.M4V" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.M4V" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.M4V" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.M4V" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.M4V" />
+        <data android:pathSuffix=".mov" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.mov" />
+        <data android:pathPattern=".*\\..*\\.mov" />
+        <data android:pathPattern=".*\\..*\\..*\\.mov" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.mov" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.mov" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.mov" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.mov" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.mov" />
+        <data android:pathSuffix=".MOV" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.MOV" />
+        <data android:pathPattern=".*\\..*\\.MOV" />
+        <data android:pathPattern=".*\\..*\\..*\\.MOV" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.MOV" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.MOV" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.MOV" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.MOV" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.MOV" />
+        <data android:pathSuffix=".3gp" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.3gp" />
+        <data android:pathPattern=".*\\..*\\.3gp" />
+        <data android:pathPattern=".*\\..*\\..*\\.3gp" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.3gp" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.3gp" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.3gp" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.3gp" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.3gp" />
+        <data android:pathSuffix=".3GP" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.3GP" />
+        <data android:pathPattern=".*\\..*\\.3GP" />
+        <data android:pathPattern=".*\\..*\\..*\\.3GP" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.3GP" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.3GP" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.3GP" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.3GP" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.3GP" />
+        <data android:pathSuffix=".mkv" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.mkv" />
+        <data android:pathPattern=".*\\..*\\.mkv" />
+        <data android:pathPattern=".*\\..*\\..*\\.mkv" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.mkv" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.mkv" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.mkv" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.mkv" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.mkv" />
+        <data android:pathSuffix=".MKV" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.MKV" />
+        <data android:pathPattern=".*\\..*\\.MKV" />
+        <data android:pathPattern=".*\\..*\\..*\\.MKV" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.MKV" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.MKV" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.MKV" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.MKV" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.MKV" />
+        <data android:pathSuffix=".webm" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.webm" />
+        <data android:pathPattern=".*\\..*\\.webm" />
+        <data android:pathPattern=".*\\..*\\..*\\.webm" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.webm" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.webm" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.webm" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.webm" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.webm" />
+        <data android:pathSuffix=".WEBM" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.WEBM" />
+        <data android:pathPattern=".*\\..*\\.WEBM" />
+        <data android:pathPattern=".*\\..*\\..*\\.WEBM" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.WEBM" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.WEBM" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.WEBM" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.WEBM" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.WEBM" />
+        <data android:pathSuffix=".avi" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.avi" />
+        <data android:pathPattern=".*\\..*\\.avi" />
+        <data android:pathPattern=".*\\..*\\..*\\.avi" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.avi" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.avi" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.avi" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.avi" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.avi" />
+        <data android:pathSuffix=".AVI" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.AVI" />
+        <data android:pathPattern=".*\\..*\\.AVI" />
+        <data android:pathPattern=".*\\..*\\..*\\.AVI" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.AVI" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.AVI" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.AVI" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.AVI" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.AVI" />
+        <data android:pathSuffix=".ts" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.ts" />
+        <data android:pathPattern=".*\\..*\\.ts" />
+        <data android:pathPattern=".*\\..*\\..*\\.ts" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.ts" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.ts" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.ts" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.ts" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.ts" />
+        <data android:pathSuffix=".TS" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.TS" />
+        <data android:pathPattern=".*\\..*\\.TS" />
+        <data android:pathPattern=".*\\..*\\..*\\.TS" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.TS" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.TS" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.TS" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.TS" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.TS" />
+        <data android:pathSuffix=".mts" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.mts" />
+        <data android:pathPattern=".*\\..*\\.mts" />
+        <data android:pathPattern=".*\\..*\\..*\\.mts" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.mts" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.mts" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.mts" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.mts" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.mts" />
+        <data android:pathSuffix=".MTS" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.MTS" />
+        <data android:pathPattern=".*\\..*\\.MTS" />
+        <data android:pathPattern=".*\\..*\\..*\\.MTS" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.MTS" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.MTS" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.MTS" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.MTS" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.MTS" />
+        <data android:pathSuffix=".m2ts" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.m2ts" />
+        <data android:pathPattern=".*\\..*\\.m2ts" />
+        <data android:pathPattern=".*\\..*\\..*\\.m2ts" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.m2ts" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.m2ts" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.m2ts" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.m2ts" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.m2ts" />
+        <data android:pathSuffix=".M2TS" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.M2TS" />
+        <data android:pathPattern=".*\\..*\\.M2TS" />
+        <data android:pathPattern=".*\\..*\\..*\\.M2TS" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.M2TS" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.M2TS" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.M2TS" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.M2TS" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.M2TS" />
+        <data android:pathSuffix=".mpg" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.mpg" />
+        <data android:pathPattern=".*\\..*\\.mpg" />
+        <data android:pathPattern=".*\\..*\\..*\\.mpg" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.mpg" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.mpg" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.mpg" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.mpg" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.mpg" />
+        <data android:pathSuffix=".MPG" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.MPG" />
+        <data android:pathPattern=".*\\..*\\.MPG" />
+        <data android:pathPattern=".*\\..*\\..*\\.MPG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.MPG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.MPG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.MPG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.MPG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.MPG" />
+        <data android:pathSuffix=".mpeg" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.mpeg" />
+        <data android:pathPattern=".*\\..*\\.mpeg" />
+        <data android:pathPattern=".*\\..*\\..*\\.mpeg" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.mpeg" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.mpeg" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.mpeg" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.mpeg" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.mpeg" />
+        <data android:pathSuffix=".MPEG" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.MPEG" />
+        <data android:pathPattern=".*\\..*\\.MPEG" />
+        <data android:pathPattern=".*\\..*\\..*\\.MPEG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.MPEG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.MPEG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.MPEG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.MPEG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.MPEG" />
+        <data android:pathSuffix=".insv" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.insv" />
+        <data android:pathPattern=".*\\..*\\.insv" />
+        <data android:pathPattern=".*\\..*\\..*\\.insv" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.insv" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.insv" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.insv" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.insv" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.insv" />
+        <data android:pathSuffix=".INSV" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.INSV" />
+        <data android:pathPattern=".*\\..*\\.INSV" />
+        <data android:pathPattern=".*\\..*\\..*\\.INSV" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.INSV" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.INSV" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.INSV" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.INSV" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.INSV" />
+        <data android:pathSuffix=".osv" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.osv" />
+        <data android:pathPattern=".*\\..*\\.osv" />
+        <data android:pathPattern=".*\\..*\\..*\\.osv" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.osv" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.osv" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.osv" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.osv" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.osv" />
+        <data android:pathSuffix=".OSV" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.OSV" />
+        <data android:pathPattern=".*\\..*\\.OSV" />
+        <data android:pathPattern=".*\\..*\\..*\\.OSV" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.OSV" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.OSV" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.OSV" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.OSV" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.OSV" />
+        <data android:pathSuffix=".360" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.360" />
+        <data android:pathPattern=".*\\..*\\.360" />
+        <data android:pathPattern=".*\\..*\\..*\\.360" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.360" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.360" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.360" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.360" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.360" />
+        <!-- Photos -->
+        <data android:pathSuffix=".jpg" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.jpg" />
+        <data android:pathPattern=".*\\..*\\.jpg" />
+        <data android:pathPattern=".*\\..*\\..*\\.jpg" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.jpg" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.jpg" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.jpg" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.jpg" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.jpg" />
+        <data android:pathSuffix=".JPG" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.JPG" />
+        <data android:pathPattern=".*\\..*\\.JPG" />
+        <data android:pathPattern=".*\\..*\\..*\\.JPG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.JPG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.JPG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.JPG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.JPG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.JPG" />
+        <data android:pathSuffix=".jpeg" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.jpeg" />
+        <data android:pathPattern=".*\\..*\\.jpeg" />
+        <data android:pathPattern=".*\\..*\\..*\\.jpeg" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.jpeg" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.jpeg" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.jpeg" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.jpeg" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.jpeg" />
+        <data android:pathSuffix=".JPEG" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.JPEG" />
+        <data android:pathPattern=".*\\..*\\.JPEG" />
+        <data android:pathPattern=".*\\..*\\..*\\.JPEG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.JPEG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.JPEG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.JPEG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.JPEG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.JPEG" />
+        <data android:pathSuffix=".png" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.png" />
+        <data android:pathPattern=".*\\..*\\.png" />
+        <data android:pathPattern=".*\\..*\\..*\\.png" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.png" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.png" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.png" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.png" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.png" />
+        <data android:pathSuffix=".PNG" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.PNG" />
+        <data android:pathPattern=".*\\..*\\.PNG" />
+        <data android:pathPattern=".*\\..*\\..*\\.PNG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.PNG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.PNG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.PNG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.PNG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.PNG" />
+        <data android:pathSuffix=".webp" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.webp" />
+        <data android:pathPattern=".*\\..*\\.webp" />
+        <data android:pathPattern=".*\\..*\\..*\\.webp" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.webp" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.webp" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.webp" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.webp" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.webp" />
+        <data android:pathSuffix=".WEBP" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.WEBP" />
+        <data android:pathPattern=".*\\..*\\.WEBP" />
+        <data android:pathPattern=".*\\..*\\..*\\.WEBP" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.WEBP" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.WEBP" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.WEBP" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.WEBP" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.WEBP" />
+        <data android:pathSuffix=".gif" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.gif" />
+        <data android:pathPattern=".*\\..*\\.gif" />
+        <data android:pathPattern=".*\\..*\\..*\\.gif" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.gif" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.gif" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.gif" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.gif" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.gif" />
+        <data android:pathSuffix=".GIF" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.GIF" />
+        <data android:pathPattern=".*\\..*\\.GIF" />
+        <data android:pathPattern=".*\\..*\\..*\\.GIF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.GIF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.GIF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.GIF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.GIF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.GIF" />
+        <data android:pathSuffix=".bmp" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.bmp" />
+        <data android:pathPattern=".*\\..*\\.bmp" />
+        <data android:pathPattern=".*\\..*\\..*\\.bmp" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.bmp" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.bmp" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.bmp" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.bmp" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.bmp" />
+        <data android:pathSuffix=".BMP" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.BMP" />
+        <data android:pathPattern=".*\\..*\\.BMP" />
+        <data android:pathPattern=".*\\..*\\..*\\.BMP" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.BMP" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.BMP" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.BMP" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.BMP" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.BMP" />
+        <data android:pathSuffix=".heic" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.heic" />
+        <data android:pathPattern=".*\\..*\\.heic" />
+        <data android:pathPattern=".*\\..*\\..*\\.heic" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.heic" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.heic" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.heic" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.heic" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.heic" />
+        <data android:pathSuffix=".HEIC" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.HEIC" />
+        <data android:pathPattern=".*\\..*\\.HEIC" />
+        <data android:pathPattern=".*\\..*\\..*\\.HEIC" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.HEIC" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.HEIC" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.HEIC" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.HEIC" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.HEIC" />
+        <data android:pathSuffix=".heif" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.heif" />
+        <data android:pathPattern=".*\\..*\\.heif" />
+        <data android:pathPattern=".*\\..*\\..*\\.heif" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.heif" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.heif" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.heif" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.heif" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.heif" />
+        <data android:pathSuffix=".HEIF" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.HEIF" />
+        <data android:pathPattern=".*\\..*\\.HEIF" />
+        <data android:pathPattern=".*\\..*\\..*\\.HEIF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.HEIF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.HEIF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.HEIF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.HEIF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.HEIF" />
+        <data android:pathSuffix=".avif" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.avif" />
+        <data android:pathPattern=".*\\..*\\.avif" />
+        <data android:pathPattern=".*\\..*\\..*\\.avif" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.avif" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.avif" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.avif" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.avif" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.avif" />
+        <data android:pathSuffix=".AVIF" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.AVIF" />
+        <data android:pathPattern=".*\\..*\\.AVIF" />
+        <data android:pathPattern=".*\\..*\\..*\\.AVIF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.AVIF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.AVIF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.AVIF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.AVIF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.AVIF" />
+        <data android:pathSuffix=".tif" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.tif" />
+        <data android:pathPattern=".*\\..*\\.tif" />
+        <data android:pathPattern=".*\\..*\\..*\\.tif" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.tif" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.tif" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.tif" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.tif" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.tif" />
+        <data android:pathSuffix=".TIF" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.TIF" />
+        <data android:pathPattern=".*\\..*\\.TIF" />
+        <data android:pathPattern=".*\\..*\\..*\\.TIF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.TIF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.TIF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.TIF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.TIF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.TIF" />
+        <data android:pathSuffix=".tiff" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.tiff" />
+        <data android:pathPattern=".*\\..*\\.tiff" />
+        <data android:pathPattern=".*\\..*\\..*\\.tiff" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.tiff" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.tiff" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.tiff" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.tiff" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.tiff" />
+        <data android:pathSuffix=".TIFF" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.TIFF" />
+        <data android:pathPattern=".*\\..*\\.TIFF" />
+        <data android:pathPattern=".*\\..*\\..*\\.TIFF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.TIFF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.TIFF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.TIFF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.TIFF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.TIFF" />
+        <data android:pathSuffix=".dng" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.dng" />
+        <data android:pathPattern=".*\\..*\\.dng" />
+        <data android:pathPattern=".*\\..*\\..*\\.dng" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.dng" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.dng" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.dng" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.dng" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.dng" />
+        <data android:pathSuffix=".DNG" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.DNG" />
+        <data android:pathPattern=".*\\..*\\.DNG" />
+        <data android:pathPattern=".*\\..*\\..*\\.DNG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.DNG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.DNG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.DNG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.DNG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.DNG" />
+        <data android:pathSuffix=".insp" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.insp" />
+        <data android:pathPattern=".*\\..*\\.insp" />
+        <data android:pathPattern=".*\\..*\\..*\\.insp" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.insp" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.insp" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.insp" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.insp" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.insp" />
+        <data android:pathSuffix=".INSP" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.INSP" />
+        <data android:pathPattern=".*\\..*\\.INSP" />
+        <data android:pathPattern=".*\\..*\\..*\\.INSP" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.INSP" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.INSP" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.INSP" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.INSP" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.INSP" />
+        <data android:pathSuffix=".36p" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.36p" />
+        <data android:pathPattern=".*\\..*\\.36p" />
+        <data android:pathPattern=".*\\..*\\..*\\.36p" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.36p" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.36p" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.36p" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.36p" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.36p" />
+        <data android:pathSuffix=".36P" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.36P" />
+        <data android:pathPattern=".*\\..*\\.36P" />
+        <data android:pathPattern=".*\\..*\\..*\\.36P" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.36P" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.36P" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.36P" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.36P" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.36P" />
+      </intent-filter>
+
+      <!-- The same with a type that says nothing of the content: by its extension -->
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="file" />
+        <data android:scheme="content" />
+        <data android:host="*" />
+        <data android:mimeType="application/octet-stream" />
+        <!-- Videos -->
+        <data android:pathSuffix=".mp4" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.mp4" />
+        <data android:pathPattern=".*\\..*\\.mp4" />
+        <data android:pathPattern=".*\\..*\\..*\\.mp4" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.mp4" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.mp4" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.mp4" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.mp4" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.mp4" />
+        <data android:pathSuffix=".MP4" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.MP4" />
+        <data android:pathPattern=".*\\..*\\.MP4" />
+        <data android:pathPattern=".*\\..*\\..*\\.MP4" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.MP4" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.MP4" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.MP4" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.MP4" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.MP4" />
+        <data android:pathSuffix=".m4v" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.m4v" />
+        <data android:pathPattern=".*\\..*\\.m4v" />
+        <data android:pathPattern=".*\\..*\\..*\\.m4v" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.m4v" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.m4v" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.m4v" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.m4v" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.m4v" />
+        <data android:pathSuffix=".M4V" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.M4V" />
+        <data android:pathPattern=".*\\..*\\.M4V" />
+        <data android:pathPattern=".*\\..*\\..*\\.M4V" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.M4V" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.M4V" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.M4V" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.M4V" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.M4V" />
+        <data android:pathSuffix=".mov" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.mov" />
+        <data android:pathPattern=".*\\..*\\.mov" />
+        <data android:pathPattern=".*\\..*\\..*\\.mov" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.mov" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.mov" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.mov" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.mov" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.mov" />
+        <data android:pathSuffix=".MOV" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.MOV" />
+        <data android:pathPattern=".*\\..*\\.MOV" />
+        <data android:pathPattern=".*\\..*\\..*\\.MOV" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.MOV" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.MOV" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.MOV" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.MOV" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.MOV" />
+        <data android:pathSuffix=".3gp" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.3gp" />
+        <data android:pathPattern=".*\\..*\\.3gp" />
+        <data android:pathPattern=".*\\..*\\..*\\.3gp" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.3gp" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.3gp" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.3gp" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.3gp" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.3gp" />
+        <data android:pathSuffix=".3GP" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.3GP" />
+        <data android:pathPattern=".*\\..*\\.3GP" />
+        <data android:pathPattern=".*\\..*\\..*\\.3GP" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.3GP" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.3GP" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.3GP" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.3GP" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.3GP" />
+        <data android:pathSuffix=".mkv" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.mkv" />
+        <data android:pathPattern=".*\\..*\\.mkv" />
+        <data android:pathPattern=".*\\..*\\..*\\.mkv" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.mkv" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.mkv" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.mkv" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.mkv" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.mkv" />
+        <data android:pathSuffix=".MKV" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.MKV" />
+        <data android:pathPattern=".*\\..*\\.MKV" />
+        <data android:pathPattern=".*\\..*\\..*\\.MKV" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.MKV" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.MKV" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.MKV" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.MKV" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.MKV" />
+        <data android:pathSuffix=".webm" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.webm" />
+        <data android:pathPattern=".*\\..*\\.webm" />
+        <data android:pathPattern=".*\\..*\\..*\\.webm" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.webm" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.webm" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.webm" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.webm" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.webm" />
+        <data android:pathSuffix=".WEBM" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.WEBM" />
+        <data android:pathPattern=".*\\..*\\.WEBM" />
+        <data android:pathPattern=".*\\..*\\..*\\.WEBM" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.WEBM" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.WEBM" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.WEBM" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.WEBM" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.WEBM" />
+        <data android:pathSuffix=".avi" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.avi" />
+        <data android:pathPattern=".*\\..*\\.avi" />
+        <data android:pathPattern=".*\\..*\\..*\\.avi" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.avi" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.avi" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.avi" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.avi" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.avi" />
+        <data android:pathSuffix=".AVI" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.AVI" />
+        <data android:pathPattern=".*\\..*\\.AVI" />
+        <data android:pathPattern=".*\\..*\\..*\\.AVI" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.AVI" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.AVI" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.AVI" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.AVI" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.AVI" />
+        <data android:pathSuffix=".ts" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.ts" />
+        <data android:pathPattern=".*\\..*\\.ts" />
+        <data android:pathPattern=".*\\..*\\..*\\.ts" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.ts" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.ts" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.ts" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.ts" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.ts" />
+        <data android:pathSuffix=".TS" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.TS" />
+        <data android:pathPattern=".*\\..*\\.TS" />
+        <data android:pathPattern=".*\\..*\\..*\\.TS" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.TS" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.TS" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.TS" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.TS" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.TS" />
+        <data android:pathSuffix=".mts" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.mts" />
+        <data android:pathPattern=".*\\..*\\.mts" />
+        <data android:pathPattern=".*\\..*\\..*\\.mts" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.mts" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.mts" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.mts" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.mts" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.mts" />
+        <data android:pathSuffix=".MTS" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.MTS" />
+        <data android:pathPattern=".*\\..*\\.MTS" />
+        <data android:pathPattern=".*\\..*\\..*\\.MTS" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.MTS" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.MTS" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.MTS" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.MTS" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.MTS" />
+        <data android:pathSuffix=".m2ts" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.m2ts" />
+        <data android:pathPattern=".*\\..*\\.m2ts" />
+        <data android:pathPattern=".*\\..*\\..*\\.m2ts" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.m2ts" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.m2ts" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.m2ts" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.m2ts" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.m2ts" />
+        <data android:pathSuffix=".M2TS" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.M2TS" />
+        <data android:pathPattern=".*\\..*\\.M2TS" />
+        <data android:pathPattern=".*\\..*\\..*\\.M2TS" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.M2TS" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.M2TS" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.M2TS" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.M2TS" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.M2TS" />
+        <data android:pathSuffix=".mpg" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.mpg" />
+        <data android:pathPattern=".*\\..*\\.mpg" />
+        <data android:pathPattern=".*\\..*\\..*\\.mpg" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.mpg" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.mpg" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.mpg" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.mpg" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.mpg" />
+        <data android:pathSuffix=".MPG" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.MPG" />
+        <data android:pathPattern=".*\\..*\\.MPG" />
+        <data android:pathPattern=".*\\..*\\..*\\.MPG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.MPG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.MPG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.MPG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.MPG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.MPG" />
+        <data android:pathSuffix=".mpeg" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.mpeg" />
+        <data android:pathPattern=".*\\..*\\.mpeg" />
+        <data android:pathPattern=".*\\..*\\..*\\.mpeg" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.mpeg" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.mpeg" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.mpeg" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.mpeg" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.mpeg" />
+        <data android:pathSuffix=".MPEG" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.MPEG" />
+        <data android:pathPattern=".*\\..*\\.MPEG" />
+        <data android:pathPattern=".*\\..*\\..*\\.MPEG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.MPEG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.MPEG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.MPEG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.MPEG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.MPEG" />
+        <data android:pathSuffix=".insv" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.insv" />
+        <data android:pathPattern=".*\\..*\\.insv" />
+        <data android:pathPattern=".*\\..*\\..*\\.insv" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.insv" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.insv" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.insv" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.insv" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.insv" />
+        <data android:pathSuffix=".INSV" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.INSV" />
+        <data android:pathPattern=".*\\..*\\.INSV" />
+        <data android:pathPattern=".*\\..*\\..*\\.INSV" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.INSV" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.INSV" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.INSV" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.INSV" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.INSV" />
+        <data android:pathSuffix=".osv" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.osv" />
+        <data android:pathPattern=".*\\..*\\.osv" />
+        <data android:pathPattern=".*\\..*\\..*\\.osv" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.osv" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.osv" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.osv" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.osv" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.osv" />
+        <data android:pathSuffix=".OSV" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.OSV" />
+        <data android:pathPattern=".*\\..*\\.OSV" />
+        <data android:pathPattern=".*\\..*\\..*\\.OSV" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.OSV" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.OSV" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.OSV" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.OSV" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.OSV" />
+        <data android:pathSuffix=".360" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.360" />
+        <data android:pathPattern=".*\\..*\\.360" />
+        <data android:pathPattern=".*\\..*\\..*\\.360" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.360" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.360" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.360" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.360" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.360" />
+        <!-- Photos -->
+        <data android:pathSuffix=".jpg" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.jpg" />
+        <data android:pathPattern=".*\\..*\\.jpg" />
+        <data android:pathPattern=".*\\..*\\..*\\.jpg" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.jpg" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.jpg" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.jpg" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.jpg" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.jpg" />
+        <data android:pathSuffix=".JPG" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.JPG" />
+        <data android:pathPattern=".*\\..*\\.JPG" />
+        <data android:pathPattern=".*\\..*\\..*\\.JPG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.JPG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.JPG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.JPG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.JPG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.JPG" />
+        <data android:pathSuffix=".jpeg" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.jpeg" />
+        <data android:pathPattern=".*\\..*\\.jpeg" />
+        <data android:pathPattern=".*\\..*\\..*\\.jpeg" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.jpeg" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.jpeg" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.jpeg" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.jpeg" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.jpeg" />
+        <data android:pathSuffix=".JPEG" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.JPEG" />
+        <data android:pathPattern=".*\\..*\\.JPEG" />
+        <data android:pathPattern=".*\\..*\\..*\\.JPEG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.JPEG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.JPEG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.JPEG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.JPEG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.JPEG" />
+        <data android:pathSuffix=".png" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.png" />
+        <data android:pathPattern=".*\\..*\\.png" />
+        <data android:pathPattern=".*\\..*\\..*\\.png" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.png" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.png" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.png" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.png" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.png" />
+        <data android:pathSuffix=".PNG" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.PNG" />
+        <data android:pathPattern=".*\\..*\\.PNG" />
+        <data android:pathPattern=".*\\..*\\..*\\.PNG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.PNG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.PNG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.PNG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.PNG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.PNG" />
+        <data android:pathSuffix=".webp" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.webp" />
+        <data android:pathPattern=".*\\..*\\.webp" />
+        <data android:pathPattern=".*\\..*\\..*\\.webp" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.webp" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.webp" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.webp" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.webp" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.webp" />
+        <data android:pathSuffix=".WEBP" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.WEBP" />
+        <data android:pathPattern=".*\\..*\\.WEBP" />
+        <data android:pathPattern=".*\\..*\\..*\\.WEBP" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.WEBP" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.WEBP" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.WEBP" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.WEBP" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.WEBP" />
+        <data android:pathSuffix=".gif" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.gif" />
+        <data android:pathPattern=".*\\..*\\.gif" />
+        <data android:pathPattern=".*\\..*\\..*\\.gif" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.gif" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.gif" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.gif" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.gif" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.gif" />
+        <data android:pathSuffix=".GIF" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.GIF" />
+        <data android:pathPattern=".*\\..*\\.GIF" />
+        <data android:pathPattern=".*\\..*\\..*\\.GIF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.GIF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.GIF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.GIF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.GIF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.GIF" />
+        <data android:pathSuffix=".bmp" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.bmp" />
+        <data android:pathPattern=".*\\..*\\.bmp" />
+        <data android:pathPattern=".*\\..*\\..*\\.bmp" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.bmp" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.bmp" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.bmp" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.bmp" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.bmp" />
+        <data android:pathSuffix=".BMP" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.BMP" />
+        <data android:pathPattern=".*\\..*\\.BMP" />
+        <data android:pathPattern=".*\\..*\\..*\\.BMP" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.BMP" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.BMP" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.BMP" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.BMP" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.BMP" />
+        <data android:pathSuffix=".heic" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.heic" />
+        <data android:pathPattern=".*\\..*\\.heic" />
+        <data android:pathPattern=".*\\..*\\..*\\.heic" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.heic" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.heic" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.heic" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.heic" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.heic" />
+        <data android:pathSuffix=".HEIC" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.HEIC" />
+        <data android:pathPattern=".*\\..*\\.HEIC" />
+        <data android:pathPattern=".*\\..*\\..*\\.HEIC" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.HEIC" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.HEIC" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.HEIC" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.HEIC" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.HEIC" />
+        <data android:pathSuffix=".heif" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.heif" />
+        <data android:pathPattern=".*\\..*\\.heif" />
+        <data android:pathPattern=".*\\..*\\..*\\.heif" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.heif" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.heif" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.heif" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.heif" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.heif" />
+        <data android:pathSuffix=".HEIF" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.HEIF" />
+        <data android:pathPattern=".*\\..*\\.HEIF" />
+        <data android:pathPattern=".*\\..*\\..*\\.HEIF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.HEIF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.HEIF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.HEIF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.HEIF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.HEIF" />
+        <data android:pathSuffix=".avif" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.avif" />
+        <data android:pathPattern=".*\\..*\\.avif" />
+        <data android:pathPattern=".*\\..*\\..*\\.avif" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.avif" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.avif" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.avif" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.avif" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.avif" />
+        <data android:pathSuffix=".AVIF" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.AVIF" />
+        <data android:pathPattern=".*\\..*\\.AVIF" />
+        <data android:pathPattern=".*\\..*\\..*\\.AVIF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.AVIF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.AVIF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.AVIF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.AVIF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.AVIF" />
+        <data android:pathSuffix=".tif" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.tif" />
+        <data android:pathPattern=".*\\..*\\.tif" />
+        <data android:pathPattern=".*\\..*\\..*\\.tif" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.tif" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.tif" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.tif" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.tif" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.tif" />
+        <data android:pathSuffix=".TIF" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.TIF" />
+        <data android:pathPattern=".*\\..*\\.TIF" />
+        <data android:pathPattern=".*\\..*\\..*\\.TIF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.TIF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.TIF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.TIF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.TIF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.TIF" />
+        <data android:pathSuffix=".tiff" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.tiff" />
+        <data android:pathPattern=".*\\..*\\.tiff" />
+        <data android:pathPattern=".*\\..*\\..*\\.tiff" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.tiff" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.tiff" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.tiff" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.tiff" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.tiff" />
+        <data android:pathSuffix=".TIFF" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.TIFF" />
+        <data android:pathPattern=".*\\..*\\.TIFF" />
+        <data android:pathPattern=".*\\..*\\..*\\.TIFF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.TIFF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.TIFF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.TIFF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.TIFF" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.TIFF" />
+        <data android:pathSuffix=".dng" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.dng" />
+        <data android:pathPattern=".*\\..*\\.dng" />
+        <data android:pathPattern=".*\\..*\\..*\\.dng" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.dng" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.dng" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.dng" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.dng" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.dng" />
+        <data android:pathSuffix=".DNG" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.DNG" />
+        <data android:pathPattern=".*\\..*\\.DNG" />
+        <data android:pathPattern=".*\\..*\\..*\\.DNG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.DNG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.DNG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.DNG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.DNG" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.DNG" />
+        <data android:pathSuffix=".insp" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.insp" />
+        <data android:pathPattern=".*\\..*\\.insp" />
+        <data android:pathPattern=".*\\..*\\..*\\.insp" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.insp" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.insp" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.insp" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.insp" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.insp" />
+        <data android:pathSuffix=".INSP" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.INSP" />
+        <data android:pathPattern=".*\\..*\\.INSP" />
+        <data android:pathPattern=".*\\..*\\..*\\.INSP" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.INSP" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.INSP" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.INSP" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.INSP" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.INSP" />
+        <data android:pathSuffix=".36p" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.36p" />
+        <data android:pathPattern=".*\\..*\\.36p" />
+        <data android:pathPattern=".*\\..*\\..*\\.36p" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.36p" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.36p" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.36p" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.36p" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.36p" />
+        <data android:pathSuffix=".36P" tools:targetApi="31" />
+        <data android:pathPattern=".*\\.36P" />
+        <data android:pathPattern=".*\\..*\\.36P" />
+        <data android:pathPattern=".*\\..*\\..*\\.36P" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\.36P" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.36P" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.36P" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.36P" />
+        <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.36P" />
+      </intent-filter>
+    </activity>
+  </application>
+
+</manifest>

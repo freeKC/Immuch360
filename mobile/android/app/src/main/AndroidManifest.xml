@@ -171,8 +171,9 @@
         <data android:mimeType="video/*" />
       </intent-filter>
 
-      <!-- Allow Immich to act as an image viewer -->
-      <intent-filter android:label="View in Immich">
+      <!-- Allow Immich to act as an image viewer. Immuch360: no label of its own, "Open with" shows the app's name (the
+           file paths and the links without a type are in the phone flavour's manifest) -->
+      <intent-filter>
         <action android:name="android.intent.action.VIEW" />
         <category android:name="android.intent.category.DEFAULT" />
         <category android:name="android.intent.category.BROWSABLE" />
@@ -180,7 +181,7 @@
       </intent-filter>
 
       <!-- Allow Immich to act as a video viewer -->
-      <intent-filter android:label="View in Immich">
+      <intent-filter>
         <action android:name="android.intent.action.VIEW" />
         <category android:name="android.intent.category.DEFAULT" />
         <category android:name="android.intent.category.BROWSABLE" />
