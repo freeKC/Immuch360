@@ -1577,7 +1577,10 @@ abstract class SyncEvents {
         const signed = '$_releaseWorkflow$_signJob$_signMacJob';
         final run = release(signed);
         expect(run.exitCode, 0, reason: '$run');
-        expect(run.output, contains('no secret but the signing credentials in the run steps of sign-windows and sign-macos'));
+        expect(
+          run.output,
+          contains('no secret but the signing credentials in the run steps of sign-windows and sign-macos'),
+        );
         expect(release('$_releaseWorkflow$_signMacJob').exitCode, 0);
         // Never in the workflow that builds pull request code
         expect(check('$_releaseWorkflow$_signMacJob').exitCode, 1);

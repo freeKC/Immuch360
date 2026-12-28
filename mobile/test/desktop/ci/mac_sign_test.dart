@@ -393,7 +393,9 @@ void main() {
       expect(signed, isNot(contains('allow-dyld-environment-variables')));
 
       // A build whose signature carries other entitlements than Release.entitlements stops the signing
-      final other = fixture(entitlements: _releaseEntitlements.replaceFirst(RegExp(r'\s*<key>[^<]*camera</key>\s*<true/>'), ''));
+      final other = fixture(
+        entitlements: _releaseEntitlements.replaceFirst(RegExp(r'\s*<key>[^<]*camera</key>\s*<true/>'), ''),
+      );
       final refused = runCiScript('packaging/macos/mac_sign.py', [
         'entitlements',
         '--tools',
@@ -452,7 +454,9 @@ void main() {
       final f = fixture();
       expect(sign(f).exitCode, 0);
       // A library added after the signing: neither codesign --verify --deep nor the loop let it through
-      File(p.join(f.app, 'Contents', 'Frameworks', 'late.dylib')).writeAsBytesSync([0xcf, 0xfa, 0xed, 0xfe, 0, 0, 0, 0]);
+      File(
+        p.join(f.app, 'Contents', 'Frameworks', 'late.dylib'),
+      ).writeAsBytesSync([0xcf, 0xfa, 0xed, 0xfe, 0, 0, 0, 0]);
       final late = check(f);
       expect(late.exitCode, 1, reason: '$late');
       expect(late.output, contains('Contents/Frameworks/late.dylib: TeamIdentifier not set'));
@@ -532,7 +536,7 @@ void main() {
       expect(body, contains('    needs: build\n'));
       expect(body, contains('    runs-on: macos-15\n'));
       expect(body, contains('    permissions:\n      contents: read\n'));
-      expect(body, isNot(contains('write')));
+      expect(body, isNot(matches(RegExp(r'^\s+[\w-]+:\s*write\s*$|write-all', multiLine: true))));
       expect(body, contains('pattern: Immuch360-Desktop-*-macos.*'));
     });
 
@@ -565,9 +569,9 @@ void main() {
       final summary = all.singleWhere((step) => step.contains('id: files\n'));
       expect(summary, contains("NOTARIZED: \${{ steps.available.outputs.notary == 'true' && '--notarized' || '' }}"));
       expect(
-        RegExp(r'if \[ -n "\$NOTARIZED" \]; then\n\s+what="[^"]*notarized[^"]*"\n\s+else\n\s+what="([^"]*)"')
-            .firstMatch(summary)
-            ?.group(1),
+        RegExp(
+          r'if \[ -n "\$NOTARIZED" \]; then\n\s+what="[^"]*notarized[^"]*"\n\s+else\n\s+what="([^"]*)"',
+        ).firstMatch(summary)?.group(1),
         isNot(contains('notari')),
       );
       // The signed files replace those of the build only when the app was signed
@@ -611,14 +615,17 @@ void main() {
       expect(macos, contains('self_check_summary.py first-start --strict'));
     });
 
-    test('the release job attaches the signed macOS files, checked by their SHA-256, and never runs with sign_test', () {
-      final body = job(release, 'release');
-      expect(body, contains('needs: [build, sign-windows, sign-macos]'));
-      expect(body, contains('needs.sign-macos.outputs.zip_sha256'));
-      expect(body, contains('needs.sign-macos.outputs.dmg_sha256'));
-      expect(body, contains("needs.sign-macos.outputs.signed == 'true'"));
-      expect(body, contains('!inputs.sign_test'));
-    });
+    test(
+      'the release job attaches the signed macOS files, checked by their SHA-256, and never runs with sign_test',
+      () {
+        final body = job(release, 'release');
+        expect(body, contains('needs: [build, sign-windows, sign-macos]'));
+        expect(body, contains('needs.sign-macos.outputs.zip_sha256'));
+        expect(body, contains('needs.sign-macos.outputs.dmg_sha256'));
+        expect(body, contains("needs.sign-macos.outputs.signed == 'true'"));
+        expect(body, contains('!inputs.sign_test'));
+      },
+    );
 
     test('the build workflow stays without any secret and its macOS summary as before', () {
       expect(build, isNot(contains('secrets.')));
