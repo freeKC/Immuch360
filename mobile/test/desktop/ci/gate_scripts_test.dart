@@ -92,6 +92,31 @@ const _signJob = r'''
         run: python .github/desktop/windows_sign.py bundle
 ''';
 
+/// The job of a release workflow that signs the macOS app with the Developer ID of the project, the certificate and
+/// the notary key in the env of the steps that use them
+const _signMacJob = r'''
+  sign-macos:
+    needs: build
+    runs-on: macos-15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Keychain
+        env:
+          APPLE_DEVID_P12_BASE64: ${{ secrets.APPLE_DEVID_P12_BASE64 }}
+          APPLE_DEVID_P12_PASSWORD: ${{ secrets.APPLE_DEVID_P12_PASSWORD }}
+        run: security import "$RUNNER_TEMP/devid.p12"
+      - name: Notarise
+        env:
+          APPLE_NOTARY_KEY_P8_BASE64: ${{ secrets.APPLE_NOTARY_KEY_P8_BASE64 }}
+          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+        run: xcrun notarytool submit app.zip --wait
+''';
+
 /// The two jobs of the desktop workflow that build stable-diffusion.cpp (lot P2), as immuch360-desktop.yml has them
 const _sdcppJobs = r'''
   sdcpp-windows:
@@ -1540,6 +1565,56 @@ abstract class SyncEvents {
           (
             signed.replaceFirst(readOnly, readOnly.replaceFirst('read', 'write')),
             'the sign-windows job holds secrets and may not write',
+          ),
+        ]) {
+          expect(workflow, isNot(signed));
+          final refused = release(workflow);
+          expect(refused.exitCode, 1, reason: '$refused');
+          expect(refused.output, contains(message));
+        }
+      });
+      test('lets the certificate and the notary key into the steps of sign-macos that run a command only', () {
+        const signed = '$_releaseWorkflow$_signJob$_signMacJob';
+        final run = release(signed);
+        expect(run.exitCode, 0, reason: '$run');
+        expect(run.output, contains('no secret but the signing credentials in the run steps of sign-windows and sign-macos'));
+        expect(release('$_releaseWorkflow$_signMacJob').exitCode, 0);
+        // Never in the workflow that builds pull request code
+        expect(check('$_releaseWorkflow$_signMacJob').exitCode, 1);
+
+        const readOnly = '    runs-on: macos-15\n    permissions:\n      contents: read\n';
+        for (final (workflow, message) in [
+          // The credentials of one job in the other
+          (
+            signed.replaceFirst(
+              'AZURE_TENANT_ID: \${{ secrets.AZURE_TENANT_ID }}',
+              'APPLE_DEVID_P12_PASSWORD: \${{ secrets.APPLE_DEVID_P12_PASSWORD }}',
+            ),
+            'line 35: a secret',
+          ),
+          (
+            signed.replaceFirst(
+              'APPLE_NOTARY_KEY_ID: \${{ secrets.APPLE_NOTARY_KEY_ID }}',
+              'AZURE_CLIENT_SECRET: \${{ secrets.AZURE_CLIENT_SECRET }}',
+            ),
+            'a secret',
+          ),
+          // Another secret, a credential under another name, another job
+          (signed.replaceFirst('secrets.APPLE_NOTARY_ISSUER_ID', 'secrets.RELEASE_TOKEN'), 'a secret'),
+          (signed.replaceFirst('APPLE_DEVID_P12_BASE64: \${{', 'P12: \${{'), 'a secret'),
+          (signed.replaceFirst('  sign-macos:', '  sign-mac:'), 'a secret'),
+          // A step that uses an action
+          (
+            signed.replaceFirst(
+              '        run: xcrun notarytool submit app.zip --wait',
+              '        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1',
+            ),
+            'a secret',
+          ),
+          // The job that holds the secrets may not write
+          (
+            signed.replaceFirst(readOnly, readOnly.replaceFirst('read', 'write')),
+            'the sign-macos job holds secrets and may not write',
           ),
         ]) {
           expect(workflow, isNot(signed));
