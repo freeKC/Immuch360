@@ -5,6 +5,8 @@
 // longitude (the test reads the centre of the sphere), stripes for the flat photos. The video is the clip of the About
 // page test (H.264, 256 x 128, 2 s), served with byte ranges as Immich does. Like Immich, it sends no CORS header: on
 // a Samsung TV the access policy of config.xml stands in for it, in the test Chromium's --disable-web-security does.
+// The original of the 360° photo carries the XMP packet of a panorama made on a computer (the sample the Flutter app's
+// tests read, mobile/test/fixtures/ai_immersive/xmp_v1_panorama_sample.xmp), so that the viewer shows its AI label.
 //
 //   node tizen/test/e2e/server.mjs [port]       prints its address; the test starts it by itself
 //
@@ -19,6 +21,7 @@ import {encodePng} from './png.mjs';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const FIXTURES = join(ROOT, 'webos', 'test', 'fixtures', 'immich');
 const CLIP = join(ROOT, 'webos', 'src', 'immuch360', 'diagnostics', 'probe.mp4');
+const AI_PANORAMA_XMP = join(ROOT, 'mobile', 'test', 'fixtures', 'ai_immersive', 'xmp_v1_panorama_sample.xmp');
 
 export const E2E_EMAIL = 'e2e@immuch360.test';
 export const E2E_PASSWORD = 'e2e-password';
@@ -91,14 +94,14 @@ const hue = (h) => {
 };
 
 /** The panorama: the colour follows the longitude, darker bands every 15° of latitude; the front (centre) is bright */
-function panorama(width, height) {
+function panorama(width, height, xmp = null) {
 	return encodePng(width, height, (x, y) => {
 		const [r, g, b] = hue(x / width);
 		const latitude = (y / height) * 180;
 		const shade = Math.floor(latitude / 15) % 2 === 0 ? 1 : 0.7;
 		const meridian = x % (width / 12) < 3 ? 0.4 : 1;
 		return [r * shade * meridian, g * shade * meridian, b * shade * meridian].map((v) => Math.max(40, Math.round(v)));
-	});
+	}, xmp);
 }
 
 function flat(width, height, seed) {
@@ -109,12 +112,13 @@ function flat(width, height, seed) {
 export function startFakeImmich(port = 0) {
 	const bucket = timeline();
 	const clip = readFileSync(CLIP);
+	const aiPacket = readFileSync(AI_PANORAMA_XMP, 'utf8');
 	const pictures = new Map();
 	const picture = (index, size) => {
 		const key = `${index === 0 ? 'pano' : !bucket.isImage[index] ? 'video' : index % 7}:${size}`;
 		if (!pictures.has(key)) {
 			const small = size === 'thumbnail';
-			if (index === 0) pictures.set(key, panorama(small ? 512 : 2048, small ? 256 : 1024));
+			if (index === 0) pictures.set(key, panorama(small ? 512 : 2048, small ? 256 : 1024, size === 'original' ? aiPacket : null));
 			else if (!bucket.isImage[index]) pictures.set(key, flat(small ? 256 : 1024, small ? 128 : 512, 99));
 			else pictures.set(key, flat(small ? 320 : 1440, small ? 240 : 1080, index % 7));
 		}
@@ -174,7 +178,7 @@ export function startFakeImmich(port = 0) {
 			const rest = asset[2] ?? '';
 			if (rest === '') return send(200, assetJson(bucket, index));
 			if (rest === '/edits') return send(200, {assetId: asset[1], edits: []});
-			if (rest === '/thumbnail' || rest === '/original') return send(200, picture(index, url.searchParams.get('size') ?? 'preview'), 'image/png', {'Cache-Control': 'private, max-age=86400'});
+			if (rest === '/thumbnail' || rest === '/original') return send(200, picture(index, rest === '/original' ? 'original' : url.searchParams.get('size') ?? 'preview'), 'image/png', {'Cache-Control': 'private, max-age=86400'});
 			if (rest === '/video/playback' && !bucket.isImage[index]) {
 				const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range ?? '');
 				if (!range) return send(200, clip, 'video/mp4', {'Accept-Ranges': 'bytes'});
