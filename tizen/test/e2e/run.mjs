@@ -34,13 +34,12 @@
 // video shows "Turn the picture" in the package published on GitHub; in the store package Up opens nothing and the
 // yellow key turns nothing (webos/src/platform/features.ts, videoTurnByHand).
 
-import {execFileSync, spawn} from 'node:child_process';
-import {cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
-import {createServer} from 'node:net';
+import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {setTimeout as sleep} from 'node:timers/promises';
+import {DevTools, KEY, launch, pageTools, preparePage} from './browser.mjs';
 import {decodePng} from './png.mjs';
 import {E2E_EMAIL, E2E_PASSWORD, startFakeImmich} from './server.mjs';
 import fakePlex from '../../../webos/test/fakes/fake-plex.cjs';
@@ -56,8 +55,6 @@ const WGT = resolve(option('--wgt', join(TIZEN, 'build', 'wgt')));
 const OUT = resolve(option('--out', join(TIZEN, 'build', 'e2e', LABEL)));
 const SERVER = option('--server');
 const STORE = args.indexOf('--store') >= 0;
-// The mark of the store package in index.html (tizen/tools/build-wgt.mjs, STORE_META)
-const STORE_META = '<meta name="immuch360-build" content="samsung-store">';
 // The "Turn the picture" button of a playing video's top bar (webos/src/components/MediaViewer/MediaViewer.tsx)
 const VIDEO_TURN = '[data-spotlight-id="media-viewer-video-turn"]';
 if (!CHROME) {
@@ -65,7 +62,6 @@ if (!CHROME) {
 	process.exit(2);
 }
 
-const KEY = {enter: 13, left: 37, up: 38, right: 39, down: 40, back: 10009, channelUp: 427, channelDown: 428, playPause: 10252, yellow: 405, imeDone: 65376};
 // Uncaught exceptions of the page that do not fail the run, each with the reason (none known today)
 const KNOWN_EXCEPTIONS = [];
 // A viewer, a video or a slideshow is open over the timeline
@@ -75,127 +71,13 @@ const OVERLAY_OPEN = `(function () {
 	var sphere = !!canvas && !(canvas.closest && canvas.closest('[data-plex-screen]'));
 	return sphere || !!document.querySelector('video[data-immuch360-video], [data-spotlight-id="media-viewer"], [data-spotlight-id="slideshow"]');
 })()`;
-const KEY_NAME = {13: 'Enter', 37: 'ArrowLeft', 38: 'ArrowUp', 39: 'ArrowRight', 40: 'ArrowDown'};
 
 mkdirSync(OUT, {recursive: true});
 const results = [];
 const log = (line) => console.log(`[e2e ${LABEL}] ${line}`);
 
-function freePort() {
-	return new Promise((done, fail) => {
-		const server = createServer();
-		server.on('error', fail);
-		server.listen(0, '127.0.0.1', () => {
-			const {port} = server.address();
-			server.close(() => done(port));
-		});
-	});
-}
-
-/** The page as the TV gets it: a copy of the folder, the policy of config.xml as a meta tag */
-function preparePage() {
-	const page = mkdtempSync(join(tmpdir(), 'immuch360-e2e-page-'));
-	cpSync(WGT, page, {recursive: true});
-	const config = readFileSync(join(page, 'config.xml'), 'utf8');
-	const policy = /<tizen:content-security-policy>([^<]+)<\/tizen:content-security-policy>/.exec(config);
-	if (!policy) throw new Error('config.xml has no content security policy');
-	const version = /<widget\b[^>]*\sversion="([^"]+)"/.exec(config)?.[1] ?? '?';
-	const html = readFileSync(join(page, 'index.html'), 'utf8');
-	if (!html.includes('<head>')) throw new Error('index.html has no <head>');
-	const store = html.includes(STORE_META);
-	if (store !== STORE) throw new Error(store ? 'the folder is the Samsung store package: give --store' : 'the folder is not the Samsung store package, and --store was given');
-	writeFileSync(join(page, 'index.html'), html.replace('<head>', `<head><meta http-equiv="Content-Security-Policy" content="${policy[1]}">`));
-	return {page, policy: policy[1], version};
-}
-
-class DevTools {
-	constructor(url) {
-		this.socket = new WebSocket(url);
-		this.next = 0;
-		this.pending = new Map();
-		this.listeners = [];
-	}
-
-	open() {
-		return new Promise((done, fail) => {
-			this.socket.onopen = () => done();
-			this.socket.onerror = (event) => fail(new Error(`DevTools socket: ${event.message ?? 'error'}`));
-			this.socket.onmessage = (event) => {
-				const message = JSON.parse(event.data);
-				if (message.id && this.pending.has(message.id)) {
-					const {resolveCall, rejectCall, method} = this.pending.get(message.id);
-					this.pending.delete(message.id);
-					if (message.error) rejectCall(new Error(`${method}: ${message.error.message}`));
-					else resolveCall(message.result);
-				} else for (const listener of this.listeners) listener(message);
-			};
-		});
-	}
-
-	send(method, params = {}) {
-		const id = ++this.next;
-		this.socket.send(JSON.stringify({id, method, params}));
-		return new Promise((resolveCall, rejectCall) => this.pending.set(id, {resolveCall, rejectCall, method}));
-	}
-
-	on(listener) {
-		this.listeners.push(listener);
-	}
-
-	close() {
-		this.socket.close();
-	}
-}
-
-async function launch(profile) {
-	const version = execFileSync(CHROME, ['--version'], {encoding: 'utf8'}).trim();
-	const major = Number(/(\d+)\.\d+\.\d+/.exec(version)?.[1] ?? 0);
-	const port = await freePort();
-	const flags = [
-		'--headless',
-		`--remote-debugging-port=${port}`,
-		`--user-data-dir=${profile}`,
-		'--no-sandbox',
-		'--no-first-run',
-		'--no-default-browser-check',
-		'--window-size=1920,1080',
-		'--hide-scrollbars',
-		'--mute-audio',
-		'--lang=en-US',
-		'--autoplay-policy=no-user-gesture-required',
-		'--allow-file-access-from-files',
-		'--disable-web-security',
-		// The fake Plex Media Server and plex.tv of the Plex steps answer over HTTPS with a throwaway certificate
-		'--ignore-certificate-errors',
-		'--disable-dev-shm-usage',
-		'--disable-background-timer-throttling',
-		'--disable-renderer-backgrounding',
-		// WebGL without a GPU: SwiftShader, named differently before and after ANGLE took over
-		...(major >= 100 ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-gl=swiftshader']),
-		'about:blank',
-	];
-	// Headless Chromium takes its language from the environment, not from --lang: English, whatever the host's
-	const child = spawn(CHROME, flags, {stdio: ['ignore', 'ignore', 'pipe'], env: {...process.env, LANG: 'en_US.UTF-8', LANGUAGE: 'en_US:en'}});
-	let stderr = '';
-	child.stderr.on('data', (part) => (stderr = (stderr + part).slice(-4000)));
-	const deadline = Date.now() + 30000;
-	while (Date.now() < deadline) {
-		if (child.exitCode !== null) throw new Error(`${version} exited (${child.exitCode}): ${stderr.trim().split('\n').slice(-3).join(' | ')}`);
-		try {
-			const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-			const page = targets.find((target) => target.type === 'page');
-			if (page) return {child, version, major, socketUrl: page.webSocketDebuggerUrl};
-		} catch {
-			// not listening yet
-		}
-		await sleep(250);
-	}
-	child.kill('SIGKILL');
-	throw new Error(`${version} did not open its DevTools port in 30 s: ${stderr.trim().split('\n').slice(-3).join(' | ')}`);
-}
-
 async function main() {
-	const {page, policy, version: appVersion} = preparePage();
+	const {page, policy, version: appVersion} = preparePage(WGT, STORE);
 	const profile = mkdtempSync(join(tmpdir(), 'immuch360-e2e-profile-'));
 	const fake = SERVER ? null : await startFakeImmich();
 	// The fake plex.tv and Plex Media Server (webos/test/fakes/fake-plex.cjs): made up answers, never a real server
@@ -206,7 +88,7 @@ async function main() {
 	if (!email || !password) throw new Error('--server needs E2E_EMAIL and E2E_PASSWORD in the environment');
 	const secrets = [password];
 
-	const browser = await launch(profile);
+	const browser = await launch(CHROME, profile);
 	log(`${browser.version}, app ${appVersion}${STORE ? ' (the Samsung store package)' : ''}, server ${SERVER ? server : 'fake Immich'}`);
 	const devtools = new DevTools(browser.socketUrl);
 	await devtools.open();
@@ -229,66 +111,7 @@ async function main() {
 	await devtools.send('Page.addScriptToEvaluateOnNewDocument', {source: `window.__e2eVersion = ${JSON.stringify(appVersion)};\nwindow.__immuch360PlexTv = ${JSON.stringify({plexTv: plex.url, clients: plex.url})};\nwindow.__immuch360Wikimedia = ${JSON.stringify(plex.url)};\n${readFileSync(join(HERE, 'fake-tizen.js'), 'utf8')}`});
 	await devtools.send('Emulation.setDeviceMetricsOverride', {width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false});
 
-	const evaluate = async (expression) => {
-		const reply = await devtools.send('Runtime.evaluate', {expression, returnByValue: true, awaitPromise: true});
-		if (reply.exceptionDetails) throw new Error(`in the page: ${(reply.exceptionDetails.exception && reply.exceptionDetails.exception.description) || reply.exceptionDetails.text}`);
-		return reply.result.value;
-	};
-	const waitFor = async (expression, what, timeoutMs = 30000) => {
-		const deadline = Date.now() + timeoutMs;
-		let last = null;
-		while (Date.now() < deadline) {
-			try {
-				last = await evaluate(expression);
-				if (last) return last;
-			} catch (error) {
-				last = error.message;
-			}
-			await sleep(250);
-		}
-		throw new Error(`waited ${timeoutMs / 1000} s for ${what}${last ? ` (last: ${String(last).slice(0, 200)})` : ''}`);
-	};
-	const key = async (keyCode, {repeat = 1, gapMs = 60} = {}) => {
-		const name = KEY_NAME[keyCode] ?? '';
-		for (let i = 0; i < repeat; i++) {
-			await devtools.send('Input.dispatchKeyEvent', {type: 'rawKeyDown', windowsVirtualKeyCode: keyCode, nativeVirtualKeyCode: keyCode, key: name, code: name, autoRepeat: i > 0});
-			if (i + 1 < repeat) await sleep(gapMs);
-		}
-		await devtools.send('Input.dispatchKeyEvent', {type: 'keyUp', windowsVirtualKeyCode: keyCode, nativeVirtualKeyCode: keyCode, key: name, code: name});
-		await sleep(150);
-	};
-	const click = async ({x, y}) => {
-		for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
-			await devtools.send('Input.dispatchMouseEvent', {type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: type === 'mouseMoved' ? 0 : 1});
-		}
-		await sleep(200);
-	};
-	// The centre of the first visible element whose own text is text (plain ES2017: the page may be Chromium 69)
-	const leafByText = (text) => `(function () {
-		var all = document.querySelectorAll('body *');
-		for (var i = 0; i < all.length; i++) {
-			var e = all[i];
-			if (e.children.length === 0 && e.textContent.trim() === ${JSON.stringify(text)}) {
-				var r = e.getBoundingClientRect();
-				if (r.width > 0 && r.height > 0 && r.left >= 0 && r.left < window.innerWidth) return {x: r.left + r.width / 2, y: r.top + r.height / 2};
-			}
-		}
-		return null;
-	})()`;
-	const centreOf = (selector) => `(function () {
-		var e = document.querySelector(${JSON.stringify(selector)});
-		if (!e) return null;
-		e.scrollIntoView({block: 'center'});
-		var r = e.getBoundingClientRect();
-		return r.width > 0 ? {x: r.left + r.width / 2, y: r.top + r.height / 2} : null;
-	})()`;
-	const hasText = (text) => `document.body.innerText.indexOf(${JSON.stringify(text)}) >= 0`;
-	const shot = async (name, clip) => {
-		const {data} = await devtools.send('Page.captureScreenshot', clip ? {format: 'png', clip: {...clip, scale: 1}} : {format: 'png'});
-		const png = Buffer.from(data, 'base64');
-		if (name) writeFileSync(join(OUT, `${name}.png`), png);
-		return png;
-	};
+	const {evaluate, waitFor, key, click, leafByText, centreOf, hasText, shot, typeText, fieldAt, typeInto} = pageTools(devtools, OUT);
 	const pixel = async (x, y) => decodePng(await shot(null, {x, y, width: 1, height: 1})).rgba(0, 0);
 	// A square of the screen as 8 x 8 cells of mean colour, and how far two such squares are (0 to 255)
 	const region = async (x, y, size) => {
@@ -305,38 +128,6 @@ async function main() {
 		return cells;
 	};
 	const distance = (a, b) => a.reduce((sum, value, index) => sum + Math.abs(value - b[index]), 0) / a.length;
-	// Text into the focused field: insertText, or a key event a character where the protocol lacks it (Chromium 69)
-	const typeText = async (value) => {
-		try {
-			await devtools.send('Input.insertText', {text: value});
-			return;
-		} catch (error) {
-			if (!/wasn't found|not found/i.test(error.message)) throw error;
-		}
-		for (const character of value) {
-			await devtools.send('Input.dispatchKeyEvent', {type: 'keyDown', text: character, unmodifiedText: character, key: character});
-			await devtools.send('Input.dispatchKeyEvent', {type: 'keyUp', key: character});
-		}
-	};
-	// The text fields of Sandstone are buttons that open a keyboard popup; those of the open tab, in order
-	const fieldAt = (index) => `(function () {
-		var all = document.querySelectorAll('[role="button"][aria-label$="Input field"]');
-		var shown = [];
-		for (var i = 0; i < all.length; i++) {
-			var r = all[i].getBoundingClientRect();
-			if (r.width > 0 && r.height > 0 && r.left >= 0 && r.left < window.innerWidth) shown.push({x: r.left + r.width / 2, y: r.top + r.height / 2});
-		}
-		return shown[${index}] || null;
-	})()`;
-	const typeInto = async (index, value, what) => {
-		const at = await waitFor(fieldAt(index), `the ${what} field`);
-		await click(at);
-		await waitFor(`document.activeElement && document.activeElement.tagName === 'INPUT'`, `the keyboard of the ${what} field`, 10000);
-		await typeText(value);
-		// The Done key of the Samsung keyboard (65376) takes the text and closes the popup
-		await key(KEY.imeDone);
-		await waitFor(`!document.activeElement || document.activeElement.tagName !== 'INPUT'`, `the ${what} popup to close on Done`, 10000);
-	};
 	const calls = () => evaluate('window.__tizenCalls');
 
 	let signedIn = false;
