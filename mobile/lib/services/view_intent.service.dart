@@ -55,7 +55,7 @@ class ViewIntentService {
   }
 
   Future<void> cleanupTempFile(String path) async {
-    if (!_isManagedTempFile(path)) {
+    if (!await _isManagedTempFile(path)) {
       return;
     }
     if (_activeUploadPaths.contains(path)) {
@@ -82,7 +82,7 @@ class ViewIntentService {
         }
 
         final path = entity.path;
-        if (!_isManagedTempFile(path) || path == _managedTempFilePath || _activeUploadPaths.contains(path)) {
+        if (!_isCopyIn(tempDirectory, path) || path == _managedTempFilePath || _activeUploadPaths.contains(path)) {
           continue;
         }
 
@@ -93,7 +93,16 @@ class ViewIntentService {
     }
   }
 
-  bool _isManagedTempFile(String path) {
-    return p.basename(path).startsWith('view_intent_') && p.basename(p.dirname(path)) == 'cache';
+  /// Immuch360: a copy the app made of a file handed over, in its own cache folder (ViewIntentPlugin.kt). A file of the
+  /// user's opened from where it is ("Open with" by its path) is never one, whatever its name and its folder's.
+  Future<bool> _isManagedTempFile(String path) async {
+    try {
+      return _isCopyIn(await _temporaryDirectory(), path);
+    } catch (_) {
+      return false;
+    }
   }
+
+  bool _isCopyIn(Directory cache, String path) =>
+      p.basename(path).startsWith('view_intent_') && p.equals(p.dirname(path), cache.path);
 }
