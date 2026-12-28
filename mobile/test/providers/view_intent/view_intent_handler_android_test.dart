@@ -128,28 +128,29 @@ LocalPanoramaProbe? _probeResult;
 final _probed = <String>[];
 var _stack = <String>[];
 
-final _handlerProvider = Provider<AndroidViewIntentHandler>(
-  (ref) => AndroidViewIntentHandler(
-    ref,
-    canRead: (path) async => _readable.contains(path),
-    mediaAccess: ({required ask}) async {
-      if (ask) {
-        _mediaAsks++;
-        _mediaAllowed = _mediaAllowedOnAsk;
-        if (_mediaAllowed) {
-          _readable.addAll(_readableOnceAllowed);
-        }
+final _handlerProvider = Provider<AndroidViewIntentHandler>((ref) => _handlerOf(ref));
+
+/// The handler that waits for [nextFrame] wherever it waits for the next frame (no wait by default)
+AndroidViewIntentHandler _handlerOf(Ref ref, {Future<void> Function()? nextFrame}) => AndroidViewIntentHandler(
+  ref,
+  canRead: (path) async => _readable.contains(path),
+  mediaAccess: ({required ask}) async {
+    if (ask) {
+      _mediaAsks++;
+      _mediaAllowed = _mediaAllowedOnAsk;
+      if (_mediaAllowed) {
+        _readable.addAll(_readableOnceAllowed);
       }
-      return _mediaAllowed;
-    },
-    probe: (path, {required isVideo}) async {
-      _probed.add(path);
-      return _probeResult;
-    },
-    nextFrame: () async {},
-    splashLimit: const Duration(milliseconds: 50),
-    returnDelay: Duration.zero,
-  ),
+    }
+    return _mediaAllowed;
+  },
+  probe: (path, {required isVideo}) async {
+    _probed.add(path);
+    return _probeResult;
+  },
+  nextFrame: nextFrame ?? () async {},
+  splashLimit: const Duration(milliseconds: 50),
+  returnDelay: Duration.zero,
 );
 
 List<RouteData> _routes(List<String> names) => [for (final name in names) MockRouteData()..stubName(name)];
@@ -572,6 +573,62 @@ void main() {
       EventStream.shared.emit(ViewerClosedEvent(deepLinkAsset));
       await drain();
       expect(viewIntentService.returnToCallerCalls, 1);
+    });
+
+    test('closing its viewer forgets its file once it has gone: no later viewer of a link shows it', () async {
+      const path = '/storage/emulated/0/Pictures/flat.jpg';
+      _readable.add(path);
+      resolvesWithItsPath();
+      final viewerGone = Completer<void>();
+      final gated = container.read(Provider((ref) => _handlerOf(ref, nextFrame: () => viewerGone.future)));
+      await gated.handle(fromBrowser(path, type: 'image/jpeg'));
+      expect(container.read(viewIntentFilePathProvider), path);
+
+      // Another viewer closing changes nothing
+      EventStream.shared.emit(ViewerClosedEvent(_localAsset(id: 'another')));
+      await drain();
+      expect(container.read(viewIntentFilePathProvider), path);
+
+      // Its own: the viewer fading out still shows the file, forgotten once it has gone
+      EventStream.shared.emit(ViewerClosedEvent(deepLinkAsset));
+      await drain();
+      expect(container.read(viewIntentFilePathProvider), path);
+      viewerGone.complete();
+      await drain();
+      expect(container.read(viewIntentFilePathProvider), isNull);
+      expect(viewIntentService.returnToCallerCalls, 1);
+    });
+
+    test('a file opened while the viewer of the one before fades out is kept', () async {
+      const first = '/storage/emulated/0/Pictures/flat.jpg';
+      const second = '/storage/emulated/0/Movies/flat.mp4';
+      _readable.addAll([first, second]);
+      resolvesWithItsPath();
+      final viewerGone = Completer<void>();
+      final gated = container.read(Provider((ref) => _handlerOf(ref, nextFrame: () => viewerGone.future)));
+      await gated.handle(fromBrowser(first, type: 'image/jpeg'));
+
+      EventStream.shared.emit(ViewerClosedEvent(deepLinkAsset));
+      await drain();
+      await gated.handle(fromBrowser(second));
+      viewerGone.complete();
+      await drain();
+
+      expect(container.read(viewIntentFilePathProvider), second);
+    });
+
+    test('on the Meta Quest too, closing its viewer forgets its file', () async {
+      const path = '/storage/emulated/0/Movies/flat.mp4';
+      isHorizonOs = true;
+      _readable.add(path);
+      resolvesWithItsPath();
+      await handler.handle(fromBrowser(path));
+
+      EventStream.shared.emit(ViewerClosedEvent(deepLinkAsset));
+      await drain();
+
+      expect(container.read(viewIntentFilePathProvider), isNull);
+      expect(viewIntentService.returnToCallerCalls, 0);
     });
 
     test('a file the app gives itself (a light transfer) goes back nowhere', () async {

@@ -63,6 +63,9 @@ class AndroidViewIntentHandler implements ViewIntentHandler {
   /// The asset of the viewer opened for another app, until it closes: closing it goes back to that app
   String? _openedForAnotherApp;
 
+  /// The viewers opened so far: a file forgotten once its viewer has gone is not one opened since
+  int _viewersOpened = 0;
+
   AndroidViewIntentHandler(
     Ref ref, {
     OpenWithReadCheck? canRead,
@@ -217,6 +220,7 @@ class AndroidViewIntentHandler implements ViewIntentHandler {
   }) async {
     // The viewer on screen is not the one closed for another app: a new file replaces it
     _openedForAnotherApp = null;
+    _viewersOpened++;
     final base = aboveWelcome ? const WelcomeRoute() : const TabShellRoute();
     // A viewer on screen goes first, a frame before the new one: the duplicate guard would refuse a viewer above a
     // viewer (as DesktopOpenFilesHandler does)
@@ -250,7 +254,7 @@ class AndroidViewIntentHandler implements ViewIntentHandler {
     }
   }
 
-  /// The viewer of a file another app handed over is closed: back to that app
+  /// The viewer of a file another app handed over is closed: its file is forgotten, then back to that app
   void _onViewerClosed(ViewerClosedEvent event) {
     final opened = _openedForAnotherApp;
     if (opened == null || opened != event.asset.id) {
@@ -258,19 +262,27 @@ class AndroidViewIntentHandler implements ViewIntentHandler {
     }
     _openedForAnotherApp = null;
     OutsideFilePass.clear();
-    unawaited(_returnToCaller());
+    unawaited(_afterViewerClosed(_viewersOpened));
   }
 
-  Future<void> _returnToCaller() async {
+  /// Once the viewer of a file handed over has gone ([viewer], the count of viewers opened when it closed): its file is
+  /// forgotten, so that no later viewer of a link (an immich:// link, Play on a screen, a saved splat) nor its 360°
+  /// view shows that file in place of its own asset, unless another file has opened since; then back to the app that
+  /// gave the file
+  Future<void> _afterViewerClosed(int viewer) async {
     // The headset keeps the app's window where it is, as before (its windows are no task the user goes back from)
     final isHorizonOs = await _ref.read(isHorizonOsProvider.future).catchError((Object _) => false);
+    // Once the viewer has gone and its player let go of its picture: the window moved behind in the middle of that
+    // came back black, its drawing surface lost (seen on the Google TV emulator, whose every later frame failed). The
+    // viewer fading out still shows the file until then.
+    await Future<void>.delayed(_returnDelay);
+    await _nextFrame();
+    if (viewer == _viewersOpened) {
+      _ref.read(viewIntentFilePathProvider.notifier).clear();
+    }
     if (isHorizonOs) {
       return;
     }
-    // Once the viewer has gone and its player let go of its picture: the window moved behind in the middle of that
-    // came back black, its drawing surface lost (seen on the Google TV emulator, whose every later frame failed)
-    await Future<void>.delayed(_returnDelay);
-    await _nextFrame();
     _logger.info('Viewer of a file handed over closed: back to the app that gave it');
     await _viewIntentService.returnToCaller();
   }
