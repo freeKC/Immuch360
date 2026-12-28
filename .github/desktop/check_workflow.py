@@ -23,6 +23,10 @@ credentials of the signing account, so --release lets in these secrets and no ot
 and AZURE_CLIENT_SECRET, each as the variable of the same name in the env of a step of the sign-windows job that runs
 a command (never a step that uses an action, which would get them too), in a job that does not write. The job that
 writes holds no secret, the job that holds the secrets cannot write, and the build it signs ran without them.
+The macOS app is held to the same in the sign-macos job (.github/desktop/packaging/macos/mac_sign.py): the Developer
+ID certificate, APPLE_DEVID_P12_BASE64 and APPLE_DEVID_P12_PASSWORD, and the App Store Connect key of the notary
+service, APPLE_NOTARY_KEY_P8_BASE64, APPLE_NOTARY_KEY_ID and APPLE_NOTARY_ISSUER_ID, in the env of its run steps
+only; neither job gets the secrets of the other.
 
 stable-diffusion.cpp, the generator of the 360° panoramas (lot P2), is built by the jobs whose names start with
 "sdcpp" (sdcpp-windows, sdcpp-linux, and those of Enhance (AI), sdcpp-seedvr2-windows, -linux and -macos): each runs
@@ -72,10 +76,13 @@ USES = re.compile(r'^\s*(?:-\s*)?uses:\s*([^\s#]+)\s*(?:#\s*(\S+))?')
 PINNED_ACTION = re.compile(r'^[\w.-]+/[\w./-]+@[0-9a-f]{40}$')
 MISE_FLUTTER = re.compile(r'^\[tools\."aqua:flutter/flutter"\]\s*\n\s*version\s*=\s*"([^"]+)"', re.MULTILINE)
 RELEASE_EVENTS = ('push', 'workflow_dispatch')
-# The one job of a release workflow that may hold secrets, and those it may hold (see above)
-SIGNING_JOB = 'sign-windows'
-SIGNING_SECRETS = ('AZURE_TENANT_ID', 'AZURE_CLIENT_ID', 'AZURE_CLIENT_SECRET')
-SIGNING_LINE = re.compile(r'^(\s+)(' + '|'.join(SIGNING_SECRETS) + r'):\s*\$\{\{\s*secrets\.(\w+)\s*\}\}\s*$')
+# The jobs of a release workflow that may hold secrets, and those each may hold (see above)
+SIGNING_JOBS = {
+    'sign-windows': ('AZURE_TENANT_ID', 'AZURE_CLIENT_ID', 'AZURE_CLIENT_SECRET'),
+    'sign-macos': ('APPLE_DEVID_P12_BASE64', 'APPLE_DEVID_P12_PASSWORD', 'APPLE_NOTARY_KEY_P8_BASE64',
+                   'APPLE_NOTARY_KEY_ID', 'APPLE_NOTARY_ISSUER_ID'),
+}
+SIGNING_LINE = re.compile(r'^(\s+)(\w+):\s*\$\{\{\s*secrets\.(\w+)\s*\}\}\s*$')
 # The jobs that build stable-diffusion.cpp, by the start of their names, and the image each system builds on
 SDCPP_JOB = 'sdcpp'
 SDCPP_RUNNERS = {
@@ -137,7 +144,8 @@ def jobs_of(lines: list) -> list:
 def signing_secret(lines: list, owners: list, index: int) -> bool:
     """Line index gives a signing credential to a step of the signing job that runs a command"""
     match = SIGNING_LINE.match(lines[index])
-    if not match or owners[index] != SIGNING_JOB or match.group(2) != match.group(3):
+    job = owners[index]
+    if not match or match.group(2) not in SIGNING_JOBS.get(job, ()) or match.group(2) != match.group(3):
         return False
     indent = len(match.group(1))
     # Up to the "env:" of the step, which holds only such variables, then up to the start of the step
@@ -152,7 +160,7 @@ def signing_secret(lines: list, owners: list, index: int) -> bool:
         if re.match(r'^\S|^    \S', lines[start]):
             return False
         start -= 1
-    if start < 0 or owners[start] != SIGNING_JOB:
+    if start < 0 or owners[start] != job:
         return False
     step_indent = len(lines[start]) - len(lines[start].lstrip()) + 2
     if env_indent != step_indent:
@@ -165,9 +173,9 @@ def signing_secret(lines: list, owners: list, index: int) -> bool:
 
 
 def signing_job_writes(lines: list, owners: list) -> list:
-    return [f'line {number}: the {SIGNING_JOB} job holds secrets and may not write ({line.strip()})'
+    return [f'line {number}: the {owner} job holds secrets and may not write ({line.strip()})'
             for number, (line, owner) in enumerate(zip(lines, owners), 1)
-            if owner == SIGNING_JOB and re.match(r'^\s*(?:[\w-]+:\s*write|permissions:\s*write-all)\s*$', line)]
+            if owner in SIGNING_JOBS and re.match(r'^\s*(?:[\w-]+:\s*write|permissions:\s*write-all)\s*$', line)]
 
 
 def job_lines(lines: list, owners: list) -> dict:
@@ -270,8 +278,9 @@ def findings(workflow: str, mise: str, release: bool = False, tag_prefix: str = 
             if release and signing_secret(lines, owners, number - 1):
                 continue
             found.append(f'line {number}: a secret in the workflow that builds pull request code'
-                         + (f' (a release workflow gives {", ".join(SIGNING_SECRETS)} to the run steps of its '
-                            f'{SIGNING_JOB} job only)' if release else ''))
+                         + (' (a release workflow gives ' + '; '.join(
+                             f'{", ".join(secrets)} to the run steps of its {job} job' for job, secrets in
+                             SIGNING_JOBS.items()) + ' only)' if release else ''))
         if re.match(r'^\s*pull_request_target\s*:', line):
             found.append(f'line {number}: pull_request_target runs pull request code with the repository token')
 
@@ -333,8 +342,10 @@ def main(argv=None) -> int:
         return 1
     if args.release:
         text = workflow.read_text(encoding='utf-8')
-        secrets = (f'no secret but the signing credentials in the run steps of {SIGNING_JOB}'
-                   if re.search(r'\bsecrets\.', text) else 'no secret')
+        holders = [job for job, names in SIGNING_JOBS.items()
+                   if any(re.search(rf'\bsecrets\.{name}\b', text) for name in names)]
+        secrets = (f'no secret but the signing credentials in the run steps of {" and ".join(holders)}'
+                   if holders else 'no secret')
         print(f'{workflow.name}: runners and actions pinned, {secrets}, {args.tag_prefix}* tags and workflow_dispatch '
               'only, contents its only write access')
     else:
