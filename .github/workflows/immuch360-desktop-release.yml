@@ -448,7 +448,13 @@ jobs:
             echo "::error::no Developer ID Certification Authority (G2) of SHA-256 $G2_SHA256, from apple.com or the runner"
             exit 1
           fi
-          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          searched=()
+          while IFS= read -r line; do
+            line=${line#"${line%%[![:space:]]*}"}
+            searched+=("$(printf '%s' "$line" | tr -d '"')")
+          done < <(security list-keychains -d user)
+          security list-keychains -d user -s "$KEYCHAIN" "${searched[@]}"
+          security list-keychains -d user
           identity=$(python3 .github/desktop/packaging/macos/mac_sign.py identity --keychain "$KEYCHAIN" \
             --name "$IDENTITY_NAME")
           echo "identity=$identity" >> "$GITHUB_OUTPUT"
@@ -604,8 +610,12 @@ jobs:
             sudo spctl --global-enable 2>/dev/null || sudo spctl --master-enable
             spctl --status
           fi
+          notarized=()
+          if [ -n "$NOTARIZED" ]; then
+            notarized=(--notarized)
+          fi
           python3 .github/desktop/packaging/macos/mac_sign.py check --app "$APP" --team "$TEAM_ID" \
-            --identity-name "$IDENTITY_NAME" $NOTARIZED --dmg "$DMG" --summary "$GITHUB_STEP_SUMMARY"
+            --identity-name "$IDENTITY_NAME" "${notarized[@]}" --dmg "$DMG" --summary "$GITHUB_STEP_SUMMARY"
           spctl -a -t exec -vv "$APP" 2>&1 || true
           echo "zip_sha256=$(shasum -a 256 "$ZIP" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           echo "dmg_sha256=$(shasum -a 256 "$DMG" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
