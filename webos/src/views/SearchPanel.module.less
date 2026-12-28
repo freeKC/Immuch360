@@ -17,9 +17,12 @@
 	min-width: 0;
 }
 
+// Immuch360: at least 260 CSS px at 1920x1080, and as wide as its placeholder or the text searched needs, up to half
+// the bar, so that "Search your photos" is not cut in any language
 .inputWrapper {
 	flex: 0 0 auto;
-	width: 520px;
+	min-width: 520px;
+	max-width: 50%;
 	margin-right: 48px;
 }
 

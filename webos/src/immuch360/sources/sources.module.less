@@ -112,23 +112,19 @@
 	color: @text-muted;
 }
 
+// Immuch360: the title and the line under a tile go on as many lines as they need under it, rather than ending with an
+// ellipsis ("Choisir une bibliothèque de films", "Per la seva adreça i el seu testimoni")
 .tileTitle {
 	margin-top: 16px;
 	font-size: var(--font-body);
 	font-weight: 600;
 	color: @text;
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
 }
 
 .tileSecondary {
 	margin-top: 4px;
 	font-size: var(--font-caption);
 	color: @text-subtle;
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
 }
 
 .form {

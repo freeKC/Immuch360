@@ -29,3 +29,11 @@
 :global(#floatLayer) > div {
 	z-index: 2000;
 }
+
+// Immuch360: a Sandstone button is as wide as its label, up to the width of its column. Sandstone stops it at 450 CSS px
+// at 1920x1080 (300 at 1280x720) and cuts the rest of its label with an ellipsis, which longer labels and the other
+// languages reach ("Use without a server", the settings of the Plex page). html puts the rule above Sandstone's
+// .button.small whatever the order of the style sheets.
+html :global(.spottable)[role='button'] {
+	max-width: 100%;
+}
