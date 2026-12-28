@@ -71,6 +71,7 @@ import 'package:immich_mobile/providers/infrastructure/storage.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/tv.provider.dart';
 import 'package:immich_mobile/providers/raw/dual_fisheye.provider.dart';
 import 'package:immich_mobile/providers/raw/raw_video.provider.dart';
+import 'package:immich_mobile/providers/view_intent/view_intent_file_path.provider.dart';
 import 'package:immich_mobile/services/api.service.dart';
 import 'package:immich_mobile/utils/image_url_builder.dart';
 import 'package:logging/logging.dart';
@@ -142,6 +143,8 @@ Future<void> openPanoramaVideo(BuildContext context, WidgetRef ref, BaseAsset as
   final stabilizationEnabled = ref.read(appConfigProvider).viewer.stabilizeVideos;
   final stabilizationBuilder = ref.read(rawStabilizationBuilderProvider);
   final motion = ref.read(appConfigProvider).viewer.panoramaGyroscope;
+  // Immuch360: a video another app handed over plays from its file (Open with)
+  final openedFile = viewIntentFileOf(ref);
   final messenger = ScaffoldMessenger.maybeOf(context);
   final t = context.t;
   final closeLabel = context.t.close;
@@ -160,7 +163,11 @@ Future<void> openPanoramaVideo(BuildContext context, WidgetRef ref, BaseAsset as
   ui.Image? still;
   try {
     // The native player reads file:// URIs too, and ignores the headers for them
-    final localFile = localId != null ? await storage.getFileForAsset(localId) : null;
+    final localFile = openedFile != null
+        ? File(openedFile)
+        : localId != null
+        ? await storage.getFileForAsset(localId)
+        : null;
     // A video only on the phone, which the user chose to view as 360°, has no server copy
     if (localFile == null && remoteId == null) {
       _log.warning('No file to play in 360° for ${asset.name}');
