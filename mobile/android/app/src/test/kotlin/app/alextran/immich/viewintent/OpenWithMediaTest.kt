@@ -68,9 +68,25 @@ class OpenWithMediaTest {
   fun aWildcardOfTheFamilyTakesTheTypeOfTheExtension() {
     assertEquals("video/x-matroska", OpenWithMedia.typeOf("video/*", "clip.mkv"))
     assertEquals("image/heic", OpenWithMedia.typeOf("image/*", "IMG.heic"))
-    // Not one of the other family, nor an unknown extension: the wildcard stays
-    assertEquals("video/*", OpenWithMedia.typeOf("video/*", "photo.jpg"))
+    // No extension of the lists: the wildcard stays
     assertEquals("image/*", OpenWithMedia.typeOf("image/*", null))
+    assertEquals("video/*", OpenWithMedia.typeOf("video/*", "clip.wmv"))
+  }
+
+  @Test
+  fun aTypeOfTheOtherFamilyThanTheExtensionGivesWayToTheExtension() {
+    assertEquals("video/mp4", OpenWithMedia.typeOf("image/jpeg", "flat.mp4"))
+    assertEquals("image/jpeg", OpenWithMedia.typeOf("video/mp4", "flat.jpg"))
+    assertEquals("video/x-matroska", OpenWithMedia.typeOf("image/png", "/sdcard/Movies/Clip.MKV"))
+    assertEquals("video/mp4", OpenWithMedia.typeOf("image/jpeg", "VID_20241230_101500_00_001.insv"))
+    assertEquals("image/jpeg", OpenWithMedia.typeOf("video/mp4", "IMG_20241230_101500_00_001.insp"))
+    // A wildcard of the other family too
+    assertEquals("image/jpeg", OpenWithMedia.typeOf("video/*", "photo.jpg"))
+    assertEquals("video/mp4", OpenWithMedia.typeOf("image/*", "flat.mp4"))
+    // A type of the same family is the sender's own, and an extension of no list changes nothing
+    assertEquals("video/quicktime", OpenWithMedia.typeOf("video/quicktime", "flat.mp4"))
+    assertEquals("image/jpeg", OpenWithMedia.typeOf("image/jpeg", "photo.unknown"))
+    assertEquals("video/mp4", OpenWithMedia.typeOf("video/mp4", "song.mp3"))
   }
 
   @Test
