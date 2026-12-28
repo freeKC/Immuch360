@@ -314,6 +314,11 @@ export class ImmichRepository implements PhotoRepository {
 		return this.client.fetchMediaBytes(this.previewUrl(assetId), signal);
 	}
 
+	// Immuch360: the head of the original, for the packet of a panorama made on a computer (the preview has GPano only)
+	public fetchOriginalHead(assetId: string, length: number, signal?: AbortSignal): Promise<Uint8Array | null> {
+		return this.client.fetchMediaHead(this.client.getOriginalUrl(assetId), length, signal);
+	}
+
 	// Immuch360: the version the diagnostics page shows; null when the server does not say
 	public async getServerVersion(): Promise<string | null> {
 		try {

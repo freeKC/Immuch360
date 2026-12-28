@@ -39,6 +39,12 @@ export interface PhotoRepository {
 	// photo is only known by the GPano tags of its head); Immich tells the 360° flag in its timeline instead
 	readonly detailsForEveryPhoto?: boolean;
 	fetchPreviewBytes(assetId: string, signal?: AbortSignal): Promise<ArrayBuffer>;
+	/**
+	 * Immuch360: the first [length] bytes of the original, where a panorama made on a computer keeps its XMP packet
+	 * (src/immuch360/sphere/generated.ts); null when they cannot be read. A share has none: its fetchPreviewBytes is the
+	 * original already.
+	 */
+	fetchOriginalHead?(assetId: string, length: number, signal?: AbortSignal): Promise<Uint8Array | null>;
 	getServerVersion(): Promise<string | null>;
 	serverUrl(): string;
 

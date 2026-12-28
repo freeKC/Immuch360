@@ -122,3 +122,58 @@ describe('APIClient requests without an answer', () => {
 		await expect(client().fetch('/users/me')).rejects.toMatchObject({name: 'APIError', kind: 'unreachable'});
 	});
 });
+
+// Immuch360: the head of an original, for the packet of a panorama made on a computer (src/immuch360/sphere/generated.ts)
+describe('APIClient head of a media file', () => {
+	const realFetch = global.fetch;
+	afterEach(() => {
+		global.fetch = realFetch;
+	});
+
+	/** An answer whose body comes in [chunks], recording what the client did with it */
+	const streamed = (chunks: number[]) => {
+		const seen = {reads: 0, cancelled: false, headers: undefined as HeadersInit | undefined, url: ''};
+		global.fetch = jest.fn((url: RequestInfo | URL, init?: RequestInit) => {
+			seen.url = String(url);
+			seen.headers = init?.headers;
+			let next = 0;
+			const reader = {
+				read: () => {
+					seen.reads++;
+					const size = chunks[next++];
+					return Promise.resolve(size === undefined ? {done: true, value: undefined} : {done: false, value: new Uint8Array(size).fill(next)});
+				},
+				cancel: () => {
+					seen.cancelled = true;
+					return Promise.resolve();
+				},
+			};
+			return Promise.resolve({ok: true, status: 200, body: {getReader: () => reader}} as unknown as Response);
+		}) as typeof fetch;
+		return seen;
+	};
+
+	test('reads the first bytes asked for, then lets the rest go, with no header that would need a preflight', async () => {
+		const seen = streamed([100000, 100000, 100000]);
+		const url = client().getOriginalUrl('a1');
+		expect(url).toBe('http://immich.local:2283/api/assets/a1/original?apiKey=key');
+		const head = await client().fetchMediaHead(url, 131072);
+		expect(head?.length).toBe(131072);
+		expect(head?.[0]).toBe(1);
+		expect(head?.[131071]).toBe(2);
+		expect(seen.reads).toBe(2);
+		expect(seen.cancelled).toBe(true);
+		expect(seen.headers).toBeUndefined();
+	});
+
+	test('a short file gives what it has; an error, no body to read as it comes, or a failure give null', async () => {
+		streamed([5000]);
+		expect((await client().fetchMediaHead('http://x/a', 131072))?.length).toBe(5000);
+		global.fetch = jest.fn(() => Promise.resolve({ok: false, status: 404} as Response)) as typeof fetch;
+		expect(await client().fetchMediaHead('http://x/a', 131072)).toBeNull();
+		global.fetch = jest.fn(() => Promise.resolve({ok: true, status: 200, body: null} as unknown as Response)) as typeof fetch;
+		expect(await client().fetchMediaHead('http://x/a', 131072)).toBeNull();
+		global.fetch = jest.fn(() => Promise.reject(new TypeError('Failed to fetch'))) as typeof fetch;
+		expect(await client().fetchMediaHead('http://x/a', 131072)).toBeNull();
+	});
+});

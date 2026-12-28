@@ -25,3 +25,78 @@
 	color: @text-muted;
 	font-size: var(--font-body);
 }
+
+// Immuch360: a panorama generated beyond the edges of a photo (generated.ts): the outline of the photo and its caption
+// while the sentence shows, the badge for as long as the panorama shows
+.outline {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 100%;
+	height: 100%;
+	pointer-events: none;
+	overflow: visible;
+}
+
+.outlineShadow,
+.outlineLine {
+	fill: none;
+	stroke-linejoin: round;
+	stroke-linecap: round;
+}
+
+.outlineShadow {
+	stroke: rgba(0, 0, 0, 0.54);
+	stroke-width: 6px;
+}
+
+.outlineLine {
+	stroke: #fff;
+	stroke-width: 3px;
+}
+
+.caption {
+	position: absolute;
+	top: 0;
+	left: 0;
+	pointer-events: none;
+
+	span {
+		display: inline-block;
+		transform: translate(-50%, -130%);
+		padding: 6px 18px;
+		border-radius: 999px;
+		background: rgba(0, 0, 0, 0.6);
+		color: #fff;
+		font-size: var(--font-body);
+		white-space: nowrap;
+	}
+}
+
+.badge {
+	position: absolute;
+	right: 48px;
+	bottom: 48px;
+	padding: 6px 18px;
+	border-radius: 999px;
+	background: rgba(0, 0, 0, 0.6);
+	color: #fff;
+	font-size: var(--font-body);
+	font-weight: 600;
+	pointer-events: none;
+}
+
+.notice {
+	position: absolute;
+	left: 50%;
+	bottom: 120px;
+	transform: translateX(-50%);
+	max-width: 80%;
+	padding: 10px 28px;
+	border-radius: 999px;
+	background: rgba(0, 0, 0, 0.6);
+	color: #fff;
+	font-size: var(--font-body);
+	text-align: center;
+	pointer-events: none;
+}

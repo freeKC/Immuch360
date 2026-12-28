@@ -125,6 +125,11 @@ export class APIClient {
 		return this.buildMediaUrl(`/assets/${assetId}/video/playback`);
 	}
 
+	// Immuch360: the original file, whose head holds the XMP packet of a panorama made on a computer
+	public getOriginalUrl(assetId: string): string {
+		return this.buildMediaUrl(`/assets/${assetId}/original`);
+	}
+
 	// Immuch360: the length of a media file as the server announces it to a HEAD request (credentials in the query, as for
 	// <video>, so no CORS preflight), null when it does not say, answers an error, or does not answer within timeoutMs.
 	// Never throws.
@@ -149,6 +154,41 @@ export class APIClient {
 	// Immuch360: the server address the account was added with, /api included
 	public getBaseUrl(): string {
 		return this.baseUrl;
+	}
+
+	// Immuch360: the first [length] bytes of a media URL (credentials in the query), read from the answer as it comes and
+	// the rest left unread: a Range header would need a CORS preflight. Null when the answer is an error, has no body to
+	// read as it comes (an engine without fetch streams) or does not come within timeoutMs. Never throws.
+	public async fetchMediaHead(url: string, length: number, signal?: AbortSignal, timeoutMs = PROBE_TIMEOUT_MS): Promise<Uint8Array | null> {
+		const controller = typeof AbortController === 'undefined' ? null : new AbortController();
+		const stop = () => controller?.abort();
+		signal?.addEventListener('abort', stop);
+		const timer = setTimeout(stop, timeoutMs);
+		try {
+			const response = await fetch(url, controller ? {signal: controller.signal} : undefined);
+			const reader = response.ok && response.body && typeof response.body.getReader === 'function' ? response.body.getReader() : null;
+			if (!reader) {
+				stop();
+				return null;
+			}
+			const head = new Uint8Array(length);
+			let filled = 0;
+			while (filled < length) {
+				const {done, value} = await reader.read();
+				if (done || !value) break;
+				const take = Math.min(value.length, length - filled);
+				head.set(value.subarray(0, take), filled);
+				filled += take;
+			}
+			reader.cancel().catch(() => {});
+			return head.subarray(0, filled);
+		} catch {
+			return null;
+		} finally {
+			clearTimeout(timer);
+			signal?.removeEventListener('abort', stop);
+			stop();
+		}
 	}
 
 	// Immuch360: the bytes of a media URL (credentials in the query, as for <img>), for the WebGL sphere, which needs
