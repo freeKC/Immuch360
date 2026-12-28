@@ -8,7 +8,8 @@ import assert from 'node:assert/strict';
 import {mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {fitCheck, messagePattern, messagesFor} from './e2e/fit.mjs';
+import {fitCheck, messagePattern, messagesFor, tileCheck} from './e2e/fit.mjs';
+import fakePlex from '../../webos/test/fakes/fake-plex.cjs';
 
 const scratch = mkdtempSync(join(tmpdir(), 'immuch360-tizen-fit-'));
 after(() => rmSync(scratch, {recursive: true, force: true}));
@@ -67,5 +68,25 @@ describe('the messages of a locale in the package', () => {
 		assert.ok(expression.trim().endsWith('true)'));
 		// It parses as plain script, as an old engine of a TV reads it
 		assert.doesNotThrow(() => new Function(`return ${expression};`));
+	});
+});
+
+describe('the check of the names in a grid of tiles', () => {
+	test('its expression carries the selector and the name to find, and parses as plain script', () => {
+		const expression = tileCheck('[data-plex-key^="section:"]', 'Photos_2019');
+		assert.ok(expression.includes(JSON.stringify('[data-plex-key^="section:"]')));
+		assert.ok(expression.includes('"Photos_2019"'));
+		assert.ok(expression.trim().endsWith('"Photos_2019")'));
+		assert.doesNotThrow(() => new Function(`return ${expression};`));
+		assert.ok(tileCheck('.tile').trim().endsWith(', null)'));
+	});
+
+	test('the fake Plex names a library as asked, and the others as its fixture', () => {
+		const titles = (fake) => {
+			const answer = fake.handle('GET', '/library/sections', {'X-Plex-Token': fakePlex.SERVER_TOKEN});
+			return JSON.parse(answer.body).MediaContainer.Directory.map((d) => d.title);
+		};
+		assert.deepEqual(titles(fakePlex.createFakePlex()), ['Movies', 'Photos', 'Series', 'Music']);
+		assert.deepEqual(titles(fakePlex.createFakePlex({sectionTitles: {2: 'Photos_2019_Vacances'}})), ['Movies', 'Photos_2019_Vacances', 'Series', 'Music']);
 	});
 });

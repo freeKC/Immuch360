@@ -14,7 +14,8 @@
 //   without a server (Network shares, About);
 // * signed in to Immich: Photos with the side menu, Albums, Places, Search, Network shares (the Plex page with its
 //   settings), the form of a Plex server by its address, About, the accounts;
-// * signed in to Plex too: the Plex page with its server, the server's libraries, a film library, a film page.
+// * signed in to Plex too: the Plex page with its server, the server's libraries (one with a long name with no space,
+//   which must stay within its tile), a film library, a film page.
 // 1280 x 720 is the size of LG's package for Full HD TVs (webos/tools/package-ipk.mjs): the same code, Enact's hd
 // screen type. The Welcome page, its privacy layer, the sign in form and the accounts do not scroll: there a text past
 // the top or the bottom of the screen fails too. Each page gets a JPEG in --out when it fails, and those --shots names
@@ -27,7 +28,7 @@ import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {DevTools, KEY, launch, pageTools, preparePage} from './browser.mjs';
-import {fitCheck, messagesFor} from './fit.mjs';
+import {fitCheck, messagesFor, tileCheck} from './fit.mjs';
 import {E2E_EMAIL, E2E_PASSWORD, startFakeImmich} from './server.mjs';
 import fakePlex from '../../../webos/test/fakes/fake-plex.cjs';
 
@@ -61,13 +62,16 @@ const log = (line) => console.log(`[labels ${LABEL}] ${line}`);
 const results = [];
 const english = JSON.parse(readFileSync(join(ROOT, 'i18n', 'en.json'), 'utf8'));
 const LANGUAGE_KEY = 'immuch360_language';
+// A library of the fake Plex named as users name folders, one long word with no space: on the server's page its tile
+// must keep it inside, not draw it over the next tile (tileCheck)
+const LONG_NAME = 'Photos_2019_Vacances_Bretagne_Famille_Juillet';
 
 async function main() {
 	const {page} = preparePage(WGT, STORE);
 	for (const locale of LOCALES) if (locale !== 'en') messagesFor(WGT, english, locale);
 	const profile = mkdtempSync(join(tmpdir(), 'immuch360-labels-profile-'));
 	const fake = await startFakeImmich();
-	const plex = await fakePlex.startFakePlex({films: 60, linkAfter: 2});
+	const plex = await fakePlex.startFakePlex({films: 60, linkAfter: 2, sectionTitles: {2: LONG_NAME}});
 	const browser = await launch(CHROME, profile);
 	log(`${browser.version}, ${STORE ? 'the Samsung store package' : 'the package'}, locales ${LOCALES.join(' ')}, sizes ${SIZES.map((s) => s.name).join(' ')}`);
 	const devtools = new DevTools(browser.socketUrl);
@@ -115,9 +119,10 @@ async function main() {
 
 		let messages = null;
 		let where = null;
-		const check = async (name, options) => {
+		const check = async (name, options = {}) => {
 			await settle();
 			const problems = await evaluate(fitCheck(messages, options));
+			if (options.tiles) problems.push(...(await evaluate(tileCheck(options.tiles, options.expected))));
 			const shotName = `${where.size.name}-${where.locale}-${name}`;
 			if (problems.length || SHOTS.indexOf('all') >= 0 || SHOTS.indexOf(name) >= 0) await shot(problems.length ? `fail-${shotName}` : shotName, null, {format: 'jpeg', quality: 85});
 			results.push({page: name, locale: where.locale, size: where.size.name, ok: problems.length === 0, problems});
@@ -224,7 +229,7 @@ async function main() {
 					await check('plex-servers');
 					await click(await waitFor(centreOf('[data-plex-key^="server:"]'), 'the server'));
 					await waitFor(`!!document.querySelector('[data-plex-key^="section:"]')`, 'the libraries of the server', 20000);
-					await check('plex-server');
+					await check('plex-server', {tiles: '[data-plex-key^="section:"]', expected: LONG_NAME});
 					const movies = await waitFor(`(function () {
 						var all = document.querySelectorAll('[data-plex-key^="section:"]');
 						for (var i = 0; i < all.length; i++) if (all[i].textContent.indexOf('Movies') >= 0) return all[i].getAttribute('data-plex-key');

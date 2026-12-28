@@ -167,7 +167,8 @@ function episodeDetails() {
 /**
  * The fake. options: films (count of the light pass), linkAfter (polls before the PIN is linked), pinExpires (the
  * PIN check answers 404), deadLocal (the URI of a local connection that answers nothing), down (the server answers
- * nothing), decision (the transcoder's decision code)
+ * nothing), decision (the transcoder's decision code), sectionTitles (the title of a library by its key, in place of
+ * the fixture's: {2: 'A long name'})
  */
 function createFakePlex(options = {}) {
 	const state = {
@@ -193,6 +194,7 @@ function createFakePlex(options = {}) {
 		wikimediaBusy: false,
 		// The address at home where the server answers /identity over plain http, for the scan of the home network
 		lanAddress: options.lanAddress || null,
+		sectionTitles: options.sectionTitles || {},
 	};
 
 	const tokenKind = (token) => (token === SERVER_TOKEN ? 'server' : token === state.transient ? 'transient' : token === ACCOUNT_TOKEN ? 'account' : token ? 'other' : null);
@@ -254,7 +256,11 @@ function createFakePlex(options = {}) {
 		if (kind !== 'server' && kind !== 'transient') return text('<html><body>401 Unauthorized</body></html>', 'text/html', 401);
 		if (path === '/') return json(fixture('server_root.json'));
 		if (path === '/security/token') return json({MediaContainer: {size: 0, token: state.transient}});
-		if (path === '/library/sections') return json(fixture('sections.json'));
+		if (path === '/library/sections') {
+			const sections = fixture('sections.json');
+			for (const directory of sections.MediaContainer.Directory) if (state.sectionTitles[directory.key]) directory.title = state.sectionTitles[directory.key];
+			return json(sections);
+		}
 		if (path === '/library/onDeck') return json({MediaContainer: {size: 3, Metadata: [{...filmDetails(FILM_MKV).MediaContainer.Metadata[0], Media: undefined}, episodeElement('522', 2, {viewOffset: 900000, duration: 2400000}), {...extraFilm().MediaContainer.Metadata[0], Media: undefined}]}});
 		if (path === '/myplex/account') return state.publicAddress ? json({MyPlex: {publicAddress: state.publicAddress, publicPort: 32400, mappingState: 'mapped', authToken: 'never-read'}}) : json({MyPlex: {}});
 		if (path === '/:/prefs') return json({MediaContainer: {size: 2, Setting: [{id: 'ManualPortMappingMode', value: false}, {id: 'customConnections', value: ''}]}});

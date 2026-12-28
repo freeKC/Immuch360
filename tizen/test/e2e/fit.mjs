@@ -11,7 +11,8 @@
 //   pages keep clear, as LG asks);
 // * it is the placeholder of an empty field and does not fit in it;
 // and the side menu fails when its entries do not all fit in its height. An element off the screen as a whole (a page
-// kept aside, a row scrolled away) or under a layer (a viewer, a player, a popup) is not looked at.
+// kept aside, a row scrolled away) or under a layer (a viewer, a player, a popup) is not looked at. tileCheck adds one
+// check of the user's texts: a name in a grid of tiles stays within its tile.
 
 import {readFileSync, readdirSync} from 'node:fs';
 import {join} from 'node:path';
@@ -176,3 +177,52 @@ export const fitCheck = (messages, {vertical = false} = {}) => `(function (messa
 	}
 	return problems;
 })(${JSON.stringify(messages)}, ${vertical ? 'true' : 'false'})`;
+
+/**
+ * The expression of a second check, for the user's texts in a grid of tiles, which fitCheck leaves out: every line of
+ * text in a tile (the element of the selector, or its first child, the tile itself, which grows when it has the focus)
+ * stays within the tile's left and right edges, so that a long name with no space (a Plex library called
+ * "Photos_2019_Vacances_Bretagne...") is not drawn over the tile beside it. expected: a text that one of the tiles must
+ * hold, so that the check does not pass on a page without it.
+ */
+export const tileCheck = (selector, expected) => `(function (selector, expected) {
+	var problems = [];
+	var found = false;
+	var box = function (r) { return [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)]; };
+	var tiles = document.querySelectorAll(selector);
+	for (var i = 0; i < tiles.length; i++) {
+		var tile = tiles[i].firstElementChild || tiles[i];
+		var tb = tile.getBoundingClientRect();
+		if (tb.width === 0) continue;
+		var walker = document.createTreeWalker(tile, NodeFilter.SHOW_TEXT, null, false);
+		for (var n = walker.nextNode(); n; n = walker.nextNode()) {
+			var text = n.nodeValue.replace(/\\s+/g, ' ').trim();
+			if (!text) continue;
+			if (expected && text.indexOf(expected) >= 0) found = true;
+			var range = document.createRange();
+			range.selectNodeContents(n);
+			// What shows of the text: a box between it and the tile that clips it (an ellipsis) keeps it inside
+			var left = -Infinity;
+			var right = Infinity;
+			for (var c = n.parentNode; c && c !== tile.parentNode; c = c.parentNode) {
+				if (getComputedStyle(c).overflowX === 'visible') continue;
+				var cb = c.getBoundingClientRect();
+				left = Math.max(left, cb.left);
+				right = Math.min(right, cb.right);
+			}
+			var lines = range.getClientRects();
+			for (var l = 0; l < lines.length; l++) {
+				var r = lines[l];
+				if (r.width === 0) continue;
+				var from = Math.max(r.left, left);
+				var to = Math.min(r.right, right);
+				if (from < tb.left - 1 || to > tb.right + 1) {
+					problems.push({text: text.slice(0, 160), why: 'runs out of its tile (x ' + Math.round(from) + ' to ' + Math.round(to) + ', the tile ' + Math.round(tb.left) + ' to ' + Math.round(tb.right) + ')', box: box(r)});
+					break;
+				}
+			}
+		}
+	}
+	if (expected && !found) problems.push({text: expected, why: 'is in no tile of the page', box: [0, 0, 0, 0]});
+	return problems;
+})(${JSON.stringify(selector)}, ${JSON.stringify(expected ?? null)})`;
