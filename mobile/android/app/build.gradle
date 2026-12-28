@@ -176,6 +176,14 @@ tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
   }
 }
 
+// OpenWithManifestTest reads the three manifests of the main activity from the disk (Open with): they are inputs of the
+// unit test tasks, so that a change to a manifest alone runs the tests again rather than leaving them up to date
+tasks.withType(Test).configureEach {
+  inputs.files('src/main/AndroidManifest.xml', 'src/phone/AndroidManifest.xml', 'src/quest/AndroidManifest.xml')
+    .withPropertyName('openWithManifests')
+    .withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 flutter {
   source '../..'
 }
