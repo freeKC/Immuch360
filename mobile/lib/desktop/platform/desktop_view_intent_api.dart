@@ -15,4 +15,7 @@ class DesktopViewIntentHostApi implements ViewIntentHostApi {
 
   @override
   Future<ViewIntentPayload?> consumeViewIntent() async => null;
+
+  @override
+  Future<void> returnToCaller() async {}
 }
