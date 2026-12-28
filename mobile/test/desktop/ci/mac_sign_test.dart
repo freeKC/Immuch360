@@ -213,6 +213,14 @@ const _releaseEntitlements = '''
 </plist>
 ''';
 
+/// The entitlements the build's ad hoc signature carries (build 43): those of Release.entitlements and the
+/// get-task-allow that Xcode adds to an app signed to run locally, which a Developer ID signature drops (the notary
+/// service refuses it)
+final _builtEntitlements = _releaseEntitlements.replaceFirst(
+  '</dict>',
+  '\t<key>com.apple.security.get-task-allow</key>\n\t<true/>\n</dict>',
+);
+
 /// The order of the signatures for the fixture: the deepest code first, the app last
 const _plan = [
   'framework\tContents/Frameworks/Outer.framework/Versions/A/Frameworks/Inner.framework/Versions/A',
@@ -240,7 +248,7 @@ void main() {
 
   /// A folder with the fake tools and tools.json, the app of [_makeApp] (its signature ad hoc with the entitlements of
   /// Release.entitlements, or [entitlements]) and Release.entitlements
-  ({Directory root, String app, String tools}) fixture({String entitlements = _releaseEntitlements}) {
+  ({Directory root, String app, String tools}) fixture({String? entitlements}) {
     final root = fixtureTree({
       'fake_codesign.py': _fakeCodesign,
       'fake_spctl.py': _fakeSpctl,
@@ -253,7 +261,7 @@ void main() {
     expect(made.exitCode, 0, reason: '${made.stdout}${made.stderr}');
     File(p.join(root.path, 'state.json')).writeAsStringSync(
       jsonEncode({
-        p.absolute(app): {'identity': 'adhoc', 'entitlements': entitlements, 'keychain': null},
+        p.absolute(app): {'identity': 'adhoc', 'entitlements': entitlements ?? _builtEntitlements, 'keychain': null},
       }),
     );
     final tools = p.join(root.path, 'tools.json');
@@ -387,14 +395,17 @@ void main() {
       expect(File(plain).readAsStringSync(), isNot(contains('disable-library-validation')));
       expect(File(plain).readAsStringSync(), contains('com.apple.security.device.camera'));
       expect(run.output, contains('com.apple.security.cs.disable-library-validation'));
-      // No other exception of the hardened runtime
+      // Never the debugging entitlement of a local build, and no other exception of the hardened runtime
+      expect(signed, isNot(contains('get-task-allow')));
+      expect(File(plain).readAsStringSync(), isNot(contains('get-task-allow')));
+      expect(run.output, contains('com.apple.security.get-task-allow dropped'));
       expect(signed, isNot(contains('allow-jit')));
       expect(signed, isNot(contains('allow-unsigned-executable-memory')));
       expect(signed, isNot(contains('allow-dyld-environment-variables')));
 
       // A build whose signature carries other entitlements than Release.entitlements stops the signing
       final other = fixture(
-        entitlements: _releaseEntitlements.replaceFirst(RegExp(r'\s*<key>[^<]*camera</key>\s*<true/>'), ''),
+        entitlements: _builtEntitlements.replaceFirst(RegExp(r'\s*<key>[^<]*camera</key>\s*<true/>'), ''),
       );
       final refused = runCiScript('packaging/macos/mac_sign.py', [
         'entitlements',
@@ -500,6 +511,10 @@ void main() {
       final one = identity('  1) $_hash "$_identity"');
       expect(one.exitCode, 0, reason: '$one');
       expect(one.output.trim(), _hash);
+      // The name as security may print it, its accented letters in octal escapes or decomposed
+      final escaped = identity('  1) $_hash "${_identity.replaceAll('é', r'\303\251')}"');
+      expect(escaped.exitCode, 0, reason: '$escaped');
+      expect(identity('  1) $_hash "${_identity.replaceAll('é', 'e\u0301')}"').exitCode, 0);
       expect(identity('').exitCode, 1);
       expect(identity('  1) $_hash "Apple Development: Someone (ABCDE12345)"').exitCode, 1);
       final two = identity('  1) $_hash "$_identity"|  2) ${'F' * 40} "$_identity"');
