@@ -26,8 +26,10 @@
 // and Plex Media Server of webos/test/fakes/fake-plex.cjs (HTTPS, a throwaway certificate): the sign in with the code,
 // the films, a film page (its backdrop, cast, size, Show the folders and Wikipedia lead from a fake Wikimedia) and its
 // player, the server stopping, a show down to an episode, Films across the servers, OK held on a poster (its menu),
-// the address form and its scan, sign out. An uncaught exception in the page fails the run too, unless
-// KNOWN_EXCEPTIONS names it. results.json lists the steps; the exit code is 1 when one failed.
+// the address form and its scan, sign out. Each page it takes a picture of is checked for a text of the app cut or off
+// the screen (fit.mjs, in English; labels.mjs checks the other languages and 1280 x 720), reported as a step of its
+// own at the end. An uncaught exception in the page fails the run too, unless KNOWN_EXCEPTIONS names it. results.json
+// lists the steps; the exit code is 1 when one failed.
 //
 // --store says the folder is the package for the Samsung store (tizen/tools/build-wgt.mjs --store): the run fails at
 // once when the folder is not the package it was told. Where the engine plays the video (H.264), Up on the playing
@@ -40,6 +42,7 @@ import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {DevTools, KEY, launch, pageTools, preparePage} from './browser.mjs';
+import {fitCheck, messagesFor} from './fit.mjs';
 import {decodePng} from './png.mjs';
 import {E2E_EMAIL, E2E_PASSWORD, startFakeImmich} from './server.mjs';
 import fakePlex from '../../../webos/test/fakes/fake-plex.cjs';
@@ -111,7 +114,25 @@ async function main() {
 	await devtools.send('Page.addScriptToEvaluateOnNewDocument', {source: `window.__e2eVersion = ${JSON.stringify(appVersion)};\nwindow.__immuch360PlexTv = ${JSON.stringify({plexTv: plex.url, clients: plex.url})};\nwindow.__immuch360Wikimedia = ${JSON.stringify(plex.url)};\n${readFileSync(join(HERE, 'fake-tizen.js'), 'utf8')}`});
 	await devtools.send('Emulation.setDeviceMetricsOverride', {width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false});
 
-	const {evaluate, waitFor, key, click, leafByText, centreOf, hasText, shot, typeText, fieldAt, typeInto} = pageTools(devtools, OUT);
+	const {evaluate, waitFor, key, click, leafByText, centreOf, hasText, shot: screenshot, typeText, fieldAt, typeInto} = pageTools(devtools, OUT);
+	// Each page the run takes a picture of is checked for a text of the app cut or off the screen (fit.mjs), in English;
+	// labels.mjs does the same in the other languages and at 1280 x 720
+	const english = JSON.parse(readFileSync(join(TIZEN, '..', 'i18n', 'en.json'), 'utf8'));
+	const messages = messagesFor(WGT, english, 'en');
+	const cut = [];
+	const fits = async (name) => {
+		try {
+			await evaluate(`document.fonts && document.fonts.ready ? document.fonts.ready.then(function () { return true; }) : true`);
+			for (const problem of await evaluate(fitCheck(messages))) cut.push(`${name}: "${problem.text}" ${problem.why}`);
+		} catch (error) {
+			cut.push(`${name}: not checked, ${error.message}`);
+		}
+	};
+	const shot = async (name, clip) => {
+		const png = await screenshot(name, clip);
+		if (name && !clip && !name.startsWith('fail-')) await fits(name);
+		return png;
+	};
 	const pixel = async (x, y) => decodePng(await shot(null, {x, y, width: 1, height: 1})).rgba(0, 0);
 	// A square of the screen as 8 x 8 cells of mean colour, and how far two such squares are (0 to 255)
 	const region = async (x, y, size) => {
@@ -710,6 +731,8 @@ async function main() {
 		return {registered: registered.length};
 	});
 
+	results.push({step: 'labels: no text of the app cut or off the screen on the pages above (fit.mjs)', ok: cut.length === 0, detail: cut.length ? cut.slice(0, 40) : undefined});
+	log(`${cut.length ? 'FAIL' : 'ok  '} labels: no text of the app cut or off the screen on the pages above${cut.length ? `: ${JSON.stringify(cut.slice(0, 40))}` : ''}`);
 	const known = (text) => KNOWN_EXCEPTIONS.some(({pattern}) => pattern.test(text));
 	const unexpected = exceptions.filter((text) => !known(text));
 	results.push({

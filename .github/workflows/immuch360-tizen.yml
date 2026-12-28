@@ -177,7 +177,8 @@ jobs:
     name: End to end, Chromium ${{ matrix.chromium }}
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # The end to end test and the labels in six languages at two sizes (about 6 min with a current Chrome)
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
@@ -238,6 +239,25 @@ jobs:
             node tizen/test/e2e/run.mjs --chrome "$CHROME" --label "$LABEL" --wgt tizen/build/wgt --out "tizen/build/e2e/$LABEL" --store
           else
             node tizen/test/e2e/run.mjs --chrome "$CHROME" --label "$LABEL" --wgt tizen/build/wgt --out "tizen/build/e2e/$LABEL"
+          fi
+
+      # No text of the app cut or off the screen (tizen/test/e2e/labels.mjs): in English, French, German, Japanese and
+      # the languages of the longest labels (Catalan for the side menu, Greek for the whole), at 1920 x 1080 and at the
+      # 1280 x 720 of LG's package for Full HD TVs, with pictures of the Welcome page, Photos and Network shares in each.
+      # It runs after a failed end to end test too, as a test of its own.
+      - name: Labels in six languages, at two sizes
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' }}
+        env:
+          CHROME: ${{ steps.chrome.outputs.binary }}
+          LABEL: ${{ matrix.chromium }}
+          STORE: ${{ inputs.store == true }}
+        run: |
+          if [ "$STORE" = true ]; then
+            node tizen/test/e2e/labels.mjs --chrome "$CHROME" --label "$LABEL" --wgt tizen/build/wgt --out "tizen/build/e2e/$LABEL/labels" \
+              --locales en,fr,de,ja,ca,el --sizes 1920x1080,1280x720 --shots welcome,photos,network-shares --store
+          else
+            node tizen/test/e2e/labels.mjs --chrome "$CHROME" --label "$LABEL" --wgt tizen/build/wgt --out "tizen/build/e2e/$LABEL/labels" \
+              --locales en,fr,de,ja,ca,el --sizes 1920x1080,1280x720 --shots welcome,photos,network-shares
           fi
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
