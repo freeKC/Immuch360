@@ -18,7 +18,7 @@ const _hash = '0123456789ABCDEF0123456789ABCDEF01234567';
 /// calls.json. As the real one, it refuses to sign a bundle whose nested code is not signed yet by an earlier call
 /// (inside out), and --verify --deep fails on a Mach-O file that no Developer ID signature covers. A file is covered
 /// by the signature of its own path, or by that of the bundle it is the main executable of: a version folder of a
-/// framework (Versions/A/<name>) or an app or a bundle (Contents/MacOS/<CFBundleExecutable>)
+/// framework (`Versions/A/<name>`) or an app or a bundle (`Contents/MacOS/<CFBundleExecutable>`)
 const _fakeCodesign = r'''
 import json, os, pathlib, plistlib, sys
 HERE = pathlib.Path(__file__).resolve().parent
