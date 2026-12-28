@@ -2,7 +2,7 @@
 // The end to end test of Immuch360 for Samsung TVs, in a headless Chromium standing in for the TV's web engine.
 //
 //   node tizen/test/e2e/run.mjs --chrome <binary> [--label 69] [--wgt tizen/build/wgt] [--out tizen/build/e2e/69]
-//                               [--server http://127.0.0.1:2283]
+//                               [--server http://127.0.0.1:2283] [--store]
 //
 // It loads a copy of the package folder (tizen/tools/build-wgt.mjs) from file:// as the TV does, with the content
 // security policy of config.xml as a meta tag, the stand ins of tizen and webapis (fake-tizen.js) injected before the
@@ -27,6 +27,11 @@
 // player, the server stopping, a show down to an episode, Films across the servers, OK held on a poster (its menu),
 // the address form and its scan, sign out. An uncaught exception in the page fails the run too, unless
 // KNOWN_EXCEPTIONS names it. results.json lists the steps; the exit code is 1 when one failed.
+//
+// --store says the folder is the package for the Samsung store (tizen/tools/build-wgt.mjs --store): the run fails at
+// once when the folder is not the package it was told. Where the engine plays the video (H.264), Up on the playing
+// video shows "Turn the picture" in the package published on GitHub; in the store package Up opens nothing and the
+// yellow key turns nothing (webos/src/platform/features.ts, videoTurnByHand).
 
 import {execFileSync, spawn} from 'node:child_process';
 import {cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
@@ -49,12 +54,17 @@ const LABEL = option('--label', 'chromium');
 const WGT = resolve(option('--wgt', join(TIZEN, 'build', 'wgt')));
 const OUT = resolve(option('--out', join(TIZEN, 'build', 'e2e', LABEL)));
 const SERVER = option('--server');
+const STORE = args.indexOf('--store') >= 0;
+// The mark of the store package in index.html (tizen/tools/build-wgt.mjs, STORE_META)
+const STORE_META = '<meta name="immuch360-build" content="samsung-store">';
+// The "Turn the picture" button of a playing video's top bar (webos/src/components/MediaViewer/MediaViewer.tsx)
+const VIDEO_TURN = '[data-spotlight-id="media-viewer-video-turn"]';
 if (!CHROME) {
 	console.error('[e2e] usage: run.mjs --chrome <binary> [--label 69] [--wgt <folder>] [--out <folder>] [--server <url>]');
 	process.exit(2);
 }
 
-const KEY = {enter: 13, left: 37, up: 38, right: 39, down: 40, back: 10009, channelUp: 427, channelDown: 428, playPause: 10252, imeDone: 65376};
+const KEY = {enter: 13, left: 37, up: 38, right: 39, down: 40, back: 10009, channelUp: 427, channelDown: 428, playPause: 10252, yellow: 405, imeDone: 65376};
 // Uncaught exceptions of the page that do not fail the run, each with the reason (none known today)
 const KNOWN_EXCEPTIONS = [];
 // A viewer, a video or a slideshow is open over the timeline
@@ -91,6 +101,8 @@ function preparePage() {
 	const version = /<widget\b[^>]*\sversion="([^"]+)"/.exec(config)?.[1] ?? '?';
 	const html = readFileSync(join(page, 'index.html'), 'utf8');
 	if (!html.includes('<head>')) throw new Error('index.html has no <head>');
+	const store = html.includes(STORE_META);
+	if (store !== STORE) throw new Error(store ? 'the folder is the Samsung store package: give --store' : 'the folder is not the Samsung store package, and --store was given');
 	writeFileSync(join(page, 'index.html'), html.replace('<head>', `<head><meta http-equiv="Content-Security-Policy" content="${policy[1]}">`));
 	return {page, policy: policy[1], version};
 }
@@ -194,7 +206,7 @@ async function main() {
 	const secrets = [password];
 
 	const browser = await launch(profile);
-	log(`${browser.version}, app ${appVersion}, server ${SERVER ? server : 'fake Immich'}`);
+	log(`${browser.version}, app ${appVersion}${STORE ? ' (the Samsung store package)' : ''}, server ${SERVER ? server : 'fake Immich'}`);
 	const devtools = new DevTools(browser.socketUrl);
 	await devtools.open();
 	const exceptions = [];
@@ -510,14 +522,33 @@ async function main() {
 			const held = (await calls()).screenSaver.slice(callsBefore);
 			if (held[0] !== 0) throw new Error(`the screen saver was not turned off while the video played (${JSON.stringify(held)})`);
 			outcome = 'played, screen saver off';
+			// Up on the playing video: "Turn the picture" in the package published on GitHub, nothing in the store one,
+			// whose yellow key leaves the video alone too
+			await sleep(500);
+			await key(KEY.up);
+			await sleep(800);
+			const turnButton = await evaluate(`!!document.querySelector(${JSON.stringify(VIDEO_TURN)})`);
+			if (STORE) {
+				if (turnButton) throw new Error('the store package shows "Turn the picture" on a playing video');
+				await key(KEY.yellow);
+				await sleep(800);
+				if (await evaluate(hasText('Turned by hand'))) throw new Error('the yellow key turned the video by hand in the store package');
+				if (await evaluate(`!!document.querySelector(${JSON.stringify(VIDEO_TURN)})`)) throw new Error('the store package shows "Turn the picture" after the yellow key');
+				outcome += '; Up opens no bar, the yellow key turns nothing';
+			} else {
+				if (!turnButton) throw new Error('Up on the playing video did not show "Turn the picture"');
+				const focused = await evaluate(`!!(document.activeElement && document.activeElement.closest && document.activeElement.closest(${JSON.stringify(VIDEO_TURN)}))`);
+				outcome += `; Up shows "Turn the picture"${focused ? ', focused' : ''}`;
+			}
 		} else {
 			await waitFor(hasText('could not play this video'), 'the "could not play" message', 30000);
 			outcome = 'no H.264 in this engine: the "could not play" message shows';
 		}
 		await sleep(500);
 		await shot('04-video');
-		// A video that cannot play closes its player and leaves its message in the viewer: Back closes the viewer
-		for (let i = 0; i < 3 && (await evaluate(OVERLAY_OPEN)); i++) {
+		// A video that cannot play closes its player and leaves its message in the viewer: Back closes the viewer (one Back
+		// more where the focus is in the top bar of a playing video)
+		for (let i = 0; i < 4 && (await evaluate(OVERLAY_OPEN)); i++) {
 			await key(KEY.back);
 			await sleep(600);
 		}

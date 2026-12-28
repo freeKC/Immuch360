@@ -5,7 +5,7 @@
 import {afterEach, describe, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {platform, isTizen} from '../../src/platform/detect.ts';
-import {features, TIZEN_FULLSIZE_MAX_PIXELS} from '../../src/platform/features.ts';
+import {BUILD_META_NAME, SAMSUNG_STORE_BUILD, features, packageBuild, TIZEN_FULLSIZE_MAX_PIXELS} from '../../src/platform/features.ts';
 import {
 	TIZEN_KEYS,
 	exitTizenApp,
@@ -97,6 +97,7 @@ describe('the platform', () => {
 			turnSidewaysVideo: true,
 			reportedVideoSizeTellsTurn: false,
 			avplayForTurn: true,
+			videoTurnByHand: true,
 			plexDirect: true,
 		});
 		// webOS keeps its behaviour: every Samsung only answer is off there, and LG's Back to Photos on
@@ -115,12 +116,38 @@ describe('the platform', () => {
 					turnSidewaysVideo: false,
 					reportedVideoSizeTellsTurn: true,
 					avplayForTurn: false,
+					videoTurnByHand: true,
 					plexDirect: false,
 				},
 				on
 			);
 		}
 		assert.equal(TIZEN_FULLSIZE_MAX_PIXELS, 4032 * 3024);
+	});
+
+	test('the package of the Samsung store: no turn of a video by hand, everything else as in the other packages', () => {
+		const store = features('tizen', SAMSUNG_STORE_BUILD);
+		assert.equal(store.videoTurnByHand, false);
+		assert.deepEqual({...store, videoTurnByHand: true}, features('tizen', null));
+		// The automatic turn of an upright video stays
+		assert.equal(store.turnSidewaysVideo, true);
+		assert.equal(store.avplayForTurn, true);
+		// Another name, or none, is not the store package; webOS has no such package
+		assert.equal(features('tizen', 'something-else').videoTurnByHand, true);
+		assert.equal(features('webos', SAMSUNG_STORE_BUILD).videoTurnByHand, true);
+	});
+
+	test('the build is the one the meta tag of index.html names, none without it', () => {
+		const page = (content) => ({
+			querySelector: (selector) => (selector === `meta[name="${BUILD_META_NAME}"]` && content !== undefined ? {getAttribute: (name) => (name === 'content' ? content : null)} : null),
+		});
+		assert.equal(packageBuild(page(SAMSUNG_STORE_BUILD)), 'samsung-store');
+		assert.equal(packageBuild(page(undefined)), null);
+		assert.equal(packageBuild(page('')), null);
+		assert.equal(packageBuild(undefined), null);
+		// The node test runner has no document: the default is the package published on GitHub
+		assert.equal(packageBuild(), null);
+		assert.equal(features('tizen').videoTurnByHand, true);
 	});
 });
 

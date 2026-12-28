@@ -3,9 +3,27 @@
 // phone sign in, the shares and the cameras are not offered there: a Samsung app could reach some of them otherwise
 // (WebDAV over HTTP, sockets through Samsung's WebAssembly extension, a web service with a partner certificate), which
 // is left for later (design notes of 23 October 2026, section 6). Plex is offered on Samsung through the page's own
-// requests (plexDirect, study of 29 November 2026).
+// requests (plexDirect, study of 29 November 2026). The package the Samsung store gets is told apart from the one
+// published on GitHub by a mark tizen/tools/build-wgt.mjs --store writes into its index.html (packageBuild): the same
+// bundle, one field apart (videoTurnByHand).
 
 import {platform, type Platform} from './detect';
+
+/** The meta tag of index.html that names the package's build: absent in every package but the Samsung store one */
+export const BUILD_META_NAME = 'immuch360-build';
+/** Its content in the package for the Samsung store (immuch360-tizen.yml dispatched with "store") */
+export const SAMSUNG_STORE_BUILD = 'samsung-store';
+
+/** What can find the meta tag: the page's document, or a stand in */
+export interface BuildMetaSource {
+	querySelector(selector: string): {getAttribute(name: string): string | null} | null;
+}
+
+/** The build index.html names (SAMSUNG_STORE_BUILD for the Samsung store package), null for every other package */
+export function packageBuild(source: BuildMetaSource | undefined = typeof document === 'undefined' ? undefined : document): string | null {
+	const meta = source?.querySelector(`meta[name="${BUILD_META_NAME}"]`);
+	return meta?.getAttribute('content') || null;
+}
 
 export interface Features {
 	/** The phone sign in and the sign in page for the phone's browser: the TV listens for the phone */
@@ -54,6 +72,15 @@ export interface Features {
 	 */
 	avplayForTurn: boolean;
 	/**
+	 * A playing video offers "Turn the picture" (and "Fit the picture" where the proportions differ) in its top bar, which
+	 * Up opens, the yellow and blue keys turn it, and a turn chosen so is kept for the video with a notice
+	 * (src/immuch360/video/turnChoice.ts). Every TV, but the package of the Samsung store: its texts describe no turn of a
+	 * video, since Samsung's AVPlay does not turn the picture on every model (issue 17); there Up opens no bar on a
+	 * video, the yellow and blue keys leave it alone, a turn chosen in another package is not applied, and the turn the
+	 * app gives an upright video by itself (turnSidewaysVideo, avplayForTurn) stays.
+	 */
+	videoTurnByHand: boolean;
+	/**
 	 * The "Network shares" page holds the app's own Plex, which the page talks to itself (src/immuch360/plex/): sign in
 	 * with the code of plex.tv/link, the libraries, films, shows, the film page and the player. Samsung, where no
 	 * service runs beside the page; webOS keeps its shares, Plex and cameras of the media bridge (sources).
@@ -67,7 +94,7 @@ export interface Features {
  */
 export const TIZEN_FULLSIZE_MAX_PIXELS = 12192768;
 
-export function features(on: Platform = platform()): Features {
+export function features(on: Platform = platform(), build: string | null = packageBuild()): Features {
 	if (on === 'tizen') {
 		return {
 			phonePairing: false,
@@ -81,6 +108,7 @@ export function features(on: Platform = platform()): Features {
 			turnSidewaysVideo: true,
 			reportedVideoSizeTellsTurn: false,
 			avplayForTurn: true,
+			videoTurnByHand: build !== SAMSUNG_STORE_BUILD,
 			plexDirect: true,
 		};
 	}
@@ -97,6 +125,7 @@ export function features(on: Platform = platform()): Features {
 		turnSidewaysVideo: false,
 		reportedVideoSizeTellsTurn: true,
 		avplayForTurn: false,
+		videoTurnByHand: true,
 		plexDirect: false,
 	};
 }

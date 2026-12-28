@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Immuch360 for Samsung TVs: turns the webOS bundle into the folder of a Tizen web app.
 //
-//   node tizen/tools/build-wgt.mjs --dist webos/dist [--version 0.1.0] [--out tizen/build/wgt]
+//   node tizen/tools/build-wgt.mjs --dist webos/dist [--version 0.1.0] [--out tizen/build/wgt] [--store]
 //   node tizen/tools/build-wgt.mjs --print-version      the version of tizen/config.xml
 //
 // The bundle npm run pack-p makes for webOS (webos/dist, Chromium 53 syntax) runs as it is on Samsung TVs from Tizen
@@ -10,6 +10,11 @@
 // Samsung's Product API ($WEBAPIS/webapis/webapis.js, the screen saver, the TV model) before main.js (a plain browser
 // fails to load that script and goes on), and leaves out the font sources Sandstone takes from Google's servers. The Tizen command line tools then sign the folder into a .wgt
 // (tizen/tools/package-ci.sh in CI); tizen/tools/check-wgt.mjs checks the result.
+//
+// --store makes the folder of the package for the Samsung store: the same files, config.xml the same, and index.html
+// with STORE_META, which the app reads (webos/src/platform/features.ts, packageBuild): there a playing video offers no
+// turn by hand ("Turn the picture", "Fit the picture", the yellow and blue keys), which the store texts do not describe.
+// Without it, the package published on GitHub, as before.
 //
 // Plain Node, built in modules only.
 
@@ -24,6 +29,9 @@ export const WEBOS_ONLY = ['appinfo.json', 'icon.png', 'icon-large.png', 'icon-m
 
 /** The script tag of Samsung's Product API, which the TV's web runtime resolves */
 export const WEBAPIS_TAG = '<script src="$WEBAPIS/webapis/webapis.js"></script>';
+
+/** The mark of the package for the Samsung store (webos/src/platform/features.ts: BUILD_META_NAME, SAMSUNG_STORE_BUILD) */
+export const STORE_META = '<meta name="immuch360-build" content="samsung-store">';
 
 /** The licence files every copy carries (webos/tools/licence-files.mjs) */
 export const LICENCE_FILES = ['LICENSE.txt', 'LICENSE-AGPL-3.0.txt', 'LICENSE-immich-tv-webos.txt'];
@@ -64,6 +72,15 @@ export function withWebapis(html) {
 		return html;
 	}
 	return html.slice(0, main.index) + WEBAPIS_TAG + html.slice(main.index);
+}
+
+/** index.html with the mark of the store package once, at the end of its head, or [store] false: without it */
+export function withStoreMark(html, store) {
+	const without = html.split(STORE_META).join('');
+	if (!store) return without;
+	const head = without.indexOf('</head>');
+	if (head < 0) throw new Error('index.html has no </head>');
+	return without.slice(0, head) + STORE_META + without.slice(head);
 }
 
 function copyTree(from, to, skip) {
@@ -121,20 +138,20 @@ export function missingParts(out) {
 }
 
 /** Builds the folder; returns its file count and size */
-export function buildWgt({dist, version, out, template = join(TIZEN, 'config.xml'), icon = join(TIZEN, 'icon.png')}) {
+export function buildWgt({dist, version, out, store = false, template = join(TIZEN, 'config.xml'), icon = join(TIZEN, 'icon.png')}) {
 	checkVersion(version);
 	if (!existsSync(join(dist, 'index.html'))) throw new Error(`${dist} has no index.html: run npm run pack-p in webos/ first`);
 	rmSync(out, {recursive: true, force: true});
 	copyTree(dist, out, (name) => WEBOS_ONLY.indexOf(name) >= 0);
 	writeFileSync(join(out, 'config.xml'), configXml(readFileSync(template, 'utf8'), version));
 	copyFileSync(icon, join(out, 'icon.png'));
-	writeFileSync(join(out, 'index.html'), withWebapis(readFileSync(join(out, 'index.html'), 'utf8')));
+	writeFileSync(join(out, 'index.html'), withStoreMark(withWebapis(readFileSync(join(out, 'index.html'), 'utf8')), store));
 	const styles = withoutRemoteFonts(readFileSync(join(out, 'main.css'), 'utf8'));
 	writeFileSync(join(out, 'main.css'), styles.css);
 	const missing = missingParts(out);
 	if (missing.length) throw new Error(`the package folder lacks: ${missing.join('; ')}`);
 	const files = filesUnder(out);
-	return {files: files.length, bytes: files.reduce((sum, path) => sum + statSync(path).size, 0), remoteFonts: styles.removed};
+	return {files: files.length, bytes: files.reduce((sum, path) => sum + statSync(path).size, 0), remoteFonts: styles.removed, store};
 }
 
 function argument(args, name, fallback) {
@@ -152,8 +169,10 @@ function main(args) {
 			return;
 		}
 		const version = argument(args, '--version', '') || fromTemplate;
-		const {files, bytes, remoteFonts} = buildWgt({dist, version, out});
-		console.log(`[build-wgt] ${relative(process.cwd(), out) || '.'}: version ${version}, ${files} files, ${bytes} bytes, ${remoteFonts} remote font sources left out`);
+		const store = args.indexOf('--store') >= 0;
+		const {files, bytes, remoteFonts} = buildWgt({dist, version, out, store});
+		const kind = store ? 'the Samsung store package' : 'the package published on GitHub';
+		console.log(`[build-wgt] ${relative(process.cwd(), out) || '.'}: ${kind}, version ${version}, ${files} files, ${bytes} bytes, ${remoteFonts} remote font sources left out`);
 	} catch (error) {
 		console.error(`[build-wgt] FAILED: ${error.message}`);
 		process.exit(1);

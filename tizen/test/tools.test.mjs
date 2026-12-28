@@ -10,8 +10,8 @@ import {tmpdir} from 'node:os';
 import {dirname, join, relative} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {crc32, deflateRawSync} from 'node:zlib';
-import {WEBAPIS_TAG, buildWgt, checkVersion, configXml, templateVersion, withWebapis, withoutRemoteFonts} from '../tools/build-wgt.mjs';
-import {APPLICATION_ID, PRIVILEGES, checkWgt, configProblems, remoteInStyles, zipEntries, zipRead} from '../tools/check-wgt.mjs';
+import {STORE_META, WEBAPIS_TAG, buildWgt, checkVersion, configXml, templateVersion, withStoreMark, withWebapis, withoutRemoteFonts} from '../tools/build-wgt.mjs';
+import {APPLICATION_ID, PRIVILEGES, STORE_META as CHECKED_STORE_META, checkWgt, configProblems, remoteInStyles, zipEntries, zipRead} from '../tools/check-wgt.mjs';
 
 const TIZEN = join(dirname(fileURLToPath(import.meta.url)), '..');
 const TEMPLATE = readFileSync(join(TIZEN, 'config.xml'), 'utf8');
@@ -158,6 +158,34 @@ describe('build-wgt', () => {
 		assert.equal(files, filesOf(out).length);
 	});
 
+	test('--store: the same folder, index.html with the mark the app reads, once, in its head', () => {
+		const github = join(scratch, 'wgt-github');
+		const store = join(scratch, 'wgt-store');
+		const dist = fakeDist('dist-store');
+		assert.equal(buildWgt({dist, version: '1.0.0', out: github}).store, false);
+		assert.equal(buildWgt({dist, version: '1.0.0', out: store, store: true}).store, true);
+		const githubHtml = readFileSync(join(github, 'index.html'), 'utf8');
+		const storeHtml = readFileSync(join(store, 'index.html'), 'utf8');
+		assert.equal(githubHtml.indexOf('immuch360-build'), -1);
+		assert.equal(storeHtml.split(STORE_META).length, 2);
+		assert.ok(storeHtml.indexOf(STORE_META) < storeHtml.indexOf('</head>'));
+		assert.equal(storeHtml.split(STORE_META).join(''), githubHtml);
+		// Every other file is the same, config.xml (ids, version, privileges) included
+		const relativeFiles = (dir) => filesOf(dir).map((path) => relative(dir, path)).sort();
+		assert.deepEqual(relativeFiles(store), relativeFiles(github));
+		for (const path of relativeFiles(github)) {
+			if (path !== 'index.html') assert.deepEqual(readFileSync(join(store, path)), readFileSync(join(github, path)), path);
+		}
+		// The mark the app reads (webos/src/platform/features.ts) and the one check-wgt.mjs looks for
+		const features = readFileSync(join(TIZEN, '..', 'webos', 'src', 'platform', 'features.ts'), 'utf8');
+		assert.equal(STORE_META, `<meta name="${/BUILD_META_NAME = '([^']+)'/.exec(features)[1]}" content="${/SAMSUNG_STORE_BUILD = '([^']+)'/.exec(features)[1]}">`);
+		assert.equal(CHECKED_STORE_META, STORE_META);
+		// Made again, or made without it, the mark is there once or not at all
+		assert.equal(withStoreMark(storeHtml, true), storeHtml);
+		assert.equal(withStoreMark(storeHtml, false), githubHtml);
+		assert.throws(() => withStoreMark('<html><body></body></html>', true), /no <\/head>/);
+	});
+
 	test('a bundle without its clip or its locales, or a bad version, makes no folder', () => {
 		assert.throws(() => buildWgt({dist: fakeDist('dist-noclip', {probe: false}), version: '0.1.0', out: join(scratch, 'wgt-noclip')}), /probe\.mp4/);
 		assert.throws(() => buildWgt({dist: fakeDist('dist-nolocales', {locales: 3}), version: '0.1.0', out: join(scratch, 'wgt-nolocales')}), /3 locale files/);
@@ -181,6 +209,17 @@ describe('check-wgt', () => {
 		assert.deepEqual(result.problems, []);
 		assert.equal(result.version, '0.3.0');
 		assert.ok(result.files.some((file) => file.path === 'config.xml'));
+	});
+
+	test('the store package passes with --store only, the GitHub one without it only', () => {
+		const store = join(scratch, 'wgt-check-store');
+		buildWgt({dist: fakeDist('dist-check-store'), version: '1.0.0', out: store, store: true});
+		const storeResult = checkWgt(zipOf(store, SIGNATURES), {version: '1.0.0', store: true});
+		assert.deepEqual(storeResult.problems, []);
+		assert.equal(storeResult.store, true);
+		assert.match(checkWgt(zipOf(store, SIGNATURES), {version: '1.0.0'}).problems.join('; '), /mark of the Samsung store package, and --store was not given/);
+		assert.match(checkWgt(zipOf(out, SIGNATURES), {store: true}).problems.join('; '), /mark of the Samsung store package 0 times, not once/);
+		assert.equal(checkWgt(zipOf(out, SIGNATURES)).store, false);
 	});
 
 	test('the zip reader gives back what went in', () => {

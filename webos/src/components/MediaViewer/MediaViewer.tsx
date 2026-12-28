@@ -161,9 +161,12 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 		[detailsOfVideo]
 	);
 	// Immuch360: the turn of a video chosen by hand ("Turn the picture", "Fit the picture", the yellow and blue keys),
-	// kept for the video (turnChoice.ts), and what the player turns it by now (its own turn until one is chosen)
+	// kept for the video (turnChoice.ts), and what the player turns it by now (its own turn until one is chosen). The
+	// package of the Samsung store offers no turn by hand (features.ts, videoTurnByHand): there a video keeps the turn the
+	// player gives it, even one chosen in another package.
+	const turnByHand = features().videoTurnByHand;
 	const [turnVersion, setTurnVersion] = useState(0);
-	const manualTurn = useMemo(() => (isVideo && asset ? videoTurnChoice(asset.id) : null), [asset, isVideo, turnVersion]); // eslint-disable-line react-hooks/exhaustive-deps
+	const manualTurn = useMemo(() => (isVideo && asset && turnByHand ? videoTurnChoice(asset.id) : null), [asset, isVideo, turnByHand, turnVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 	// Immuch360: on a Samsung TV a video that needs a turn plays through Samsung's AVPlay player, which turns it; every
 	// other one, and one AVPlay failed, keeps the HTML element (src/immuch360/video/avplayEngine.ts). Where AVPlay may
 	// play, the player waits for the details (the orientation) so that a video does not start in one player and go on
@@ -197,23 +200,23 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 	// replaces the player's own turn from then on
 	const turnVideo = useCallback(
 		(step: 1 | -1) => {
-			if (!turnAssetId) return;
+			if (!turnAssetId || !turnByHand) return;
 			// The first turn by hand of a video in the HTML element moves it to AVPlay, at the time it had reached
 			if (engine === 'html' && mayUseAvplay) setAvplaySwitch({assetId: turnAssetId, at: playerApiRef.current?.getMediaState().currentTime ?? 0});
 			const current = shownTurn?.degrees ?? manualTurn?.degrees ?? 0;
 			setVideoTurnChoice(turnAssetId, {degrees: nextTurn(current, step), fit: manualTurn?.fit});
 			setTurnVersion((n) => n + 1);
 		},
-		[turnAssetId, shownTurn, manualTurn, engine, mayUseAvplay]
+		[turnAssetId, turnByHand, shownTurn, manualTurn, engine, mayUseAvplay]
 	);
 	// The proportions of the file or those the player reports, where they differ (a Samsung TV stretches the frames)
 	const fitVideo = useCallback(() => {
-		if (!turnAssetId) return;
+		if (!turnAssetId || !turnByHand) return;
 		const degrees = shownTurn?.degrees ?? manualTurn?.degrees ?? 0;
 		const fit = (shownTurn?.fit ?? manualTurn?.fit) === 'file' ? 'player' : 'file';
 		setVideoTurnChoice(turnAssetId, {degrees, fit});
 		setTurnVersion((n) => n + 1);
-	}, [turnAssetId, shownTurn, manualTurn]);
+	}, [turnAssetId, turnByHand, shownTurn, manualTurn]);
 	// Immuch360: the bitrate of the file, from its size and the asset's duration (else the one the player found)
 	const mediaDuration = (videoFailed ? videoFailure?.mediaDuration : null) ?? (stallSeen ? videoStall?.mediaDuration : null) ?? null;
 	const heavy = {
@@ -529,8 +532,9 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 		arrowLeft = videoControlsOpen || inVideoBar ? undefined : videoLeft;
 		arrowRight = videoControlsOpen || inVideoBar ? undefined : videoRight;
 		// Up/down must never reach Spotlight unhandled, or it leaks focus to the grid behind the overlay. Immuch360: Up
-		// takes the focus to the top bar's "Turn the picture" while the video plays, Down from there back to the player
-		arrowUp = videoControlsOpen ? undefined : inVideoBar || !playerShown ? swallowKey : openVideoBar;
+		// takes the focus to the top bar's "Turn the picture" while the video plays, Down from there back to the player; in
+		// the package of the Samsung store a video has no top bar, and Up opens nothing
+		arrowUp = videoControlsOpen ? undefined : inVideoBar || !playerShown || !turnByHand ? swallowKey : openVideoBar;
 		arrowDown = inVideoBar && !videoControlsOpen ? leaveVideoBar : undefined;
 	} else if (show360) {
 		// The sphere turns with the arrows (SphereView) unless the focus is in the action bar
@@ -567,11 +571,12 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 		const onKeyDown = (event: KeyboardEvent) => {
 			const action = remoteAction(event);
 			const turn = !isVideo && !show360 ? photoRotationStep(action) : null;
-			// Immuch360: on a video that plays, the same keys turn its picture (issue 17)
+			// Immuch360: on a video that plays, the same keys turn its picture (issue 17); in the package of the Samsung store
+			// they leave it alone
 			const videoTurnStep = isVideo && playerShown ? photoRotationStep(action) : null;
 			let handled = true;
 			if (videoTurnStep !== null) {
-				if (!event.repeat) turnVideo(videoTurnStep);
+				if (turnByHand && !event.repeat) turnVideo(videoTurnStep);
 			} else if (turn !== null) {
 				// A key held down repeats: one press is one turn
 				if (!event.repeat) {
@@ -599,7 +604,7 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 		};
 		window.addEventListener('keydown', onKeyDown, {capture: true});
 		return () => window.removeEventListener('keydown', onKeyDown, {capture: true});
-	}, [handlePrev, handleNext, isVideo, show360, inActionBar, zoomed, onClose, seekVideo, zoomIn, zoomOut, resetZoom, rotate, toggleDetails, playerShown, turnVideo]);
+	}, [handlePrev, handleNext, isVideo, show360, inActionBar, zoomed, onClose, seekVideo, zoomIn, zoomOut, resetZoom, rotate, toggleDetails, playerShown, turnVideo, turnByHand]);
 
 	// Photos rest focus on the stage; forcing it also pulls focus off the grid card behind the
 	// overlay when the viewer was opened with the pointer.
@@ -673,9 +678,10 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 	// ref when pressed, and the React lint rules forbid handing such a function to a call during render.
 	const actions: ViewerAction[] = useMemo(() => {
 		if (!asset) return [];
-		// Immuch360: a video that plays gets "Turn the picture", and "Fit the picture" where the proportions differ
+		// Immuch360: a video that plays gets "Turn the picture", and "Fit the picture" where the proportions differ (not in
+		// the package of the Samsung store)
 		if (isVideo) {
-			if (!playerShown) return [];
+			if (!playerShown || !turnByHand) return [];
 			const turnAction: ViewerAction = {key: 'turn', icon: 'rotate', label: t('webos_video_turn'), onClick: () => turnVideo(1), spotlightId: VIDEO_TURN_SPOTLIGHT_ID};
 			return shownTurnFit ? [turnAction, {key: 'fit', icon: 'aspectratio', label: t('webos_video_fit'), onClick: fitVideo}] : [turnAction];
 		}
@@ -718,7 +724,7 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 			{key: 'close', icon: 'closex', label: t('close'), onClick: onClose},
 			...last,
 		];
-	}, [asset, isVideo, playerShown, shownTurnFit, turnVideo, fitVideo, show360, resolved, flagged, forced, choice, currentIndex, totalCount, zoomIn, zoomOut, sphereZoomIn, sphereZoomOut, rotate, toggleDetails, handlePrev, handleNext, onStartSlideshow, onClose, saveChoice, toggleForced]);
+	}, [asset, isVideo, playerShown, turnByHand, shownTurnFit, turnVideo, fitVideo, show360, resolved, flagged, forced, choice, currentIndex, totalCount, zoomIn, zoomOut, sphereZoomIn, sphereZoomOut, rotate, toggleDetails, handlePrev, handleNext, onStartSlideshow, onClose, saveChoice, toggleForced]);
 
 	// The Magic Remote drags the sphere through the stage, which lies over it
 	const stageMouse = useMemo(

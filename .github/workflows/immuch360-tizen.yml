@@ -12,6 +12,13 @@ name: Immuch360 Tizen
 # immuch360-tizen-release.yml on a tizen-v<x.y.z> tag, which publishes the .wgt. Read only, no secret, no kept token:
 # .github/desktop/check_workflow.py holds it to that. Nothing of the Tizen SDK goes into an artifact (Samsung's TV SDK
 # licence forbids passing it on); its installer is only cached, and checked by its SHA256 after every restore.
+#
+# The package for the Samsung store is this workflow dispatched by hand with "store" on and the version of the store
+# (1.0.0), its tizen-wgt-folder artifact then signed with the store certificate outside GitHub (no secret here). "store"
+# makes the same folder with the mark tizen/tools/build-wgt.mjs --store writes into index.html, which the app reads
+# (webos/src/platform/features.ts, videoTurnByHand): there a playing video offers no turn by hand, since the store texts
+# describe none. The end to end runs and check-wgt.mjs check the package they were given is the one asked for. Off by
+# default: the pushes, the pull requests and the GitHub pre-releases (immuch360-tizen-release.yml) keep the buttons.
 
 on:
   # Branches only: a tizen-v* tag builds through immuch360-tizen-release.yml
@@ -48,6 +55,11 @@ on:
         description: 'Version of the build, three numbers (0.1.0); empty for the one of tizen/config.xml'
         required: false
         default: ''
+      store:
+        description: 'The package for the Samsung store (no turn of a video by hand); off for the one published on GitHub'
+        type: boolean
+        required: false
+        default: false
   # immuch360-tizen-release.yml, on a tizen-v* tag; the permissions below stay read only
   workflow_call:
     inputs:
@@ -56,6 +68,11 @@ on:
         type: string
         required: false
         default: ''
+      store:
+        description: 'The package for the Samsung store; the release workflow leaves it off'
+        type: boolean
+        required: false
+        default: false
     outputs:
       version:
         description: The version of the build, which names the .wgt
@@ -136,12 +153,18 @@ jobs:
       - name: Types
         run: npm run typecheck
 
+      # With "store", the folder of the Samsung store package (tizen/tools/build-wgt.mjs --store)
       - name: The bundle (as for webOS) and the package folder
         env:
           VERSION: ${{ steps.version.outputs.version }}
+          STORE: ${{ inputs.store == true }}
         run: |
           npm run pack-p
-          node ../tizen/tools/build-wgt.mjs --dist dist --version "$VERSION" --out ../tizen/build/wgt
+          if [ "$STORE" = true ]; then
+            node ../tizen/tools/build-wgt.mjs --dist dist --version "$VERSION" --out ../tizen/build/wgt --store
+          else
+            node ../tizen/tools/build-wgt.mjs --dist dist --version "$VERSION" --out ../tizen/build/wgt
+          fi
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -209,7 +232,13 @@ jobs:
         env:
           CHROME: ${{ steps.chrome.outputs.binary }}
           LABEL: ${{ matrix.chromium }}
-        run: node tizen/test/e2e/run.mjs --chrome "$CHROME" --label "$LABEL" --wgt tizen/build/wgt --out "tizen/build/e2e/$LABEL"
+          STORE: ${{ inputs.store == true }}
+        run: |
+          if [ "$STORE" = true ]; then
+            node tizen/test/e2e/run.mjs --chrome "$CHROME" --label "$LABEL" --wgt tizen/build/wgt --out "tizen/build/e2e/$LABEL" --store
+          else
+            node tizen/test/e2e/run.mjs --chrome "$CHROME" --label "$LABEL" --wgt tizen/build/wgt --out "tizen/build/e2e/$LABEL"
+          fi
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
@@ -226,6 +255,7 @@ jobs:
     timeout-minutes: 30
     env:
       VERSION: ${{ needs.build.outputs.version }}
+      STORE: ${{ inputs.store == true }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -265,7 +295,11 @@ jobs:
         working-directory: tizen/build/out
         run: |
           mv -- Immuch360.wgt "Immuch360-Tizen-$VERSION.wgt"
-          node ../../tools/check-wgt.mjs "Immuch360-Tizen-$VERSION.wgt" --version "$VERSION" --list wgt-files.json
+          if [ "$STORE" = true ]; then
+            node ../../tools/check-wgt.mjs "Immuch360-Tizen-$VERSION.wgt" --version "$VERSION" --list wgt-files.json --store
+          else
+            node ../../tools/check-wgt.mjs "Immuch360-Tizen-$VERSION.wgt" --version "$VERSION" --list wgt-files.json
+          fi
           sha256sum -- *.wgt > SHA256SUMS.txt
           cat SHA256SUMS.txt
 

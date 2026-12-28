@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Immuch360 for Samsung TVs: checks the .wgt before it is offered.
 //
-//   node tizen/tools/check-wgt.mjs <file.wgt> [--version 0.1.0] [--list wgt-files.json] [--unsigned]
+//   node tizen/tools/check-wgt.mjs <file.wgt> [--version 0.1.0] [--list wgt-files.json] [--unsigned] [--store]
 //
 // A .wgt is a zip. The check reads it with Node alone and fails when config.xml is not at its root or does not say
 // what tizen/config.xml says (the package and application ids, Tizen 5.5, the tv-samsung profile, exactly the three
@@ -10,7 +10,8 @@
 // when something only webOS reads went in (appinfo.json, its icons, the JS service), when index.html does not load
 // Samsung's Product API before main.js, when main.css loads anything from another server, when the licences, the
 // locale files or the clip of the video test of the About page are missing, or when the package grew past 20 MB.
-// --list writes every file and its size, to compare builds.
+// With --store, index.html must carry the mark of the package for the Samsung store (tizen/tools/build-wgt.mjs --store)
+// once; without it, it must not. --list writes every file and its size, to compare builds.
 
 import {createHash} from 'node:crypto';
 import {readFileSync, writeFileSync} from 'node:fs';
@@ -28,6 +29,7 @@ export const PRIVILEGES = [
 ];
 export const MAX_WGT_BYTES = 20 * 1024 * 1024;
 const WEBAPIS_TAG = '<script src="$WEBAPIS/webapis/webapis.js"></script>';
+export const STORE_META = '<meta name="immuch360-build" content="samsung-store">';
 const LICENCES = {
 	'LICENSE.txt': ['GNU Affero General Public License', 'https://github.com/freeKC/Immuch360'],
 	'LICENSE-AGPL-3.0.txt': ['GNU AFFERO GENERAL PUBLIC LICENSE'],
@@ -116,7 +118,7 @@ export function configProblems(xml, version) {
 }
 
 /** Checks a .wgt; returns the problems found and its file list */
-export function checkWgt(wgt, {version = null, unsigned = false} = {}) {
+export function checkWgt(wgt, {version = null, unsigned = false, store = false} = {}) {
 	const problems = [];
 	const entries = zipEntries(wgt);
 	const names = Object.keys(entries).filter((name) => !name.endsWith('/'));
@@ -136,6 +138,9 @@ export function checkWgt(wgt, {version = null, unsigned = false} = {}) {
 		const main = html.search(/<script\b[^>]*\bsrc="(?:\.\/)?main\.js"/);
 		if (tag < 0 || main < 0 || tag > main) problems.push("index.html does not load Samsung's webapis.js before main.js");
 		if (html.split(WEBAPIS_TAG).length > 2) problems.push('index.html loads webapis.js twice');
+		const marks = html.split(STORE_META).length - 1;
+		if (store && marks !== 1) problems.push(`index.html carries the mark of the Samsung store package ${marks} times, not once`);
+		if (!store && /immuch360-build/.test(html)) problems.push('index.html carries the mark of the Samsung store package, and --store was not given');
 	}
 	const styles = text('main.css');
 	if (styles !== null && remoteInStyles(styles)) problems.push('main.css loads something from another server (a font of Google?)');
@@ -151,20 +156,20 @@ export function checkWgt(wgt, {version = null, unsigned = false} = {}) {
 
 	const files = names.sort().map((path) => ({path, size: entries[path].size}));
 	const found = config ? attribute(/<widget\b[^>]*>/.exec(config)?.[0], 'version') : null;
-	return {problems, files, version: found};
+	return {problems, files, version: found, store: html !== null && html.includes(STORE_META)};
 }
 
 function main(args) {
 	const file = args.find((arg, index) => !arg.startsWith('--') && (index === 0 || !['--version', '--list'].includes(args[index - 1])));
 	const option = (name) => (args.indexOf(name) >= 0 ? args[args.indexOf(name) + 1] : null);
 	if (!file) {
-		console.error('[check-wgt] usage: check-wgt.mjs <file.wgt> [--version x.y.z] [--list out.json] [--unsigned]');
+		console.error('[check-wgt] usage: check-wgt.mjs <file.wgt> [--version x.y.z] [--list out.json] [--unsigned] [--store]');
 		process.exit(2);
 	}
 	const wgt = readFileSync(file);
 	let result;
 	try {
-		result = checkWgt(wgt, {version: option('--version'), unsigned: args.indexOf('--unsigned') >= 0});
+		result = checkWgt(wgt, {version: option('--version'), unsigned: args.indexOf('--unsigned') >= 0, store: args.indexOf('--store') >= 0});
 	} catch (error) {
 		console.error(`[check-wgt] FAILED: ${basename(file)}: ${error.message}`);
 		process.exit(1);
@@ -172,7 +177,7 @@ function main(args) {
 	const sha256 = createHash('sha256').update(wgt).digest('hex');
 	const total = result.files.reduce((sum, entry) => sum + entry.size, 0);
 	console.log(`[check-wgt] ${basename(file)}: ${wgt.length} bytes, sha256 ${sha256}`);
-	console.log(`[check-wgt] ${result.files.length} files, ${total} bytes unpacked, version ${result.version}`);
+	console.log(`[check-wgt] ${result.files.length} files, ${total} bytes unpacked, version ${result.version}, ${result.store ? 'the Samsung store package' : 'the package published on GitHub'}`);
 	for (const entry of result.files.slice().sort((a, b) => b.size - a.size).slice(0, 8)) console.log(`  ${String(entry.size).padStart(9)}  ${entry.path}`);
 	const list = option('--list');
 	if (list) writeFileSync(list, JSON.stringify({wgt: basename(file), bytes: wgt.length, sha256, files: result.files}, null, 1) + '\n');

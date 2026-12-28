@@ -12,6 +12,16 @@ import {resetVideoSession} from '../../immuch360/video/session';
 import {MediaViewer} from './MediaViewer';
 
 jest.mock('../../hooks/useAssetRotation', () => ({useAssetRotation: jest.fn()}));
+// The package of the Samsung store while mockBuild.store is on: the answer features.ts gives there for the turn of a
+// video by hand, every other field as in the tests' browser
+const mockBuild = {store: false};
+jest.mock('../../platform/features', () => {
+	const actual = jest.requireActual('../../platform/features');
+	return {
+		...actual,
+		features: () => ({...actual.features(), ...(mockBuild.store ? {videoTurnByHand: actual.features('tizen', actual.SAMSUNG_STORE_BUILD).videoTurnByHand} : {})}),
+	};
+});
 jest.mock('../../hooks/useAssetDetails', () => ({useAssetDetails: () => null, useAssetDetailsQuery: () => ({details: null, settled: false})}));
 const mockForceFocus = jest.fn();
 jest.mock('../../utils/spotlight', () => ({
@@ -144,6 +154,7 @@ beforeEach(() => {
 	mockPlayer.manualTurn = null;
 	mockPlayer.onTurnShown = null;
 	mockForceFocus.mockClear();
+	mockBuild.store = false;
 	window.localStorage.clear();
 	resetVideoSession();
 	pointerMode = jest.spyOn(Spotlight, 'getPointerMode').mockReturnValue(false);
@@ -535,5 +546,62 @@ describe('a video turned by hand', () => {
 		expect(screen.queryByText('Turn the picture')).toBeNull();
 		fireEvent.keyDown(window, {keyCode: KEYS.Yellow});
 		expect(stored()).toEqual({});
+	});
+});
+
+// The package of the Samsung store (immuch360-tizen.yml dispatched with "store"): its texts describe no turn of a video,
+// so a playing video has no top bar, the yellow and blue keys leave it alone and no turn by hand is applied or told
+describe('a video in the package of the Samsung store', () => {
+	const reportShown = (degrees: number, fit = 'file', fitMatters = true) =>
+		act(() => {
+			mockPlayer.onTurnShown?.({degrees, fit, fitMatters});
+		});
+	const stored = () => JSON.parse(window.localStorage.getItem('immuch360_video_turns') ?? '{}');
+	const notice = () => screen.getByTestId('controls').dataset.notice;
+
+	beforeEach(() => {
+		mockBuild.store = true;
+	});
+
+	test('has no "Turn the picture" nor "Fit the picture", and Up opens no bar', () => {
+		mount(video);
+		// The player turned it by itself, with proportions that differ: the other packages offer both buttons then
+		reportShown(90, 'file', true);
+		expect(screen.queryByText('Turn the picture')).toBeNull();
+		expect(screen.queryByText('Fit the picture')).toBeNull();
+		wait(5000);
+		expect(controlsShown()).toBe(false);
+		// Up is still taken, so that the focus does not leak to the grid behind the viewer
+		expect(press('ArrowUp')).toBe(true);
+		wait(100);
+		expect(mockForceFocus).not.toHaveBeenCalledWith('media-viewer-video-turn');
+		expect(controlsShown()).toBe(false);
+		// Left and Right still go to the neighbours
+		expect(press('ArrowLeft')).toBe(true);
+		expect(onNavigate).toHaveBeenCalledWith('prev');
+	});
+
+	test('the yellow and blue keys leave it alone: nothing turned, nothing kept, no notice', () => {
+		mount(video);
+		reportShown(90);
+		fireEvent.keyDown(window, {keyCode: KEYS.Yellow});
+		fireEvent.keyDown(window, {keyCode: KEYS.Blue});
+		fireEvent.keyDown(window, {keyCode: KEYS.Yellow});
+		expect(mockPlayer.manualTurn).toBeNull();
+		expect(stored()).toEqual({});
+		expect(notice()).toBe('');
+	});
+
+	test('a turn chosen in another package is neither applied nor told', () => {
+		window.localStorage.setItem('immuch360_video_turns', JSON.stringify({v: {degrees: 270, fit: 'player'}}));
+		mount(video);
+		expect(mockPlayer.manualTurn).toBeNull();
+		expect(notice()).toBe('');
+	});
+
+	test('a photo still turns with the yellow key', () => {
+		mount();
+		fireEvent.keyDown(window, {keyCode: KEYS.Yellow});
+		expect((useAssetRotation as jest.Mock).mock.results[0]?.value.rotate).toHaveBeenCalledWith(1);
 	});
 });
