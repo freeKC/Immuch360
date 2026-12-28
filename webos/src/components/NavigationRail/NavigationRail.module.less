@@ -4,15 +4,18 @@
 // (per CSS spec) regardless of `position`, which would trap the rail at z-index 10 in the
 // root context. Without it the rail paints in normal document order, leaving MediaViewer
 // (position:fixed z-index:1000 inside ViewContainer) free to overlay it.
-// Width is fixed (no focus-driven expand): animating `width` reflows the whole grid on
+// Width does not follow the focus (no focus-driven expand): animating `width` reflows the whole grid on
 // every frame, which stutters on TV hardware. Authored px are 4K-space (postcss-ri),
 // so 360px renders 180 CSS px at FHD; keep in sync with RAIL_WIDTH_PX (constants.ts).
+// Immuch360: at least that, and as wide as the longest word of its labels in the language in use needs, so that no
+// label is cut: a label longer than the column goes on more lines (.label), a word longer than it ("Netzwerkfreigaben")
+// widens the column. The pages take the width left (utils/layout.ts reads the rail as it is laid out).
 .rail {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   flex-shrink: 0;
-  width: 360px;
+  width: min-content;
   min-width: 360px;
   height: 100%;
   // Transparent so the rail shares the layout backdrop; the hairline is the only separator.
@@ -24,10 +27,9 @@
   box-sizing: border-box;
 }
 
-// Immuch360: the 1280x720 package (Enact's hd screen type): a rail of 144 CSS px rather than the 120 of the scale, so
-// that its labels fit; keep in sync with RAIL_WIDTH_HD_PX (constants.ts)
+// Immuch360: the 1280x720 package (Enact's hd screen type): a rail of at least 144 CSS px rather than the 120 of the
+// scale, so that its labels fit; keep in sync with RAIL_WIDTH_HD_PX (constants.ts)
 :global(.enact-res-hd) .rail {
-  width: 432px;
   min-width: 432px;
 }
 
@@ -82,12 +84,16 @@
   color: white;
 }
 
+// Immuch360: the whole label, on more lines when it needs them, a line breaking between words only (keep-all: a
+// Japanese, Chinese or Korean word is not split either), at the start of its column as the one line label was
 .label {
   flex: 1;
   min-width: 0;
-  margin-left: 12px;
+  margin: 0 12px;
   font-size: var(--font-body);
-  white-space: nowrap;
+  white-space: normal;
+  word-break: keep-all;
+  text-align: start;
   pointer-events: none;
 }
 

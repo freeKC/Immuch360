@@ -82,15 +82,19 @@ describe('NavigationRail', () => {
 			expect(document.activeElement).toBe(screen.getByRole('button', {name: /Photos/}));
 		}
 	});
-	// Immuch360: LG's self checklist, item 6: a label cut with an ellipsis or rolling; the page shown is marked
-	test('each label is a Marquee (ellipsis, rolls on focus) and the active item says aria-current', () => {
+	// Immuch360: a label is never cut: it goes on two lines in a rail as wide as its longest word needs
+	// (NavigationRail.module.less), so no ellipsis nor rolling text; the page shown is marked
+	test('each label is its whole text, with no Marquee box to cut it, and the active item says aria-current', () => {
 		render(<NavigationRail activeView="sources" onNavigate={() => {}} onOpenAccount={() => {}} accountLetter="Q" accountGradient="#123456" />);
 		const shares = screen.getByRole('button', {name: /Network shares/});
 		expect(shares.getAttribute('aria-current')).toBe('page');
 		expect(screen.getByRole('button', {name: /Photos/}).hasAttribute('aria-current')).toBe(false);
+		const labels = document.querySelectorAll(`#${NAVIGATION_RAIL_ID} [data-rail-label]`);
+		// Photos, Albums, Places, Search, Network shares, About, Account
+		expect(labels).toHaveLength(7);
 		const label = shares.querySelector('[data-rail-label]');
 		expect(label?.textContent).toBe('Network shares');
-		// The Marquee wraps its text in its own clipping box
-		expect(label?.children.length).toBeGreaterThan(0);
+		// The text itself, not the clipping box of a Marquee around it
+		expect(label?.children.length).toBe(0);
 	});
 });

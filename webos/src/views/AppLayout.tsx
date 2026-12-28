@@ -32,7 +32,8 @@ const ViewContainer = createSpotlightContainer({enterTo: 'last-focused'});
 const AppLayout: React.FC<AppLayoutProps> = ({onOpenAccount, accountLetter, accountGradient, serverless = false}) => {
 	const entry: View = serverless ? 'sources' : 'photos';
 	const [activeView, setActiveView] = useState<View>(entry);
-	// Immuch360: the rail's width at this screen type (180 CSS px at 1920x1080, 120 at 1280x720)
+	// Immuch360: the width the rail leaves: the rail is at least 180 CSS px at 1920x1080 (144 at 1280x720) and wider
+	// where its labels need it, read once it is laid out
 	const [contentWidth, setContentWidth] = useState(() => contentWidthNow());
 
 	// Back on a rail page other than Photos, once no layer of the page took it: Photos, with the focus on its rail item
@@ -43,10 +44,19 @@ const AppLayout: React.FC<AppLayoutProps> = ({onOpenAccount, accountLetter, acco
 	}, [entry]);
 	useRootBack(activeView === entry ? undefined : goPhotos);
 
+	// Immuch360: again once the rail is laid out (its labels in the language in use), before the first paint, so that the
+	// pages are laid out once at their width; and when a font comes in, which can widen it
+	const railLaidOut = useCallback(() => setContentWidth(contentWidthNow()), []);
+
 	useEffect(() => {
 		const handleResize = () => setContentWidth(contentWidthNow());
 		window.addEventListener('resize', handleResize);
-		return () => window.removeEventListener('resize', handleResize);
+		const fonts = (document as {fonts?: EventTarget}).fonts;
+		if (fonts && typeof fonts.addEventListener === 'function') fonts.addEventListener('loadingdone', handleResize);
+		return () => {
+			window.removeEventListener('resize', handleResize);
+			if (fonts && typeof fonts.removeEventListener === 'function') fonts.removeEventListener('loadingdone', handleResize);
+		};
 	}, []);
 
 	return (
@@ -58,6 +68,7 @@ const AppLayout: React.FC<AppLayoutProps> = ({onOpenAccount, accountLetter, acco
 				accountLetter={accountLetter}
 				accountGradient={accountGradient}
 				views={serverless ? SERVERLESS_VIEWS : undefined}
+				onLaidOut={railLaidOut}
 			/>
 			{/*
 				MainPanel reste mounté (CSS-hidden) pour préserver la position de scroll
