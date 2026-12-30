@@ -2,7 +2,7 @@
 
 This page is the full inventory of what Immuch360 does, by category, with the platforms where each item runs and its state on each of them. It was written from the code first, then from the release notes and the test records of the project.
 
-State on 22 October 2026: build 28 (version 3.3.0-rc.0, build number 3030026) for phones, tablets, TVs and headsets, desktop build 8 for Windows, Linux and macOS (the columns of the computers are those of desktop build 41, 10 December 2026), and webOS 0.2.0, a test build of the app for LG webOS TVs, an app of its own described in [LG webOS TVs: a separate app](#lg-webos-tvs-a-separate-app), apart from the tables.
+State: the tables were written on 22 October 2026 for build 28 (version 3.3.0-rc.0, build number 3030026) for phones, tablets, TVs and headsets and desktop build 8 for Windows, Linux and macOS, and the lines of later builds were added since, up to build 62 and desktop build 43; the columns of the computers are those of desktop build 41, 10 December 2026; webOS 0.2.0 of the app for LG webOS TVs, an app of its own described in [LG webOS TVs: a separate app](#lg-webos-tvs-a-separate-app), stands apart from the tables.
 
 ## Contents
 
@@ -36,13 +36,14 @@ State on 22 October 2026: build 28 (version 3.3.0-rc.0, build number 3030026) fo
 - For the DJI drone page (b27), an Android phone emulator with synthetic files in a folder of its storage stood in for a drone: an emulator cannot be a USB drive or a device in File transfer mode, and no real drone has been used yet.
 - Devices and systems of the records: a Samsung Galaxy S24+, an iPhone 14 (builds 1 to 3, then TestFlight), the iOS simulator (iPhone and iPad), a Meta Quest 3, the Android phone emulator, the Google TV emulator, an Android TV (one run, build 25 or 26), a Windows 11 laptop with an Intel UHD chip and an NVIDIA RTX 4060 Laptop GPU, WSLg on that laptop, the Linux containers of the CI and the macOS runner of the CI. One user reported Insta360 X4 8K HEVC playback on a Quest 3.
 
-### Builds and stores on 22 October 2026
+### Builds and stores on 30 December 2026
 
-- **GitHub**: build 28 (`v3.3.0-rc.0-28`) with the universal, per ABI and Quest APKs, the AAB and the libsmb2 source archive; desktop build 8 as a [pre-release](https://github.com/freeKC/Immuch360/releases/tag/desktop-v3.3.0-rc.0-8): the Windows installer and ZIP, signed, the Linux .deb and .rpm, the macOS DMG and ZIP, the libsmb2 source archive; webOS 0.2.0 as a [pre-release](https://github.com/freeKC/Immuch360/releases/tag/webos-v0.2.0): the .ipk for LG TVs in Developer Mode.
-- **Google Play, phones and tablets**: build 25 (3030023) public since 20 October 2026, after build 23 (3030021) and the new listing, public since 14 October 2026; build 28 (3030026) sent for Google's review after its release, in place of build 27 (3030025), which had replaced build 26 there.
-- **Google Play, Android TV**: by 8 November 2026 Google Play offers the app on Android TV and Google TV, with the build of the phones; the TV release went to Google's review on 9 October.
-- **App Store**: version 3.3.1, first sent on 14 October 2026 and sent again with build 27 on 22 October 2026, was waiting for review, after version 3.3.0 was rejected on 13 October under guideline 4.3(a). Published since: version 3.3.1 on 5 November 2026, version 3.3.2 (iOS build 35, made from build 41) on 6 November 2026, version 3.3.3 (iOS build 36, made from build 43) on 9 November 2026.
-- **Meta Horizon Store**: public since 7 October 2026 ([store page](https://www.meta.com/experiences/immuch360/1384208401440714/)); build 23, its version 2, published on 18 October 2026; version 3, with build 25, public since 22 October 2026; version 4, with build 28, submitted to Meta.
+- **GitHub**: build 62 (`v3.4.11-62`) with the universal, per ABI and Quest APKs, the AAB and the libsmb2 source archive; desktop build 43 (`desktop-v3.4.11-43`): the Windows installer and ZIP, signed, the Linux .deb, .rpm and AppImage, the macOS DMG and ZIP, the libsmb2 source archive; webOS 1.0.5 (`webos-v1.0.5`): the .ipk for LG TVs in Developer Mode; Samsung TV 0.5.0 (`tizen-v0.5.0`): the .wgt, signed with your own Samsung certificate.
+- **Google Play, phones, tablets, Android TV and Google TV**: build 62 (3030060), version 3.4.11, since 29 December 2026.
+- **App Store**: version 3.4.11, the iPhone and iPad version of build 62, since 30 December 2026; the app is on the App Store since 5 November 2026, version 3.3.1 first.
+- **Meta Horizon Store**: public since 7 October 2026 ([store page](https://www.meta.com/experiences/immuch360/1384208401440714/)); build 61, version 3.4.10; build 62 is in Meta's review.
+- **LG and Samsung TVs**: version 1.0.0 is in LG's review for the LG Content Store, and version 1.0.0 in Samsung's review, for the United States.
+- **winget**: `winget install Immuch360.Immuch360` installs desktop build 43 on Windows, the same signed installer as GitHub.
 - **Windows, Linux and macOS**: Immuch360 Desktop, desktop build 41 (version 3.4.8) for the columns of the computers.
 
 A store copy can be older than the build described here: check the build number in the app.
@@ -367,4 +368,4 @@ Statements of the README of 20 October 2026 that the code or the records contrad
 - **DJI drones**: no real drone, USB drive or device in File transfer mode; the page ran on an Android phone emulator with synthetic files only. The Neo 2 facts the page relies on (a USB drive while switched off, the .SRT format, the .m4a beside a clip) come from DJI's documents and owners' reports.
 - **LG webOS TVs**: one run of 0.1.0 on a tester's LG TV (webOS 22); none of 0.2.0 on a TV nor in LG's simulator; the server rotation of the webOS app was checked against the server's source and fakes, not against a live server.
 - **Inherited Immich features**: they are counted as kept from the code (routes, actions, settings) and from the server checks of build 22, not checked one by one on each platform.
-- **Store states**: taken from the project's records of 22 October 2026, not read again in the stores for this page.
+- **Store states**: those of 30 December 2026, from the project's records.
