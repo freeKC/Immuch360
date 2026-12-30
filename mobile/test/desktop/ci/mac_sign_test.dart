@@ -671,7 +671,7 @@ void main() {
       return p.join(root.path, name);
     }
 
-    /// FIRST made again with a key bag twice: its own, or that of [from]
+    /// [first] made again with a key bag twice: its own, or that of [from]
     String twice(String first, String name, {String? from}) {
       final result = Process.runSync(python!.first, [
         ...python!.skip(1),
@@ -679,7 +679,7 @@ void main() {
         _addKeyBag,
         first,
         p.join(root.path, name),
-        if (from != null) from,
+        ?from,
       ], environment: environment);
       expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
       return p.join(root.path, name);
