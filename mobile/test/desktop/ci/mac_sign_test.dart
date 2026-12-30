@@ -1038,10 +1038,7 @@ void main() {
         at(r'rm -f "$RUNNER_TEMP/devid/devid.p12"'),
         greaterThan(at(r'security import "$RUNNER_TEMP/devid/devid.p12"')),
       );
-      expect(
-        at(r'rm -f "$RUNNER_TEMP/devid/devid.p12"'),
-        lessThan(at('security set-key-partition-list')),
-      );
+      expect(at(r'rm -f "$RUNNER_TEMP/devid/devid.p12"'), lessThan(at('security set-key-partition-list')));
     });
 
     group('the keychain step on the macOS image', () {
@@ -1067,8 +1064,12 @@ void main() {
         }
         File(p.join(root.path, 'DeveloperIDG2CA.cer')).writeAsStringSync('the intermediate of the fixture');
         ProcessResult openssl(List<String> arguments) {
-          final result = Process.runSync('openssl', arguments, workingDirectory: root.path,
-              environment: {'P12_PASSWORD': password});
+          final result = Process.runSync(
+            'openssl',
+            arguments,
+            workingDirectory: root.path,
+            environment: {'P12_PASSWORD': password},
+          );
           expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
           return result;
         }
