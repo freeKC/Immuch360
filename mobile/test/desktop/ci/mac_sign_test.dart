@@ -221,6 +221,79 @@ final _builtEntitlements = _releaseEntitlements.replaceFirst(
   '\t<key>com.apple.security.get-task-allow</key>\n\t<true/>\n</dict>',
 );
 
+/// The openssl of the machine, which mac_sign.py container uses as it is (OpenSSL 1.1 on the macOS runners, 3 on
+/// Linux), or null when there is none
+final String? _openssl = () {
+  try {
+    final result = Process.runSync('openssl', ['version']);
+    return result.exitCode == 0 ? '${result.stdout}'.trim() : null;
+  } on ProcessException {
+    return null;
+  }
+}();
+
+/// A PKCS#12 container made again with an item of it twice, as the macOS keychain refuses it: the unencrypted
+/// ContentInfos of FIRST (its key bag) once more, or those of a second container (another key bag) given as third
+/// argument, its MAC computed again with the password of P12_PASSWORD (RFC 7292, appendix B, SHA-1)
+const _addKeyBag = r'''
+import hashlib, hmac, os, sys
+
+def tlv(data, i):
+    tag, length = data[i], data[i + 1]
+    i += 2
+    if length & 0x80:
+        n = length & 0x7f
+        length, i = int.from_bytes(data[i:i + n], 'big'), i + n
+    return tag, i, i + length
+
+def children(data, start, end):
+    found = []
+    while start < end:
+        tag, value, stop = tlv(data, start)
+        found.append((tag, data[start:stop], data[value:stop]))
+        start = stop
+    return found
+
+def enc(tag, value):
+    n = len(value)
+    width = (n.bit_length() + 7) // 8
+    return bytes([tag]) + (bytes([n]) if n < 0x80 else bytes([0x80 | width]) + n.to_bytes(width, 'big')) + value
+
+def kdf(password, salt, iterations, purpose, size):
+    v = 64
+    def stretch(b):
+        n = v * ((len(b) + v - 1) // v)
+        return (b * (n // len(b) + 1))[:n] if b else b''
+    i = bytearray(stretch(salt) + stretch(password.encode('utf-16-be') + b'\0\0'))
+    out = b''
+    while len(out) < size:
+        a = hashlib.sha1(bytes([purpose]) * v + bytes(i)).digest()
+        for _ in range(iterations - 1):
+            a = hashlib.sha1(a).digest()
+        out += a
+        b = int.from_bytes((a * 4)[:v], 'big')
+        for j in range(0, len(i), v):
+            i[j:j + v] = ((int.from_bytes(i[j:j + v], 'big') + b + 1) % (1 << (v * 8))).to_bytes(v, 'big')
+    return out[:size]
+
+def parts(path):
+    pfx = open(path, 'rb').read()
+    version, info, mac = children(pfx, *tlv(pfx, 0)[1:])
+    oid, wrapped = children(info[2], 0, len(info[2]))
+    safe = children(wrapped[2], 0, len(wrapped[2]))[0][2]
+    return version, oid, mac, children(safe, *tlv(safe, 0)[1:])
+
+version, oid, mac, infos = parts(sys.argv[1])
+extra = parts(sys.argv[3] if len(sys.argv) > 3 else sys.argv[1])[3]
+data = bytes.fromhex('06092a864886f70d010701')
+safe = enc(0x30, b''.join([raw for _, raw, _ in infos] + [raw for _, raw, value in extra if value.startswith(data)]))
+digest, salt, rounds = children(mac[2], 0, len(mac[2]))
+algorithm = children(digest[2], 0, len(digest[2]))[0][1]
+key = kdf(os.environ['P12_PASSWORD'], salt[2], int.from_bytes(rounds[2], 'big'), 3, 20)
+mac = enc(0x30, enc(0x30, algorithm + enc(0x04, hmac.new(key, safe, hashlib.sha1).digest())) + salt[1] + rounds[1])
+open(sys.argv[2], 'wb').write(enc(0x30, version[1] + enc(0x30, oid[1] + enc(0xa0, enc(0x04, safe))) + mac))
+''';
+
 /// The order of the signatures for the fixture: the deepest code first, the app last
 const _plan = [
   'framework\tContents/Frameworks/Outer.framework/Versions/A/Frameworks/Inner.framework/Versions/A',
@@ -558,6 +631,205 @@ void main() {
     });
   }, skip: Platform.isWindows ? 'the fixture app holds symbolic links' : skipCiScripts);
 
+  group('mac_sign.py container', () {
+    const password = 'the password of the test container';
+    const subject = 'Developer ID Application: Frédéric Test (ABCDE12345)';
+    final environment = {'P12_PASSWORD': password};
+    late Directory root;
+    late String sha1;
+    var serial = 0;
+
+    ProcessResult openssl(List<String> arguments) {
+      final result = Process.runSync('openssl', arguments, workingDirectory: root.path, environment: environment);
+      expect(result.exitCode, 0, reason: 'openssl ${arguments.join(' ')}\n${result.stdout}${result.stderr}');
+      return result;
+    }
+
+    /// A container of [key] and [cert] with [options], in algorithms OpenSSL 1.1 and 3 both write and read without
+    /// -legacy, or in those [options] name with [ownAlgorithms]
+    String make(
+      String name, {
+      String key = 'key.pem',
+      String cert = 'cert.pem',
+      List<String> options = const [],
+      bool ownAlgorithms = false,
+    }) {
+      openssl([
+        'pkcs12',
+        '-export',
+        '-inkey',
+        key,
+        '-in',
+        cert,
+        '-passout',
+        'env:P12_PASSWORD',
+        if (!ownAlgorithms) ...['-keypbe', 'PBE-SHA1-3DES', '-certpbe', 'PBE-SHA1-3DES', '-macalg', 'sha1'],
+        ...options,
+        '-out',
+        name,
+      ]);
+      return p.join(root.path, name);
+    }
+
+    /// FIRST made again with a key bag twice: its own, or that of [from]
+    String twice(String first, String name, {String? from}) {
+      final result = Process.runSync(python!.first, [
+        ...python!.skip(1),
+        '-c',
+        _addKeyBag,
+        first,
+        p.join(root.path, name),
+        if (from != null) from,
+      ], environment: environment);
+      expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
+      return p.join(root.path, name);
+    }
+
+    /// The key and certificate bags of a container, and the SHA-1 of its first certificate
+    ({int keys, int certificates, String sha1}) inside(String container) {
+      final info = openssl(['pkcs12', '-in', container, '-passin', 'env:P12_PASSWORD', '-info', '-noout']);
+      final lines = const LineSplitter().convert('${info.stdout}${info.stderr}').map((line) => line.trim());
+      final certificates = p.join(root.path, 'inside-${serial++}.pem');
+      openssl(['pkcs12', '-in', container, '-passin', 'env:P12_PASSWORD', '-nokeys', '-out', certificates]);
+      final shown = openssl(['x509', '-in', certificates, '-noout', '-fingerprint', '-sha1']);
+      return (
+        keys: lines.where((line) => line.startsWith('Shrouded Keybag') || line == 'Key bag').length,
+        certificates: lines.where((line) => line == 'Certificate bag').length,
+        sha1: RegExp(r'Fingerprint=([0-9A-F:]+)').firstMatch('${shown.stdout}')!.group(1)!.replaceAll(':', ''),
+      );
+    }
+
+    ({ScriptRun run, String out}) container(String p12, {String secret = password}) {
+      final out = p.join(root.path, 'identity-${serial++}.p12');
+      final run = runCiScript(
+        'packaging/macos/mac_sign.py',
+        ['container', '--p12', p12, '--password-env', 'P12_PASSWORD', '--out', out],
+        environment: {'P12_PASSWORD': secret},
+      );
+      // Nothing of the key or its password is ever said
+      expect(run.output, isNot(contains('PRIVATE KEY')));
+      expect(run.output, isNot(contains(secret)));
+      return (run: run, out: out);
+    }
+
+    setUpAll(() {
+      root = Directory(Directory.systemTemp.createTempSync('immuch360_container_').resolveSymbolicLinksSync());
+      for (final (key, cert, name) in [
+        ('key.pem', 'cert.pem', '/CN=$subject/OU=ABCDE12345'),
+        ('other.pem', 'other-cert.pem', '/CN=Another Test'),
+      ]) {
+        openssl([
+          'req',
+          '-x509',
+          '-newkey',
+          'rsa:2048',
+          '-nodes',
+          '-keyout',
+          key,
+          '-out',
+          cert,
+          '-days',
+          '2',
+          '-utf8',
+          '-subj',
+          name,
+        ]);
+      }
+      final shown = openssl(['x509', '-in', 'cert.pem', '-noout', '-fingerprint', '-sha1']);
+      sha1 = RegExp(r'Fingerprint=([0-9A-F:]+)').firstMatch('${shown.stdout}')!.group(1)!.replaceAll(':', '');
+    });
+
+    tearDownAll(() {
+      if (root.existsSync()) {
+        root.deleteSync(recursive: true);
+      }
+    });
+
+    test('the container the keychain imports: the key and its certificate once each, said without a secret', () {
+      final made = container(make('plain.p12'));
+      expect(made.run.exitCode, 0, reason: '${made.run}');
+      expect(made.run.output, contains('1 key bag (1 key), 1 certificate bag'));
+      expect(made.run.output, contains('CN=$subject'));
+      expect(made.run.output, contains('SHA-1 $sha1'));
+      expect(made.run.output, contains('of the key'));
+      expect(
+        made.run.output,
+        contains('container for the keychain: the key and its certificate, once each (SHA-1 $sha1)'),
+      );
+      expect(made.run.output, contains('pbeWithSHA1And3-KeyTripleDES-CBC'));
+      expect(inside(made.out), (keys: 1, certificates: 1, sha1: sha1));
+      // Readable by its owner alone, and no file of the key left beside it
+      expect(File(made.out).statSync().mode & 0x3f, 0);
+      expect(root.listSync().map((entry) => p.basename(entry.path)), isNot(contains(startsWith('container-'))));
+    });
+
+    test('a container in the algorithms of the secret, RC2 for its certificate, as -legacy writes it', () {
+      final made = container(
+        make('legacy.p12', ownAlgorithms: true, options: [if (_openssl?.startsWith('OpenSSL 3') ?? false) '-legacy']),
+      );
+      expect(made.run.exitCode, 0, reason: '${made.run}');
+      expect(made.run.output, contains('pbeWithSHA1And40BitRC2-CBC'));
+      expect(inside(made.out), (keys: 1, certificates: 1, sha1: sha1));
+    });
+
+    test('its key twice: the container for the keychain holds it once', () {
+      final doubled = twice(make('one-key.p12'), 'key-twice.p12');
+      expect(inside(doubled).keys, 2, reason: 'the fixture holds the key twice');
+      final made = container(doubled);
+      expect(made.run.exitCode, 0, reason: '${made.run}');
+      expect(made.run.output, contains('2 key bags (1 key), 1 certificate bag'));
+      expect(made.run.output, contains('the key is in the container 2 times'));
+      expect(inside(made.out), (keys: 1, certificates: 1, sha1: sha1));
+    });
+
+    test('its certificate twice, or another certificate beside it: only the certificate of the key is kept', () {
+      final doubled = container(make('cert-twice.p12', options: ['-certfile', 'cert.pem']));
+      expect(doubled.run.exitCode, 0, reason: '${doubled.run}');
+      expect(doubled.run.output, contains('1 key bag (1 key), 2 certificate bags'));
+      expect(doubled.run.output, contains('its certificate is in the container 2 times'));
+      expect(inside(doubled.out), (keys: 1, certificates: 1, sha1: sha1));
+
+      final other = container(make('other-cert.p12', options: ['-certfile', 'other-cert.pem']));
+      expect(other.run.exitCode, 0, reason: '${other.run}');
+      expect(other.run.output, contains('CN=Another Test'));
+      expect(other.run.output, contains('not of the key, left out'));
+      expect(inside(other.out), (keys: 1, certificates: 1, sha1: sha1));
+    });
+
+    test('two different keys, no key, no certificate of the key, a wrong password: no container', () {
+      final two = container(
+        twice(
+          make('first.p12'),
+          'two-keys.p12',
+          from: make('second.p12', key: 'other.pem', cert: 'other-cert.pem'),
+        ),
+      );
+      expect(two.run.exitCode, 1, reason: '${two.run}');
+      expect(two.run.output, contains('2 different keys in the container'));
+      expect(File(two.out).existsSync(), isFalse);
+
+      final noKey = container(make('no-key.p12', options: ['-nokeys']));
+      expect(noKey.run.exitCode, 1, reason: '${noKey.run}');
+      expect(noKey.run.output, contains('no private key in the container'));
+
+      final noCertificate = container(make('no-cert.p12', options: ['-nocerts']));
+      expect(noCertificate.run.exitCode, 1, reason: '${noCertificate.run}');
+      expect(noCertificate.run.output, contains('no certificate of the key in the container'));
+
+      final wrong = container(make('wrong.p12'), secret: 'not the password of the container');
+      expect(wrong.run.exitCode, 1, reason: '${wrong.run}');
+      expect(wrong.run.output, contains('the container cannot be read'));
+      expect(File(wrong.out).existsSync(), isFalse);
+
+      final none = runCiScript(
+        'packaging/macos/mac_sign.py',
+        ['container', '--p12', make('none.p12'), '--password-env', 'P12_PASSWORD', '--out', p.join(root.path, 'x')],
+        environment: {'P12_PASSWORD': ''},
+      );
+      expect(none.exitCode, 2, reason: '$none');
+    });
+  }, skip: Platform.isWindows ? 'POSIX file modes' : (_openssl == null ? 'no openssl' : skipCiScripts));
+
   group('the macOS signing of the release workflow', () {
     late String release;
     late String build;
@@ -651,6 +923,24 @@ void main() {
       // The intermediate of Apple from its own page, by its SHA-256
       expect(body, contains('https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer'));
       expect(body, contains('f16cd3c54c7f83cea4bf1a3e6a0819c8aaa8e4a1528fd144715f350643d2df3a'));
+    });
+
+    test('the keychain imports the container mac_sign.py makes of the secret, never the decoded secret itself', () {
+      final step = steps(job(release, 'sign-macos')).singleWhere((step) => step.contains('id: keychain\n'));
+      final lines = step.split('\n');
+      int at(String text) => lines.indexWhere((line) => line.contains(text));
+      expect(step, contains(r'mac_sign.py container --p12 "$RUNNER_TEMP/devid/devid.p12"'));
+      expect(step, contains(r'--password-env APPLE_DEVID_P12_PASSWORD --out "$RUNNER_TEMP/devid/identity.p12"'));
+      expect(step, contains(r'security import "$RUNNER_TEMP/devid/identity.p12" -k "$KEYCHAIN" -f pkcs12'));
+      expect(step, isNot(contains(r'security import "$RUNNER_TEMP/devid/devid.p12"')));
+      // Each file goes as soon as it has served: the decoded secret before the keychain exists, the container made of
+      // it once imported
+      expect(at(r'rm -f "$RUNNER_TEMP/devid/devid.p12"'), greaterThan(at('mac_sign.py container')));
+      expect(at(r'rm -f "$RUNNER_TEMP/devid/devid.p12"'), lessThan(at('security create-keychain')));
+      expect(
+        at(r'rm -f "$RUNNER_TEMP/devid/identity.p12"'),
+        greaterThan(at(r'security import "$RUNNER_TEMP/devid/identity.p12"')),
+      );
     });
 
     test('the signed app runs the first start of the build, its launcher check and the ONNX Runtime probe', () {
