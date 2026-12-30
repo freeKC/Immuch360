@@ -418,11 +418,12 @@ jobs:
           fi
 
       # A keychain of this job, unlocked for six hours, the identity imported with access for codesign only, and the
-      # intermediate of Apple from its own page, checked by its SHA-256 (or the one the runner has, by the same sum).
-      # The container is decoded into the runner's temporary folder, said without a secret and made again with its key
-      # and its certificate once each (mac_sign.py container: macOS refuses a container that holds an item twice, as
-      # an item that "already exists in the keychain"); both go as soon as the identity is imported. The password of
-      # the keychain is random and the job's own
+      # intermediate of Apple checked by its SHA-256. mac_sign.py container says what the decoded container holds,
+      # without a secret; the container goes as soon as it is imported. Imported with -f pkcs12, macOS 15 adds the
+      # chain of the identity (Developer ID Certification Authority G2 and Apple Root CA, from its System keychain) to
+      # the keychain with it and says nothing (the probe of 30 Dec 2026, Intel and arm64 images): the intermediate
+      # from Apple's page is imported only when the keychain lacks it, a second import being refused as an item that
+      # "already exists in the keychain". The password of the keychain is random and the job's own
       - name: A keychain with the Developer ID certificate
         id: keychain
         if: steps.available.outputs.certificate == 'true'
@@ -435,20 +436,24 @@ jobs:
           mkdir -p "$RUNNER_TEMP/devid"
           base64 --decode <<< "$APPLE_DEVID_P12_BASE64" > "$RUNNER_TEMP/devid/devid.p12"
           python3 .github/desktop/packaging/macos/mac_sign.py container --p12 "$RUNNER_TEMP/devid/devid.p12" \
-            --password-env APPLE_DEVID_P12_PASSWORD --out "$RUNNER_TEMP/devid/identity.p12"
-          rm -f "$RUNNER_TEMP/devid/devid.p12"
+            --password-env APPLE_DEVID_P12_PASSWORD
           keychain_password=$(openssl rand -hex 24)
           echo "::add-mask::$keychain_password"
           security create-keychain -p "$keychain_password" "$KEYCHAIN"
           security set-keychain-settings -lut 21600 "$KEYCHAIN"
           security unlock-keychain -p "$keychain_password" "$KEYCHAIN"
-          security import "$RUNNER_TEMP/devid/identity.p12" -k "$KEYCHAIN" -f pkcs12 -P "$APPLE_DEVID_P12_PASSWORD" \
+          security import "$RUNNER_TEMP/devid/devid.p12" -k "$KEYCHAIN" -f pkcs12 -P "$APPLE_DEVID_P12_PASSWORD" \
             -T /usr/bin/codesign
-          rm -f "$RUNNER_TEMP/devid/identity.p12"
+          rm -f "$RUNNER_TEMP/devid/devid.p12"
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$KEYCHAIN" \
             > /dev/null
+          echo "certificates of the keychain after the import of the identity:"
+          security find-certificate -a -Z "$KEYCHAIN" | grep -E '^SHA-1 hash:|"alis"' || true
           g2="$RUNNER_TEMP/devid/DeveloperIDG2CA.cer"
-          if curl -sSfL --retry 3 -o "$g2" https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer \
+          if security find-certificate -a -Z -c 'Developer ID Certification Authority' "$KEYCHAIN" 2> /dev/null \
+            | grep -qi "SHA-256 hash: $G2_SHA256"; then
+            echo "Developer ID Certification Authority (G2) in the keychain with the identity, SHA-256 $G2_SHA256"
+          elif curl -sSfL --retry 3 -o "$g2" https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer \
             && [ "$(shasum -a 256 "$g2" | cut -d' ' -f1)" = "$G2_SHA256" ]; then
             security import "$g2" -k "$KEYCHAIN"
             echo "Developer ID Certification Authority (G2) from apple.com, SHA-256 $G2_SHA256"

@@ -6,15 +6,12 @@ Certification Authority (G2) under Apple Root CA. The job sign-macos of .github/
 imports it into a keychain of its own and runs this script, which never reads a secret: it gets the SHA-1 of the
 identity and the path of that keychain. Only the container command handles the decoded PKCS#12 container of the
 secrets, through openssl, which reads its password from the environment variable named; the private key stays
-encrypted with that password in every file and pipe, and nothing of it is printed.
+encrypted with that password in every pipe, it is never written to a file, and nothing of it is printed.
 
-  mac_sign.py container --p12 FILE --password-env NAME --out FILE
-      what the container holds, said without a secret (its algorithms, its key and certificate bags, each
-      certificate's subject, SHA-1 and end date, and whether it is the certificate of the key), then the container
-      the keychain imports, written to --out with the same password: the one key and its one certificate, each once,
-      in the algorithms the macOS keychain reads (PBE-SHA1-3DES, a SHA-1 MAC). macOS refuses a container that holds
-      an item twice ("The specified item already exists in the keychain", even in a new keychain); two different
-      keys, no key, or no certificate of the key is an error
+  mac_sign.py container --p12 FILE --password-env NAME
+      what the container holds, said without a secret before the keychain imports it: its algorithms, its key and
+      certificate bags, each certificate's subject, SHA-1 and end date, and whether it is the certificate of the key.
+      Two different keys, no key, or no certificate of the key is an error (exit 1)
 
   mac_sign.py plan --app APP
       the order of the signatures, one line each, kind and path in the app: every piece of code of the bundle signed
@@ -289,7 +286,7 @@ def container(args) -> int:
               f'{len(distinct)} different keys in the container: which identity it holds cannot be told')
         return 1
     if len(keys) > 1:
-        print(f'the key is in the container {len(keys)} times: the container for the keychain holds it once')
+        print(f'the key is in the container {len(keys)} times')
     mine = {}
     for number, certificate in enumerate(certificates, 1):
         shown = run([*openssl, 'x509', '-noout', '-subject', '-nameopt', 'RFC2253,-esc_msb', '-fingerprint', '-sha1',
@@ -301,7 +298,7 @@ def container(args) -> int:
         sha1 = sha1.group(1).replace(':', '').upper() if sha1 else 'unknown'
         of_key = public == distinct[0]
         print(f'certificate {number}: {subject.group(1).strip() if subject else "no subject"}, SHA-1 {sha1}, until '
-              f'{end.group(1).strip() if end else "unknown"}, {"of the key" if of_key else "not of the key, left out"}')
+              f'{end.group(1).strip() if end else "unknown"}, {"of the key" if of_key else "not of the key"}')
         if of_key:
             mine.setdefault(sha1, []).append(certificate)
     if len(mine) != 1:
@@ -310,33 +307,8 @@ def container(args) -> int:
         return 1
     sha1, copies = next(iter(mine.items()))
     if len(copies) > 1:
-        print(f'its certificate is in the container {len(copies)} times: the container for the keychain holds it once')
-    folder = args.out.parent
-    folder.mkdir(parents=True, exist_ok=True)
-    key_file, certificate_file = folder / 'container-key.pem', folder / 'container-certificate.pem'
-    try:
-        for path, text in ((key_file, keys[0]), (certificate_file, copies[0])):
-            descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            with os.fdopen(descriptor, 'w', encoding='utf-8') as file:
-                file.write(text)
-        made = run([*openssl, 'pkcs12', '-export', '-inkey', str(key_file), '-passin', password, '-in',
-                    str(certificate_file), '-passout', password, '-keypbe', 'PBE-SHA1-3DES', '-certpbe',
-                    'PBE-SHA1-3DES', '-macalg', 'sha1', '-out', str(args.out)])
-    finally:
-        for path in (key_file, certificate_file):
-            path.unlink(missing_ok=True)
-    if made.returncode != 0:
-        print(f'openssl could not write the container for the keychain: {said(made.stderr)}')
-        return 1
-    os.chmod(args.out, 0o600)
-    written = read(args.out, '-info', '-noout')
-    again = bags(f'{written.stdout}{written.stderr}')
-    if written.returncode != 0 or again['keys'] != 1 or again['certificates'] != 1:
-        print(f'the container for the keychain holds {plural(again["keys"], "key bag")} and '
-              f'{plural(again["certificates"], "certificate bag")}, one of each expected')
-        return 1
-    print(f'container for the keychain: the key and its certificate, once each (SHA-1 {sha1}): '
-          f'{"; ".join(again["algorithms"])}')
+        print(f'its certificate is in the container {len(copies)} times')
+    print(f'the identity of the container: the key and its certificate (SHA-1 {sha1})')
     return 0
 
 
@@ -556,10 +528,9 @@ def main(argv=None) -> int:
     sub = command('identity', 'the SHA-1 of the signing identity of the keychain')
     sub.add_argument('--keychain', type=pathlib.Path, required=True)
     sub.add_argument('--name', required=True)
-    sub = command('container', 'the container of the identity the keychain imports')
+    sub = command('container', 'what the container of the identity holds, said without a secret')
     sub.add_argument('--p12', type=pathlib.Path, required=True)
     sub.add_argument('--password-env', required=True, help='the environment variable that holds its password')
-    sub.add_argument('--out', type=pathlib.Path, required=True)
     sub = command('sign', 'sign the app inside out')
     sub.add_argument('--app', type=pathlib.Path, required=True)
     sub.add_argument('--identity', required=True)
