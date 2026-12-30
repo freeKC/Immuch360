@@ -592,11 +592,14 @@ jobs:
       # hardened runtime, its frameworks load (library validation), libmpv plays the video and the y4m, the keychain
       # answers, the Finder's way opens the photo; a failed check fails the job
       - name: Self check of the signed app on the runner
+        id: first_start
         if: steps.available.outputs.certificate == 'true'
         run: bash .github/desktop/packaging/macos/first_start.sh "$APP" "$PWD/first-start"
 
+      # Its table, even after a failed check, but only when the self check ran: after an earlier failure (the keychain,
+      # the signature) there is nothing to read in it
       - name: What the self check of the signed app found
-        if: ${{ always() && steps.available.outputs.certificate == 'true' }}
+        if: ${{ always() && steps.available.outputs.certificate == 'true' && steps.first_start.outcome != 'skipped' }}
         run: |
           set -o pipefail
           python3 .github/desktop/packaging/macos/self_check_summary.py first-start --strict | tee -a "$GITHUB_STEP_SUMMARY"
