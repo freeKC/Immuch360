@@ -61,8 +61,14 @@ class MockRouteData extends Mock implements RouteData {}
 class RecordingToastService extends Fake implements ToastService {
   final errors = <String>[];
 
+  /// How long each line stays, null for the usual time of the snackbar
+  final times = <Duration?>[];
+
   @override
-  Future<void> error(String message, {ToastOption? toast}) async => errors.add(message);
+  Future<void> error(String message, {ToastOption? toast}) async {
+    errors.add(message);
+    times.add(toast?.timeout);
+  }
 }
 
 class FakeTimelineService extends Fake implements TimelineService {}
@@ -467,6 +473,32 @@ void main() {
       expect(toasts.errors, [t.view_intent_cannot_read(path: path)]);
       verifyNever(() => router.replaceAll(any()));
     });
+
+    test(
+      'the line of a file it cannot read stays 8 s, long enough to read what to do; the others their usual time',
+      () async {
+        const gone = '/storage/emulated/0/DCIM/Camera/VID_20241230_101500_00_001.insv';
+        const link = 'content://com.example.files/root/VID_1.insv';
+        const refused = '/storage/emulated/0/Movies/flat.mp4';
+
+        _mediaAllowed = true;
+        await handler.handle(fromBrowser(gone));
+        await handler.handle(ViewIntentPayload(mimeType: 'video/mp4', name: 'VID_1.insv', source: link));
+        _mediaAllowed = false;
+        await handler.handle(fromBrowser(refused));
+        await handler.handle(
+          ViewIntentPayload(mimeType: 'audio/mpeg', name: 'song.mp3', source: '/storage/emulated/0/Music/song.mp3'),
+        );
+
+        expect(toasts.errors, [
+          t.view_intent_cannot_read(path: gone),
+          t.view_intent_cannot_read(path: link),
+          t.view_intent_permission_needed(path: refused),
+          t.view_intent_not_media(name: 'song.mp3'),
+        ]);
+        expect(toasts.times, [const Duration(seconds: 8), const Duration(seconds: 8), null, null]);
+      },
+    );
 
     testWidgets('with no session, it opens above the welcome page, which stays, and no session starts', (tester) async {
       const path = '/storage/emulated/0/Movies/flat.mp4';
