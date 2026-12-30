@@ -4,7 +4,17 @@
 The certificate is "Developer ID Application: Frédéric RENAUD (667AL77CC2)", issued by Apple's Developer ID
 Certification Authority (G2) under Apple Root CA. The job sign-macos of .github/workflows/immuch360-desktop-release.yml
 imports it into a keychain of its own and runs this script, which never reads a secret: it gets the SHA-1 of the
-identity and the path of that keychain.
+identity and the path of that keychain. Only the container command handles the decoded PKCS#12 container of the
+secrets, through openssl, which reads its password from the environment variable named; the private key stays
+encrypted with that password in every file and pipe, and nothing of it is printed.
+
+  mac_sign.py container --p12 FILE --password-env NAME --out FILE
+      what the container holds, said without a secret (its algorithms, its key and certificate bags, each
+      certificate's subject, SHA-1 and end date, and whether it is the certificate of the key), then the container
+      the keychain imports, written to --out with the same password: the one key and its one certificate, each once,
+      in the algorithms the macOS keychain reads (PBE-SHA1-3DES, a SHA-1 MAC). macOS refuses a container that holds
+      an item twice ("The specified item already exists in the keychain", even in a new keychain); two different
+      keys, no key, or no certificate of the key is an error
 
   mac_sign.py plan --app APP
       the order of the signatures, one line each, kind and path in the app: every piece of code of the bundle signed
@@ -36,7 +46,8 @@ identity and the path of that keychain.
       like the app, with the entitlements of the signed app, then without the exceptions, opens the library as the
       app opens ONNX Runtime by dart:ffi; it must load with the first and be refused with the second.
 
-tools.json (--tools) names the commands codesign, spctl and security; the tests point it at fakes. Only the Python
+tools.json (--tools) names the commands codesign, spctl, security and openssl; the tests point the first three at
+fakes (openssl is the real one: OpenSSL 1.1 or 3, -legacy given to OpenSSL 3 to read RC2). Only the Python
 standard library is used, as on every runner. Exit codes: 0 good, 1 a signature is not as it must be, 2 bad
 arguments or missing files.
 """
@@ -76,14 +87,14 @@ class Refused(Exception):
 
 
 def load_tools(path: pathlib.Path | None) -> dict:
-    tools = {'codesign': ['codesign'], 'spctl': ['spctl'], 'security': ['security']}
+    tools = {'codesign': ['codesign'], 'spctl': ['spctl'], 'security': ['security'], 'openssl': ['openssl']}
     if path is not None:
         tools.update(json.loads(path.read_text(encoding='utf-8')))
     return tools
 
 
-def run(command: list, check: bool = False) -> subprocess.CompletedProcess:
-    result = subprocess.run(command, capture_output=True, text=True, encoding='utf-8', errors='replace')
+def run(command: list, check: bool = False, given: str | None = None) -> subprocess.CompletedProcess:
+    result = subprocess.run(command, input=given, capture_output=True, text=True, encoding='utf-8', errors='replace')
     if check and result.returncode != 0:
         raise SystemExit(f'{" ".join(command[:2])}... failed ({result.returncode}): {result.stdout}{result.stderr}')
     return result
@@ -211,6 +222,121 @@ def identity(args) -> int:
               f'{result.stdout.strip()}', file=sys.stderr)
         return 1
     print(found[0])
+    return 0
+
+
+PEM_CERTIFICATE = re.compile(r'-----BEGIN CERTIFICATE-----\n.*?-----END CERTIFICATE-----\n?', re.DOTALL)
+PEM_KEY = re.compile(r'-----BEGIN ([A-Z ]*)PRIVATE KEY-----\n.*?-----END \1PRIVATE KEY-----\n?', re.DOTALL)
+
+
+def bags(text: str) -> dict:
+    """The key and certificate bags and the algorithms openssl pkcs12 -info names"""
+    lines = [line.strip() for line in text.splitlines()]
+    return {
+        'keys': sum(1 for line in lines if line.startswith('Shrouded Keybag') or line == 'Key bag'),
+        'certificates': sum(1 for line in lines if line == 'Certificate bag'),
+        'algorithms': list(dict.fromkeys(line for line in lines
+                                         if line.startswith(('MAC:', 'MAC Iteration', 'PKCS7 Encrypted data:',
+                                                             'Shrouded Keybag:')))),
+    }
+
+
+def said(text: str) -> str:
+    """The first lines of what openssl answered, on one line"""
+    return ' / '.join(text.strip().splitlines()[:3]) or 'no answer'
+
+
+def plural(count: int, word: str) -> str:
+    return f'{count} {word}{"" if count == 1 else "s"}'
+
+
+def container(args) -> int:
+    tools = load_tools(args.tools)
+    openssl = tools['openssl']
+    if not os.environ.get(args.password_env):
+        raise Refused(f'no password in the variable {args.password_env}')
+    if not args.p12.is_file():
+        raise Refused(f'no container {args.p12}')
+    version = run([*openssl, 'version']).stdout
+    major = re.match(r'OpenSSL (\d+)', version)
+    # OpenSSL 3 reads the RC2 of a legacy container (the macOS keychain's own algorithms) only with -legacy
+    legacy = ['-legacy'] if major and int(major.group(1)) >= 3 else []
+    password = f'env:{args.password_env}'
+
+    def read(path: pathlib.Path, *options: str) -> subprocess.CompletedProcess:
+        return run([*openssl, 'pkcs12', *legacy, '-in', str(path), '-passin', password, *options])
+
+    info = read(args.p12, '-info', '-noout')
+    if info.returncode != 0:
+        print(f'the container cannot be read by {version.strip()}: {said(info.stderr)}')
+        return 1
+    held = bags(f'{info.stdout}{info.stderr}')
+    keys = [match.group(0) for match in PEM_KEY.finditer(read(args.p12, '-nocerts', '-passout', password).stdout)]
+    certificates = PEM_CERTIFICATE.findall(read(args.p12, '-nokeys').stdout)
+    print(f'the container: {"; ".join(held["algorithms"])}')
+    public_keys = []
+    for key in keys:
+        public = run([*openssl, 'pkey', '-pubout', '-passin', password], given=key)
+        if public.returncode != 0:
+            print(f'a key of the container cannot be read: {said(public.stderr)}')
+            return 1
+        public_keys.append(public.stdout)
+    distinct = list(dict.fromkeys(public_keys))
+    print(f'{plural(held["keys"], "key bag")} ({plural(len(distinct), "key")}), '
+          f'{plural(held["certificates"], "certificate bag")}')
+    if len(distinct) != 1:
+        print('no private key in the container' if not distinct else
+              f'{len(distinct)} different keys in the container: which identity it holds cannot be told')
+        return 1
+    if len(keys) > 1:
+        print(f'the key is in the container {len(keys)} times: the container for the keychain holds it once')
+    mine = {}
+    for number, certificate in enumerate(certificates, 1):
+        shown = run([*openssl, 'x509', '-noout', '-subject', '-nameopt', 'RFC2253,-esc_msb', '-fingerprint', '-sha1',
+                     '-enddate'], given=certificate).stdout
+        public = run([*openssl, 'x509', '-noout', '-pubkey'], given=certificate).stdout
+        subject = re.search(r'^subject=\s*(.*)$', shown, re.MULTILINE)
+        sha1 = re.search(r'Fingerprint=([0-9A-Fa-f:]+)', shown)
+        end = re.search(r'^notAfter=(.*)$', shown, re.MULTILINE)
+        sha1 = sha1.group(1).replace(':', '').upper() if sha1 else 'unknown'
+        of_key = public == distinct[0]
+        print(f'certificate {number}: {subject.group(1).strip() if subject else "no subject"}, SHA-1 {sha1}, until '
+              f'{end.group(1).strip() if end else "unknown"}, {"of the key" if of_key else "not of the key, left out"}')
+        if of_key:
+            mine.setdefault(sha1, []).append(certificate)
+    if len(mine) != 1:
+        print('no certificate of the key in the container' if not mine else
+              f'{len(mine)} different certificates of the key in the container: which one signs cannot be told')
+        return 1
+    sha1, copies = next(iter(mine.items()))
+    if len(copies) > 1:
+        print(f'its certificate is in the container {len(copies)} times: the container for the keychain holds it once')
+    folder = args.out.parent
+    folder.mkdir(parents=True, exist_ok=True)
+    key_file, certificate_file = folder / 'container-key.pem', folder / 'container-certificate.pem'
+    try:
+        for path, text in ((key_file, keys[0]), (certificate_file, copies[0])):
+            descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(descriptor, 'w', encoding='utf-8') as file:
+                file.write(text)
+        made = run([*openssl, 'pkcs12', '-export', '-inkey', str(key_file), '-passin', password, '-in',
+                    str(certificate_file), '-passout', password, '-keypbe', 'PBE-SHA1-3DES', '-certpbe',
+                    'PBE-SHA1-3DES', '-macalg', 'sha1', '-out', str(args.out)])
+    finally:
+        for path in (key_file, certificate_file):
+            path.unlink(missing_ok=True)
+    if made.returncode != 0:
+        print(f'openssl could not write the container for the keychain: {said(made.stderr)}')
+        return 1
+    os.chmod(args.out, 0o600)
+    written = read(args.out, '-info', '-noout')
+    again = bags(f'{written.stdout}{written.stderr}')
+    if written.returncode != 0 or again['keys'] != 1 or again['certificates'] != 1:
+        print(f'the container for the keychain holds {plural(again["keys"], "key bag")} and '
+              f'{plural(again["certificates"], "certificate bag")}, one of each expected')
+        return 1
+    print(f'container for the keychain: the key and its certificate, once each (SHA-1 {sha1}): '
+          f'{"; ".join(again["algorithms"])}')
     return 0
 
 
@@ -430,6 +556,10 @@ def main(argv=None) -> int:
     sub = command('identity', 'the SHA-1 of the signing identity of the keychain')
     sub.add_argument('--keychain', type=pathlib.Path, required=True)
     sub.add_argument('--name', required=True)
+    sub = command('container', 'the container of the identity the keychain imports')
+    sub.add_argument('--p12', type=pathlib.Path, required=True)
+    sub.add_argument('--password-env', required=True, help='the environment variable that holds its password')
+    sub.add_argument('--out', type=pathlib.Path, required=True)
     sub = command('sign', 'sign the app inside out')
     sub.add_argument('--app', type=pathlib.Path, required=True)
     sub.add_argument('--identity', required=True)
@@ -452,8 +582,8 @@ def main(argv=None) -> int:
     sub.add_argument('--work', type=pathlib.Path, required=True)
     args = parser.parse_args(argv)
     try:
-        return {'plan': plan, 'entitlements': entitlements, 'identity': identity, 'sign': sign, 'check': check,
-                'probe': probe}[args.command](args)
+        return {'plan': plan, 'entitlements': entitlements, 'identity': identity, 'container': container,
+                'sign': sign, 'check': check, 'probe': probe}[args.command](args)
     except Refused as refused:
         print(refused, file=sys.stderr)
         return 2

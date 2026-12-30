@@ -419,7 +419,9 @@ jobs:
 
       # A keychain of this job, unlocked for six hours, the identity imported with access for codesign only, and the
       # intermediate of Apple from its own page, checked by its SHA-256 (or the one the runner has, by the same sum).
-      # The container is decoded into the runner's temporary folder and goes as soon as it is imported; the password of
+      # The container is decoded into the runner's temporary folder, said without a secret and made again with its key
+      # and its certificate once each (mac_sign.py container: macOS refuses a container that holds an item twice, as
+      # an item that "already exists in the keychain"); both go as soon as the identity is imported. The password of
       # the keychain is random and the job's own
       - name: A keychain with the Developer ID certificate
         id: keychain
@@ -432,14 +434,17 @@ jobs:
           umask 077
           mkdir -p "$RUNNER_TEMP/devid"
           base64 --decode <<< "$APPLE_DEVID_P12_BASE64" > "$RUNNER_TEMP/devid/devid.p12"
+          python3 .github/desktop/packaging/macos/mac_sign.py container --p12 "$RUNNER_TEMP/devid/devid.p12" \
+            --password-env APPLE_DEVID_P12_PASSWORD --out "$RUNNER_TEMP/devid/identity.p12"
+          rm -f "$RUNNER_TEMP/devid/devid.p12"
           keychain_password=$(openssl rand -hex 24)
           echo "::add-mask::$keychain_password"
           security create-keychain -p "$keychain_password" "$KEYCHAIN"
           security set-keychain-settings -lut 21600 "$KEYCHAIN"
           security unlock-keychain -p "$keychain_password" "$KEYCHAIN"
-          security import "$RUNNER_TEMP/devid/devid.p12" -k "$KEYCHAIN" -f pkcs12 -P "$APPLE_DEVID_P12_PASSWORD" \
+          security import "$RUNNER_TEMP/devid/identity.p12" -k "$KEYCHAIN" -f pkcs12 -P "$APPLE_DEVID_P12_PASSWORD" \
             -T /usr/bin/codesign
-          rm -f "$RUNNER_TEMP/devid/devid.p12"
+          rm -f "$RUNNER_TEMP/devid/identity.p12"
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$KEYCHAIN" \
             > /dev/null
           g2="$RUNNER_TEMP/devid/DeveloperIDG2CA.cer"
