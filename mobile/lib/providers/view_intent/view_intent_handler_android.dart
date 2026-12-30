@@ -24,6 +24,7 @@ import 'package:immich_mobile/providers/view_intent/view_intent_handler.provider
 import 'package:immich_mobile/providers/view_intent/view_intent_pending.provider.dart';
 import 'package:immich_mobile/routing/outside_file_pass.dart';
 import 'package:immich_mobile/routing/router.dart';
+import 'package:immich_mobile/services/toast.service.dart';
 import 'package:immich_mobile/services/view_intent.service.dart';
 import 'package:immich_mobile/services/view_intent_asset_resolver.service.dart';
 import 'package:logging/logging.dart';
@@ -59,6 +60,10 @@ class AndroidViewIntentHandler implements ViewIntentHandler {
   final Duration _splashLimit;
   final Duration _returnDelay;
   static final Logger _logger = Logger('ViewIntentHandler');
+
+  /// How long the line of a file it cannot read stays: twice the 4 s of a line, so that what to do (another file
+  /// browser, a network share) can be read to its end, on a TV from the sofa too
+  static const cannotReadLineTime = Duration(seconds: 8);
 
   /// The asset of the viewer opened for another app, until it closes: closing it goes back to that app
   String? _openedForAnotherApp;
@@ -160,18 +165,21 @@ class AndroidViewIntentHandler implements ViewIntentHandler {
     }
     if (path == null && attachment.localAssetId == null) {
       _logger.info('Could not read ${attachment.shownSource}');
-      await _say(StaticTranslations.instance.view_intent_cannot_read(path: attachment.shownSource));
+      await _say(
+        StaticTranslations.instance.view_intent_cannot_read(path: attachment.shownSource),
+        time: cannotReadLineTime,
+      );
       return;
     }
     if (path != null && attachment.isFromAnotherApp) {
       final access = await _readAccess(path);
       if (access != _Access.readable) {
         _logger.info('Cannot read $path: $access');
-        await _say(
-          access == _Access.permissionRefused
-              ? StaticTranslations.instance.view_intent_permission_needed(path: path)
-              : StaticTranslations.instance.view_intent_cannot_read(path: path),
-        );
+        if (access == _Access.permissionRefused) {
+          await _say(StaticTranslations.instance.view_intent_permission_needed(path: path));
+        } else {
+          await _say(StaticTranslations.instance.view_intent_cannot_read(path: path), time: cannotReadLineTime);
+        }
         return;
       }
     }
@@ -345,8 +353,9 @@ class AndroidViewIntentHandler implements ViewIntentHandler {
     }
   }
 
-  Future<void> _say(String message) async {
-    await _ref.read(toastServiceProvider).error(message);
+  /// One line on the app's snackbar, for [time] when given, else its usual 4 s
+  Future<void> _say(String message, {Duration? time}) async {
+    await _ref.read(toastServiceProvider).error(message, toast: time == null ? null : ToastOption(timeout: time));
   }
 }
 

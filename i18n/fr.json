@@ -5237,7 +5237,7 @@
   "view_details": "Voir les détails",
   "view_group": "Voir le groupe",
   "view_in_timeline": "Voir dans la vue chronologique",
-  "view_intent_cannot_read": "Lecture impossible de {path} : le fichier n'est plus là, ou cet appareil ne laisse pas l'app le lire. Ouvrez-le depuis un autre gestionnaire de fichiers, ou depuis un partage réseau dans Immuch360.",
+  "view_intent_cannot_read": "Ouvrez-le avec un autre gestionnaire de fichiers ou depuis un partage réseau : Immuch360 ne peut pas lire {path}",
   "view_intent_not_media": "Ni une photo ni une vidéo : {name}",
   "view_intent_permission_needed": "Autorisez l'accès aux photos et vidéos pour ouvrir {path}",
   "view_link": "Voir le lien",
