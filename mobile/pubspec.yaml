@@ -219,6 +219,10 @@ dependency_overrides:
       url: https://github.com/immuch360/media_kit_360
       ref: 85779254eab0ba49070e6113ecf04cf1de0d4b20
       path: packages/media_kit_video
+  # Copy of share_handler_android 0.0.11 (MIT), the Android side of share_handler above: the files shared to the app are
+  # copied off the main thread, which the whole copy held until its end (see its IMMUCH360-NOTE.md)
+  share_handler_android:
+    path: packages/share_handler_android
   # Copy of immich-app/native_video_player at cdf621bdb7edaf996e118a58a48f6441187d79c6, the git ref of the dependency
   # (MIT), with an audio and subtitle track API and the subtitles drawn on Android (see its IMMUCH360-NOTE.md)
   native_video_player:
