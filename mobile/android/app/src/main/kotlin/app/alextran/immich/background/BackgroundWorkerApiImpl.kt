@@ -20,6 +20,7 @@ class BackgroundWorkerApiImpl(context: Context) : BackgroundWorkerFgHostApi {
   private val ctx: Context = context.applicationContext
 
   override fun enable() {
+    BackgroundWorkerPreferences(ctx).setTurnedOff(false)
     enqueueMediaObserver(ctx)
     enqueuePeriodicWorker(ctx)
   }
@@ -30,11 +31,16 @@ class BackgroundWorkerApiImpl(context: Context) : BackgroundWorkerFgHostApi {
 
   override fun configure(settings: BackgroundWorkerSettings) {
     BackgroundWorkerPreferences(ctx).updateSettings(settings)
+    // A television with backup off keeps its new settings for the day backup is turned on
+    if (!mayWorkInBackground(ctx)) {
+      return
+    }
     enqueueMediaObserver(ctx)
     enqueuePeriodicWorker(ctx)
   }
 
   override fun disable() {
+    BackgroundWorkerPreferences(ctx).setTurnedOff(true)
     WorkManager.getInstance(ctx).apply {
       cancelUniqueWork(OBSERVER_WORKER_NAME)
       cancelUniqueWork(BACKGROUND_WORKER_NAME)

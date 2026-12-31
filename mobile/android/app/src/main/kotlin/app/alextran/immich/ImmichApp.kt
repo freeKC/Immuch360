@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import app.alextran.immich.background.BackgroundEngineLock
 import app.alextran.immich.background.BackgroundWorkerApiImpl
+import app.alextran.immich.background.mayWorkInBackground
 import app.alextran.immich.core.AppHealth
 import app.alextran.immich.core.JavaCrashRecorder
 
@@ -23,6 +24,8 @@ class ImmichApp : Application() {
       // We can only check the engine count and not the status of the lock here,
       // as the previous start might have been killed without unlocking.
       if (BackgroundEngineLock.connectEngines > 0) return@postDelayed
+      // Not on a television with backup off
+      if (!mayWorkInBackground(this)) return@postDelayed
       BackgroundWorkerApiImpl.enqueueBackgroundWorker(this)
     }, 15000)
     // The Flutter injector of the process, taken here on the main thread before any activity or worker starts
