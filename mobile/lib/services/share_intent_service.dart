@@ -9,11 +9,13 @@ final shareIntentServiceProvider = Provider((ref) => ShareIntentService(ref.watc
 class ShareIntentService {
   final ShareHandlerRepository shareHandlerRepository;
   void Function(List<ShareIntentAttachment> attachments)? onSharedMedia;
+  void Function(ShareReading state)? onReading;
 
   ShareIntentService(this.shareHandlerRepository);
 
   void init() {
     shareHandlerRepository.onSharedMedia = onSharedMedia;
+    shareHandlerRepository.onReading = onReading;
     unawaited(shareHandlerRepository.init());
   }
 }

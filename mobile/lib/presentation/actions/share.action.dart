@@ -15,6 +15,7 @@ import 'package:immich_mobile/providers/infrastructure/toast.provider.dart';
 import 'package:immich_mobile/providers/routes.provider.dart';
 import 'package:immich_mobile/repositories/asset_media.repository.dart';
 import 'package:immich_mobile/routing/router.dart';
+import 'package:immich_mobile/widgets/common/preparing_dialog.dart';
 
 final _stateProvider = Provider.family.autoDispose<List<BaseAsset>?, ActionSource>((ref, source) {
   final assets = ref.watch(assetsActionProvider(source));
@@ -129,7 +130,7 @@ class ShareAction extends AssetActionBuilder {
               .then<void>((count) => finish(failed: count == 0), onError: (_) => finish(failed: true)),
         );
 
-        return _SharePreparingDialog(progress: progress);
+        return PreparingDialog(progress: progress);
       },
     ).then((_) {
       if (!cancelCompleter.isCompleted) {
@@ -137,41 +138,6 @@ class ShareAction extends AssetActionBuilder {
       }
       progress.dispose();
     });
-  }
-}
-
-class _SharePreparingDialog extends StatelessWidget {
-  final ValueNotifier<double?> progress;
-
-  const _SharePreparingDialog({required this.progress});
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      content: Column(
-        mainAxisSize: .min,
-        children: [
-          Container(margin: const .only(bottom: 12), child: Text(context.t.share_dialog_preparing)),
-          SizedBox(
-            width: 240,
-            child: ValueListenableBuilder<double?>(
-              valueListenable: progress,
-              builder: (context, value, _) {
-                final percent = value == null ? null : (value * 100).clamp(0, 100);
-                return Column(
-                  mainAxisSize: .min,
-                  children: [
-                    LinearProgressIndicator(value: value, minHeight: 8.0),
-                    if (percent != null)
-                      Container(margin: const .only(top: 8), child: Text('${percent.toStringAsFixed(0)}%')),
-                  ],
-                );
-              },
-            ),
-          ),
-        ],
-      ),
-    );
   }
 }
 
