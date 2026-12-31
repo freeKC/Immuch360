@@ -178,7 +178,7 @@ import os
 print(f"System Integrity Protection status: {os.environ.get('FAKE_SIP', 'disabled')}.")
 ''';
 
-/// arch -<arch> <dlopen_probe> <library> for the tests: dlopen_probe as the macos-15 images answered the probe of 31
+/// `arch -arm64 PROGRAM LIBRARY` for the tests: dlopen_probe as the macos-15 images answered the probe of 31
 /// Dec 2026, by the signatures fake_codesign.py keeps. FAKE_IMAGE says what library validation does there:
 ///   open       the images of GitHub (System Integrity Protection disabled): the hardened runtime alone brings no
 ///              library validation, whatever the entitlements; a signature that asks for it (--options runtime,library)
