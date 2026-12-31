@@ -62,10 +62,15 @@ def code_under(target):
             if macho(path):
                 yield path
 
+if '--sign' in args and args[args.index('--sign') + 1] == '-':
+    state[str(pathlib.Path(os.path.abspath(args[-1])))] = {'identity': 'adhoc', 'entitlements': None, 'keychain': None}
+    STATE.write_text(json.dumps(state), encoding='utf-8')
+    sys.exit(0)
+
 if '--sign' in args:
     wanted = ['--force', '--timestamp', '--options']
     missing = [option for option in wanted if option not in args]
-    if missing or args[args.index('--options') + 1] != 'runtime':
+    if missing or args[args.index('--options') + 1] not in ('runtime', 'runtime,library'):
         print('codesign: missing ' + ' '.join(missing or ['--options runtime']), file=sys.stderr)
         sys.exit(1)
     if '--deep' in args:
@@ -83,7 +88,8 @@ if '--sign' in args:
     if '--entitlements' in args:
         entitlements = pathlib.Path(args[args.index('--entitlements') + 1]).read_text(encoding='utf-8')
     state[str(target)] = {'identity': args[args.index('--sign') + 1], 'entitlements': entitlements,
-                          'keychain': args[args.index('--keychain') + 1] if '--keychain' in args else None}
+                          'keychain': args[args.index('--keychain') + 1] if '--keychain' in args else None,
+                          'options': args[args.index('--options') + 1]}
     STATE.write_text(json.dumps(state), encoding='utf-8')
     sys.exit(0)
 
@@ -123,6 +129,8 @@ if not devid(entry):
     sys.exit(0)
 broken = os.environ.get('FAKE_CODESIGN_BROKEN', '')
 flags = '0x0(none)' if broken == 'runtime' else '0x10000(runtime)'
+if entry.get('options') == 'runtime,library':
+    flags = '0x12000(library-validation,runtime)'
 print(f'CodeDirectory v=20500 size=100 flags={flags} hashes=1+7 location=embedded', file=sys.stderr)
 print('Authority=Developer ID Application: Frédéric RENAUD (667AL77CC2)', file=sys.stderr)
 print('Authority=Developer ID Certification Authority', file=sys.stderr)
@@ -156,6 +164,48 @@ for line in os.environ.get('FAKE_IDENTITIES', '').split('|'):
     if line:
         print(line)
 print('     %d valid identities found' % len([l for l in os.environ.get('FAKE_IDENTITIES', '').split('|') if l]))
+''';
+
+/// clang for the tests of the probe: a file where it is told to write the program
+const _fakeClang = r'''
+import pathlib, sys
+pathlib.Path(sys.argv[sys.argv.index('-o') + 1]).write_bytes(b'\xcf\xfa\xed\xfe' + bytes(60))
+''';
+
+/// csrutil status for the tests: FAKE_SIP (disabled, enabled)
+const _fakeCsrutil = r'''
+import os
+print(f"System Integrity Protection status: {os.environ.get('FAKE_SIP', 'disabled')}.")
+''';
+
+/// arch -<arch> <dlopen_probe> <library> for the tests: dlopen_probe as the macos-15 images answered the probe of 31
+/// Dec 2026, by the signatures fake_codesign.py keeps. FAKE_IMAGE says what library validation does there:
+///   open       the images of GitHub (System Integrity Protection disabled): the hardened runtime alone brings no
+///              library validation, whatever the entitlements; a signature that asks for it (--options runtime,library)
+///              gets it, and the exception does not lift it
+///   enforcing  a Mac as Apple documents it: the hardened runtime brings it, the exception lifts it
+///   accepting  the same, but a library of another team with a Developer ID is accepted, an ad hoc one refused
+///   broken     the library does not load at all
+const _fakeArch = r'''
+import json, os, pathlib, plistlib, sys
+HERE = pathlib.Path(__file__).resolve().parent
+state = json.loads((HERE / 'state.json').read_text(encoding='utf-8'))
+image = os.environ.get('FAKE_IMAGE', 'open')
+program, library = (os.path.abspath(path) for path in sys.argv[2:4])
+signed = state[program]
+lifted = plistlib.loads(signed['entitlements'].strip().encode()).get('com.apple.security.cs.disable-library-validation')
+asked = signed['options'] == 'runtime,library'
+required = asked or (image != 'open' and not lifted)
+adhoc = state.get(library, {}).get('identity') == 'adhoc'
+print(f'library validation required by the kernel: {"yes" if required else "no"}')
+if image == 'broken':
+    print(f'refused: dlopen({library}, 0x0006): symbol not found')
+    sys.exit(1)
+if required and (adhoc or image != 'accepting'):
+    print(f'refused: dlopen({library}, 0x0006): code signature not valid for use in process: mapping process and '
+          'mapped file (non-platform) have different Team IDs')
+    sys.exit(1)
+print('loaded: ONNX Runtime 1.31.0')
 ''';
 
 /// The app as Flutter builds it, reduced to its kinds of code: the executable and the launcher in Contents/MacOS,
@@ -435,6 +485,10 @@ void main() {
       'fake_codesign.py': _fakeCodesign,
       'fake_spctl.py': _fakeSpctl,
       'fake_security.py': _fakeSecurity,
+      'fake_clang.py': _fakeClang,
+      'fake_csrutil.py': _fakeCsrutil,
+      'fake_arch.py': _fakeArch,
+      'libonnxruntime.dylib': 'the library as downloaded',
       'Release.entitlements': _releaseEntitlements,
     });
     folders.add(folder);
@@ -453,6 +507,9 @@ void main() {
         'codesign': [...python!, p.join(root.path, 'fake_codesign.py')],
         'spctl': [...python!, p.join(root.path, 'fake_spctl.py')],
         'security': [...python!, p.join(root.path, 'fake_security.py')],
+        'clang': [...python!, p.join(root.path, 'fake_clang.py')],
+        'csrutil': [...python!, p.join(root.path, 'fake_csrutil.py')],
+        'arch': [...python!, p.join(root.path, 'fake_arch.py')],
       }),
     );
     return (root: root, app: app, tools: tools);
@@ -736,6 +793,80 @@ void main() {
       expect(identity('  1) $_hash "Apple Development: Someone (ABCDE12345)"').exitCode, 1);
       final two = identity('  1) $_hash "$_identity"|  2) ${'F' * 40} "$_identity"');
       expect(two.exitCode, 1, reason: '$two');
+    });
+  }, skip: Platform.isWindows ? 'the fixture app holds symbolic links' : skipCiScripts);
+
+  group('mac_sign.py probe', () {
+    ScriptRun probe(({Directory root, String app, String tools}) f, {String image = 'open', String sip = 'disabled'}) {
+      final signed = sign(f);
+      expect(signed.exitCode, 0, reason: '$signed');
+      return runCiScript(
+        'packaging/macos/mac_sign.py',
+        [
+          'probe',
+          '--tools',
+          f.tools,
+          '--app',
+          f.app,
+          '--source',
+          p.join(f.root.path, 'Release.entitlements'),
+          '--library',
+          p.join(f.root.path, 'libonnxruntime.dylib'),
+          '--identity',
+          _hash,
+          '--work',
+          p.join(f.root.path, 'work'),
+        ],
+        environment: {'FAKE_IMAGE': image, 'FAKE_SIP': sip},
+      );
+    }
+
+    test('a runner without library validation: the ad hoc copy loads too, said, and the job goes on', () {
+      final f = fixture();
+      final run = probe(f);
+      expect(run.exitCode, 0, reason: '$run');
+      expect(run.output, contains('System Integrity Protection status: disabled.'));
+      expect(run.output, contains('says nothing about the exception'));
+      expect(run.output, contains('the exception stays'));
+      expect(run.output, isNot(contains('not needed')));
+      // The control: with library validation asked for in the signature, the same library is refused by its team
+      expect(run.output, contains('library validation asked for in the signature: refused'));
+      expect(run.output, isNot(contains('::warning::')));
+    });
+
+    test('says what each signature holds and opens the library and an ad hoc copy of it', () {
+      final f = fixture();
+      final run = probe(f);
+      expect(run.exitCode, 0, reason: '$run');
+      expect(run.output, contains('flags 0x10000(runtime), team $_team, entitlements'));
+      expect(run.output, contains('flags 0x12000(library-validation,runtime), team $_team, entitlements'));
+      expect('com.apple.security.cs.disable-library-validation=True'.allMatches(run.output), hasLength(1));
+      expect('library validation required by the kernel: yes'.allMatches(run.output), hasLength(2));
+      expect('library validation required by the kernel: no'.allMatches(run.output), hasLength(3));
+      // The library itself keeps its own signature: only its copy is signed again
+      final adhoc = calls(f.root).where((call) => call.contains('-') && call.contains('--sign')).toList();
+      expect(adhoc, hasLength(1));
+      expect(p.basename(adhoc.single.last), 'libonnxruntime-adhoc.dylib');
+      expect(File(p.join(f.root.path, 'libonnxruntime.dylib')).readAsStringSync(), 'the library as downloaded');
+    });
+
+    test('a Mac that enforces library validation: the exception is shown needed', () {
+      final run = probe(fixture(), image: 'enforcing', sip: 'enabled');
+      expect(run.exitCode, 0, reason: '$run');
+      expect(run.output, contains('refused by library validation without the exception: the exception is needed'));
+    });
+
+    test('library validation that refuses the ad hoc copy and accepts the library: a warning, not a failure', () {
+      final run = probe(fixture(), image: 'accepting', sip: 'enabled');
+      expect(run.exitCode, 0, reason: '$run');
+      expect(run.output, contains('::warning::'));
+      expect(run.output, contains('may not be needed'));
+    });
+
+    test('a library that does not load under the signature of the app fails the job', () {
+      final run = probe(fixture(), image: 'broken');
+      expect(run.exitCode, 1, reason: '$run');
+      expect(run.output, contains('not loaded with the entitlements of the app'));
     });
   }, skip: Platform.isWindows ? 'the fixture app holds symbolic links' : skipCiScripts);
 
@@ -1211,6 +1342,16 @@ void main() {
       final summary = all.singleWhere((step) => step.contains('self_check_summary.py first-start'));
       expect(summary, contains('always()'));
       expect(summary, contains("steps.$id.outcome != 'skipped'"));
+    });
+
+    test('the ONNX Runtime step says the state of the image and never holds the job for it', () {
+      final step = steps(job(release, 'sign-macos')).singleWhere((step) => step.contains('mac_sign.py probe'));
+      // The hosted images run with System Integrity Protection disabled: a library that loads without the exception
+      // there is said, with the ad hoc copy that shows it, in the summary of the run
+      expect(step, contains('System Integrity Protection'));
+      expect(step, contains('an ad hoc copy'));
+      expect(step, contains('GITHUB_STEP_SUMMARY'));
+      expect(step, isNot(contains('library validation must refuse it')));
     });
 
     test('the signed app runs the first start of the build, its launcher check and the ONNX Runtime probe', () {
