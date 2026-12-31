@@ -144,6 +144,7 @@ the gate is per desktop and is noted.
 | `lib/repositories/download.repository.dart:93` | idem | right; DesktopFileMediaRepository.saveLivePhoto keeps both files (IMG) |
 | `lib/repositories/network.repository.dart:18` | Android Wi-Fi name quotes | right |
 | `lib/repositories/permission.repository.dart:26` | iOS has no SDK version | right; DesktopPermissionRepository overrides it |
+| `lib/repositories/share_handler.repository.dart:38` | Android copies the files shared to the app before it gives them: its word of the copy, and the stream heard before the first share (lot ANDROID-FREEZES, 31 December 2026) | right: not reached, the computers replace this repository (desktop_overrides.dart) |
 | `lib/services/api.service.dart:158` | iOS device headers | wired (G1): "Immuch360 Desktop" and the system name, never the computer name |
 | `lib/services/api.service.dart:162` | Android device headers | wired (G1) |
 | `lib/services/background_upload.service.dart:205` | iOS cloud upload | right |

@@ -14,6 +14,7 @@ import 'package:immich_mobile/providers/settings_file/settings_file_open.dart';
 import 'package:immich_mobile/routing/router.dart';
 import 'package:immich_mobile/services/foreground_upload.service.dart';
 import 'package:immich_mobile/services/share_intent_service.dart';
+import 'package:immich_mobile/services/share_reading_notice.dart';
 import 'package:immich_mobile/services/toast.service.dart';
 import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
@@ -65,6 +66,7 @@ class ShareIntentUploadStateNotifier extends StateNotifier<List<ShareIntentAttac
 
   void init() {
     _shareIntentService.onSharedMedia = onSharedMedia;
+    _shareIntentService.onReading = ShareReadingNotice(router, _toasts).onReading;
     _shareIntentService.init();
   }
 
