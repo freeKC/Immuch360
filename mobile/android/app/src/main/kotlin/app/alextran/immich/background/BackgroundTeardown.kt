@@ -32,7 +32,9 @@ class BackgroundEngineSlot {
  * - [cancel]: the run must stop. Before the engine exists there is nothing to wait for. After, the caller asks Dart to
  *   cancel, whose answer comes once its cleanup is done; the work is finished on that answer or after [finishDelayMs],
  *   whichever comes first, and the engine is destroyed on that answer ([dartAnswered]), or after [destroyCapMs] when
- *   it never comes.
+ *   it never comes. An engine whose Dart has not started yet gets that time twice: it may still be loading its isolate
+ *   on its own thread, and the engine cannot be destroyed under that load (its destruction would wait on the main
+ *   thread for a task that only the main thread can run then).
  *
  * finishWork and destroyEngine each run once, in that order. Every call comes from one thread (the main thread in the
  * app) and [schedule] runs its actions on that thread too. No Android type is used, so that the order is tested on the
@@ -56,6 +58,7 @@ class BackgroundTeardown<R : Any>(
 
   private var holdsSlot = false
   private var engineStarted = false
+  private var dartStarted = false
   private var cancelResult: R? = null
 
   /** A stop or the end was asked: no engine is created any more and no work is started */
@@ -78,6 +81,11 @@ class BackgroundTeardown<R : Any>(
   /** The engine exists: from now on its Dart may hold databases, so a stop waits for its answer */
   fun engineStarted() {
     engineStarted = true
+  }
+
+  /** The Dart of the engine runs: its isolate is loaded */
+  fun dartStarted() {
+    dartStarted = true
   }
 
   /** The run ended by itself with [result], after the cleanup of Dart */
@@ -104,7 +112,15 @@ class BackgroundTeardown<R : Any>(
     }
     cancelResult = result
     schedule(finishDelayMs) { finish(result) }
-    schedule(destroyCapMs) { destroy() }
+    schedule(destroyCapMs) {
+      if (dartStarted) {
+        destroy()
+      } else {
+        // The clock of the main thread also runs while the system holds the process still: both threads then wake up
+        // together, this one with its time already over
+        schedule(destroyCapMs) { destroy() }
+      }
+    }
     return true
   }
 

@@ -47,6 +47,7 @@ class BackgroundTeardownTest {
     teardown(name).apply {
       assertTrue(tryStart())
       engineStarted()
+      dartStarted()
     }
 
   @Test
@@ -91,6 +92,37 @@ class BackgroundTeardownTest {
 
     assertEquals(listOf("run finished: failure", "run destroyed"), events)
     assertFalse(slot.isHeld)
+  }
+
+  @Test
+  fun `an engine whose Dart has not started is not destroyed at the first cap`() {
+    val run = teardown()
+    assertTrue(run.tryStart())
+    run.engineStarted()
+
+    run.cancel("failure")
+    clock.advance(BackgroundTeardown.DESTROY_CAP_MS * 2 - 1)
+    assertEquals(listOf("run finished: failure"), events)
+    assertTrue(slot.isHeld)
+
+    clock.advance(1)
+
+    assertEquals(listOf("run finished: failure", "run destroyed"), events)
+    assertFalse(slot.isHeld)
+  }
+
+  @Test
+  fun `the answer of a Dart that started late destroys the engine at once`() {
+    val run = teardown()
+    assertTrue(run.tryStart())
+    run.engineStarted()
+
+    run.cancel("failure")
+    clock.advance(BackgroundTeardown.DESTROY_CAP_MS + 1)
+    run.dartStarted()
+    run.dartAnswered()
+
+    assertEquals(listOf("run finished: failure", "run destroyed"), events)
   }
 
   @Test
