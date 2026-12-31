@@ -10,6 +10,7 @@ class BackgroundWorkerPreferences(private val ctx: Context) {
     private const val SHARED_PREF_MIN_DELAY_KEY = "BackgroundWorker::minDelaySeconds"
     private const val SHARED_PREF_REQUIRE_CHARGING_KEY = "BackgroundWorker::requireCharging"
     private const val SHARED_PREF_LOCK_KEY = "BackgroundWorker::isLocked"
+    private const val SHARED_PREF_TURNED_OFF_KEY = "BackgroundWorker::isTurnedOff"
     private const val SHARED_PREF_NOTIF_TITLE_KEY = "BackgroundWorker::notificationTitle"
     private const val SHARED_PREF_NOTIF_MSG_KEY = "BackgroundWorker::notificationMessage"
 
@@ -64,6 +65,17 @@ class BackgroundWorkerPreferences(private val ctx: Context) {
 
   fun isLocked(): Boolean {
     return sp.getBoolean(SHARED_PREF_LOCK_KEY, true)
+  }
+
+  /** The last call was disable(), not enable(): read on a television only, see mayWorkInBackground */
+  fun setTurnedOff(turnedOff: Boolean) {
+    sp.edit {
+      putBoolean(SHARED_PREF_TURNED_OFF_KEY, turnedOff)
+    }
+  }
+
+  fun isTurnedOff(): Boolean {
+    return sp.getBoolean(SHARED_PREF_TURNED_OFF_KEY, false)
   }
 }
 

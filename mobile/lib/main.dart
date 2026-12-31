@@ -31,6 +31,7 @@ import 'package:immich_mobile/presentation/widgets/play_on_screen/screen_play_si
 import 'package:immich_mobile/presentation/widgets/tv/tv_shell.widget.dart';
 import 'package:immich_mobile/providers/app_life_cycle.provider.dart';
 import 'package:immich_mobile/providers/asset_viewer/share_intent_upload.provider.dart';
+import 'package:immich_mobile/providers/backup/background_work_switch.provider.dart';
 import 'package:immich_mobile/providers/drone/dji_attach_launch.provider.dart';
 import 'package:immich_mobile/providers/drone/dji_link.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/immersive.provider.dart';
@@ -365,7 +366,8 @@ class ImmichAppState extends ConsumerState<ImmichApp> with WidgetsBindingObserve
     unawaited(initApp().then((_) => dPrint(() => "App Init Completed")));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       // needs to be delayed so that EasyLocalization is working
-      unawaited(ref.read(backgroundWorkerFgServiceProvider).enable());
+      // On, and on a television only while backup is (background_work_switch.provider.dart)
+      ref.listenManual(backgroundWorkSwitchProvider, (_, _) {}, fireImmediately: true);
       if (Platform.isAndroid) {
         unawaited(
           ref
