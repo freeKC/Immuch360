@@ -39,12 +39,14 @@ encrypted with that password in every pipe, it is never written to a file, and n
       image, and its answer of spctl -a -t open --context context:primary-signature: accepted as notarised with
       --notarized, said otherwise. --summary appends the table to the run summary.
   mac_sign.py probe --app APP --source C --library FILE [--arch ARCH] --identity SHA1 [--keychain FILE] --work DIR
-      the proof of the exception of the hardened runtime: a small program (dlopen_probe.c) built for ARCH, signed
-      like the app, with the entitlements of the signed app, then without the exceptions, opens the library as the
-      app opens ONNX Runtime by dart:ffi; it must load with the first and be refused with the second.
+      ONNX Runtime under the signature of the app: a small program (dlopen_probe.c) built for ARCH and signed like
+      the app opens the library as the app does by dart:ffi. With the entitlements of the signed app it must load
+      (exit 1 when it does not). Without the exceptions, what this machine answers is said, not held to a value,
+      beside two controls that tell how to read it: an ad hoc copy of the library, which library validation must
+      refuse wherever it is on, and a program whose signature asks for library validation itself.
 
-tools.json (--tools) names the commands codesign, spctl, security and openssl; the tests point the first three at
-fakes (openssl is the real one: OpenSSL 1.1 or 3, -legacy given to OpenSSL 3 to read RC2). Only the Python
+tools.json (--tools) names the commands codesign, spctl, security, openssl, clang, csrutil and arch; the tests point
+them at fakes but openssl, the real one (OpenSSL 1.1 or 3, -legacy given to OpenSSL 3 to read RC2). Only the Python
 standard library is used, as on every runner. Exit codes: 0 good, 1 a signature is not as it must be, 2 bad
 arguments or missing files.
 """
@@ -64,12 +66,17 @@ import unicodedata
 # The bundles that hold code of their own, signed by their folder (a framework by its version folder)
 CODE_BUNDLES = ('.app', '.appex', '.xpc', '.bundle', '.plugin', '.framework')
 CHAIN = ('Developer ID Certification Authority', 'Apple Root CA')
-# The exceptions of the hardened runtime the app needs, each with its proof (the probe step of sign-macos):
+# The exceptions of the hardened runtime the app needs, each with its reason:
 #   disable-library-validation: ONNX Runtime, which the app downloads (onnxruntime-1.31.0-osx-arm64.dylib.gz and
 #   onnxruntime-1.23.2-osx-x86_64.dylib.gz of ai-components-1, as Microsoft built them) and opens by dart:ffi
 #   (lib/desktop/ai/ort/ort_session.dart), is signed by Microsoft, team UBF8T346G9: library validation, which the
-#   hardened runtime turns on, refuses in a process of the team 667AL77CC2 a library of another team, so the depth
-#   model, the 3D videos and Enhance (AI) would no longer start. mac_sign.py probe shows it on the runner
+#   hardened runtime turns on, refuses in a process of the team 667AL77CC2 a library of another team ("unless they're
+#   either signed by Apple or signed with the same Team ID as the main executable", Apple's page of this entitlement),
+#   so the depth model, the 3D videos and Enhance (AI) would no longer start. The hosted macOS 15 images cannot show
+#   that refusal of the hardened runtime: System Integrity Protection is disabled there and the kernel then requires no
+#   library validation of such a process, an unsigned library loads too (probe of 31 Dec 2026). A signature that asks
+#   for it (--options runtime,library) gets it there, and Microsoft's library is refused for its Team ID. Never sign
+#   the app with that option: the exception does not lift it
 HARDENED_RUNTIME_EXCEPTIONS = {
     'com.apple.security.cs.disable-library-validation': True,
 }
@@ -84,7 +91,8 @@ class Refused(Exception):
 
 
 def load_tools(path: pathlib.Path | None) -> dict:
-    tools = {'codesign': ['codesign'], 'spctl': ['spctl'], 'security': ['security'], 'openssl': ['openssl']}
+    tools = {'codesign': ['codesign'], 'spctl': ['spctl'], 'security': ['security'], 'openssl': ['openssl'],
+             'clang': ['xcrun', 'clang'], 'csrutil': ['csrutil'], 'arch': ['arch']}
     if path is not None:
         tools.update(json.loads(path.read_text(encoding='utf-8')))
     return tools
@@ -312,8 +320,9 @@ def container(args) -> int:
     return 0
 
 
-def codesign_sign(tools: dict, path: pathlib.Path, args, with_entitlements: pathlib.Path | None) -> None:
-    command = [*tools['codesign'], '--force', '--timestamp', '--options', 'runtime', '--sign', args.identity]
+def codesign_sign(tools: dict, path: pathlib.Path, args, with_entitlements: pathlib.Path | None,
+                  options: str = 'runtime') -> None:
+    command = [*tools['codesign'], '--force', '--timestamp', '--options', options, '--sign', args.identity]
     if args.keychain:
         command += ['--keychain', str(args.keychain)]
     if with_entitlements is not None:
@@ -473,40 +482,69 @@ def check(args) -> int:
 
 
 def probe(args) -> int:
-    """The probe signed as the app, with and without the exceptions, opening the library"""
+    """ONNX Runtime opened by a program signed as the app, and what the machine answers without the exceptions"""
     tools = load_tools(args.tools)
     work = args.work
     work.mkdir(parents=True, exist_ok=True)
-    program = work / f'dlopen_probe-{args.arch}'
-    run(['xcrun', 'clang', '-O2', '-Wall', '-Werror', '-arch', args.arch, '-mmacosx-version-min=12.0', '-o',
-         str(program), str(args.source)], check=True)
+    try:
+        sip = run(tools['csrutil'] + ['status'])
+        print(f'{sip.stdout}{sip.stderr}'.strip())
+    except OSError as error:
+        print(f'csrutil status: {error}')
     signed = read_plist(run([*tools['codesign'], '-d', '--entitlements', '-', '--xml', str(args.app)]).stdout)
     if not signed:
         print(f'the signature of {args.app} carries no entitlements')
         return 1
     plain = {key: value for key, value in signed.items() if key not in HARDENED_RUNTIME_EXCEPTIONS}
-    results = {}
-    for name, values in (('with', signed), ('without', plain)):
+    library = args.library
+    # The same library without a team: only its signature differs
+    adhoc = work / f'{library.stem}-adhoc{library.suffix}'
+    adhoc.write_bytes(library.read_bytes())
+    run([*tools['codesign'], '--force', '--sign', '-', str(adhoc)], check=True)
+
+    def opened(name: str, values: dict, options: str, libraries: list) -> list:
+        """[(loaded, refused for its Team ID)] for each library, by the program signed with these entitlements"""
+        program = work / f'dlopen_probe-{name}-{args.arch}'
+        run([*tools['clang'], '-O2', '-Wall', '-Werror', '-arch', args.arch, '-mmacosx-version-min=12.0', '-o',
+             str(program), str(args.source)], check=True)
         entitlements_file = work / f'probe-{name}.entitlements'
         entitlements_file.write_bytes(plistlib.dumps(values))
-        codesign_sign(tools, program, args, entitlements_file)
+        codesign_sign(tools, program, args, entitlements_file, options)
         shown = display(tools, program)
-        result = run(['arch', f'-{args.arch}', str(program), str(args.library)])
-        output = f'{result.stdout}{result.stderr}'.strip()
-        results[name] = (result.returncode, output)
-        print(f'{name} the exceptions ({", ".join(HARDENED_RUNTIME_EXCEPTIONS)}), flags {shown["flags"]}, team '
-              f'{shown["team"]}: exit {result.returncode}\n{output}')
-    loaded = results['with'][0] == 0
-    refused = results['without'][0] != 0 and 'Team ID' in results['without'][1]
-    if loaded and refused:
-        print(f'{args.library.name} ({args.arch}): loaded with the entitlements of the app, refused by library '
-              'validation without the exception: the exception is needed')
-        return 0
-    if loaded and results['without'][0] == 0:
-        print(f'{args.library.name} ({args.arch}): loaded without the exception too: it is not needed')
+        embedded = read_plist(run([*tools['codesign'], '-d', '--entitlements', '-', '--xml', str(program)]).stdout)
+        held = ', '.join(f'{key}={value}' for key, value in (embedded or {}).items()) or 'none'
+        print(f'{name}: flags {shown["flags"]}, team {shown["team"]}, entitlements {held}')
+        answers = []
+        for path in libraries:
+            result = run([*tools['arch'], f'-{args.arch}', str(program), str(path)])
+            output = f'{result.stdout}{result.stderr}'.strip()
+            print(f'  {path.name}: exit {result.returncode}\n    ' + output.replace('\n', '\n    '))
+            answers.append((result.returncode == 0, result.returncode != 0 and 'Team ID' in output))
+        return answers
+
+    app, = opened('as-the-app', signed, 'runtime', [library])
+    without, without_adhoc = opened('without-the-exception', plain, 'runtime', [library, adhoc])
+    asked, _ = opened('library-validation-asked', plain, 'runtime,library', [library, adhoc])
+    what = f'{library.name} ({args.arch})'
+    if not app[0]:
+        print(f'{what}: not loaded with the entitlements of the app')
+        return 1
+    print(f'{what}: loaded with the entitlements of the app')
+    print(f'{what}, library validation asked for in the signature: '
+          + ('refused, its Team ID is not the one of the app' if asked[1] else 'loaded' if asked[0]
+             else 'refused for another reason'))
+    if without[1]:
+        print(f'{what}: refused by library validation without the exception: the exception is needed')
+    elif without[0] and without_adhoc[0]:
+        print(f'{what}: loaded without the exception, and so is its ad hoc copy: the hardened runtime brings no '
+              'library validation on this machine, so this says nothing about the exception; the exception stays for '
+              'the Macs where it does')
+    elif without[0]:
+        print(f'::warning::{what}: loaded without the exception where its ad hoc copy is refused: library validation '
+              f'accepts it here, {", ".join(HARDENED_RUNTIME_EXCEPTIONS)} may not be needed')
     else:
-        print(f'{args.library.name} ({args.arch}): not loaded with the entitlements of the app')
-    return 1
+        print(f'::warning::{what}: refused without the exception, but not for its Team ID: to read above')
+    return 0
 
 
 def main(argv=None) -> int:
@@ -543,7 +581,7 @@ def main(argv=None) -> int:
     sub.add_argument('--notarized', action='store_true', help='the run notarised the app')
     sub.add_argument('--dmg', type=pathlib.Path)
     sub.add_argument('--summary', type=pathlib.Path)
-    sub = command('probe', 'the proof of the exceptions of the hardened runtime')
+    sub = command('probe', 'ONNX Runtime opened under the signature of the app')
     sub.add_argument('--app', type=pathlib.Path, required=True)
     sub.add_argument('--source', type=pathlib.Path, required=True)
     sub.add_argument('--library', type=pathlib.Path, required=True)

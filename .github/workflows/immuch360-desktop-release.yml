@@ -477,7 +477,7 @@ jobs:
           echo "$IDENTITY_NAME, SHA-1 $identity"
 
       # The app of the build's ZIP, inside out, never with --deep; its entitlements are those its build was signed with
-      # (Release.entitlements), with the exception of the hardened runtime the probe below proves
+      # (Release.entitlements), with the exception of the hardened runtime mac_sign.py explains
       - name: Sign the app, inside out
         if: steps.available.outputs.certificate == 'true'
         env:
@@ -549,10 +549,13 @@ jobs:
           codesign --verify --strict --verbose=2 "$APP/Contents/MacOS/immuch360-run"
           bash .github/desktop/packaging/macos/check_launcher.sh "$APP/Contents/MacOS/immuch360-run"
 
-      # The proof of the exception of the hardened runtime: ONNX Runtime as the app downloads it (ai-components-1, the
-      # SHA-256 of the catalogue), signed by Microsoft, opened by a probe signed as the app, with the entitlements of the
-      # signed app (it must load) and without the exception (library validation must refuse it), 1.31.0 on Apple
-      # silicon and 1.23.2 on Intel (through Rosetta when the runner has it)
+      # ONNX Runtime as the app downloads it (ai-components-1, the SHA-256 of the catalogue), signed by Microsoft, opened
+      # by a probe signed as the app, 1.31.0 on Apple silicon and 1.23.2 on Intel (through Rosetta when the runner has
+      # it). With the entitlements of the signed app it must load, or the job stops. Without the exception of library
+      # validation the answer is only said: the hosted images run with System Integrity Protection disabled, where the
+      # hardened runtime brings no library validation (probe of 31 Dec 2026), so a library that loads there proves
+      # nothing. The controls that show it are in the step: an ad hoc copy of the library, and a signature that asks for
+      # library validation itself, which refuses Microsoft's library for its Team ID
       - name: ONNX Runtime the app downloads, opened under the signature of the app
         if: steps.available.outputs.certificate == 'true'
         env:
@@ -582,6 +585,8 @@ jobs:
           fi
           {
             echo "#### ONNX Runtime under the signature of the app"
+            echo
+            echo "It must load with the entitlements of the app. The other lines are observations: the hosted images run with System Integrity Protection disabled, where the hardened runtime brings no library validation, so an ad hoc copy of the library loads there too. A user's Mac validates libraries, and the app keeps \`com.apple.security.cs.disable-library-validation\` for it."
             echo
             echo '```'
             cat "$ort/probe.txt"
