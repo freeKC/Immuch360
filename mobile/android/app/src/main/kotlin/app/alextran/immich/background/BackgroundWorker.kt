@@ -72,6 +72,13 @@ class BackgroundWorker(context: Context, params: WorkerParameters) :
   companion object {
     private const val NOTIFICATION_CHANNEL_ID = "immich::background_worker::notif"
     private const val NOTIFICATION_ID = 100
+
+    /// The isolate of the engine is loaded (the whole Dart snapshot read) on a thread of the engine, "N.ui", and moves
+    /// to the main thread once it runs. By default executeDartEntrypoint loads it on the main thread, where the reports
+    /// of "not responding" background runs were found. Read by the first start of Flutter in the process only: an
+    /// engine of the app opened later in this process loads its isolate the same way, one opened first keeps the default
+    private val ENGINE_ARGS = arrayOf("--merged-platform-ui-thread=mergeAfterLaunch")
+
     private val activeWorker = AtomicReference<BackgroundWorker?>(null)
 
     /// Held from the start of a run until its engine is destroyed, which can be after its work finished
@@ -149,7 +156,7 @@ class BackgroundWorker(context: Context, params: WorkerParameters) :
           startWhenReady()
         }
       }
-      loader.ensureInitializationCompleteAsync(ctx, null, mainHandler) {
+      loader.ensureInitializationCompleteAsync(ctx, ENGINE_ARGS, mainHandler) {
         loaderReady = true
         phase("Flutter loader ready")
         startWhenReady()
@@ -185,6 +192,7 @@ class BackgroundWorker(context: Context, params: WorkerParameters) :
     teardown.engineStarted()
     phase("plugins registered", pluginsStart)
 
+    val dartStart = SystemClock.elapsedRealtime()
     engine.dartExecutor.executeDartEntrypoint(
       DartExecutor.DartEntrypoint(
         loader.findAppBundlePath(),
@@ -192,6 +200,7 @@ class BackgroundWorker(context: Context, params: WorkerParameters) :
         "backgroundSyncNativeEntrypoint"
       )
     )
+    phase("Dart asked to start", dartStart)
   }
 
   /**
@@ -200,6 +209,7 @@ class BackgroundWorker(context: Context, params: WorkerParameters) :
    * This method acts as a bridge between the native Android background task system and Flutter.
    */
   override fun onInitialized() {
+    teardown.dartStarted()
     phase("Dart initialized")
     // Stopped while Dart was starting: the cancel is on its way, no upload
     if (teardown.isEnding) {
