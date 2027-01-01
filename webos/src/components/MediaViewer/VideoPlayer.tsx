@@ -21,6 +21,7 @@ import {RealtimeSession, type OpenStreamPlayer, type StreamFailure} from '../../
 import type {RealtimeSource} from '../../immuch360/video/realtime';
 import {holdScreenSaver} from '../../utils/screenSaver';
 import {AvplayMedia} from './AvplayMedia';
+import {StreamMedia, type StreamLink} from './StreamMedia';
 import css from './MediaViewer.module.less';
 
 // Subset of the imperative API exposed by Sandstone's ApiDecorator (available on a ref
@@ -78,6 +79,8 @@ export interface VideoStream {
 	source: RealtimeSource;
 	/** Why it plays and the video it is, for the diagnostics line */
 	about: string;
+	/** The length of the video in seconds, where the library knows it */
+	duration?: number | null;
 	/** It failed: the viewer plays the original instead */
 	onFailed: (failure: StreamFailure) => void;
 	/** hls.js, a stand in of it in the tests */
@@ -302,10 +305,12 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 		streamRef.current = stream;
 		streamStartAt.current = startAt;
 	});
+	const streamLink = useRef<StreamLink>({session: null, update: null});
 	const streamAssetId = converted ? stream?.assetId : undefined;
 	useLayoutEffect(() => {
 		const playing = streamRef.current;
 		const media = viewerVideoElement();
+		const link = streamLink.current;
 		if (!streamAssetId || !playing || !media) return undefined;
 		const session = new RealtimeSession({
 			assetId: streamAssetId,
@@ -313,11 +318,18 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 			source: playing.source,
 			open: playing.open ?? openStreamPlayer,
 			startAt: streamStartAt.current,
+			duration: playing.duration,
+			onShown: () => link.update?.(),
 			onFailed: (failure) => streamRef.current?.onFailed(failure),
 		});
 		noteStream(() => `${playing.about}, ${session.describe()}`);
 		session.start();
-		return () => session.close();
+		link.session = session;
+		link.update?.(true);
+		return () => {
+			link.session = null;
+			session.close();
+		};
 	}, [streamAssetId]);
 
 	// Immuch360: on a Samsung TV the video element frees its decoder when it goes, before AVPlay opens
@@ -351,7 +363,10 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 			}
 		: null;
 
-	const playerProps = {...PLAYER_PROPS, ...avplayProps, onControlsAvailable, ref: setApi, [VIDEO_MARK]: ''};
+	// Immuch360: and the component that plays the stream, which keeps the jumps asked for while it loads (StreamMedia.tsx)
+	const streamProps = converted ? {videoComponent: StreamMedia, streamLink} : null;
+
+	const playerProps = {...PLAYER_PROPS, ...avplayProps, ...streamProps, onControlsAvailable, ref: setApi, [VIDEO_MARK]: ''};
 	return (
 		<SandstoneVideoPlayer {...(playerProps as any)} className={css.viewerMedia}>
 			{converted ? null : <source src={src} type={sourceType} />}

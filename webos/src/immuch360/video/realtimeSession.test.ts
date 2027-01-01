@@ -15,7 +15,7 @@ let events: StreamPlayerEvents[];
 let log: string[];
 let failures: StreamFailure[];
 let variants: Variant[];
-let current: {currentTime: number; paused: boolean; error: {code: number; message?: string} | null};
+let current: {currentTime: number; paused: boolean; readyState: number; seeking: boolean; duration: number; error: {code: number; message?: string} | null};
 
 const source: RealtimeSource = {
 	known: () => 'on',
@@ -34,8 +34,8 @@ const open: OpenStreamPlayer = (_media, url, authorize, given) => {
 		destroy: () => log.push(`destroy ${n}`),
 	};
 };
-const session = (startAt = 0) => {
-	const made = new RealtimeSession({assetId: 'v', media, source, open, startAt, onFailed: (failure) => failures.push(failure)});
+const session = (startAt = 0, duration: number | null = null) => {
+	const made = new RealtimeSession({assetId: 'v', media, source, open, startAt, duration, onShown: () => log.push('shown'), onFailed: (failure) => failures.push(failure)});
 	made.start();
 	return made;
 };
@@ -44,6 +44,20 @@ const play = (currentTime: number) => {
 	current.currentTime = currentTime;
 	media.dispatchEvent(new Event('timeupdate'));
 };
+// The element as hls.js leaves it with no session: empty; then the first segment of a new one, at this position
+const emptied = () => {
+	current = {...current, currentTime: 0, readyState: 0, seeking: false, duration: NaN};
+	media.dispatchEvent(new Event('emptied'));
+};
+const metadata = (duration = 90) => {
+	current = {...current, readyState: 1, duration};
+	media.dispatchEvent(new Event('loadedmetadata'));
+};
+const picture = (currentTime = current.currentTime) => {
+	current = {...current, currentTime, readyState: 4, seeking: false};
+	media.dispatchEvent(new Event('seeked'));
+};
+const logged = (from: number) => log.slice(from).filter((line) => !/^(destroy|open|end) /.test(line));
 const GONE = {type: 'networkError', details: 'fragLoadError', fatal: false, response: {code: 404}};
 
 beforeEach(() => {
@@ -52,9 +66,17 @@ beforeEach(() => {
 	log = [];
 	failures = [];
 	variants = VARIANTS;
-	current = {currentTime: 0, paused: false, error: null};
+	current = {currentTime: 0, paused: false, readyState: 4, seeking: false, duration: NaN, error: null};
 	media = document.createElement('video');
-	for (const key of ['currentTime', 'paused', 'error'] as const) Object.defineProperty(media, key, {configurable: true, get: () => current[key]});
+	for (const key of ['paused', 'error', 'readyState', 'seeking', 'duration'] as const) Object.defineProperty(media, key, {configurable: true, get: () => current[key]});
+	Object.defineProperty(media, 'currentTime', {
+		get: () => current.currentTime,
+		set: (seconds: number) => {
+			log.push(`seek to ${seconds}`);
+			current.currentTime = seconds;
+			current.seeking = true;
+		},
+	});
 	Object.defineProperty(media, 'videoWidth', {get: () => 720});
 	Object.defineProperty(media, 'videoHeight', {get: () => 1280});
 	media.play = () => {
@@ -103,11 +125,12 @@ test('a segment answers 404 after a long pause: a new session at the same positi
 	last().onError({...GONE, fatal: true});
 	jest.advanceTimersByTime(0);
 	last().onPlaylist();
-	expect(log.slice(3)).toEqual(['destroy 1', 'open http://nas/api/assets/v/video/stream/main.m3u8?apiKey=SECRET', 'start 1,0 at 61.5', 'play']);
+	expect(log.slice(4)).toEqual(['destroy 1', 'open http://nas/api/assets/v/video/stream/main.m3u8?apiKey=SECRET', 'start 1,0 at 61.5', 'play']);
 	expect(made.describe()).toContain('session reopened 1 times');
 
 	// Later again, paused: it stays paused
 	last().onSegment();
+	play(61.5);
 	current = {...current, currentTime: 90, paused: true};
 	last().onError({...GONE, details: 'levelLoadError'});
 	jest.advanceTimersByTime(0);
@@ -116,6 +139,133 @@ test('a segment answers 404 after a long pause: a new session at the same positi
 	expect(failures).toEqual([]);
 	made.close();
 	expect(log.slice(-1)).toEqual([`end v ${id(3)}`]);
+});
+
+describe('the jumps and the pause asked for while a session has no picture yet', () => {
+	const forgotten = (at: number) => {
+		const made = session();
+		last().onPlaylist();
+		metadata();
+		picture(0);
+		last().onSegment();
+		play(at);
+		last().onError(GONE);
+		return made;
+	};
+
+	test('two jumps while the session reopens: it starts at their sum', () => {
+		const made = forgotten(21.6);
+		expect(made.loading).toBe(true);
+		// One before the session that went is closed, one once the element is empty
+		made.seek(made.position + 10);
+		jest.advanceTimersByTime(0);
+		emptied();
+		expect(made.position).toBeCloseTo(31.6);
+		made.seek(made.position + 10);
+		const from = log.length;
+		last().onPlaylist();
+		expect(logged(from)).toEqual(['start 1,0 at 41.6', 'play']);
+		metadata();
+		picture(41.6);
+		expect(made.loading).toBe(false);
+		// From now on the element's own position counts
+		current.currentTime = 44;
+		expect(made.position).toBe(44);
+		made.seek(54);
+		expect(log.slice(-1)).toEqual(['seek to 54']);
+	});
+
+	test('jumps back stop at the beginning, jumps forward a second before the end', () => {
+		const made = forgotten(32);
+		jest.advanceTimersByTime(0);
+		emptied();
+		for (let i = 0; i < 4; i++) made.seek(made.position - 10);
+		expect(made.position).toBe(0);
+		for (let i = 0; i < 12; i++) made.seek(made.position + 10);
+		expect(made.position).toBe(89);
+		expect(made.duration).toBe(90);
+	});
+
+	test('a jump once the playlist came, before the picture: the element goes there as soon as it can', () => {
+		const made = forgotten(20);
+		jest.advanceTimersByTime(0);
+		emptied();
+		last().onPlaylist();
+		made.seek(30);
+		made.seek(40);
+		const from = log.length;
+		metadata();
+		expect(logged(from)).toEqual(['seek to 40']);
+		// The first segment of the first position does not count as the picture
+		media.dispatchEvent(new Event('loadeddata'));
+		expect(made.loading).toBe(true);
+		made.seek(50);
+		expect(made.position).toBe(50);
+		picture();
+		expect(logged(from)).toEqual(['seek to 40', 'seek to 50', 'shown']);
+		expect(made.loading).toBe(false);
+	});
+
+	test('hls.js has not moved the element to the start yet: still loading', () => {
+		const made = session(12);
+		last().onPlaylist();
+		metadata();
+		picture(0);
+		expect(made.loading).toBe(true);
+		expect(made.position).toBe(12);
+		picture(12);
+		expect(made.loading).toBe(false);
+	});
+
+	test('a pause while it loads holds, and play takes it back', () => {
+		const made = forgotten(20);
+		jest.advanceTimersByTime(0);
+		emptied();
+		made.setPaused(true);
+		expect(made.paused).toBe(true);
+		const from = log.length;
+		last().onPlaylist();
+		expect(logged(from)).toEqual(['start 1,0 at 20', 'pause']);
+		made.setPaused(false);
+		expect(log.slice(-1)).toEqual(['play']);
+	});
+
+	test('the stream fails: the original gets the position with the jumps', () => {
+		const made = forgotten(20);
+		jest.advanceTimersByTime(0);
+		emptied();
+		made.seek(50);
+		last().onError({type: 'networkError', details: 'manifestLoadTimeOut', fatal: true});
+		jest.advanceTimersByTime(0);
+		expect(failures).toEqual([{error: 'manifestLoadTimeOut', status: null, at: 50}]);
+	});
+
+	test('switched at 100 s and taken back to 60 s while it loads: a stream that plays from there is kept', () => {
+		const made = session(100, 300);
+		expect(made.duration).toBe(300);
+		for (let i = 0; i < 4; i++) made.seek(made.position - 10);
+		last().onPlaylist();
+		expect(log.slice(-2)).toEqual(['start 1,0 at 60', 'play']);
+		metadata(300);
+		picture(60);
+		play(61);
+		jest.advanceTimersByTime(STREAM_START_MS * 2);
+		expect(failures).toEqual([]);
+	});
+
+	test('the 30 s of the first picture count from the last jump, and a stream that stays at its start still fails', () => {
+		const made = session(100, 300);
+		jest.advanceTimersByTime(STREAM_START_MS - 1000);
+		made.seek(60);
+		last().onPlaylist();
+		metadata(300);
+		picture(60);
+		play(60);
+		jest.advanceTimersByTime(STREAM_START_MS - 1000);
+		expect(failures).toEqual([]);
+		jest.advanceTimersByTime(2000);
+		expect(failures).toEqual([{error: 'not started in 30 s', status: null, at: 60}]);
+	});
 });
 
 test('404 again on the new session, before a segment came: the stream failed, with the position', () => {
@@ -213,7 +363,6 @@ test('a player that says it plays and never leaves its start: the stream failed;
 	media.dispatchEvent(new Event('playing'));
 	jest.advanceTimersByTime(STREAM_START_MS + 1);
 	expect(failures).toEqual([{error: 'not started in 30 s', status: null, at: 12}]);
-	Object.defineProperty(media, 'readyState', {get: () => 4});
 	session(12);
 	last().onPlaylist();
 	current.paused = true;

@@ -2,7 +2,7 @@
 // own video element, without a source nor a turn, the session of the server ended with it, the line of the About page
 import React from 'react';
 import {act, render} from '@testing-library/react';
-import {VIDEO_MARK, VideoPlayer, type VideoStream} from './VideoPlayer';
+import {VIDEO_MARK, VideoPlayer, type VideoPlayerApi, type VideoStream} from './VideoPlayer';
 import {lastVideoTurnLine, resetVideoTurnNotes} from '../../immuch360/video/orientation';
 import type {StreamPlayerEvents} from '../../immuch360/video/realtimeSession';
 
@@ -83,6 +83,60 @@ test('a new render of the viewer does not open the stream again; its failure rea
 		});
 		expect(failed).not.toHaveBeenCalled();
 		expect(again).toHaveBeenCalledWith({error: 'manifestLoadError 400', status: 400, at: 7});
+	} finally {
+		jest.useRealTimers();
+	}
+});
+
+// Sandstone refuses the jumps and the pause of a source that loads: here they count
+test('jumps and a pause asked for while the stream loads: it starts at their sum, paused; then again after the session was forgotten', () => {
+	jest.useFakeTimers();
+	try {
+		const apiRef = React.createRef<VideoPlayerApi>();
+		const {container} = render(<VideoPlayer {...props} apiRef={apiRef} engine="stream" stream={{...stream, duration: 90}} />);
+		const video = container.querySelector(`video[${VIDEO_MARK}]`) as HTMLVideoElement;
+		const element = {currentTime: 0, readyState: 0, duration: NaN, paused: true, seeking: false, networkState: 0};
+		for (const key of Object.keys(element) as (keyof typeof element)[]) {
+			Object.defineProperty(video, key, {
+				configurable: true,
+				get: () => element[key],
+				set: (value) => {
+					Object.assign(element, {[key]: value});
+				},
+			});
+		}
+		const raise = (...types: string[]) => types.forEach((type) => act(() => void video.dispatchEvent(new Event(type))));
+		const jump = (seconds: number) => act(() => void apiRef.current!.jump(seconds));
+		raise('emptied', 'loadstart');
+		jump(10);
+		jump(10);
+		expect(apiRef.current!.getMediaState()).toMatchObject({currentTime: 27, paused: false});
+		act(() => apiRef.current!.pause());
+		expect(apiRef.current!.getMediaState().paused).toBe(true);
+		act(() => events.onPlaylist());
+		expect(log[1]).toBe('start at 27');
+		act(() => apiRef.current!.play());
+		expect(apiRef.current!.getMediaState().paused).toBe(false);
+		Object.assign(element, {currentTime: 27, readyState: 4, duration: 90, paused: false});
+		raise('loadedmetadata', 'loadeddata', 'canplay', 'playing');
+		act(() => events.onSegment());
+		jump(10);
+		raise('seeking');
+		expect(element.currentTime).toBe(37);
+
+		// The server forgot the session: the element is emptied under the next presses
+		act(() => {
+			events.onError({type: 'networkError', details: 'fragLoadError', fatal: false, response: {code: 404}});
+		});
+		jump(10);
+		act(() => void jest.advanceTimersByTime(0));
+		// As Chrome: no source for a moment (NETWORK_NO_SOURCE)
+		Object.assign(element, {currentTime: 0, readyState: 0, duration: NaN, paused: true, networkState: 3});
+		raise('emptied', 'loadstart');
+		jump(10);
+		jump(10);
+		act(() => events.onPlaylist());
+		expect(log.slice(-1)).toEqual(['start at 67']);
 	} finally {
 		jest.useRealTimers();
 	}

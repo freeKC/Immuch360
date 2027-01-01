@@ -234,10 +234,6 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 	if (engine === 'avplay' && avplaySwitch?.assetId === asset?.id) playerStartAt = avplaySwitch?.at ?? 0;
 	else if (engine === 'html' && avplayFallback?.assetId === asset?.id) playerStartAt = avplayFallback?.at ?? 0;
 	else if (versionSwitch?.assetId === asset?.id && (versionSwitch?.to === 'converted') === converted) playerStartAt = versionSwitch?.at ?? 0;
-	const playerStartAtRef = useRef(0);
-	useEffect(() => {
-		playerStartAtRef.current = playerStartAt;
-	});
 	const playerShown = converted || (isVideo && conversion.plays === 'original' && gate.kind === 'play' && !videoFailed && engineKnown);
 	const [turnShown, setTurnShown] = useState<(VideoTurnShown & {assetId: string}) | null>(null);
 	const shownTurn = isVideo && asset && turnShown?.assetId === asset.id ? turnShown : null;
@@ -439,7 +435,8 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 			if (!api) return;
 			const state = api.getMediaState();
 			if (engine === 'stream' && !started) {
-				started = (state.currentTime ?? 0) > playerStartAtRef.current;
+				// Its picture shows: while it loads, the position is the one asked for (StreamMedia.tsx)
+				started = (state.currentTime ?? 0) > 0 && (viewerVideoElement()?.readyState ?? 0) >= HAVE_FUTURE_DATA;
 				return;
 			}
 			if (started) {
@@ -931,6 +928,7 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 					assetId: asset.id,
 					source: streamSource,
 					about: `${platform()} server stream (${conversion.reason}${conversion.reason === 'failed' ? ` after ${videoFailure?.why ?? 'an error'}` : ''}), orientation ${String(details?.orientation ?? '?')}, stored ${details?.width ?? '?'} x ${details?.height ?? '?'}`,
+					duration: asset.durationSeconds,
 					onFailed: handleStreamFailed,
 				}
 			: null;
