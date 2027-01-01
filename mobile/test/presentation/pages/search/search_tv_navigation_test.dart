@@ -5,6 +5,7 @@
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/constants/locales.dart';
@@ -18,6 +19,7 @@ import 'package:immich_mobile/models/server_info/server_features.model.dart';
 import 'package:immich_mobile/platform/tv_api.g.dart';
 import 'package:immich_mobile/presentation/pages/search/paginated_search.provider.dart';
 import 'package:immich_mobile/presentation/pages/search/search.page.dart';
+import 'package:immich_mobile/presentation/widgets/search/quick_date_picker.dart';
 import 'package:immich_mobile/presentation/widgets/tv/tv_shell.widget.dart';
 import 'package:immich_mobile/providers/infrastructure/tv.provider.dart';
 import 'package:immich_mobile/providers/search/tv_search_navigation.provider.dart';
@@ -67,9 +69,12 @@ void main() {
     context = await PresentationContext.create();
     tvApi = _MockTvApi();
     asked = [];
+    // The same day whenever the tests run: the choices of the date chip depend on it
+    DateFilterInputModel.clock = () => DateTime(2026, 6, 15, 14, 30);
   });
 
   tearDown(() async {
+    DateFilterInputModel.clock = DateTime.now;
     await context.dispose();
   });
 
@@ -130,6 +135,25 @@ void main() {
     // Custom range is one row that takes the tap and OK as a whole, its text under an IgnorePointer: the tap on the
     // text reaches the row, as a finger does
     await tester.tap(find.text(choice).last, warnIfMissed: false);
+    await tester.pumpAndSettle();
+  }
+
+  /// The date chip, its sheet, and a year of its menu, as on a phone
+  Future<void> pickYear(WidgetTester tester, {required String chip, required int year}) async {
+    final chips = find.descendant(
+      of: find.byKey(const Key('search_filter_chip_list')),
+      matching: find.byType(Scrollable),
+    );
+    await tester.scrollUntilVisible(find.text(chip), 100, scrollable: chips.first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(chip));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(DropdownMenu<int>));
+    await tester.pumpAndSettle();
+    final entry = find.widgetWithText(MenuItemButton, '$year').last;
+    await tester.ensureVisible(entry);
+    await tester.pumpAndSettle();
+    await tester.tap(entry);
     await tester.pumpAndSettle();
   }
 
@@ -317,7 +341,7 @@ void main() {
       await pickDate(tester, chip: 'Date', choice: 'Custom range');
       await selectRange(tester);
 
-      final today = DateUtils.dateOnly(DateTime.now());
+      final today = DateTime(2026, 6, 15);
       expect(asked.last.date.takenAfter, today, reason: 'the photos of earlier today are in');
       expect(asked.last.date.takenBefore, today.add(endOfDay));
     });
@@ -337,6 +361,94 @@ void main() {
       expect(find.text('Last month'), findsNothing, reason: 'the filter is cleared');
       expect(find.text('Date'), findsOneWidget);
     });
+
+    // The days that change the choices of the chip: what they search for, and the calendar opened on their range
+    final days = <String, ({DateTime now, String? choice, int? year, String chip, DateTime after, DateTime before})>{
+      'on 15 January, last month is in the last year': (
+        now: DateTime(2026, 1, 15, 14, 30),
+        choice: 'Last month',
+        year: null,
+        chip: 'Last month',
+        after: DateTime(2025, 12),
+        before: DateTime(2026, 1, 15, 14, 30),
+      ),
+      'on 1 January at midnight, last month is in the last year': (
+        now: DateTime(2026),
+        choice: 'Last month',
+        year: null,
+        chip: 'Last month',
+        after: DateTime(2025, 12),
+        before: DateTime(2026),
+      ),
+      'on 1 January, the last 9 months are in the last year': (
+        now: DateTime(2026),
+        choice: 'Last 9 months',
+        year: null,
+        chip: 'Last 9 months',
+        after: DateTime(2025, 4),
+        before: DateTime(2026),
+      ),
+      'on 31 March, last month starts on 1 February': (
+        now: DateTime(2026, 3, 31, 14, 30),
+        choice: 'Last month',
+        year: null,
+        chip: 'Last month',
+        after: DateTime(2026, 2),
+        before: DateTime(2026, 3, 31, 14, 30),
+      ),
+      'on 29 February, last month starts on 1 January': (
+        now: DateTime(2024, 2, 29, 14, 30),
+        choice: 'Last month',
+        year: null,
+        chip: 'Last month',
+        after: DateTime(2024),
+        before: DateTime(2024, 2, 29, 14, 30),
+      ),
+      'on 15 January, a past year is whole': (
+        now: DateTime(2026, 1, 15, 14, 30),
+        choice: null,
+        year: 2025,
+        chip: 'In 2025',
+        after: DateTime(2025),
+        before: DateTime(2025, 12, 31, 23, 59, 59),
+      ),
+      'on 1 January at midnight, this year is its first day': (
+        now: DateTime(2026),
+        choice: null,
+        year: 2026,
+        chip: 'In 2026',
+        after: DateTime(2026),
+        before: DateTime(2026),
+      ),
+    };
+    for (final MapEntry(key: name, value: day) in days.entries) {
+      testWidgets('on a phone $name, and the calendar shows its range', (tester) async {
+        DateFilterInputModel.clock = () => day.now;
+        await pumpSearch(tester, tvMode: false);
+        if (day.choice case final choice?) {
+          await pickDate(tester, chip: 'Date', choice: choice);
+        } else {
+          await pickYear(tester, chip: 'Date', year: day.year!);
+        }
+        expect(asked.last.date.takenAfter, day.after);
+        expect(asked.last.date.takenBefore, day.before.add(endOfDay));
+
+        await pickDate(tester, chip: day.chip, choice: 'Custom range');
+        expect(tester.takeException(), isNull);
+        final calendar = tester.widget<DateRangePickerDialog>(find.byType(DateRangePickerDialog));
+        expect(DateUtils.dateOnly(calendar.initialDateRange!.start), day.after);
+        expect(calendar.initialDateRange!.end.isAfter(day.now), isFalse, reason: 'no day to come');
+        // The start and the end at the top of the calendar, each whole
+        final dates = find.descendant(
+          of: find.ancestor(of: find.text(' – '), matching: find.byType(Row)).first,
+          matching: find.byType(RichText),
+        );
+        expect(dates, findsNWidgets(3));
+        for (final date in tester.renderObjectList<RenderParagraph>(dates)) {
+          expect(date.didExceedMaxLines, isFalse, reason: '"${date.text.toPlainText()}" is cut');
+        }
+      });
+    }
   });
 
   group('search entry', () {

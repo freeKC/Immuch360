@@ -386,8 +386,12 @@ void main() {
       return label;
     }
 
-    final thisYear = DateTime.now().year;
-    final rows = ['Last month', 'Last 3 months', 'Last 9 months', 'In $thisYear', 'Custom range'];
+    // The same day whenever the tests run: the year row is of this year
+    setUp(() => DateFilterInputModel.clock = () => DateTime(2026, 6, 15));
+    tearDown(() => DateFilterInputModel.clock = DateTime.now);
+
+    const thisYear = 2026;
+    const rows = ['Last month', 'Last 3 months', 'Last 9 months', 'In $thisYear', 'Custom range'];
 
     testWidgets('TV: the five choices whole on screen, one focus stop each, Right reaches Clear, Left comes back', (
       tester,

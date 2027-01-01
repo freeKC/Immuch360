@@ -355,7 +355,7 @@ class SearchPage extends HookConsumerWidget {
 
     Future<void> showDatePicker() async {
       final firstDate = DateTime(1900);
-      final lastDate = DateTime.now();
+      final lastDate = DateFilterInputModel.clock();
 
       var dateRange = DateTimeRange(
         start: filter.value.date.takenAfter ?? lastDate,
@@ -380,7 +380,7 @@ class SearchPage extends HookConsumerWidget {
               context: context,
               firstDate: firstDate,
               lastDate: lastDate,
-              currentDate: DateTime.now(),
+              currentDate: lastDate,
               initialDateRange: dateRange,
               helpText: context.t.search_filter_date_title,
               cancelText: context.t.cancel,

@@ -7,6 +7,9 @@ import 'package:immich_mobile/presentation/widgets/tv/tv_shell.widget.dart';
 import 'package:intl/intl.dart';
 
 sealed class DateFilterInputModel {
+  /// The clock of the date filter of the search page (the last months, this year, today), replaced by the tests
+  static DateTime Function() clock = DateTime.now;
+
   DateTimeRange<DateTime> asDateTimeRange();
 
   String asHumanReadable(BuildContext context) {
@@ -30,7 +33,7 @@ class RecentMonthRangeFilter extends DateFilterInputModel {
 
   @override
   DateTimeRange<DateTime> asDateTimeRange() {
-    final now = DateTime.now();
+    final now = DateFilterInputModel.clock();
     // Note that DateTime's constructor properly handles month overflow.
     final from = DateTime(now.year, now.month - monthDelta, 1);
     return DateTimeRange<DateTime>(start: from, end: now);
@@ -48,7 +51,7 @@ class YearFilter extends DateFilterInputModel {
 
   @override
   DateTimeRange<DateTime> asDateTimeRange() {
-    final now = DateTime.now();
+    final now = DateFilterInputModel.clock();
     final from = DateTime(year, 1, 1);
 
     if (now.year == year) {
@@ -97,12 +100,12 @@ class QuickDatePicker extends HookWidget {
   final int _initialYear;
 
   // Generate a list of recent years from 2000 to the current year (including the current one)
-  final List<int> _recentYears = List.generate(1 + DateTime.now().year - 2000, (index) {
+  final List<int> _recentYears = List.generate(1 + DateFilterInputModel.clock().year - 2000, (index) {
     return index + 2000;
   });
 
   static int _initialYearFromModel(DateFilterInputModel? model) {
-    return model?.asDateTimeRange().start.year ?? DateTime.now().year;
+    return model?.asDateTimeRange().start.year ?? DateFilterInputModel.clock().year;
   }
 
   static _QuickPickerType? _selectionFromModel(DateFilterInputModel? model) {
