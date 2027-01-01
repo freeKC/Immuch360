@@ -15,6 +15,7 @@ import {probeSmartView, tizenAppInfo, tizenInfo, type TizenInfo} from '../../pla
 import {decoderCeiling, decoderVerdict, largestDecoded, type DecoderRecord} from '../video/decoders';
 import {knownVideoFrames, recordVideoFrames, sessionDecoders, type VideoFramesVerdict} from '../video/session';
 import {lastVideoTurnLine} from '../video/orientation';
+import {conversionSetting, type RealtimeOffer} from '../video/realtime';
 import {lastErrors} from './errorLog';
 // The clip of the video test goes through the bundler, which copies it into the package: enact pack copies from
 // webos-meta/ only the files appinfo.json names (the icons, the splash), so the clip that sat there never reached the
@@ -133,14 +134,26 @@ export function heapLine(memory: {usedJSHeapSize?: number; jsHeapSizeLimit?: num
 	return `${mb(memory.usedJSHeapSize ?? 0)} MB used of ${mb(memory.jsHeapSizeLimit)} MB`;
 }
 
+// What the server answered about its real-time conversion, in the words of a report
+const OFFERS: Record<RealtimeOffer, string> = {
+	on: 'on',
+	off: 'off on this server',
+	absent: 'not in this server (older than 3.0.0)',
+	unknown: 'no answer',
+};
+
+/** The end of the "Video turn" line: whether the server converts videos while they play, and the setting of this TV */
+export const serverStreamLine = (offer: RealtimeOffer | null): string => `; server stream ${offer === null ? 'not asked' : OFFERS[offer]}, setting ${conversionSetting()}`;
+
 /** Everything but the video test, which takes a few seconds (probeVideoTexture) */
 export async function collectDiagnostics(repository: PhotoRepository | null): Promise<DiagnosticsLine[]> {
 	const onTizen = platform() === 'tizen';
-	const [appinfo, system, serverVersion, smartView] = await Promise.all([
+	const [appinfo, system, serverVersion, smartView, offer] = await Promise.all([
 		onTizen ? Promise.resolve<Record<string, unknown> | null>(tizenAppInfo()) : readLocalJson('appinfo.json'),
 		systemInfo(),
 		repository ? repository.getServerVersion() : Promise.resolve(null),
 		onTizen ? probeSmartView() : Promise.resolve(null),
+		repository?.realtime ? repository.realtime.offer() : Promise.resolve(null),
 	]);
 	const device = deviceInfo();
 	const gl = webglInfo();
@@ -166,8 +179,9 @@ export async function collectDiagnostics(repository: PhotoRepository | null): Pr
 		{label: t('webos_diagnostics_heap'), value: heapLine((performance as {memory?: {usedJSHeapSize?: number; jsHeapSizeLimit?: number}}).memory)},
 		{label: 'Server', value: repository ? `${repository.serverUrl()}, ${serverVersion ?? '?'}` : '?'},
 		// The last video filmed upright: the size its player reported and the turn the viewer gave it, or what Samsung's
-		// AVPlay player was asked and did with it (issue 17)
-		{label: 'Video turn', value: lastVideoTurnLine()},
+		// AVPlay player was asked and did with it (issue 17), or what the stream the server converted did; then whether the
+		// server offers that stream
+		{label: 'Video turn', value: `${lastVideoTurnLine()}${repository?.realtime ? serverStreamLine(offer) : ''}`},
 	];
 	const errors = lastErrors();
 	const closing: DiagnosticsLine[] = [{label: t('webos_diagnostics_last_errors'), value: errors.length > 0 ? errors.join(' | ') : 'none'}];

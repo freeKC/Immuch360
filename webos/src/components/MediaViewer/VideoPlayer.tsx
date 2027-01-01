@@ -4,6 +4,8 @@ import {features} from '../../platform/features';
 import {platform} from '../../platform/detect';
 import {
 	fitMatters,
+	noteStream,
+	noteVideoOpened,
 	noteVideoTurn,
 	resolveVideoTurn,
 	videoTurnTransform,
@@ -14,6 +16,9 @@ import {
 } from '../../immuch360/video/orientation';
 import type {VideoEngine} from '../../immuch360/video/avplayEngine';
 import type {AvplayFailure, AvplayTurnShown} from '../../immuch360/video/avplaySession';
+import {openStreamPlayer} from '../../immuch360/video/hlsEngine';
+import {RealtimeSession, type OpenStreamPlayer, type StreamFailure} from '../../immuch360/video/realtimeSession';
+import type {RealtimeSource} from '../../immuch360/video/realtime';
 import {holdScreenSaver} from '../../utils/screenSaver';
 import {AvplayMedia} from './AvplayMedia';
 import css from './MediaViewer.module.less';
@@ -36,6 +41,8 @@ export interface VideoPlayerApi {
 
 interface VideoPlayerProps {
 	src: string;
+	// Immuch360: the asset the video is, for the diagnostics line
+	videoId?: string;
 	// Fired by Sandstone when its media controls show/hide. Documented as ({available}),
 	// but forwardCustom drops the payload — read `areControlsVisible()` instead.
 	onControlsAvailable?: (ev: {available?: boolean}) => void;
@@ -58,9 +65,23 @@ interface VideoPlayerProps {
 	onAvplayFailed?: (failure: AvplayFailure) => void;
 	// Immuch360: how long AVPlay waits before it opens, so that the video element closed before frees the decoder
 	avplayOpenDelayMs?: number;
+	// Immuch360: what plays with the engine 'stream': the stream the Immich server converts while it plays
+	stream?: VideoStream | null;
 	// Immuch360: the type of the source (an HLS playlist of a media server's conversion, a Matroska file), video/mp4 by
 	// default
 	type?: string;
+}
+
+/** The stream of the engine 'stream' (src/immuch360/video/realtimeSession.ts) */
+export interface VideoStream {
+	assetId: string;
+	source: RealtimeSource;
+	/** Why it plays and the video it is, for the diagnostics line */
+	about: string;
+	/** It failed: the viewer plays the original instead */
+	onFailed: (failure: StreamFailure) => void;
+	/** hls.js, a stand in of it in the tests */
+	open?: OpenStreamPlayer;
 }
 
 /** What the player turns the picture by, once it knows the frames (VideoPlayer's onTurnShown) */
@@ -132,6 +153,7 @@ function passApi(ref: React.Ref<VideoPlayerApi> | undefined, api: VideoPlayerApi
 
 export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 	src,
+	videoId = '',
 	onControlsAvailable,
 	apiRef,
 	orientation,
@@ -141,9 +163,11 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 	startAt = 0,
 	onAvplayFailed,
 	avplayOpenDelayMs = AVPLAY_OPEN_DELAY_MS,
+	stream = null,
 	type: sourceType = 'video/mp4',
 }) => {
 	const avplay = engine === 'avplay';
+	const converted = engine === 'stream';
 	// Immuch360: the player's API for this component too (the pause below), and for the viewer through apiRef
 	const ownApi = useRef<VideoPlayerApi | null>(null);
 	const setApi = useCallback(
@@ -153,6 +177,9 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 		},
 		[apiRef]
 	);
+
+	// Before the effects below, which note what they do with the video
+	useLayoutEffect(() => noteVideoOpened(videoId), [videoId]);
 
 	// Immuch360: on a Samsung TV the video pauses when the app is hidden (Samsung: "your application must handle
 	// multitasking"). webOS suspends a hidden app by itself and keeps its behaviour (features.ts).
@@ -200,8 +227,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 		shownRef.current = onTurnShown;
 	});
 	useEffect(() => {
-		// Samsung's AVPlay player turns the picture itself (AvplayMedia.tsx)
-		if (avplay) return undefined;
+		// Samsung's AVPlay player turns the picture itself (AvplayMedia.tsx), the server has turned that of its stream
+		if (avplay || converted) return undefined;
 		// webOS only notes its own turn, for the diagnostics page, and leaves it to its player
 		const {turnSidewaysVideo, reportedVideoSizeTellsTurn} = features();
 		const rule = {reportedSizeTellsTurn: reportedVideoSizeTellsTurn};
@@ -243,12 +270,12 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 			window.removeEventListener('resize', apply);
 			if (turned) turned.style.transform = '';
 		};
-	}, [avplay, src, turnOrientation, turnWidth, turnHeight, manualDegrees, manualFit]);
+	}, [avplay, converted, src, turnOrientation, turnWidth, turnHeight, manualDegrees, manualFit]);
 
 	// Immuch360: a video switched from AVPlay to the HTML element goes on from where AVPlay was, once the element knows
 	// the video
 	useEffect(() => {
-		if (avplay || !(startAt > 0)) return undefined;
+		if (avplay || converted || !(startAt > 0)) return undefined;
 		let done = false;
 		const seek = (node: HTMLVideoElement | null) => {
 			if (done || !node || node.readyState < 1) return;
@@ -265,7 +292,33 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 		seek(viewerVideoElement());
 		document.addEventListener('loadedmetadata', onMetadata, true);
 		return () => document.removeEventListener('loadedmetadata', onMetadata, true);
-	}, [avplay, src, startAt]);
+	}, [avplay, converted, src, startAt]);
+
+	// Immuch360: the stream of the server plays on the video element, which has no source of its own then; it is closed,
+	// and its session on the server ended, before the element goes
+	const streamRef = useRef(stream);
+	const streamStartAt = useRef(startAt);
+	useLayoutEffect(() => {
+		streamRef.current = stream;
+		streamStartAt.current = startAt;
+	});
+	const streamAssetId = converted ? stream?.assetId : undefined;
+	useLayoutEffect(() => {
+		const playing = streamRef.current;
+		const media = viewerVideoElement();
+		if (!streamAssetId || !playing || !media) return undefined;
+		const session = new RealtimeSession({
+			assetId: streamAssetId,
+			media,
+			source: playing.source,
+			open: playing.open ?? openStreamPlayer,
+			startAt: streamStartAt.current,
+			onFailed: (failure) => streamRef.current?.onFailed(failure),
+		});
+		noteStream(() => `${playing.about}, ${session.describe()}`);
+		session.start();
+		return () => session.close();
+	}, [streamAssetId]);
 
 	// Immuch360: on a Samsung TV the video element frees its decoder when it goes, before AVPlay opens
 	useLayoutEffect(() => {
@@ -301,7 +354,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 	const playerProps = {...PLAYER_PROPS, ...avplayProps, onControlsAvailable, ref: setApi, [VIDEO_MARK]: ''};
 	return (
 		<SandstoneVideoPlayer {...(playerProps as any)} className={css.viewerMedia}>
-			<source src={src} type={sourceType} />
+			{converted ? null : <source src={src} type={sourceType} />}
 		</SandstoneVideoPlayer>
 	);
 };

@@ -14,7 +14,8 @@ import {features} from '../../platform/features';
 import type {AvplayFailure} from './avplaySession';
 import {quarterTurnOf, type VideoOrientationInfo, type VideoTurnChoice} from './orientation';
 
-export type VideoEngine = 'html' | 'avplay';
+/** 'stream': the HTML element too, playing what the Immich server converts (realtime.ts, realtimeSession.ts) */
+export type VideoEngine = 'html' | 'avplay' | 'stream';
 
 const failedAssets: string[] = [];
 let sessionFailure: AvplayFailure | null = null;

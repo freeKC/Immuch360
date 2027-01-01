@@ -4,6 +4,7 @@ import Spotlight from '@enact/spotlight';
 import {useWebOSKeys, type ArrowHandler} from '../../hooks/useWebOSKeys';
 import {useOnline} from '../../hooks/useOnline';
 import {features} from '../../platform/features';
+import {platform} from '../../platform/detect';
 import {useAutoHideControls} from '../../hooks/useAutoHideControls';
 import {useAssetRotation} from '../../hooks/useAssetRotation';
 import {useAssetDetailsQuery} from '../../hooks/useAssetDetails';
@@ -44,13 +45,27 @@ import {
 } from '../../immuch360/video/limits';
 import {holdsFlatVideoNotice} from '../../immuch360/video/session';
 import {nextTurn} from '../../immuch360/video/orientation';
-import {avplayFailedFor, avplayUsable, chooseVideoEngine, noteAvplayFailure} from '../../immuch360/video/avplayEngine';
+import {avplayFailedFor, avplayUsable, chooseVideoEngine, noteAvplayFailure, type VideoEngine} from '../../immuch360/video/avplayEngine';
 import type {AvplayFailure} from '../../immuch360/video/avplaySession';
 import {VIEWER_MARK} from '../../immuch360/video/avplayPage';
+import {
+	chooseConversion,
+	conversionSetting,
+	nextWaitState,
+	noteStreamFailure,
+	setVideoChoice,
+	streamFailedFor,
+	videoChoice,
+	type VideoChoice,
+	type WaitState,
+} from '../../immuch360/video/realtime';
+import type {StreamFailure} from '../../immuch360/video/realtimeSession';
+import {streamsSupported} from '../../immuch360/video/hlsEngine';
+import {useRealtimeOffer} from '../../immuch360/video/useConversion';
 import {setVideoTurnChoice, videoTurnChoice} from '../../immuch360/video/turnChoice';
 import {usePlaysOriginal, useVideoGate, useVideoSession} from '../../immuch360/video/useVideoGate';
 import {MediaControls, type ViewerAction} from './MediaControls';
-import {PLAYER_SPOTLIGHT_ID, VideoPlayer, VideoPlayerApi, viewerVideoElement, type VideoTurnShown} from './VideoPlayer';
+import {PLAYER_SPOTLIGHT_ID, VideoPlayer, VideoPlayerApi, viewerVideoElement, type VideoStream, type VideoTurnShown} from './VideoPlayer';
 import {PhotoLoading, ZoomLevel} from './PhotoStatus';
 import css from './MediaViewer.module.less';
 
@@ -72,6 +87,10 @@ const ZOOM_IN_SPOTLIGHT_ID = 'media-viewer-zoom-in';
 const VIDEO_BACK_SPOTLIGHT_ID = 'media-viewer-video-back';
 // Immuch360: the "Turn the picture" button of a video's top bar, where Up takes the focus (issue 17)
 const VIDEO_TURN_SPOTLIGHT_ID = 'media-viewer-video-turn';
+// Immuch360: the button of a video's top bar that switches between the original and the stream the server converts
+const VIDEO_CONVERT_SPOTLIGHT_ID = 'media-viewer-video-convert';
+// How long the viewer offers the stream, its button focused, to a video that waits again and again
+const CONVERT_OFFER_MS = 10000;
 // readyState from which a video can play (HTMLMediaElement.HAVE_FUTURE_DATA, the canplay event)
 const HAVE_FUTURE_DATA = 3;
 // Immuch360: the duration the player found, once its metadata is in
@@ -131,7 +150,8 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 	const [zoomedPast2x, setZoomedPast2x] = useState(false);
 	// Immuch360: the video that did not play (a media error, or not started after 20 s): a message replaces the player.
 	// mediaDuration: the duration the player had found, for the bitrate when the asset does not tell it.
-	const [videoFailure, setVideoFailure] = useState<{assetId: string; kind: 'error' | 'notStarted'; mediaDuration: number | null} | null>(null);
+	// why: the media error, for the diagnostics line.
+	const [videoFailure, setVideoFailure] = useState<{assetId: string; kind: 'error' | 'notStarted'; mediaDuration: number | null; why: string} | null>(null);
 	const videoFailed = isVideo && !!asset && videoFailure?.assetId === asset.id;
 	// Immuch360: the video that stalled after it started (limits.ts, nextStallState): its notice stays with it, and the
 	// controls show while it stalls (active)
@@ -142,10 +162,16 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 	const {decoders, frames} = useVideoSession();
 	const ceiling = useMemo(() => decoderCeiling(decoders), [decoders]);
 	const sizeBeforePlay = isVideo && !!ceiling;
+	// Immuch360: the stream the server converts while the video plays (src/immuch360/video/realtime.ts): what the setting
+	// and the server say. A share, a 360° video, 'never' and a TV without Media Source ask nothing.
+	const setting = useMemo(() => conversionSetting(), [asset?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+	const streamSource = isVideo && !flagged && setting !== 'never' && streamsSupported() ? repository.realtime : undefined;
+	const {offer, late: offerLate} = useRealtimeOffer(streamSource, isVideo ? asset?.id : undefined);
+	const streamOffered = !!streamSource && offer === 'on';
 	const {details, settled: detailsSettled} = useAssetDetailsQuery(
 		asset?.id,
 		!!asset &&
-			(detailsOpen || zoomedPast2x || videoFailed || stallSeen || sizeBeforePlay || (isVideo && features().turnSidewaysVideo) || (!isVideo && (flagged || forced || looksEquirect(asset.ratio) || repository.detailsForEveryPhoto === true)))
+			(detailsOpen || zoomedPast2x || videoFailed || stallSeen || sizeBeforePlay || streamOffered || (isVideo && features().turnSidewaysVideo) || (!isVideo && (flagged || forced || looksEquirect(asset.ratio) || repository.detailsForEveryPhoto === true)))
 	);
 	let videoSize: VideoGateInput['size'] = null;
 	if (sizeBeforePlay) videoSize = details ? {width: details.width, height: details.height} : detailsSettled ? null : undefined;
@@ -160,6 +186,29 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 		() => (detailsOfVideo ? {orientation: detailsOfVideo.orientation, width: detailsOfVideo.width, height: detailsOfVideo.height} : null),
 		[detailsOfVideo]
 	);
+	// Immuch360: whether the video plays from its original or from the server's stream: by itself for an upright one on a
+	// Samsung TV, one past the decoders and one that failed; as the setting or the button of its top bar says. The position
+	// goes along (versionSwitch). [conversionVersion] reads the choice and the failures of the session again.
+	const [conversionVersion, setConversionVersion] = useState(0);
+	const [versionSwitch, setVersionSwitch] = useState<{assetId: string; at: number; to: VideoChoice} | null>(null);
+	const conversion = useMemo(
+		() =>
+			chooseConversion({
+				setting,
+				supported: !!streamSource,
+				offer,
+				offerLate,
+				details: detailsOfVideo ?? (detailsSettled ? null : undefined),
+				video360: flagged,
+				tvCannotTurn: features().serverTurnsVideo,
+				tooLarge: gate.kind === 'tooLarge',
+				failed: videoFailed && online,
+				choice: asset ? videoChoice(asset.id) : null,
+				streamFailed: !!asset && streamFailedFor(asset.id),
+			}),
+		[setting, streamSource, offer, offerLate, detailsOfVideo, detailsSettled, flagged, gate.kind, videoFailed, online, asset, conversionVersion] // eslint-disable-line react-hooks/exhaustive-deps
+	);
+	const converted = isVideo && conversion.plays === 'converted';
 	// Immuch360: the turn of a video chosen by hand ("Turn the picture", "Fit the picture", the yellow and blue keys),
 	// kept for the video (turnChoice.ts), and what the player turns it by now (its own turn until one is chosen). The
 	// package of the Samsung store offers no turn by hand (features.ts, videoTurnByHand): there a video keeps the turn the
@@ -178,12 +227,18 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 	// The player's API (Sandstone's), for the keys, the start check and the time of a switch
 	const playerApiRef = useRef<VideoPlayerApi | null>(null);
 	const mayUseAvplay = isVideo && !!asset && !video360Flag && avplayUsable() && !avplayFailedFor(asset.id);
-	const engine = mayUseAvplay ? chooseVideoEngine({usable: true, video360: false, failed: false, orientation: videoOrientation, manual: manualTurn}) : 'html';
+	const originalEngine = mayUseAvplay ? chooseVideoEngine({usable: true, video360: false, failed: false, orientation: videoOrientation, manual: manualTurn}) : 'html';
+	const engine: VideoEngine = converted ? 'stream' : originalEngine;
 	const engineKnown = !mayUseAvplay || manualTurn !== null || detailsSettled || !!detailsOfVideo;
 	let playerStartAt = 0;
 	if (engine === 'avplay' && avplaySwitch?.assetId === asset?.id) playerStartAt = avplaySwitch?.at ?? 0;
 	else if (engine === 'html' && avplayFallback?.assetId === asset?.id) playerStartAt = avplayFallback?.at ?? 0;
-	const playerShown = isVideo && gate.kind === 'play' && !videoFailed && engineKnown;
+	else if (versionSwitch?.assetId === asset?.id && (versionSwitch?.to === 'converted') === converted) playerStartAt = versionSwitch?.at ?? 0;
+	const playerStartAtRef = useRef(0);
+	useEffect(() => {
+		playerStartAtRef.current = playerStartAt;
+	});
+	const playerShown = converted || (isVideo && conversion.plays === 'original' && gate.kind === 'play' && !videoFailed && engineKnown);
 	const [turnShown, setTurnShown] = useState<(VideoTurnShown & {assetId: string}) | null>(null);
 	const shownTurn = isVideo && asset && turnShown?.assetId === asset.id ? turnShown : null;
 	const turnAssetId = isVideo ? asset?.id : undefined;
@@ -200,7 +255,7 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 	// replaces the player's own turn from then on
 	const turnVideo = useCallback(
 		(step: 1 | -1) => {
-			if (!turnAssetId || !turnByHand) return;
+			if (!turnAssetId || !turnByHand || engine === 'stream') return;
 			// The first turn by hand of a video in the HTML element moves it to AVPlay, at the time it had reached
 			if (engine === 'html' && mayUseAvplay) setAvplaySwitch({assetId: turnAssetId, at: playerApiRef.current?.getMediaState().currentTime ?? 0});
 			const current = shownTurn?.degrees ?? manualTurn?.degrees ?? 0;
@@ -226,7 +281,9 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 	};
 	// Immuch360: why a video does not play, in the middle of the screen with Back, where the player would be
 	let videoMessage: string | null = null;
-	if (isVideo && gate.kind === 'tooLarge') {
+	if (isVideo && conversion.plays !== 'original') {
+		// The stream plays, or the server is asked about it
+	} else if (isVideo && gate.kind === 'tooLarge') {
 		videoMessage = t('webos_video_too_large', {size: gate.size, width: String(gate.width), height: String(gate.height)});
 	} else if (videoFailed && !online) {
 		videoMessage = t('webos_error_offline');
@@ -243,10 +300,11 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 	let stallText: string | null = null;
 	if (stallSeen && playerShown) {
 		const stall = stallNotice(heavy);
-		if (stall.kind === 'heavy') stallText = t('webos_video_stalls_heavy', {bitrate: heavy.bitrate ?? 0});
+		if (converted) stallText = t('webos_realtime_stalls');
+		else if (stall.kind === 'heavy') stallText = t('webos_video_stalls_heavy', {bitrate: heavy.bitrate ?? 0});
 		else if (stall.kind === 'heavyUnknown') stallText = t('webos_video_stalls_heavy_unknown');
 		else stallText = t('webos_video_stalls_slow_link');
-		if (stall.advice) stallText += ` ${adviceText(stall.advice)}`;
+		if (!converted && stall.advice) stallText += ` ${adviceText(stall.advice)}`;
 	}
 	const [sphereFailure, setSphereFailure] = useState<{assetId: string; reason: string} | null>(null);
 	const sphereFailed = !!asset && sphereFailure?.assetId === asset.id;
@@ -273,7 +331,9 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 	const [actionBarFocused, setActionBarFocused] = useState(false);
 	// Immuch360: Up on a video shows its top bar with "Turn the picture" focused; the focus among its buttons keeps it
 	// on screen, Down or Back hands the focus back to the player
-	const [videoBarAsked, setVideoBarAsked] = useState<{assetId: string; press: number} | null>(null);
+	const [videoBarAsked, setVideoBarAsked] = useState<{assetId: string; press: number; focus: string} | null>(null);
+	// Immuch360: the video the viewer offers the stream to, since it waits again and again
+	const [convertOffered, setConvertOffered] = useState<string | null>(null);
 	const {rotation, rotate, notice: rotationNotice, phase: rotationPhase} = useAssetRotation(isVideo || show360 ? undefined : asset?.id);
 	const {zoom, zoomed, pulse: zoomPulse, zoomIn: photoZoomIn, zoomOut: photoZoomOut, reset: resetZoom, pan, style: zoomStyle} = usePhotoZoom(isVideo || show360 ? undefined : asset?.id);
 	if (zoomedPast2x !== zoom.scale > FULLSIZE_FROM_SCALE) setZoomedPast2x(zoom.scale > FULLSIZE_FROM_SCALE);
@@ -338,6 +398,8 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 		// A video opened again starts from its beginning
 		setAvplayFallback(null);
 		setAvplaySwitch(null);
+		setVersionSwitch(null);
+		setConvertOffered(null);
 	}
 	const videoControlsOpen = isVideo && videoControlsVisible;
 
@@ -353,16 +415,50 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 	// videoStart). Either way the player closes, which ends its loading and frees the TV's decoder, and a message with
 	// Back takes its place; the video is tried again when it is opened again. Once it started, whether it stalls: no
 	// progress for 8 s while nobody paused it (nextStallState) shows a notice, and the video goes on.
+	// The stream of the server tells by itself that it does not start (realtimeSession.ts). Where that stream is offered, an
+	// original that fails once started goes to it too, and one that waits three times within a minute gets its button
+	// (realtime.ts, nextWaitState).
+	const streamReady = useRef(false);
+	useEffect(() => {
+		streamReady.current = conversion.available && !converted;
+	});
 	useEffect(() => {
 		if (!playerShown || !assetId) return undefined;
 		const opened = Date.now();
 		let started = false;
 		let stall: StallState | null = null;
+		let waits: WaitState | null = null;
+		let offers = false;
+		let offered = false;
+		const mediaError = () => {
+			const error = viewerVideoElement()?.error;
+			return error ? `media error ${error.code}` : 'error';
+		};
 		const timer = window.setInterval(() => {
 			const api = playerApiRef.current;
 			if (!api) return;
 			const state = api.getMediaState();
+			if (engine === 'stream' && !started) {
+				started = (state.currentTime ?? 0) > playerStartAtRef.current;
+				return;
+			}
 			if (started) {
+				if (streamReady.current) {
+					if (viewerVideoElement()?.error) {
+						window.clearInterval(timer);
+						setVersionSwitch({assetId, at: state.currentTime ?? 0, to: 'converted'});
+						setVideoFailure({assetId, kind: 'error', mediaDuration: knownDuration(state.duration), why: mediaError()});
+						return;
+					}
+					waits = nextWaitState(waits, {at: Date.now(), currentTime: state.currentTime ?? 0, paused: state.paused, seeking: viewerVideoElement()?.seeking});
+					offers = offers || waits.slow;
+					// Once for a video, and not over the transport bar
+					if (offers && !offered && !api.areControlsVisible()) {
+						offered = true;
+						setConvertOffered(assetId);
+						setVideoBarAsked((was) => ({assetId, press: (was?.press ?? 0) + 1, focus: VIDEO_CONVERT_SPOTLIGHT_ID}));
+					}
+				}
 				const wasStalled = stall?.stalled ?? false;
 				stall = nextStallState(stall, {at: Date.now(), currentTime: state.currentTime ?? 0, paused: state.paused});
 				if (stall.stalled !== wasStalled) setVideoStall({assetId, active: stall.stalled, mediaDuration: knownDuration(state.duration)});
@@ -393,10 +489,52 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 				// The player closes anyway
 			}
 			setVideoControlsVisible(false);
-			setVideoFailure({assetId, kind: verdict, mediaDuration: knownDuration(state.duration)});
+			setVersionSwitch({assetId, at: state.currentTime ?? 0, to: 'converted'});
+			setVideoFailure({assetId, kind: verdict, mediaDuration: knownDuration(state.duration), why: verdict === 'error' ? mediaError() : 'not started in 20 s'});
 		}, 1000);
 		return () => window.clearInterval(timer);
 	}, [playerShown, assetId, engine]);
+
+	// Immuch360: this video from its original or from the server's stream, at the time it reached
+	const playVersion = useCallback(
+		(to: VideoChoice) => {
+			if (!assetId) return;
+			const at = playerApiRef.current?.getMediaState().currentTime ?? 0;
+			setVideoChoice(assetId, to);
+			setAvplayFallback(null);
+			setAvplaySwitch(null);
+			setVersionSwitch({assetId, at, to});
+			setVideoFailure(null);
+			setVideoStall(null);
+			setConvertOffered(null);
+			setVideoBarAsked(null);
+			setConversionVersion((n) => n + 1);
+		},
+		[assetId]
+	);
+	// The stream failed: the original plays from there, and a line says so for a few seconds. A refusal of the server (400,
+	// the function was turned off) asks it again for the next video.
+	const [streamNotice, setStreamNotice] = useState<string | null>(null);
+	const handleStreamFailed = useCallback(
+		(failure: StreamFailure) => {
+			if (!assetId) return;
+			noteStreamFailure(assetId);
+			if (failure.status !== null && failure.status < 500) void repository.realtime?.offer(true);
+			setAvplayFallback(null);
+			setAvplaySwitch(null);
+			setVersionSwitch({assetId, at: failure.at, to: 'original'});
+			setVideoStall(null);
+			setConversionVersion((n) => n + 1);
+			setStreamNotice(assetId);
+		},
+		[assetId, repository]
+	);
+	useEffect(() => {
+		if (streamNotice === null) return undefined;
+		const timer = window.setTimeout(() => setStreamNotice(null), CONTROLS_HIDE_AFTER_MS);
+		return () => window.clearTimeout(timer);
+	}, [streamNotice]);
+	const streamNoticeShown = isVideo && !!asset && streamNotice === asset.id;
 
 	// Immuch360: AVPlay failed this video (avplaySession.ts): it goes on in the HTML element from where AVPlay was, with
 	// the turn of 0.3.4, and a notice says so for a few seconds; the diagnostics line tells why
@@ -432,25 +570,54 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 	// Immuch360: a photo whose turn stays on the TV, or could not be saved, shows the controls with a message about it;
 	// a video's top bar shows while the focus is in it
 	const chromeVisible = isVideo
-		? videoControlsOpen || videoIntro === asset?.id || hasVideoMessage || (stallSeen && !!videoStall?.active) || videoBarShown || avplayNoticeShown
+		? videoControlsOpen || videoIntro === asset?.id || hasVideoMessage || (stallSeen && !!videoStall?.active) || videoBarShown || avplayNoticeShown || streamNoticeShown
 		: controlsVisible || !!rotationNotice;
 
 	// Immuch360: once the bar Up asked for shows, the focus goes to "Turn the picture"; the bar stays while the focus is in
 	// it, and the request lapses after the time the controls show
 	const askedPress = videoBarAsked?.press;
+	const askedFocus = videoBarAsked?.focus;
 	useEffect(() => {
-		if (askedPress === undefined) return undefined;
-		forceFocus(VIDEO_TURN_SPOTLIGHT_ID);
+		if (askedPress === undefined || askedFocus === undefined) return undefined;
+		forceFocus(askedFocus);
 		const timer = window.setTimeout(() => setVideoBarAsked(null), CONTROLS_HIDE_AFTER_MS);
 		return () => window.clearTimeout(timer);
-	}, [askedPress]);
+	}, [askedPress, askedFocus]);
+	// What the bar offers: the turn of an original, the switch to or from the server's stream
+	const turnOffered = playerShown && turnByHand && !converted;
+	const switchOffered = playerShown && conversion.available;
 	const openVideoBar = useCallback(() => {
-		if (assetId) setVideoBarAsked((was) => ({assetId, press: (was?.press ?? 0) + 1}));
-	}, [assetId]);
+		if (assetId) setVideoBarAsked((was) => ({assetId, press: (was?.press ?? 0) + 1, focus: turnOffered ? VIDEO_TURN_SPOTLIGHT_ID : VIDEO_CONVERT_SPOTLIGHT_ID}));
+	}, [assetId, turnOffered]);
 	const leaveVideoBar = useCallback(() => {
 		setVideoBarAsked(null);
 		forceFocus(PLAYER_SPOTLIGHT_ID);
 	}, []);
+
+	// The focus goes to a player that comes after the viewer opened (the server or the details were awaited) or that
+	// replaces another one of the stream: it would be left on the close button, which keeps the top bar over the video. A
+	// turn by hand keeps it on its button, for the next press.
+	const playerKey = playerShown ? (engine === 'html' ? 'html' : `${engine}-${assetId}`) : null;
+	const lastPlayerKey = useRef(playerKey);
+	useEffect(() => {
+		const was = lastPlayerKey.current;
+		lastPlayerKey.current = playerKey;
+		if (playerKey === null || playerKey === was) return;
+		if (was === null || was.indexOf('stream-') === 0 || playerKey.indexOf('stream-') === 0) forceFocus(PLAYER_SPOTLIGHT_ID);
+	}, [playerKey]);
+	// The stream offered to a video that waits: after a while without an answer the focus goes back to the player
+	const inVideoBarRef = useRef(false);
+	useEffect(() => {
+		inVideoBarRef.current = inVideoBar;
+	});
+	useEffect(() => {
+		if (convertOffered === null) return undefined;
+		const timer = window.setTimeout(() => {
+			setConvertOffered(null);
+			if (inVideoBarRef.current) leaveVideoBar();
+		}, CONVERT_OFFER_MS);
+		return () => window.clearTimeout(timer);
+	}, [convertOffered, leaveVideoBar]);
 
 	// Immuch360: Left and Right go to the neighbours whatever the video does; a video alone in the viewer seeks 10 s
 	const hasNeighbours = totalCount > 1;
@@ -534,7 +701,7 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 		// Up/down must never reach Spotlight unhandled, or it leaks focus to the grid behind the overlay. Immuch360: Up
 		// takes the focus to the top bar's "Turn the picture" while the video plays, Down from there back to the player; in
 		// the package of the Samsung store a video has no top bar, and Up opens nothing
-		arrowUp = videoControlsOpen ? undefined : inVideoBar || !playerShown || !turnByHand ? swallowKey : openVideoBar;
+		arrowUp = videoControlsOpen ? undefined : inVideoBar || !(turnOffered || switchOffered) ? swallowKey : openVideoBar;
 		arrowDown = inVideoBar && !videoControlsOpen ? leaveVideoBar : undefined;
 	} else if (show360) {
 		// The sphere turns with the arrows (SphereView) unless the focus is in the action bar
@@ -681,9 +848,24 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 		// Immuch360: a video that plays gets "Turn the picture", and "Fit the picture" where the proportions differ (not in
 		// the package of the Samsung store)
 		if (isVideo) {
-			if (!playerShown || !turnByHand) return [];
+			if (!playerShown) return [];
+			// The switch to the stream of the server, written out while the viewer offers it, and back to the original
+			const convertLabel = converted ? t('webos_realtime_original') : t('webos_realtime_convert');
+			const switchAction: ViewerAction[] = switchOffered
+				? [
+						{
+							key: 'convert',
+							...(convertOffered === asset.id && !converted ? {text: convertLabel} : {icon: converted ? 'movies' : 'mediaserver'}),
+							label: convertLabel,
+							onClick: () => playVersion(converted ? 'original' : 'converted'),
+							spotlightId: VIDEO_CONVERT_SPOTLIGHT_ID,
+						},
+					]
+				: [];
+			if (!turnOffered) return switchAction;
 			const turnAction: ViewerAction = {key: 'turn', icon: 'rotate', label: t('webos_video_turn'), onClick: () => turnVideo(1), spotlightId: VIDEO_TURN_SPOTLIGHT_ID};
-			return shownTurnFit ? [turnAction, {key: 'fit', icon: 'aspectratio', label: t('webos_video_fit'), onClick: fitVideo}] : [turnAction];
+			const fitAction: ViewerAction[] = shownTurnFit ? [{key: 'fit', icon: 'aspectratio', label: t('webos_video_fit'), onClick: fitVideo}] : [];
+			return [turnAction, ...fitAction, ...switchAction];
 		}
 		const sphereChoices: ViewerAction[] =
 			show360 && resolved
@@ -724,7 +906,7 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 			{key: 'close', icon: 'closex', label: t('close'), onClick: onClose},
 			...last,
 		];
-	}, [asset, isVideo, playerShown, turnByHand, shownTurnFit, turnVideo, fitVideo, show360, resolved, flagged, forced, choice, currentIndex, totalCount, zoomIn, zoomOut, sphereZoomIn, sphereZoomOut, rotate, toggleDetails, handlePrev, handleNext, onStartSlideshow, onClose, saveChoice, toggleForced]);
+	}, [asset, isVideo, playerShown, turnOffered, switchOffered, converted, convertOffered, playVersion, shownTurnFit, turnVideo, fitVideo, show360, resolved, flagged, forced, choice, currentIndex, totalCount, zoomIn, zoomOut, sphereZoomIn, sphereZoomOut, rotate, toggleDetails, handlePrev, handleNext, onStartSlideshow, onClose, saveChoice, toggleForced]);
 
 	// The Magic Remote drags the sphere through the stage, which lies over it
 	const stageMouse = useMemo(
@@ -743,6 +925,15 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 
 	if (!asset) return null;
 
+	const stream: VideoStream | null =
+		converted && streamSource
+			? {
+					assetId: asset.id,
+					source: streamSource,
+					about: `${platform()} server stream (${conversion.reason}${conversion.reason === 'failed' ? ` after ${videoFailure?.why ?? 'an error'}` : ''}), orientation ${String(details?.orientation ?? '?')}, stored ${details?.width ?? '?'} x ${details?.height ?? '?'}`,
+					onFailed: handleStreamFailed,
+				}
+			: null;
 	const mediaUrl = isVideo ? repository.videoPlaybackUrl(asset.id) : (photoSrc ?? repository.previewUrl(asset.id));
 	let notice: string | undefined;
 	if (show360) notice = t('tv_look_hint');
@@ -751,6 +942,8 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 	else if (wants360 && sphereFailure) notice = sphereFailure.reason;
 	else if (stallText) notice = stallText;
 	else if (avplayNoticeShown && playerShown) notice = t('webos_video_avplay_fallback');
+	else if (streamNoticeShown && playerShown) notice = t('webos_realtime_failed');
+	else if (converted) notice = t('webos_realtime_playing');
 	else if (isVideo && playerShown && manualTurn) notice = t('webos_video_turned_by_hand', {degrees: manualTurn.degrees});
 	else if (video360 && playerShown) {
 		// Immuch360: a 360° video plays flat; where the TV keeps video frames out of WebGL, the first one of the session
@@ -773,10 +966,12 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 						</div>
 					) : playerShown ? (
 						<VideoPlayer
-							key={engine === 'avplay' ? `avplay-${asset.id}` : 'html'}
+							key={playerKey}
+							videoId={asset.id}
 							engine={engine}
 							startAt={playerStartAt}
 							onAvplayFailed={handleAvplayFailed}
+							stream={stream}
 							src={mediaUrl}
 							onControlsAvailable={handleVideoControlsAvailable}
 							apiRef={playerApiRef}

@@ -7,6 +7,7 @@ import {QrCode} from '../../components/QrCode/QrCode';
 import {privacyPolicyUrl, PrivacyPolicyButton} from '../privacy/PrivacyPolicy';
 import {isTizen} from '../../platform/detect';
 import {useOptionalRepository} from '../../domain/RepositoryContext';
+import {ConversionSetting} from '../video/ConversionSetting';
 import {SpottableDiv} from '../../utils/spotlight';
 import {availableLocales, chosenLocale, localeName, setChosenLocale, t} from '../i18n';
 import {BASE_VERSION, collectDiagnostics, diagnosticsText, probeVideoTexture, type DiagnosticsLine} from './collect';
@@ -67,6 +68,7 @@ const DiagnosticsPanel: React.FC = () => {
 								{languages}
 							</Dropdown>
 						</div>
+						{repository?.realtime ? <ConversionSetting source={repository.realtime} /> : null}
 						{all.map((line) => (
 							<SpottableDiv key={line.label} className={css.row}>
 								<span className={css.label}>{line.label}</span>

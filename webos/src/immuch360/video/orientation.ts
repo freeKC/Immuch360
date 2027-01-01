@@ -185,7 +185,20 @@ let lastSeen: string | null = null;
 // video element noted a video after it (the fallback when AVPlay failed)
 let lastAvplay: string | null = null;
 let htmlAfterAvplay = false;
+// Immuch360: what the last stream the server converted did (realtimeSession.ts), read when the page asks; the lines above
+// start again with it, so that what follows a stream that failed stands after it
+let lastStream: (() => string) | null = null;
+let streamVideo: string | null = null;
+let openVideo: string | null = null;
 
+/** The video the viewer opens: what it notes of another one no longer follows the stream of the last */
+export function noteVideoOpened(assetId: string): void {
+	openVideo = assetId;
+}
+
+const forgetOtherStream = (): void => {
+	if (streamVideo !== openVideo) lastStream = null;
+};
 
 /** What the viewer did, for the diagnostics line */
 export interface VideoTurnNote {
@@ -201,6 +214,7 @@ export interface VideoTurnNote {
 export function noteVideoTurn(input: VideoTurnInput, note: VideoTurnNote): void {
 	const {resolved} = note;
 	if ((quarterTurnOf(input.orientation) === null && resolved.source !== 'manual') || !positive(input.frameWidth) || !positive(input.frameHeight)) return;
+	forgetOtherStream();
 	const transform = videoTurnTransform(resolved.turn) || 'none';
 	let done: string;
 	if (resolved.source === 'none') done = 'not turned';
@@ -215,15 +229,32 @@ export function noteVideoTurn(input: VideoTurnInput, note: VideoTurnNote): void 
 
 /** Notes what AVPlay did with a video, for the diagnostics line; the text holds no URL nor key */
 export function noteAvplayTurn(line: string): void {
+	forgetOtherStream();
 	lastAvplay = line;
+	htmlAfterAvplay = false;
+}
+
+/** Notes that a video plays from the stream the server converts; the text holds no URL nor key */
+export function noteStream(describe: () => string): void {
+	lastStream = describe;
+	streamVideo = openVideo;
+	lastSeen = null;
+	lastAvplay = null;
 	htmlAfterAvplay = false;
 }
 
 /**
  * The diagnostics line of the last video with a quarter turn flag or a turn by hand, 'none' before one played. After
- * AVPlay, its line, followed by the video element's when the element played a video after it.
+ * AVPlay, its line, followed by the video element's when the element played a video after it. After a stream the server
+ * converted, its line first.
  */
 export function lastVideoTurnLine(): string {
+	const original = lastOriginalLine();
+	if (lastStream === null) return original;
+	return original === 'none' ? lastStream() : `${lastStream()}; then ${original}`;
+}
+
+function lastOriginalLine(): string {
 	if (lastAvplay !== null) return htmlAfterAvplay && lastSeen !== null ? `${lastAvplay}; then HTML player: ${lastSeen}` : lastAvplay;
 	return lastSeen ?? 'none';
 }
@@ -233,4 +264,5 @@ export function resetVideoTurnNotes(): void {
 	lastSeen = null;
 	lastAvplay = null;
 	htmlAfterAvplay = false;
+	lastStream = null;
 }
