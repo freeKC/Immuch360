@@ -14,6 +14,15 @@ export class APIError extends Error {
 	}
 }
 
+// Immuch360: an address as the browser writes it (the host in lower case, no default port), null when it is none
+const parsed = (url: string): URL | null => {
+	try {
+		return new URL(url);
+	} catch {
+		return null;
+	}
+};
+
 const isAbort = (error: unknown) => error instanceof Error && error.name === 'AbortError';
 
 export class APIClient {
@@ -133,8 +142,20 @@ export class APIClient {
 
 	// Immuch360: an address of this server with the key in its query, which the relative addresses of a playlist lose. The
 	// address of another server never gets the key.
+	// The player resolves those addresses against the browser's own form of the server's, which is not always the one that
+	// was typed ("http://NAS:2283", "https://photos.example.com:443"): both are compared in that form. A server typed with
+	// http that answers from https (a proxy that redirects, on the usual ports) is the same one; any other redirection
+	// leaves the key out, and the original plays.
+	private isOwnUrl(url: string): boolean {
+		const own = parsed(`${this.baseUrl}/`);
+		const asked = parsed(url);
+		if (!own || !asked || asked.pathname.indexOf(own.pathname) !== 0) return false;
+		if (asked.protocol === own.protocol && asked.host === own.host) return true;
+		return own.protocol === 'http:' && asked.protocol === 'https:' && own.port === '' && asked.port === '' && asked.hostname === own.hostname;
+	}
+
 	public authorizeMediaUrl(url: string): string {
-		if (url.indexOf(`${this.baseUrl}/`) !== 0) return url;
+		if (!this.isOwnUrl(url)) return url;
 		const {name, value} = this.getMediaAuthParam();
 		if (new RegExp(`[?&]${name}=`).test(url)) return url;
 		return `${url}${url.includes('?') ? '&' : '?'}${name}=${encodeURIComponent(value)}`;

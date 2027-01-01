@@ -324,6 +324,51 @@ describe('what the TV asks of the server', () => {
 		assert.equal(realtime({method: AuthMethod.USER_CREDENTIALS, accessToken: 'a+b'}).authorize(main), `${main}?sessionKey=a%2Bb`);
 	});
 
+	test('the key goes on the addresses of the playlists however the server was typed: capitals, the usual port', () => {
+		for (const typed of [
+			'http://NAS:2283',
+			'HTTP://nas:2283',
+			'http://nas:80',
+			'https://Photos.example.com',
+			'https://photos.example.com:443/',
+			'https://photos.example.com/Immich',
+			'https://Photos.example.com:443/Immich/api',
+			'http://192.168.1.5:2283',
+			'http://[FE80::1]:2283',
+		]) {
+			const source = realtime({baseUrl: typed, method: AuthMethod.API_KEY, apiKey: 'k3y'});
+			const main = source.playlistUrl('a1');
+			assert.equal(source.authorize(main), `${main}?apiKey=k3y`, typed);
+			// hls.js resolves the variants against the address the browser says it read
+			const variant = new URL(`${SESSION}/5/playlist.m3u8`, new URL(main).href).href;
+			assert.equal(source.authorize(variant), `${variant}?apiKey=k3y`, typed);
+		}
+	});
+
+	test('never to another server, port, scheme or path, whatever the form', () => {
+		const given = (typed, url) => realtime({baseUrl: typed, method: AuthMethod.API_KEY, apiKey: 'k3y'}).authorize(url) !== url;
+		assert.equal(given('http://NAS:2283', 'http://nas:2283/api/x.m4s'), true);
+		for (const url of [
+			'http://nas/api/x.m4s',
+			'http://nas:2284/api/x.m4s',
+			'https://nas:2283/api/x.m4s',
+			'http://nas.elsewhere:2283/api/x.m4s',
+			'http://nas:2283@elsewhere/api/x.m4s',
+			'http://nas:2283/apix/x.m4s',
+			'http://nas:2283/api/../x.m4s',
+			'not an address',
+		]) assert.equal(given('http://NAS:2283', url), false, url);
+	});
+
+	test('a server typed with http that answers from https on the usual ports gets the key; not the other way, nor on other ports', () => {
+		const given = (typed, url) => realtime({baseUrl: typed, method: AuthMethod.API_KEY, apiKey: 'k3y'}).authorize(url) !== url;
+		assert.equal(given('http://Photos.example.com', 'https://photos.example.com/api/x.m4s'), true);
+		assert.equal(given('https://photos.example.com', 'http://photos.example.com/api/x.m4s'), false);
+		assert.equal(given('http://photos.example.com', 'https://login.example.com/api/x.m4s'), false);
+		assert.equal(given('http://photos.example.com:2283', 'https://photos.example.com/api/x.m4s'), false);
+		assert.equal(given('http://photos.example.com', 'https://photos.example.com:8443/api/x.m4s'), false);
+	});
+
 	test('the session is named in the addresses of its variants, and ended with DELETE, also while the page closes', async () => {
 		assert.equal(sessionIdOf(`http://nas:2283/api/assets/a1/video/stream/${SESSION}/5/playlist.m3u8`), SESSION);
 		assert.equal(sessionIdOf('http://nas:2283/api/assets/a1/video/stream/main.m3u8'), null);
