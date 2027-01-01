@@ -6,14 +6,20 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:auto_route/auto_route.dart';
+import 'package:drift/drift.dart' show DatabaseConnection;
+import 'package:drift/native.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/constants/locales.dart';
+import 'package:immich_mobile/data/db/main/database.dart';
 import 'package:immich_mobile/domain/models/settings_file/settings_file.dart';
+import 'package:immich_mobile/domain/models/store.model.dart';
+import 'package:immich_mobile/domain/services/store.service.dart';
 import 'package:immich_mobile/generated/codegen_loader.g.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
+import 'package:immich_mobile/infrastructure/repositories/store.repository.dart';
 import 'package:immich_mobile/models/upload/share_intent_attachment.model.dart';
 import 'package:immich_mobile/presentation/pages/settings_file/settings_file_import.page.dart';
 import 'package:immich_mobile/providers/asset_viewer/share_intent_upload.provider.dart';
@@ -124,7 +130,20 @@ void main() {
   late List<ShareIntentAttachment> attachments;
   final t = StaticTranslations.instance;
 
-  setUpAll(() => registerFallbackValue(_FakeRoute()));
+  late Drift db;
+
+  setUpAll(() async {
+    registerFallbackValue(_FakeRoute());
+    db = Drift(DatabaseConnection(NativeDatabase.memory(), closeStreamsSynchronously: true));
+    await StoreService.init(storeRepository: StoreRepository(db), listenUpdates: false);
+    // A share opens its page in a session, here one without a server (share_no_session_test.dart: with none)
+    await StoreService.I.put(StoreKey.localSession, true);
+  });
+
+  tearDownAll(() async {
+    await StoreService.I.dispose();
+    await db.close();
+  });
 
   setUp(() {
     folder = Directory.systemTemp.createTempSync('share_intent_settings_test');
@@ -178,6 +197,27 @@ void main() {
     verifyNever(() => router.push<Object?>(any()));
     expect(attachments, isEmpty);
   });
+
+  testWidgets(
+    'a photo shared with no session while the app starts: the line waits for the first page, the splash gone',
+    (tester) async {
+      await StoreService.I.put(StoreKey.localSession, false);
+      addTearDown(() => StoreService.I.put(StoreKey.localSession, true));
+      final cold = _ColdStartRouter();
+      final starting = ShareIntentUploadStateNotifier(cold, _MockUpload(), _MockShareIntent(), toasts: toasts);
+      addTearDown(starting.dispose);
+      await tester.pumpWidget(MaterialApp.router(routerConfig: cold.config()));
+      for (var i = 0; i < 20 && find.text('splash').evaluate().isEmpty; i++) {
+        await tester.pump();
+      }
+      starting.onSharedMedia([attachment('IMG_0042.jpg', 'jpeg', ShareIntentAttachmentType.image)]);
+      await tester.idle();
+      expect(toasts.errors, isEmpty);
+      await tester.pumpAndSettle();
+      expect(cold.current.name, TabShellRoute.name);
+      expect(toasts.errors, [t.share_needs_server]);
+    },
+  );
 
   testWidgets('shared while the app starts: the restore page stays once the splash has given way to the tabs', (
     tester,

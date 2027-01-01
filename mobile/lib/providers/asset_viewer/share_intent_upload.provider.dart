@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/network_source.dart';
 import 'package:immich_mobile/domain/models/settings_file/settings_file.dart';
+import 'package:immich_mobile/domain/models/store.model.dart';
+import 'package:immich_mobile/entities/store.entity.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/models/upload/share_intent_attachment.model.dart';
 import 'package:immich_mobile/presentation/pages/settings_file/settings_file_import.page.dart';
@@ -53,6 +55,9 @@ String? readSettingsFileAttachment(String path) {
     return null;
   }
 }
+
+/// How long the line of a share with no session stays: twice the 4 s of a line, to read both ways forward
+const shareNeedsServerTime = Duration(seconds: 8);
 
 class ShareIntentUploadStateNotifier extends StateNotifier<List<ShareIntentAttachment>> {
   final AppRouter router;
@@ -107,10 +112,29 @@ class ShareIntentUploadStateNotifier extends StateNotifier<List<ShareIntentAttac
     if (attachments.isEmpty) {
       return;
     }
+    if (!_hasSession) {
+      _logger.info('${attachments.length} files shared to the app with no session: nowhere to send them');
+      unawaited(_tellNoSession());
+      return;
+    }
     router.removeWhere((route) => route.name == "ShareIntentRoute");
     clearAttachments();
     addAttachments(attachments);
     unawaited(router.push(ShareIntentRoute(attachments: attachments)));
+  }
+
+  /// Whether the page of a share may open, by the rule of the AuthGuard: a session without a server, or a server's token
+  static bool get _hasSession => Store.get(StoreKey.localSession, false) || Store.tryGet(StoreKey.accessToken) != null;
+
+  /// With no session the page of the share is not opened: the AuthGuard would put the welcome page in place of every
+  /// page, the viewer of a file opened from another app included. What is on screen stays, and one line says what a
+  /// share needs
+  Future<void> _tellNoSession() async {
+    await untilAppFirstPage(router);
+    await _toasts?.error(
+      StaticTranslations.instance.share_needs_server,
+      toast: const ToastOption(timeout: shareNeedsServerTime),
+    );
   }
 
   void addAttachments(List<ShareIntentAttachment> attachments) {

@@ -4579,6 +4579,7 @@
   "share_everyone_description": "Donner à {user} accès à toutes vos personnes.",
   "share_link": "Partager le lien",
   "share_logs": "Partager les journaux",
+  "share_needs_server": "Pour partager, ajoutez un serveur ou choisissez « Utiliser sans serveur »",
   "share_original": "Utiliser l'originale (grand)",
   "share_preview": "Utiliser l'aperçu (petit)",
   "share_quality_body": "Appuyez longtemps sur le bouton partager pour choisir la qualité d'image avant de partager.",
