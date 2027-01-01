@@ -12,7 +12,7 @@ import {setTimeout as sleep} from 'node:timers/promises';
 // The mark of the store package in index.html (tizen/tools/build-wgt.mjs, STORE_META)
 export const STORE_META = '<meta name="immuch360-build" content="samsung-store">';
 
-export const KEY = {enter: 13, left: 37, up: 38, right: 39, down: 40, back: 10009, channelUp: 427, channelDown: 428, playPause: 10252, yellow: 405, imeDone: 65376};
+export const KEY = {enter: 13, left: 37, up: 38, right: 39, down: 40, back: 10009, channelUp: 427, channelDown: 428, playPause: 10252, rewind: 412, fastForward: 417, yellow: 405, imeDone: 65376};
 const KEY_NAME = {13: 'Enter', 37: 'ArrowLeft', 38: 'ArrowUp', 39: 'ArrowRight', 40: 'ArrowDown'};
 
 export function freePort() {

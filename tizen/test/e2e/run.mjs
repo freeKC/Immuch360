@@ -20,7 +20,10 @@
 // the arrows turn it, ChannelUp zooms), a video (it plays
 // and holds the screen saver where the engine has H.264, else the "could not play" message shows), a flat photo (Up
 // zooms it in, Back out) and a slideshow started from its controls (the Play/Pause key of a Samsung remote pauses and
-// resumes it, the screen saver held), the rail (Network shares, for Plex), the
+// resumes it, the screen saver held), an upright video from the stream the server converts while it plays
+// (webos/src/immuch360/video/realtime.ts; the fake server only): the setting of the About page with the function off and
+// on, the picture upright on screen, a jump after the server forgot the session, the button to the original and back, the
+// session ended by Back, and a server that refuses; the rail (Network shares, for Plex), the
 // About page (Tizen lines, no policy block, no DUID), a locale file read under the policy, the remote keys asked for,
 // and Back on the first screen closing the app. Before the About page, Plex in Network shares against the fake plex.tv
 // and Plex Media Server of webos/test/fakes/fake-plex.cjs (HTTPS, a throwaway certificate): the sign in with the code,
@@ -44,7 +47,7 @@ import {setTimeout as sleep} from 'node:timers/promises';
 import {DevTools, KEY, launch, pageTools, preparePage} from './browser.mjs';
 import {fitCheck, messagesFor} from './fit.mjs';
 import {decodePng} from './png.mjs';
-import {E2E_EMAIL, E2E_PASSWORD, startFakeImmich} from './server.mjs';
+import {E2E_EMAIL, E2E_PASSWORD, UPRIGHT_VIDEO, startFakeImmich} from './server.mjs';
 import fakePlex from '../../../webos/test/fakes/fake-plex.cjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -381,6 +384,142 @@ async function main() {
 		if (h264 && after[after.length - 1] !== 1) throw new Error(`the screen saver did not come back after the video (${JSON.stringify(after)})`);
 		return {asset: tile, h264: h264 || 'no', outcome, screenSaver: after};
 	});
+
+	// The stream the server converts while the video plays, for an upright video (issue 17)
+	if (fake) {
+		const {state} = fake;
+		const view = async (name) => click(await waitFor(centreOf(`#navigation-rail [data-view="${name}"]`), `${name} on the rail`));
+		const video = `document.querySelector('video[data-immuch360-video]')`;
+		const now = () => evaluate(`(function () { var v = ${video}; return v ? {time: v.currentTime, paused: v.paused, width: v.videoWidth, height: v.videoHeight, transform: v.style.transform, source: !!v.querySelector('source'), error: v.error ? v.error.code : 0} : null; })()`);
+		const SWITCH = '[data-spotlight-id="media-viewer-video-convert"]';
+		const label = (text) => `!!document.querySelector(${JSON.stringify(SWITCH)}) && (${floatingText} === ${JSON.stringify(text)} || document.querySelector(${JSON.stringify(SWITCH)}).textContent === ${JSON.stringify(text)})`;
+		const openUpright = async () => {
+			await click(await waitFor(centreOf(`[data-asset-id="${UPRIGHT_VIDEO}"]`), 'the tile of the upright video'));
+			await waitFor(`!!${video}`, 'the video element of the viewer', 20000);
+		};
+		const closeViewer = async () => {
+			for (let i = 0; i < 4 && (await evaluate(OVERLAY_OPEN)); i++) {
+				await key(KEY.back);
+				await sleep(600);
+			}
+			if (await evaluate(OVERLAY_OPEN)) throw new Error('Back did not close the video');
+		};
+		const h264 = await evaluate(`!!document.createElement('video').canPlayType('video/mp4; codecs="avc1.42E01E"')`);
+
+		await step('About page: the videos converted by the server, what the server needs with the function off, on once it is', async () => {
+			await view('about');
+			await waitFor(`!!document.querySelector('[data-conversion-offer="off"]')`, 'the answer of the server', 20000);
+			if (!(await evaluate(hasText('Your Immich server does not offer this for now')))) throw new Error('no line about what the server needs');
+			await shot('04c-converted-videos-off');
+			await view('photos');
+			state.realtime = true;
+			await view('about');
+			await waitFor(`!!document.querySelector('[data-conversion-offer="on"]')`, 'the new answer of the server', 20000);
+			if (await evaluate(hasText('Your Immich server does not offer this for now'))) throw new Error('the line about what the server needs stays');
+			await shot('04d-converted-videos-on');
+			await view('photos');
+			return {setting: await evaluate(`localStorage.getItem('immuch360_video_conversion')`)};
+		});
+
+		await step('upright video: the stream the server converts plays, upright and not turned by the app, the key on every request', async () => {
+			state.streamRequests.length = 0;
+			await openUpright();
+			await waitFor(`(function () { var v = ${video}; return v && v.currentTime > 1; })()`, 'the stream to play', 30000);
+			if (!(await evaluate(hasText('Your server converts this video while it plays.')))) throw new Error('no line about the conversion');
+			const playing = await now();
+			if (playing.width !== 180 || playing.height !== 320 || playing.transform || playing.source) throw new Error(`not the stream: ${JSON.stringify(playing)}`);
+			await shot('04e-converted-video');
+			// Once the top bar is gone: TOP on its red band at the top, the blue band at the bottom, the sides black
+			await sleep(5500);
+			const [top, bottom, side] = [await pixel(700, 60), await pixel(960, 1020), await pixel(200, 540)];
+			if (!(top[0] > 150 && top[2] < 100)) throw new Error(`no red band at the top (${top.slice(0, 3)})`);
+			if (!(bottom[2] > 150 && bottom[0] < 100)) throw new Error(`no blue band at the bottom (${bottom.slice(0, 3)})`);
+			if (side[0] + side[1] + side[2] > 60) throw new Error(`the picture is not upright (${side.slice(0, 3)} at its side)`);
+			await shot('04f-converted-video-upright');
+			const bare = state.streamRequests.filter((r) => !r.signedIn);
+			if (bare.length || state.streamRequests.length < 4) throw new Error(`${bare.length} of ${state.streamRequests.length} requests of the stream without the key`);
+			if (state.sessions.size !== 1) throw new Error(`${state.sessions.size} sessions open`);
+			const variants = [...new Set(state.streamRequests.map((r) => /\/(\d+)\/(?:init|seg)/.exec(r.path)?.[1]).filter(Boolean))];
+			if (variants.join() !== (h264 ? '5' : '91')) throw new Error(`variants asked: ${variants}`);
+			return {requests: state.streamRequests.length, variants, top: top.slice(0, 3), bottom: bottom.slice(0, 3)};
+		});
+
+		await step('upright video: a jump after the server forgot the session (404) opens a new one at the same position', async () => {
+			state.sessions.clear();
+			const from = (await now()).time;
+			for (let i = 0; i < 4; i++) await key(KEY.fastForward);
+			await waitFor(`(function () { var v = ${video}; return v && v.currentTime > ${from + 41} && !v.paused; })()`, 'the video to go on after the jump', 30000);
+			if (state.sessions.size !== 1) throw new Error(`${state.sessions.size} sessions open`);
+			if (await evaluate(hasText('The converted video did not play'))) throw new Error('the app gave the stream up');
+			const opened = state.streamRequests.filter((r) => r.path.endsWith('main.m3u8')).length;
+			if (opened !== 2) throw new Error(`${opened} sessions asked for`);
+			await shot('04g-converted-video-jump');
+			for (let i = 0; i < 4; i++) await key(KEY.rewind);
+			await waitFor(`(function () { var v = ${video}; return v && v.currentTime < ${from + 25} && v.currentTime > 1 && !v.paused && v.readyState > 2; })()`, 'the video to go back', 30000);
+			return {from: Math.round(from), to: Math.round((await now()).time), opened};
+		});
+
+		await step('upright video: Up, then OK plays the original at the same position, and the stream again', async () => {
+			await key(KEY.up);
+			await waitFor(`!!(document.activeElement && document.activeElement.closest && document.activeElement.closest(${JSON.stringify(SWITCH)}))`, 'the focus on the switch of the top bar', 5000);
+			await waitFor(label('Play the original'), 'the name of the switch', 5000);
+			if (await evaluate(`!!document.querySelector(${JSON.stringify(VIDEO_TURN)})`)) throw new Error('"Turn the picture" on the stream');
+			await shot('04h-converted-video-bar');
+			const before = (await now()).time;
+			await key(KEY.enter);
+			if (!h264) {
+				// The original does not play in this engine: the stream comes back by itself
+				await waitFor(`(function () { var v = ${video}; return v && !v.querySelector('source') && v.currentTime > ${before - 3}; })()`, 'the stream again after the original failed', 40000);
+				return {original: 'no H.264: the stream came back'};
+			}
+			await waitFor(`(function () { var v = ${video}; return v && v.querySelector('source') && v.currentTime >= ${before} && v.readyState > 2; })()`, 'the original at the same position', 20000);
+			const playing = await now();
+			if (playing.time > before + 8) throw new Error(`the original at ${playing.time} s, the stream was at ${before} s`);
+			const deadline = Date.now() + 5000;
+			while (Date.now() < deadline && state.sessions.size) await sleep(200);
+			if (state.sessions.size) throw new Error('the session was not ended');
+			await key(KEY.up);
+			await waitFor(`!!document.querySelector(${JSON.stringify(SWITCH)})`, 'the switch on the original', 5000);
+			if (!STORE) {
+				if (!(await evaluate(`!!document.querySelector(${JSON.stringify(VIDEO_TURN)})`))) throw new Error('no "Turn the picture" on the original');
+				for (let i = 0; i < 3 && !(await evaluate(`!!document.activeElement.closest(${JSON.stringify(SWITCH)})`)); i++) await key(KEY.right);
+			}
+			await waitFor(label('Let the server convert this video'), 'the name of the switch on the original', 5000);
+			await key(KEY.enter);
+			await waitFor(`(function () { var v = ${video}; return v && !v.querySelector('source') && v.currentTime >= ${playing.time}; })()`, 'the stream at the same position', 20000);
+			return {streamAt: Math.round(before), originalAt: Math.round(playing.time), transform: playing.transform};
+		});
+
+		await step('upright video: Back ends the session on the server', async () => {
+			await closeViewer();
+			const deadline = Date.now() + 5000;
+			while (Date.now() < deadline && state.sessions.size) await sleep(200);
+			if (state.sessions.size) throw new Error(`${state.sessions.size} sessions still open`);
+			return {ended: state.streamRequests.filter((r) => r.method === 'DELETE').length};
+		});
+
+		await step('upright video: the server refuses the stream, the original plays with one line', async () => {
+			state.refuses = true;
+			await devtools.send('Page.reload', {});
+			await waitFor(`!!document.querySelector('[data-asset-id="${UPRIGHT_VIDEO}"]')`, 'the timeline again', 60000);
+			await sleep(1000);
+			await openUpright();
+			if (h264) {
+				await waitFor(hasText('The converted video did not play: the original plays instead.'), 'the line', 20000);
+				await waitFor(`(function () { var v = ${video}; return v && v.querySelector('source') && v.currentTime > 0; })()`, 'the original to play', 20000);
+				await shot('04i-converted-video-refused');
+			} else await waitFor(hasText('could not play this video'), 'the "could not play" message', 30000);
+			const played = h264 ? await now() : null;
+			await closeViewer();
+			await view('about');
+			const line = await waitFor(`(function () { var spans = document.querySelectorAll('span + span'); for (var i = 0; i < spans.length; i++) if (spans[i].previousElementSibling.textContent === 'Video turn') return spans[i].textContent; return null; })()`, 'the Video turn line', 20000);
+			if (!/^tizen server stream \(turn\), orientation 6, stored 320 x 180, .*first error: manifestLoadError 400 "Real-time transcoding is not enabled"/.test(line) || line.includes('e2e-session')) throw new Error(`the Video turn line: ${line}`);
+			await view('photos');
+			state.refuses = false;
+			state.realtime = false;
+			return {original: played, line};
+		});
+	}
 
 	await step('flat photo and slideshow: Up zooms in, Back out; the Play/Pause key of a Samsung remote (10252) pauses and resumes the slideshow, the screen saver held', async () => {
 		// A flat photo: no 360° badge, no duration
