@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
@@ -46,8 +47,9 @@ typedef OpenWithProbe = Future<LocalPanoramaProbe?> Function(String path, {requi
 /// welcome page, which stays under it (nothing asks for a server first); while a server session resumes, once it is
 /// signed in. A file it cannot read is said in one line with its path, after the permission to read the photos and
 /// videos of the device was asked when it was missing; anything that is not a photo or a video too. Its 360° view is
-/// told by reading the file, as the scan of the device does. Closing the viewer goes back to the app that handed the
-/// file over (not on the Meta Quest, whose windows are its own), the app staying behind it as it is.
+/// told by reading the file, as the scan of the device does. When the user closes the viewer, back to the app that handed
+/// the file over (not on the Meta Quest, whose windows are its own), the app staying behind it as it is; a viewer that
+/// the app's own navigation takes away (a link, the welcome page, a sign in) leaves the app on screen.
 class AndroidViewIntentHandler implements ViewIntentHandler {
   final Ref _ref;
   final ViewIntentService _viewIntentService;
@@ -65,8 +67,9 @@ class AndroidViewIntentHandler implements ViewIntentHandler {
   /// browser, a network share) can be read to its end, on a TV from the sofa too
   static const cannotReadLineTime = Duration(seconds: 8);
 
-  /// The asset of the viewer opened for another app, until it closes: closing it goes back to that app
-  String? _openedForAnotherApp;
+  /// The viewer opened for another app, until it closes: its asset, and the page under it. The user closing it goes back
+  /// to that app
+  ({String assetId, RouteData page})? _openedForAnotherApp;
 
   /// The viewers opened so far: a file forgotten once its viewer has gone is not one opened since
   int _viewersOpened = 0;
@@ -258,26 +261,34 @@ class AndroidViewIntentHandler implements ViewIntentHandler {
     }
     await _router.replaceAll([base, viewer]);
     if (forAnotherApp) {
-      _openedForAnotherApp = asset.id;
+      final pages = _router.stackData;
+      final at = pages.lastIndexWhere((route) => route.name == AssetViewerRoute.name);
+      _openedForAnotherApp = at < 1 ? null : (assetId: asset.id, page: pages[at - 1]);
     }
   }
 
-  /// The viewer of a file another app handed over is closed: its file is forgotten, then back to that app
+  /// The viewer of a file another app handed over has gone: its file is forgotten, then back to that app when the user
+  /// closed it
   void _onViewerClosed(ViewerClosedEvent event) {
     final opened = _openedForAnotherApp;
-    if (opened == null || opened != event.asset.id) {
+    if (opened == null || opened.assetId != event.asset.id) {
       return;
     }
     _openedForAnotherApp = null;
     OutsideFilePass.clear();
-    unawaited(_afterViewerClosed(_viewersOpened));
+    unawaited(_afterViewerClosed(_viewersOpened, opened.page));
   }
 
   /// Once the viewer of a file handed over has gone ([viewer], the count of viewers opened when it closed): its file is
   /// forgotten, so that no later viewer of a link (an immich:// link, Play on a screen, a saved splat) nor its 360°
   /// view shows that file in place of its own asset, unless another file has opened since; then back to the app that
-  /// gave the file
-  Future<void> _afterViewerClosed(int viewer) async {
+  /// gave the file, when the user closed the viewer.
+  ///
+  /// The viewer says it closed also when the app's own navigation takes it away: the AuthGuard putting a welcome page in
+  /// place of the whole stack has Flutter pop the viewer, and a link pops it before its own page opens. What tells them
+  /// apart is [under], the page that was under the viewer: the user closing the viewer leaves that very page on top,
+  /// while a new stack has pages of its own (the new welcome page is not the one before) and a link has its page there.
+  Future<void> _afterViewerClosed(int viewer, RouteData under) async {
     // The headset keeps the app's window where it is, as before (its windows are no task the user goes back from)
     final isHorizonOs = await _ref.read(isHorizonOsProvider.future).catchError((Object _) => false);
     // Once the viewer has gone and its player let go of its picture: the window moved behind in the middle of that
@@ -289,6 +300,10 @@ class AndroidViewIntentHandler implements ViewIntentHandler {
       _ref.read(viewIntentFilePathProvider.notifier).clear();
     }
     if (isHorizonOs) {
+      return;
+    }
+    if (!identical(_router.stackData.lastOrNull, under)) {
+      _logger.info('Viewer of a file handed over taken away by another page: the app stays');
       return;
     }
     _logger.info('Viewer of a file handed over closed: back to the app that gave it');

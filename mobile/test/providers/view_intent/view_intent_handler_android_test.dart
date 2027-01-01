@@ -132,7 +132,10 @@ var _mediaAllowedOnAsk = false;
 var _mediaAsks = 0;
 LocalPanoramaProbe? _probeResult;
 final _probed = <String>[];
-var _stack = <String>[];
+
+/// The pages on the stack of the router, each the same object as long as it stays
+var _pages = <RouteData>[];
+set _stack(List<String> names) => _pages = _routes(names);
 
 final _handlerProvider = Provider<AndroidViewIntentHandler>((ref) => _handlerOf(ref));
 
@@ -200,9 +203,13 @@ void main() {
     deepLinkAsset = _localAsset(id: 'local-1');
     deepLinkTimelineService = await _createReadyTimelineService([deepLinkAsset], TimelineOrigin.deepLink);
 
-    when(() => router.replaceAll(any())).thenAnswer((_) async {});
+    when(() => router.replaceAll(any())).thenAnswer((invocation) async {
+      _stack = [
+        for (final route in invocation.positionalArguments.single as List<PageRouteInfo<dynamic>>) route.routeName,
+      ];
+    });
     _stack = [];
-    when(() => router.stackData).thenAnswer((_) => _routes(_stack));
+    when(() => router.stackData).thenAnswer((_) => List.of(_pages));
     _readable.clear();
     _readableOnceAllowed.clear();
     _mediaAllowed = false;
@@ -588,6 +595,12 @@ void main() {
       }
     }
 
+    /// The user closes the viewer (Back, its arrow, the Return of a remote): its page goes, the one under it stays
+    void userCloses(BaseAsset asset) {
+      _pages = _pages.sublist(0, _pages.length - 1);
+      EventStream.shared.emit(ViewerClosedEvent(asset));
+    }
+
     test('closing its viewer goes back to the app that gave the file, once', () async {
       const path = '/storage/emulated/0/Movies/flat.mp4';
       _readable.add(path);
@@ -598,7 +611,7 @@ void main() {
       await drain();
       expect(viewIntentService.returnToCallerCalls, 0);
 
-      EventStream.shared.emit(ViewerClosedEvent(deepLinkAsset));
+      userCloses(deepLinkAsset);
       await drain();
       expect(viewIntentService.returnToCallerCalls, 1);
 
@@ -622,7 +635,7 @@ void main() {
       expect(container.read(viewIntentFilePathProvider), path);
 
       // Its own: the viewer fading out still shows the file, forgotten once it has gone
-      EventStream.shared.emit(ViewerClosedEvent(deepLinkAsset));
+      userCloses(deepLinkAsset);
       await drain();
       expect(container.read(viewIntentFilePathProvider), path);
       viewerGone.complete();
@@ -640,7 +653,7 @@ void main() {
       final gated = container.read(Provider((ref) => _handlerOf(ref, nextFrame: () => viewerGone.future)));
       await gated.handle(fromBrowser(first, type: 'image/jpeg'));
 
-      EventStream.shared.emit(ViewerClosedEvent(deepLinkAsset));
+      userCloses(deepLinkAsset);
       await drain();
       await gated.handle(fromBrowser(second));
       viewerGone.complete();
@@ -656,7 +669,7 @@ void main() {
       resolvesWithItsPath();
       await handler.handle(fromBrowser(path));
 
-      EventStream.shared.emit(ViewerClosedEvent(deepLinkAsset));
+      userCloses(deepLinkAsset);
       await drain();
 
       expect(container.read(viewIntentFilePathProvider), isNull);
@@ -669,7 +682,7 @@ void main() {
       );
       await handler.handle(payload);
 
-      EventStream.shared.emit(ViewerClosedEvent(deepLinkAsset));
+      userCloses(deepLinkAsset);
       await drain();
 
       expect(viewIntentService.returnToCallerCalls, 0);
@@ -682,11 +695,99 @@ void main() {
       resolvesWithItsPath();
       await handler.handle(fromBrowser(path));
 
+      userCloses(deepLinkAsset);
+      await drain();
+
+      expect(viewIntentService.returnToCallerCalls, 0);
+    });
+
+    /// Opens a file handed over, above the welcome page when [session] is false
+    Future<void> openFile({required bool session}) async {
+      const path = '/storage/emulated/0/Pictures/flat.jpg';
+      authNotifier.setAuthenticated(session);
+      _stack = [session ? TabShellRoute.name : WelcomeRoute.name];
+      _readable.add(path);
+      resolvesWithItsPath();
+      await handler.handle(fromBrowser(path, type: 'image/jpeg'));
+    }
+
+    test(
+      'its viewer replaced by the welcome page (the guard, a sign out): the app stays, the file is forgotten',
+      () async {
+        await openFile(session: false);
+
+        // As the AuthGuard does: a new stack, whose welcome page is not the one that was under the viewer
+        _stack = [WelcomeRoute.name];
+        EventStream.shared.emit(ViewerClosedEvent(deepLinkAsset));
+        await drain();
+
+        expect(viewIntentService.returnToCallerCalls, 0);
+        expect(container.read(viewIntentFilePathProvider), isNull);
+      },
+    );
+
+    test('its viewer replaced by the tabs (a sign in): the app stays', () async {
+      await openFile(session: false);
+
+      _stack = [TabShellRoute.name];
       EventStream.shared.emit(ViewerClosedEvent(deepLinkAsset));
       await drain();
 
       expect(viewIntentService.returnToCallerCalls, 0);
     });
+
+    test('its viewer replaced by the photo of a link: the app stays', () async {
+      await openFile(session: true);
+
+      // As pushAndPopUntil does: the viewer goes, the one of the link opens above the same tabs
+      _pages = [
+        _pages.first,
+        ..._routes([AssetViewerRoute.name]),
+      ];
+      EventStream.shared.emit(ViewerClosedEvent(deepLinkAsset));
+      await drain();
+
+      expect(viewIntentService.returnToCallerCalls, 0);
+    });
+
+    test('a page opened while the viewer the user closed fades out keeps the app on screen', () async {
+      const path = '/storage/emulated/0/Pictures/flat.jpg';
+      _readable.add(path);
+      resolvesWithItsPath();
+      final viewerGone = Completer<void>();
+      final gated = container.read(Provider((ref) => _handlerOf(ref, nextFrame: () => viewerGone.future)));
+      await gated.handle(fromBrowser(path, type: 'image/jpeg'));
+
+      userCloses(deepLinkAsset);
+      await drain();
+      _pages = [
+        ..._pages,
+        ..._routes([ShareIntentRoute.name]),
+      ];
+      viewerGone.complete();
+      await drain();
+
+      expect(viewIntentService.returnToCallerCalls, 0);
+    });
+
+    test(
+      'a page opened above its viewer changes nothing: closed after it, back to the app that gave the file',
+      () async {
+        await openFile(session: true);
+
+        _pages = [
+          ..._pages,
+          ..._routes([ShareIntentRoute.name]),
+        ];
+        await drain();
+        _pages = _pages.sublist(0, _pages.length - 1);
+        expect(viewIntentService.returnToCallerCalls, 0);
+
+        userCloses(deepLinkAsset);
+        await drain();
+        expect(viewIntentService.returnToCallerCalls, 1);
+      },
+    );
 
     testWidgets('a 360° file is told by reading it, and gets its 360° view', (tester) async {
       const path = '/storage/emulated/0/Movies/VID_360.mp4';
