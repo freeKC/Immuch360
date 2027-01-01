@@ -72,12 +72,17 @@ import app.alextran.immich.videothumbnail.VideoThumbnailApi
 import app.alextran.immich.videothumbnail.VideoThumbnailApiImpl
 import app.alextran.immich.viewintent.ViewIntentPlugin
 import com.example.ok_http.RedirectInterceptor
+import io.flutter.embedding.android.FlutterFragment
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 
 class MainActivity : FlutterFragmentActivity() {
   // Previous and next of the asset viewer by the thumbstick of a Meta Quest controller, null on any other device
   private var stickPaging: QuestStickPaging? = null
+
+  // The fragment Flutter would make, with its options, in a class that does not destroy its engine while it loads
+  override fun createFlutterFragment(): FlutterFragment =
+    AppFlutterFragment().apply { arguments = super.createFlutterFragment().arguments }
 
   override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
     super.configureFlutterEngine(flutterEngine)
