@@ -12,6 +12,7 @@ the bundle with its licence.
 | react, react-dom, scheduler | 18.3.1, 0.23.2 | MIT | user interface |
 | @tanstack/react-query, @tanstack/query-core | 5.90.16 | MIT | requests to the Immich server and their cache |
 | qrcode-generator | 2.0.4 | MIT | QR codes of the phone sign in and of the About page |
+| hls.js (its light build) | 1.6.16 | Apache-2.0 | plays the stream an Immich server converts while the video plays; its licence is `LICENSE-hls.js.txt` in the package |
 | prop-types, classnames | 15.8.1, 2.5.1 | MIT | used by Enact |
 
 The JS service carries a media bridge (`service/bridge/`, built by `tools/build-bridge.mjs`). Its `base.js` holds

@@ -34,7 +34,7 @@ export const WEBAPIS_TAG = '<script src="$WEBAPIS/webapis/webapis.js"></script>'
 export const STORE_META = '<meta name="immuch360-build" content="samsung-store">';
 
 /** The licence files every copy carries (webos/tools/licence-files.mjs) */
-export const LICENCE_FILES = ['LICENSE.txt', 'LICENSE-AGPL-3.0.txt', 'LICENSE-immich-tv-webos.txt'];
+export const LICENCE_FILES = ['LICENSE.txt', 'LICENSE-AGPL-3.0.txt', 'LICENSE-immich-tv-webos.txt', 'LICENSE-hls.js.txt'];
 
 /** The fewest locale files the bundle has (88 at the time of writing; English is in main.js) */
 export const MIN_LOCALE_FILES = 80;

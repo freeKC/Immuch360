@@ -42,6 +42,7 @@ function fakeDist(name, {probe = true, locales = 88} = {}) {
 	put('LICENSE.txt', 'GNU Affero General Public License, https://github.com/freeKC/Immuch360, immich-tv-webos');
 	put('LICENSE-AGPL-3.0.txt', 'GNU AFFERO GENERAL PUBLIC LICENSE');
 	put('LICENSE-immich-tv-webos.txt', 'Copyright (c) 2026 Quentin Jean-Amans');
+	put('LICENSE-hls.js.txt', 'Licensed under the Apache License, Version 2.0');
 	for (let i = 0; i < locales; i++) put(`i18n/l${i}.json`, '{}');
 	if (probe) put('src/immuch360/diagnostics/probe.mp4', 'clip');
 	put('src/assets/immuch360-icon.png', 'the ring of the welcome page');
@@ -237,6 +238,7 @@ describe('check-wgt', () => {
 			[zipOf(out, {...SIGNATURES, 'service/service.js': ''}), {}, /webOS only file in the package: service\/service\.js/],
 			[zipOf(out, SIGNATURES, ['config.xml']), {}, /no config\.xml at the root/],
 			[zipOf(out, SIGNATURES, ['LICENSE-immich-tv-webos.txt']), {}, /missing LICENSE-immich-tv-webos\.txt/],
+			[zipOf(out, SIGNATURES, ['LICENSE-hls.js.txt']), {}, /missing LICENSE-hls\.js\.txt/],
 			[zipOf(out, SIGNATURES, ['src/immuch360/diagnostics/probe.mp4']), {}, /probe\.mp4/],
 			[zipOf(out, {...SIGNATURES, 'index.html': INDEX_HTML}, ['index.html']), {}, /webapis\.js before main\.js/],
 			[zipOf(out, {...SIGNATURES, 'main.css': SANDSTONE_FONTS}, ['main.css']), {}, /main\.css loads something from another server/],

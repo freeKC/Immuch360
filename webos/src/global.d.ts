@@ -42,3 +42,9 @@ declare module '*.mp4' {
 	const value: string;
 	export default value;
 }
+
+// The light build of hls.js has the types of the whole one
+declare module 'hls.js/light' {
+	export * from 'hls.js';
+	export {default} from 'hls.js';
+}

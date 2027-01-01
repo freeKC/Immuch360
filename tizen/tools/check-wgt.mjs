@@ -34,6 +34,7 @@ const LICENCES = {
 	'LICENSE.txt': ['GNU Affero General Public License', 'https://github.com/freeKC/Immuch360'],
 	'LICENSE-AGPL-3.0.txt': ['GNU AFFERO GENERAL PUBLIC LICENSE'],
 	'LICENSE-immich-tv-webos.txt': ['Quentin Jean-Amans'],
+	'LICENSE-hls.js.txt': ['Apache License, Version 2.0'],
 };
 const WEBOS_ONLY = /^(appinfo\.json|icon-large\.png|icon-mini\.png|splash\.png|services\.json|service\/.*|.*\.ipk)$/;
 

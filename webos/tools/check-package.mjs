@@ -114,6 +114,7 @@ const licenceText = (file, ...phrases) => {
 };
 licenceText('LICENSE.txt', 'GNU Affero General Public License', 'https://github.com/freeKC/Immuch360', 'immich-tv-webos');
 licenceText('LICENSE-AGPL-3.0.txt', 'GNU AFFERO GENERAL PUBLIC LICENSE', 'Version 3, 19 November 2007');
+licenceText('LICENSE-hls.js.txt', 'Apache License, Version 2.0', 'Dailymotion');
 licenceText(
 	'LICENSE-immich-tv-webos.txt',
 	'Copyright (c) 2026 Quentin Jean-Amans',
