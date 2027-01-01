@@ -28,3 +28,6 @@ What differs from upstream, to apply again when a newer version is copied here (
 
 3. A document of the main storage (`com.android.externalstorage.documents`, a share from the system's Files app) is copied
    from its URI: upstream gave a path inside the app's own folder, where the file is not.
+
+4. A shared file is copied under the last part of the name its sender gives (`sharedFileName`, 1 January 2027). Upstream
+   took that name as a path: an app could have a file written outside the cache with `../`.

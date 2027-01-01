@@ -99,7 +99,8 @@ object FileDirectory {
                     val columnIndex = cursor.getColumnIndexOrThrow(column)
                     val fileName = cursor.getString(columnIndex)
                     Log.i("FileDirectory", "File name: $fileName")
-                    targetFile = File(context.cacheDir, fileName)
+                    // Immuch360: never outside the folder; without a usable name, the one made up below
+                    targetFile = sharedFileName(fileName)?.let { File(context.cacheDir, it) }
                 }
             } finally {
                 cursor?.close()

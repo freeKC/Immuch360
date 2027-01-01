@@ -4,6 +4,7 @@ import com.shoutsocial.share_handler.ReadShare
 import com.shoutsocial.share_handler.ShareIntake
 import com.shoutsocial.share_handler.ShareReading
 import com.shoutsocial.share_handler.copyShared
+import com.shoutsocial.share_handler.sharedFileName
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
@@ -17,6 +18,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -199,5 +201,13 @@ class ShareIntakeTest {
     assertFalse(target.exists())
     assertThrows(IOException::class.java) { copyShared(target) { null } }
     assertFalse(target.exists())
+  }
+
+  @Test
+  fun `the name a sender gives never leads out of the folder of the copies`() {
+    assertEquals("photo.jpg", sharedFileName("photo.jpg"))
+    assertEquals("immich.sqlite", sharedFileName("../app_flutter/immich.sqlite"))
+    assertEquals("a b..c.mp4", sharedFileName("/sdcard/a b..c.mp4"))
+    listOf(null, "", " ", ".", "..", "../", "a/..").forEach { assertNull(it, sharedFileName(it)) }
   }
 }

@@ -309,7 +309,8 @@ class ShareHandlerPlugin : FlutterPlugin, Messages.ShareHandlerApi, EventChannel
       if (c.moveToFirst()) {
         val nameIndex = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
         if (nameIndex != -1) {
-          fileName = c.getString(nameIndex)
+          // Immuch360: never outside the folder of the copies
+          fileName = sharedFileName(c.getString(nameIndex))
         }
       }
     }
