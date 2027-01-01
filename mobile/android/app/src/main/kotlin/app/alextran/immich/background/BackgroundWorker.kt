@@ -77,6 +77,7 @@ class BackgroundWorker(context: Context, params: WorkerParameters) :
     /// to the main thread once it runs. By default executeDartEntrypoint loads it on the main thread, where the reports
     /// of "not responding" background runs were found. Read by the first start of Flutter in the process only: an
     /// engine of the app opened later in this process loads its isolate the same way, one opened first keeps the default
+    /// An engine must not be destroyed during that load: see BackgroundTeardown for this one, AppEngineEnd for the app's
     private val ENGINE_ARGS = arrayOf("--merged-platform-ui-thread=mergeAfterLaunch")
 
     private val activeWorker = AtomicReference<BackgroundWorker?>(null)
