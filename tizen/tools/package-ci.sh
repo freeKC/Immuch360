@@ -8,21 +8,30 @@
 # it by itself; with Tizen Studio, tizen package -t wgt -s <his profile> -- <the .wgt>). What CI does is have the
 # official packager accept and sign the folder. For this run only it makes a Tizen author certificate with a random
 # password (made here, never kept, never printed) and a security profile with it and the SDK's public distributor
-# certificate (tizen-distributor-signer-new.p12, valid to 2032; its password tizenpkcs12passfordsigner is published
-# with the SDK; without it the CLI takes one that expired in 2012). Author certificates of the CLI are issued under
-# "Tizen Developers CA", which ends on 1 January 2027 in the SDK of install-cli.sh: the dates of every certificate of
-# the signature are read before and after the author certificate is made; the step warns 45 days before an end and
-# fails, with the date and what to do, once one has passed.
+# certificate (tizen-distributor-signer-new.p12; its password tizenpkcs12passfordsigner is published with the SDK;
+# without it the CLI takes one that expired in 2012).
+#
+# The author certificate comes from "tz cert" of the SDK, good for ten years from the day it is made, under the
+# "Tizen Developers CA" of certificate-generator. Not from "tizen certificate": the certificates of that command ended on
+# 1 January 2027 too, and since that day it fails ("Failed to create author certificate"), with the CA of 0.1.6 as well.
+#
+# tizen/tools/cert-dates.mjs reads the end of every certificate of the signature before and after the author
+# certificate is made: it warns 90 days before an end, and the step fails, with the date and what to do, once one has
+# passed. With certificate-generator 0.1.6 the first end is the distributor certificate, on 24 October 2032 (its CA the
+# day after, the Tizen Developers CA on 7 December 2041). PACKAGE_CI_NOW gives another moment to check for, for
+# tizen/test/package-ci.test.mjs.
 #
 # The CLI keeps passwords in a keyring, which a runner has not: the passwords go into profiles.xml before the run, and
 # the author password prompt of tizen package is answered through a pseudo terminal. The certificate and the profile
 # are removed at the end.
 set -euo pipefail
 
+TOOLS=$(dirname "$(readlink -f "$0")")
 FOLDER=$(readlink -f "$1")
 OUT=$(readlink -f "$2")
 SDK=$(readlink -f "${3:-$HOME/tizen-studio}")
 TIZEN="$SDK/tools/ide/bin/tizen"
+TZ_TOOL="$SDK/tools/tizen-core/tz"
 DATA=$(sed -n 's/^TIZEN_SDK_DATA_PATH=//p' "$SDK/sdk.info")
 DATA=${DATA:-$SDK-data}
 PROFILE=immuch360-ci
@@ -31,7 +40,9 @@ DISTRIBUTOR="$SDK/tools/certificate-generator/certificates/distributor"
 
 say() { echo "[package-ci] $*"; }
 
-[ -x "$TIZEN" ] || { say "FAILED: no tizen command in $SDK (tizen/tools/install-cli.sh)"; exit 1; }
+for tool in "$TIZEN" "$TZ_TOOL"; do
+	[ -x "$tool" ] || { say "FAILED: no $tool (tizen/tools/install-cli.sh)"; exit 1; }
+done
 [ -f "$FOLDER/config.xml" ] || { say "FAILED: $FOLDER has no config.xml (tizen/tools/build-wgt.mjs)"; exit 1; }
 mkdir -p "$OUT"
 
@@ -50,48 +61,34 @@ trap forget EXIT
 forget
 SCRATCH=$(mktemp -d)
 
-# The end of each certificate of a PEM file (one or more): a warning WARN_DAYS before it, a failure after it
-WARN_DAYS=45
-ended=0
+# The end dates of the certificates of PEM files, <what it is>=<file> each; stops the step when one has passed
 check_ends() {
-	local what=$1 file=$2 dir part end name
-	dir=$(mktemp -d -p "$SCRATCH")
-	awk -v dir="$dir" '/-----BEGIN CERTIFICATE-----/ {n++; inside=1} inside {print >> (dir "/" n ".pem")} /-----END CERTIFICATE-----/ {inside=0}' "$file"
-	for part in "$dir"/*.pem; do
-		[ -f "$part" ] || { say "FAILED: no certificate in $what"; exit 1; }
-		end=$(openssl x509 -in "$part" -noout -enddate | sed 's/^notAfter=//')
-		name=$(openssl x509 -in "$part" -noout -subject | sed -n 's/.*CN *= *\([^,/]*\).*/\1/p')
-		if ! openssl x509 -in "$part" -noout -checkend 0 > /dev/null; then
-			say "FAILED: $what: the certificate \"$name\" ended on $end."
-			ended=1
-		elif ! openssl x509 -in "$part" -noout -checkend $((WARN_DAYS * 86400)) > /dev/null; then
-			say "WARNING: $what: the certificate \"$name\" ends on $end."
-			if [ -n "${GITHUB_ACTIONS:-}" ]; then echo "::warning title=Tizen signing certificate::$what: \"$name\" ends on $end; after that date the package job fails (tizen/tools/package-ci.sh)"; fi
-		fi
-	done
-}
-dates_or_stop() {
-	[ "$ended" = 0 ] && return 0
-	say 'The CI signature cannot be made with this SDK any more. Move tizen/tools/install-cli.sh to a Tizen SDK whose'
-	say 'certificates are valid, or have the job zip the package folder unsigned (check-wgt.mjs --unsigned): the'
+	local status=0
+	node "$TOOLS/cert-dates.mjs" ${PACKAGE_CI_NOW:+--now "$PACKAGE_CI_NOW"} "$@" || status=$?
+	[ "$status" = 0 ] && return 0
+	[ "$status" = 1 ] || exit 1
+	say 'The CI signature cannot be made with these certificates any more. Look for a newer certificate-generator in'
+	say 'https://download.tizen.org/sdk/tizenstudio/official/pkg_list_ubuntu-64 and move the pins of'
+	say 'tizen/tools/install-cli.sh to it, or have the job zip the package folder unsigned (check-wgt.mjs --unsigned): the'
 	say 'tester re-signs the .wgt with his own Samsung certificate in either case.'
 	exit 1
 }
 
 say 'the end dates of the certificates of the signature'
-check_ends 'the Tizen Developers CA of the SDK' "$SDK/tools/certificate-generator/certificates/developer/tizen-developer-ca.cer"
-check_ends 'the distributor certificate of the SDK' "$DISTRIBUTOR/tizen-distributor-signer-new.cer"
-check_ends 'the CA of the distributor certificate' "$DISTRIBUTOR/tizen-distributor-ca-new.cer"
-dates_or_stop
+check_ends "the Tizen Developers CA of the SDK=$SDK/tools/certificate-generator/certificates/developer/tizen-developer-ca.cer" \
+	"the distributor certificate of the SDK=$DISTRIBUTOR/tizen-distributor-signer-new.cer" \
+	"the CA of the distributor certificate=$DISTRIBUTOR/tizen-distributor-ca-new.cer"
 
 say 'a throwaway author certificate and its profile'
-"$TIZEN" certificate -a "$PROFILE" -p "$TIZEN_AUTHOR_PASSWORD" -c FR -n "Immuch360 CI" -f "$PROFILE" > /dev/null
-[ -f "$AUTHOR" ] || { say "FAILED: no author certificate in $AUTHOR"; exit 1; }
-# OpenSSL 3 reads the RC2 of the CLI's .p12 with its legacy provider only
+if ! "$TZ_TOOL" cert -p "$TIZEN_AUTHOR_PASSWORD" -C FR -n "Immuch360 CI" -f "$PROFILE" > "$SCRATCH/tz.log" 2>&1 || [ ! -f "$AUTHOR" ]; then
+	sed "s/$TIZEN_AUTHOR_PASSWORD/<masked>/g" "$SCRATCH/tz.log"
+	say "FAILED: tz cert made no author certificate in $AUTHOR"
+	exit 1
+fi
+# OpenSSL 3 reads the older ciphers of a .p12 with its legacy provider only
 openssl pkcs12 -in "$AUTHOR" -nokeys -passin env:TIZEN_AUTHOR_PASSWORD -out "$SCRATCH/author.pem" 2> /dev/null ||
 	openssl pkcs12 -legacy -in "$AUTHOR" -nokeys -passin env:TIZEN_AUTHOR_PASSWORD -out "$SCRATCH/author.pem"
-check_ends 'the author certificate made here and its CA' "$SCRATCH/author.pem"
-dates_or_stop
+check_ends "the author certificate made here and its CA=$SCRATCH/author.pem"
 "$TIZEN" security-profiles add -n "$PROFILE" -a "$AUTHOR" -p "$TIZEN_AUTHOR_PASSWORD" \
 	-d "$DISTRIBUTOR/tizen-distributor-signer-new.p12" -dc "$DISTRIBUTOR/tizen-distributor-ca-new.cer" \
 	-dp "$TIZEN_DIST_PASSWORD" -f > /dev/null

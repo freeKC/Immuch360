@@ -11,7 +11,7 @@ name: Immuch360 Tizen
 # LICENSE or these workflows, by hand (the version of tizen/config.xml, or the one given), and from
 # immuch360-tizen-release.yml on a tizen-v<x.y.z> tag, which publishes the .wgt. Read only, no secret, no kept token:
 # .github/desktop/check_workflow.py holds it to that. Nothing of the Tizen SDK goes into an artifact (Samsung's TV SDK
-# licence forbids passing it on); its installer is only cached, and checked by its SHA256 after every restore.
+# licence forbids passing it on); its downloads are only cached, and checked by their SHA256 after every restore.
 #
 # The package for the Samsung store is this workflow dispatched by hand with "store" on and the version of the store
 # (1.0.0), its tizen-wgt-folder artifact then signed with the store certificate outside GitHub (no secret here). "store"
@@ -290,23 +290,27 @@ jobs:
           name: tizen-wgt-folder
           path: tizen/build/wgt
 
-      # The installer only, under its SHA256; install-cli.sh checks it again after the restore
-      - name: Restore the Tizen CLI installer
+      # The two downloads only, under their SHA256; install-cli.sh checks them again after the restore
+      - name: Restore the Tizen CLI installer and its certificates
         id: cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.cache/tizen-cli/web-cli_Tizen_SDK_10.0_ubuntu-64.bin
-          key: tizen-cli-65d2a569cbf0351dca4b94254f2c642d49195ac4964e08a76b4eaabc9ce4bed0
+          path: |
+            ~/.cache/tizen-cli/web-cli_Tizen_SDK_10.0_ubuntu-64.bin
+            ~/.cache/tizen-cli/certificate-generator_0.1.6_ubuntu-64.zip
+          key: tizen-cli-65d2a569cbf0351dca4b94254f2c642d49195ac4964e08a76b4eaabc9ce4bed0-f7daac0c05abe9551b184ad9089f4de6eb92abd246a2d40dafa3e836d7f1fa44
 
       - name: Install the Tizen command line tools
         run: bash tizen/tools/install-cli.sh "$HOME/tizen-studio"
 
-      - name: Keep the installer
+      - name: Keep the two downloads
         if: steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.cache/tizen-cli/web-cli_Tizen_SDK_10.0_ubuntu-64.bin
-          key: tizen-cli-65d2a569cbf0351dca4b94254f2c642d49195ac4964e08a76b4eaabc9ce4bed0
+          path: |
+            ~/.cache/tizen-cli/web-cli_Tizen_SDK_10.0_ubuntu-64.bin
+            ~/.cache/tizen-cli/certificate-generator_0.1.6_ubuntu-64.zip
+          key: tizen-cli-65d2a569cbf0351dca4b94254f2c642d49195ac4964e08a76b4eaabc9ce4bed0-f7daac0c05abe9551b184ad9089f4de6eb92abd246a2d40dafa3e836d7f1fa44
 
       - name: Sign the package folder with a throwaway certificate
         run: bash tizen/tools/package-ci.sh tizen/build/wgt tizen/build/out "$HOME/tizen-studio"

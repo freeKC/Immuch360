@@ -10,7 +10,8 @@ with Tizen 5.5 and later (2020 TVs on). The app finds the TV it runs on at run t
 | `tools/build-wgt.mjs` | the package folder made from `webos/dist` (`npm run pack-p`) |
 | `tools/check-wgt.mjs` | the checks of a .wgt before it is offered |
 | `tools/install-cli.sh`, `tools/package-ci.sh` | the Tizen command line tools in CI, and the signature with a throwaway certificate |
-| `test/tools.test.mjs` | the tests of the two tools (`node --test tizen/test/*.test.mjs`) |
+| `tools/cert-dates.mjs` | the end dates of the certificates of that signature |
+| `test/tools.test.mjs`, `test/package-ci.test.mjs` | the tests of the tools (`node --test tizen/test/*.test.mjs`) |
 | `test/e2e/` | the end to end test in Chromium 69, 76, 94 and a current Chrome, against a fake Immich server and a fake Plex |
 
 ## Build the folder
@@ -26,6 +27,27 @@ node ../tizen/tools/build-wgt.mjs --dist dist --out ../tizen/build/wgt --store  
 `--version 1.0.0` gives the version written into `config.xml` (else the one of `tizen/config.xml`). The Tizen command
 line tools then sign the folder into a .wgt; `node tizen/tools/check-wgt.mjs <file.wgt> --version <x.y.z>` checks it,
 with `--store` for the package of the Samsung store.
+
+## The signature of the .wgt of a GitHub release
+
+The workflow signs the .wgt with a certificate made for that one run and thrown away, to prove that the official Tizen
+tools accept the package. It does not replace yours: sign the .wgt again with a Samsung certificate that lists the DUID
+of your TV, with [Apps2Samsung](https://github.com/Apps2Samsung/Apps2Samsung) or Tizen Studio, as the
+[install steps](../README.md#samsung-tvs-tizen) say.
+
+`install-cli.sh` takes two downloads of Samsung's, pinned by size and SHA-256: the SDK installer of November 2025 and
+the package `certificate-generator` 0.1.6 of December 2026, since the developer CA of that installer ended on 1 January
+2027. The certificates of the signature end on these dates:
+
+| Certificate | End |
+| --- | --- |
+| Tizen Studio Public Signer, the distributor | 24 October 2032 |
+| Tizen Studio Public CA Class, its CA | 25 October 2032 |
+| the author certificate of the run (`tz cert`) | ten years after the run |
+| Tizen Developers CA, its CA | 7 December 2041 |
+
+The package job says these dates in its log, shows a warning from 90 days before the first of them (26 July 2032) and
+fails once one has passed. The package for the Samsung store is signed outside GitHub with other certificates.
 
 ## The package for the Samsung store
 
