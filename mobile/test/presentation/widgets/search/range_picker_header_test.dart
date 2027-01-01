@@ -132,6 +132,16 @@ void main() {
     expect(header(tester).first.text.style!.fontSize, 26);
   });
 
+  testWidgets('both dates are whole in every language with the bold text of the phone settings', (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(boldText: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final range = DateTimeRange(start: DateTime(2025, 9, 28), end: DateTime(2026, 9, 28));
+    for (final locale in locales.values) {
+      await openCalendar(tester, size: const Size(360, 780), locale: locale, scale: 1, range: range);
+      expectWhole(tester, '$locale');
+    }
+  });
+
   testWidgets('the dates follow the screen that turns', (tester) async {
     await openCalendar(tester, size: const Size(780, 360), locale: const Locale('en'), scale: 1, range: _ranges.first);
     expect(header(tester).first.text.style!.fontSize, 26);
@@ -140,4 +150,49 @@ void main() {
     await tester.pumpAndSettle();
     expectWhole(tester, 'back in portrait');
   });
+
+  // From a screen with room for the largest dates to one without, and back
+  const turns = [
+    (Size(360, 780), Size(780, 360)),
+    (Size(780, 360), Size(360, 780)),
+    // The window of a computer, a split screen
+    (Size(700, 800), Size(450, 800)),
+  ];
+  for (final (from, to) in turns) {
+    final range = DateTimeRange(start: DateTime(2026, 6, 10), end: DateTime(2026, 6, 12));
+    final name = '${from.width.toInt()}x${from.height.toInt()} to ${to.width.toInt()}x${to.height.toInt()}';
+
+    testWidgets('the days just picked stay when the screen turns, $name', (tester) async {
+      await openCalendar(tester, size: from, locale: const Locale('en'), scale: 1, range: range);
+      for (final day in ['17', '19']) {
+        await tester.tap(find.text(day).hitTestable().first);
+        await tester.pumpAndSettle();
+      }
+      List<String> dates() => [for (final text in header(tester)) text.text.toPlainText()];
+      final picked = dates();
+      expect(picked.first, startsWith('Jun 17'));
+      expect(picked.last, startsWith('Jun 19'));
+
+      tester.view.physicalSize = to * 3;
+      await tester.pumpAndSettle();
+      expect(dates(), picked);
+      expectWhole(tester, name);
+    });
+
+    testWidgets('the text entry stays open with its text when the screen turns, $name', (tester) async {
+      await openCalendar(tester, size: from, locale: const Locale('en'), scale: 1, range: range);
+      await tester.tap(find.byIcon(Icons.edit_outlined));
+      await tester.pumpAndSettle();
+      // A date being typed, and a whole one
+      await tester.enterText(find.byType(TextField).first, '6/5/');
+      await tester.enterText(find.byType(TextField).last, '6/20/2026');
+      await tester.pumpAndSettle();
+
+      tester.view.physicalSize = to * 3;
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsNWidgets(2));
+      expect(find.text('6/5/'), findsOneWidget);
+      expect(find.text('6/20/2026'), findsOneWidget);
+    });
+  }
 }
