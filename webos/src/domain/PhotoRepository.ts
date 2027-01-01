@@ -1,6 +1,7 @@
 import type {Album, AlbumDetails, AssetDetails, Person, Place, TimelineAsset, TimelineBucket, TimelineScope} from './types';
 import type {AssetEdit} from '../immuch360/rotation/edits';
 import type {RotationContext} from '../immuch360/rotation/mode';
+import type {RealtimeSource} from '../immuch360/video/realtime';
 
 export interface PhotoRepository {
 	getBuckets(scope?: TimelineScope): Promise<TimelineBucket[]>;
@@ -31,6 +32,8 @@ export interface PhotoRepository {
 	playsOriginal?(assetId: string, originalSize: number | null): Promise<boolean | null>;
 	/** Immuch360: the server transcodes a video when its settings say so (Immich's Video transcoding), not a share */
 	readonly serverTranscodes?: boolean;
+	/** Immuch360: the stream the server converts while a video plays (Immich 3.0.0 and later), absent for a share */
+	readonly realtime?: RealtimeSource;
 	faceUrl(personId: string): string;
 
 	// Immuch360: the 360° viewer and the diagnostics page

@@ -11,7 +11,9 @@ import type {
 	ImmichUser,
 	PeopleResponse,
 } from './types';
+import {ImmichRealtime} from './realtime';
 import type {PhotoRepository} from '../domain/PhotoRepository';
+import type {RealtimeSource} from '../immuch360/video/realtime';
 import {editsFromServer, type AssetEdit} from '../immuch360/rotation/edits';
 import type {RotationContext} from '../immuch360/rotation/mode';
 import {MAIN_TIMELINE, type Album, type AlbumDetails, type AssetDetails, type Person, type Place, type TimelineAsset, type TimelineBucket, type TimelineScope} from '../domain/types';
@@ -100,9 +102,12 @@ export class ImmichRepository implements PhotoRepository {
 	// Immuch360: the key a turn made on this TV gave the pictures of an asset, ahead of the thumbhash seen before it
 	private readonly turnedKeys = new Map<string, string>();
 	private rotationContext: Promise<RotationContext> | null = null;
+	// Immuch360: the video stream the server converts while it plays
+	public readonly realtime: RealtimeSource;
 
 	constructor(client: APIClient) {
 		this.client = client;
+		this.realtime = new ImmichRealtime(client);
 	}
 
 	private rememberThumbhash(id: string, thumbhash: string | null | undefined): void {

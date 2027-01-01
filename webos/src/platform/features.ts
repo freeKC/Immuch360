@@ -72,6 +72,12 @@ export interface Features {
 	 */
 	avplayForTurn: boolean;
 	/**
+	 * A video filmed upright plays from the stream the Immich server converts while it plays, when the server offers it:
+	 * the server turns the frames, which neither player of a Samsung TV does on every model (issue 17,
+	 * src/immuch360/video/realtime.ts). Samsung; webOS turns such a video itself and keeps its player.
+	 */
+	serverTurnsVideo: boolean;
+	/**
 	 * A playing video offers "Turn the picture" (and "Fit the picture" where the proportions differ) in its top bar, which
 	 * Up opens, the yellow and blue keys turn it, and a turn chosen so is kept for the video with a notice
 	 * (src/immuch360/video/turnChoice.ts). Every TV, but the package of the Samsung store: its texts describe no turn of a
@@ -108,6 +114,7 @@ export function features(on: Platform = platform(), build: string | null = packa
 			turnSidewaysVideo: true,
 			reportedVideoSizeTellsTurn: false,
 			avplayForTurn: true,
+			serverTurnsVideo: true,
 			videoTurnByHand: build !== SAMSUNG_STORE_BUILD,
 			plexDirect: true,
 		};
@@ -125,6 +132,7 @@ export function features(on: Platform = platform(), build: string | null = packa
 		turnSidewaysVideo: false,
 		reportedVideoSizeTellsTurn: true,
 		avplayForTurn: false,
+		serverTurnsVideo: false,
 		videoTurnByHand: true,
 		plexDirect: false,
 	};

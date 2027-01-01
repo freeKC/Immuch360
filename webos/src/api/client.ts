@@ -125,6 +125,33 @@ export class APIClient {
 		return this.buildMediaUrl(`/assets/${assetId}/video/playback`);
 	}
 
+	// Immuch360: the main playlist of the stream the server converts while it plays (Immich 3.0.0 and later), without the
+	// key: the player asks for it, as for every address the playlists hold, through authorizeMediaUrl
+	public getRealtimePlaylistUrl(assetId: string): string {
+		return `${this.baseUrl}/assets/${assetId}/video/stream/main.m3u8`;
+	}
+
+	// Immuch360: an address of this server with the key in its query, which the relative addresses of a playlist lose. The
+	// address of another server never gets the key.
+	public authorizeMediaUrl(url: string): string {
+		if (url.indexOf(`${this.baseUrl}/`) !== 0) return url;
+		const {name, value} = this.getMediaAuthParam();
+		if (new RegExp(`[?&]${name}=`).test(url)) return url;
+		return `${url}${url.includes('?') ? '&' : '?'}${name}=${encodeURIComponent(value)}`;
+	}
+
+	// Immuch360: ends a session of that stream: the server stops converting and deletes its files. It does so by itself
+	// after 5 minutes without a request, so a failure here is let go. Sent also while the page closes (keepalive), which
+	// the engines before Chromium 81 (Tizen 5.5 and 6.0) refuse at once for a DELETE: then as a plain request.
+	public async endRealtimeSession(assetId: string, sessionId: string): Promise<void> {
+		const url = this.authorizeMediaUrl(`${this.baseUrl}/assets/${assetId}/video/stream/${sessionId}`);
+		try {
+			await fetch(url, {method: 'DELETE', keepalive: true}).catch(() => fetch(url, {method: 'DELETE'}));
+		} catch {
+			// the server ends it
+		}
+	}
+
 	// Immuch360: the original file, whose head holds the XMP packet of a panorama made on a computer
 	public getOriginalUrl(assetId: string): string {
 		return this.buildMediaUrl(`/assets/${assetId}/original`);

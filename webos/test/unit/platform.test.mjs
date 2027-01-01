@@ -97,6 +97,7 @@ describe('the platform', () => {
 			turnSidewaysVideo: true,
 			reportedVideoSizeTellsTurn: false,
 			avplayForTurn: true,
+			serverTurnsVideo: true,
 			videoTurnByHand: true,
 			plexDirect: true,
 		});
@@ -116,6 +117,7 @@ describe('the platform', () => {
 					turnSidewaysVideo: false,
 					reportedVideoSizeTellsTurn: true,
 					avplayForTurn: false,
+					serverTurnsVideo: false,
 					videoTurnByHand: true,
 					plexDirect: false,
 				},

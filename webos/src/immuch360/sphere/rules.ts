@@ -206,6 +206,9 @@ const PANORAMA_NAME = /(?:^|[^0-9])360(?![0-9])|pano|vr180|\.(ins[pv]|osv|36p)$/
 // "3d" on its own (not in "IMG_3D41.JPG") and the VR180 words
 const STEREO_NAME = /(?:^|[^a-z0-9])3d(?![a-z0-9])|vr180|180x180/i;
 
+/** Whether the name of a file says it is a 3D or VR180 one */
+export const isStereoName = (name: string): boolean => STEREO_NAME.test(name);
+
 const isAbout = (ratio: number, target: number) => Math.abs(ratio / target - 1) <= 0.02;
 
 /**
