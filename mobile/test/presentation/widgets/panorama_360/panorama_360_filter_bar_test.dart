@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
@@ -202,6 +203,29 @@ void main() {
     await tester.pumpAndSettle();
     expect(filterOf(tester).period, const Panorama360Year(2023));
     expect(find.text('2023'), findsOneWidget);
+  });
+
+  testWidgets('the calendar of Custom shows both dates of a range over two years on a phone', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2340);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await pumpBar(tester);
+    ProviderScope.containerOf(
+      tester.element(find.byType(Panorama360FilterBar)),
+    ).read(panorama360FilterProvider.notifier).setPeriod(Panorama360Range(DateTime(2023, 12), DateTime(2024, 1, 15)));
+    await tester.pumpAndSettle();
+
+    await tapChip(tester, 'Dec 1, 2023 to Jan 15, 2024');
+    await tester.ensureVisible(find.text('Custom'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Custom'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byType(DateRangePickerDialog), findsOneWidget);
+    for (final date in ['Dec 1, 2023', 'Jan 15, 2024']) {
+      final text = find.descendant(of: find.byType(DateRangePickerDialog), matching: find.text(date));
+      expect(tester.renderObject<RenderParagraph>(text).didExceedMaxLines, isFalse, reason: '$date is cut');
+    }
   });
 
   testWidgets('removes the period from its chip', (tester) async {

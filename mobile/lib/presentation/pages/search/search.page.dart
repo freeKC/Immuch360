@@ -17,6 +17,7 @@ import 'package:immich_mobile/models/search/search_filter.model.dart';
 import 'package:immich_mobile/presentation/pages/search/paginated_search.provider.dart';
 import 'package:immich_mobile/presentation/widgets/bottom_sheet/general_bottom_sheet.widget.dart';
 import 'package:immich_mobile/presentation/widgets/search/quick_date_picker.dart';
+import 'package:immich_mobile/presentation/widgets/search/range_picker_header.dart';
 import 'package:immich_mobile/presentation/widgets/search/tv_date_range_picker.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/timeline.widget.dart';
 import 'package:immich_mobile/presentation/widgets/tv/tv_choice_dialog.widget.dart';
@@ -391,6 +392,7 @@ class SearchPage extends HookConsumerWidget {
               fieldEndHintText: context.t.end_date,
               initialEntryMode: DatePickerEntryMode.calendar,
               keyboardType: TextInputType.text,
+              builder: fitRangePickerHeader,
             );
 
       if (date != null) {

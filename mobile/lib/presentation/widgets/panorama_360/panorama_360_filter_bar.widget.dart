@@ -9,6 +9,7 @@ import 'package:immich_mobile/extensions/datetime_extensions.dart';
 import 'package:immich_mobile/extensions/platform_extensions.dart';
 import 'package:immich_mobile/extensions/theme_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
+import 'package:immich_mobile/presentation/widgets/search/range_picker_header.dart';
 import 'package:immich_mobile/providers/infrastructure/local_session.provider.dart';
 import 'package:immich_mobile/providers/panorama_360.provider.dart';
 
@@ -228,6 +229,7 @@ Future<void> _showPeriodSheet(
     firstDate: firstDay,
     lastDate: lastDay,
     initialDateRange: initialRange,
+    builder: fitRangePickerHeader,
   );
   if (range != null) {
     notifier.setPeriod(Panorama360Range(range.start, range.end));
