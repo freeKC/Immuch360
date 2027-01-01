@@ -22,8 +22,8 @@
 // zooms it in, Back out) and a slideshow started from its controls (the Play/Pause key of a Samsung remote pauses and
 // resumes it, the screen saver held), an upright video from the stream the server converts while it plays
 // (webos/src/immuch360/video/realtime.ts; the fake server only): the setting of the About page with the function off and
-// on, the picture upright on screen, a jump after the server forgot the session, the button to the original and back, the
-// session ended by Back, and a server that refuses; the rail (Network shares, for Plex), the
+// on, the picture upright on screen, jumps after the server forgot the session and while the stream loads, the button to
+// the original and back, the session ended by Back, and a server that refuses; the rail (Network shares, for Plex), the
 // About page (Tizen lines, no policy block, no DUID), a locale file read under the policy, the remote keys asked for,
 // and Back on the first screen closing the app. Before the About page, Plex in Network shares against the fake plex.tv
 // and Plex Media Server of webos/test/fakes/fake-plex.cjs (HTTPS, a throwaway certificate): the sign in with the code,
@@ -88,7 +88,8 @@ async function main() {
 	const fake = SERVER ? null : await startFakeImmich();
 	// The fake plex.tv and Plex Media Server (webos/test/fakes/fake-plex.cjs): made up answers, never a real server
 	const plex = await fakePlex.startFakePlex({films: 60, linkAfter: 2});
-	const server = SERVER ?? fake.url;
+	// As some people type it: the browser writes the host in lower case, and the addresses hls.js makes with it
+	const server = SERVER ?? fake.url.replace('127.0.0.1', 'LocalHost');
 	const email = SERVER ? process.env.E2E_EMAIL : E2E_EMAIL;
 	const password = SERVER ? process.env.E2E_PASSWORD : E2E_PASSWORD;
 	if (!email || !password) throw new Error('--server needs E2E_EMAIL and E2E_PASSWORD in the environment');
@@ -393,6 +394,7 @@ async function main() {
 		const now = () => evaluate(`(function () { var v = ${video}; return v ? {time: v.currentTime, paused: v.paused, width: v.videoWidth, height: v.videoHeight, transform: v.style.transform, source: !!v.querySelector('source'), error: v.error ? v.error.code : 0} : null; })()`);
 		const SWITCH = '[data-spotlight-id="media-viewer-video-convert"]';
 		const label = (text) => `!!document.querySelector(${JSON.stringify(SWITCH)}) && (${floatingText} === ${JSON.stringify(text)} || document.querySelector(${JSON.stringify(SWITCH)}).textContent === ${JSON.stringify(text)})`;
+		const playsAt = (least, most = 1e9) => `(function () { var v = ${video}; return v && !v.querySelector('source') && v.currentTime > ${least} && v.currentTime < ${most} && !v.paused && !v.seeking && v.readyState > 2; })()`;
 		const openUpright = async () => {
 			await click(await waitFor(centreOf(`[data-asset-id="${UPRIGHT_VIDEO}"]`), 'the tile of the upright video'));
 			await waitFor(`!!${video}`, 'the video element of the viewer', 20000);
@@ -448,15 +450,38 @@ async function main() {
 			state.sessions.clear();
 			const from = (await now()).time;
 			for (let i = 0; i < 4; i++) await key(KEY.fastForward);
-			await waitFor(`(function () { var v = ${video}; return v && v.currentTime > ${from + 41} && !v.paused; })()`, 'the video to go on after the jump', 30000);
+			// Played again at the sum of the jumps: the presses while the session reopens count
+			await waitFor(playsAt(from + 40.5), 'the video to go on after the jumps', 30000);
+			const to = (await now()).time;
+			if (to > from + 47) throw new Error(`from ${from} s to ${to} s with four jumps of 10 s`);
 			if (state.sessions.size !== 1) throw new Error(`${state.sessions.size} sessions open`);
 			if (await evaluate(hasText('The converted video did not play'))) throw new Error('the app gave the stream up');
 			const opened = state.streamRequests.filter((r) => r.path.endsWith('main.m3u8')).length;
 			if (opened !== 2) throw new Error(`${opened} sessions asked for`);
 			await shot('04g-converted-video-jump');
-			for (let i = 0; i < 4; i++) await key(KEY.rewind);
-			await waitFor(`(function () { var v = ${video}; return v && v.currentTime < ${from + 25} && v.currentTime > 1 && !v.paused && v.readyState > 2; })()`, 'the video to go back', 30000);
-			return {from: Math.round(from), to: Math.round((await now()).time), opened};
+			return {from: Math.round(from), to: Math.round(to), opened};
+		});
+
+		// As with a remote without rewind and fast forward keys: OK shows the player's controls, Left goes to their jump back
+		await step('upright video: the jump back of the controls after the server forgot the session again, with a pause between the presses', async () => {
+			await key(KEY.enter);
+			await sleep(800);
+			await key(KEY.left);
+			const button = await evaluate(`document.activeElement.getAttribute('aria-label') || document.activeElement.textContent`);
+			state.sessions.clear();
+			const from = (await now()).time;
+			for (let i = 0; i < 4; i++) {
+				await key(KEY.enter);
+				await sleep(400);
+			}
+			const wanted = Math.max(0, from - 40);
+			await waitFor(playsAt(wanted + 0.5, wanted + 9), 'the video to go back by the four jumps', 30000);
+			if (state.sessions.size !== 1) throw new Error(`${state.sessions.size} sessions open`);
+			const to = Math.round((await now()).time);
+			// The controls close: the next step opens the top bar with Up
+			await key(KEY.back);
+			await sleep(600);
+			return {button, from: Math.round(from), to};
 		});
 
 		await step('upright video: Up, then OK plays the original at the same position, and the stream again', async () => {
@@ -485,9 +510,15 @@ async function main() {
 				for (let i = 0; i < 3 && !(await evaluate(`!!document.activeElement.closest(${JSON.stringify(SWITCH)})`)); i++) await key(KEY.right);
 			}
 			await waitFor(label('Let the server convert this video'), 'the name of the switch on the original', 5000);
+			const left = (await now()).time;
 			await key(KEY.enter);
-			await waitFor(`(function () { var v = ${video}; return v && !v.querySelector('source') && v.currentTime >= ${playing.time}; })()`, 'the stream at the same position', 20000);
-			return {streamAt: Math.round(before), originalAt: Math.round(playing.time), transform: playing.transform};
+			// Two jumps while the stream loads count too
+			await waitFor(`!!${video} && !${video}.querySelector('source')`, 'the player of the stream', 5000);
+			for (let i = 0; i < 2; i++) await key(KEY.fastForward);
+			await waitFor(playsAt(left + 20), 'the stream at the position of the original and two jumps', 20000);
+			const again = (await now()).time;
+			if (again > left + 27) throw new Error(`the stream at ${again} s, the original was at ${left} s, two jumps of 10 s`);
+			return {streamAt: Math.round(before), originalAt: Math.round(left), streamAgainAt: Math.round(again), transform: playing.transform};
 		});
 
 		await step('upright video: Back ends the session on the server', async () => {

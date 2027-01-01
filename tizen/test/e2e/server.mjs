@@ -8,7 +8,8 @@
 // A video filmed upright is the fourth asset: its original is stored lying down with a rotation flag, as a phone does
 // (fixtures/upright-original.mp4). Real-time transcoding behaves as measured on Immich 3.4.3 and 4.0.1 on 1 January 2027
 // (issue 17): off by default (state.realtime), 400 "Real-time transcoding is not enabled" then; playlists with relative
-// addresses, 401 without the key on each request, 404 once the session ended. The segments are cut from
+// addresses, 401 without the key on each request, 404 once the session ended, and the time the conversion takes: 1 s for
+// the main playlist, 1.5 s for the first segment of a variant or after a jump (STREAM_DELAYS). The segments are cut from
 // fixtures/stream-avc.mp4 and stream-vp9.mp4 (60 s, upright frames with TOP on a red band and the second in the middle);
 // the VP9 variants, which Immich does not have, are for the engines without H.264.
 // The original of the 360° photo carries the XMP packet of a panorama made on a computer (the sample the Flutter app's
@@ -39,6 +40,9 @@ const USER = {id: 'u1', email: E2E_EMAIL, name: 'E2E tester', isAdmin: false, pr
 const E2E_FIXTURES = join(dirname(fileURLToPath(import.meta.url)), 'fixtures');
 export const UPRIGHT_VIDEO = 'f1a70000-0000-4000-8000-000000000003';
 const UPRIGHT_INDEX = 3;
+
+/** How long the server takes, in ms: to open a session, and to give the first segment of a conversion that starts */
+const STREAM_DELAYS = {session: 1000, conversion: 1500};
 
 /** A fragmented MP4 as an HLS player asks for it: its head (ftyp, moov), then each fragment (moof, mdat) */
 function fragments(name) {
@@ -184,14 +188,15 @@ export function startFakeImmich(port = 0) {
 	const state = {realtime: false, refuses: false, sessions: new Map(), streamRequests: []};
 	// What Immich answers under /api/assets/:id/video/stream/
 	const stream = (method, rest, send) => {
+		const later = (ms, ...answer) => void setTimeout(() => send(...answer), ms);
 		const gone = () => send(404, {message: 'Session not found', error: 'Not Found', statusCode: 404});
 		if (rest === 'main.m3u8') {
 			if (!state.realtime || state.refuses) return send(400, {message: 'Real-time transcoding is not enabled', error: 'Bad Request', statusCode: 400});
 			const session = randomUUID();
-			state.sessions.set(session, {segments: 0});
+			state.sessions.set(session, {segments: 0, next: null});
 			const lines = ['#EXTM3U', '#EXT-X-VERSION:7', '#EXT-X-INDEPENDENT-SEGMENTS'];
 			for (const {index, bandwidth, size, codec} of VARIANTS) lines.push(`#EXT-X-STREAM-INF:BANDWIDTH=${bandwidth},RESOLUTION=${size},CODECS="${codec}",VIDEO-RANGE=SDR,FRAME-RATE=10.000`, `${session}/${index}/playlist.m3u8`);
-			return send(200, lines.join('\n') + '\n', 'application/vnd.apple.mpegurl');
+			return later(STREAM_DELAYS.session, 200, lines.join('\n') + '\n', 'application/vnd.apple.mpegurl');
 		}
 		const [session, index, name] = rest.split('/');
 		if (!state.sessions.has(session)) return gone();
@@ -208,10 +213,14 @@ export function startFakeImmich(port = 0) {
 			return send(200, lines.concat('#EXT-X-ENDLIST', '').join('\n'), 'application/vnd.apple.mpegurl');
 		}
 		if (name === 'init.mp4') return send(200, media.init, 'video/mp4');
-		const segment = media.segments[Number(/^seg_(\d+)\.m4s$/.exec(name ?? '')?.[1] ?? -1)];
+		const number = Number(/^seg_(\d+)\.m4s$/.exec(name ?? '')?.[1] ?? -1);
+		const segment = media.segments[number];
 		if (!segment) return gone();
-		state.sessions.get(session).segments += 1;
-		return send(200, segment, 'video/mp4', {'Cache-Control': 'private, max-age=86400, no-transform'});
+		const opened = state.sessions.get(session);
+		const converting = opened.next === `${index}/${number}`;
+		opened.segments += 1;
+		opened.next = `${index}/${number + 1}`;
+		return later(converting ? 0 : STREAM_DELAYS.conversion, 200, segment, 'video/mp4', {'Cache-Control': 'private, max-age=86400, no-transform'});
 	};
 
 	const server = createServer((request, response) => {
