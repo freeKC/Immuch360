@@ -106,7 +106,8 @@ export class RealtimeSession {
 	private frames = '';
 	private firstError: string | null = null;
 	private reached = 0;
-	private playing = false;
+	/** The position moved on from where the stream started: a player may say it plays and show nothing */
+	private moved = false;
 	private startTimer: ReturnType<typeof setTimeout> | null = null;
 
 	constructor(private readonly options: RealtimeSessionOptions) {}
@@ -115,7 +116,6 @@ export class RealtimeSession {
 		const {media, startAt} = this.options;
 		media.addEventListener('error', this.onMediaError);
 		media.addEventListener('timeupdate', this.onTime);
-		media.addEventListener('playing', this.onPlaying);
 		window.addEventListener('pagehide', this.onPageHide);
 		this.startTimer = setTimeout(this.onStartTime, STREAM_START_MS);
 		this.openAt(startAt, false);
@@ -128,7 +128,6 @@ export class RealtimeSession {
 		const {media} = this.options;
 		media.removeEventListener('error', this.onMediaError);
 		media.removeEventListener('timeupdate', this.onTime);
-		media.removeEventListener('playing', this.onPlaying);
 		window.removeEventListener('pagehide', this.onPageHide);
 		if (this.startTimer !== null) clearTimeout(this.startTimer);
 		this.shut();
@@ -259,16 +258,13 @@ export class RealtimeSession {
 	private readonly onTime = (): void => {
 		const {media} = this.options;
 		if (media.currentTime > 0) this.reached = media.currentTime;
+		if (media.currentTime > this.options.startAt) this.moved = true;
 		if (media.videoWidth) this.frames = `${media.videoWidth} x ${media.videoHeight}`;
-	};
-
-	private readonly onPlaying = (): void => {
-		this.playing = true;
 	};
 
 	private readonly onStartTime = (): void => {
 		this.startTimer = null;
-		if (this.playing) return;
+		if (this.moved) return;
 		// Paused before its first picture: it starts when the user plays it
 		if (this.options.media.paused && this.options.media.readyState > 2) return;
 		this.fail(`not started in ${STREAM_START_MS / 1000} s`, null);

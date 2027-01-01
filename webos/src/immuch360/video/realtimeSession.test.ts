@@ -42,7 +42,6 @@ const session = (startAt = 0) => {
 const last = () => events[events.length - 1]!;
 const play = (currentTime: number) => {
 	current.currentTime = currentTime;
-	media.dispatchEvent(new Event('playing'));
 	media.dispatchEvent(new Event('timeupdate'));
 };
 const GONE = {type: 'networkError', details: 'fragLoadError', fatal: false, response: {code: 404}};
@@ -204,6 +203,21 @@ test('nothing on screen in 30 s: the stream failed; not once it played', () => {
 	last().onPlaylist();
 	play(1);
 	jest.advanceTimersByTime(STREAM_START_MS * 2);
+	expect(failures).toHaveLength(1);
+});
+
+test('a player that says it plays and never leaves its start: the stream failed; one paused by the user before it moved did not', () => {
+	session(12);
+	last().onPlaylist();
+	play(12);
+	media.dispatchEvent(new Event('playing'));
+	jest.advanceTimersByTime(STREAM_START_MS + 1);
+	expect(failures).toEqual([{error: 'not started in 30 s', status: null, at: 12}]);
+	Object.defineProperty(media, 'readyState', {get: () => 4});
+	session(12);
+	last().onPlaylist();
+	current.paused = true;
+	jest.advanceTimersByTime(STREAM_START_MS + 1);
 	expect(failures).toHaveLength(1);
 });
 
