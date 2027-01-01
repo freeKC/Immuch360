@@ -154,3 +154,10 @@ fun copyShared(target: File, open: () -> InputStream?) {
     }
   }
 }
+
+/**
+ * Immuch360: the name under which a shared file is copied, from the one its sender gives: only its last part, so that
+ * the copy stays in the folder of the copies whatever that app wrote ("../databases/..."). Null when nothing is left.
+ */
+fun sharedFileName(given: String?): String? =
+  given?.substringAfterLast('/')?.takeUnless { it.isBlank() || it == "." || it == ".." }
