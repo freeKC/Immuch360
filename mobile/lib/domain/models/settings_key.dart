@@ -7,6 +7,7 @@ import 'package:immich_mobile/domain/models/ai_immersive/stereo_pair_requests.da
 import 'package:immich_mobile/domain/models/film_player_preference.dart';
 import 'package:immich_mobile/domain/models/headset_slideshow_look.dart';
 import 'package:immich_mobile/domain/models/log.model.dart';
+import 'package:immich_mobile/domain/models/realtime_conversion.dart';
 import 'package:immich_mobile/domain/models/timeline.model.dart';
 import 'package:immich_mobile/domain/models/value_codec.dart';
 import 'package:immich_mobile/providers/album/album_sort_by_options.provider.dart';
@@ -78,6 +79,9 @@ enum SettingsKey<T> {
   viewerSpatialCamera<String?>(),
   // Null until the user picks a source: viewerLoadOriginalVideo tells it until then, see ViewerConfig.videoSource
   viewerVideoSource<VideoSourcePolicy?>(codec: EnumCodec<VideoSourcePolicy>(VideoSourcePolicy.values)),
+  // When the stream the server converts while a video plays takes the place of its files, see
+  // ViewerConfig.realtimeConversion
+  viewerRealtimeConversion<RealtimeConversion>(codec: EnumCodec(RealtimeConversion.values)),
   // The Wikipedia block of the film page of a Plex film, see ViewerConfig.filmWikipedia
   viewerFilmWikipedia<bool>(),
   // The player of a Plex film and the server's conversion of what the device cannot play, see ViewerConfig.filmPlayer

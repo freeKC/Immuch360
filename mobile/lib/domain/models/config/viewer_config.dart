@@ -4,6 +4,7 @@ import 'package:immich_mobile/constants/enums.dart';
 import 'package:immich_mobile/desktop/spatial/viewer_position.dart';
 import 'package:immich_mobile/domain/models/film_player_preference.dart';
 import 'package:immich_mobile/domain/models/headset_slideshow_look.dart';
+import 'package:immich_mobile/domain/models/realtime_conversion.dart';
 
 part 'viewer_config.freezed.dart';
 
@@ -150,5 +151,9 @@ abstract class ViewerConfig with _$ViewerConfig {
     /// Which file of a server video the players load, null until the user picks one in the settings: the source then
     /// follows [loadOriginalVideo], which the choice replaces (see videoSourcePolicy)
     VideoSourcePolicy? videoSource,
+
+    /// When a server video plays from the stream the server converts while it plays (see realtime_rules.dart). Nothing
+    /// reads it yet: the players and the settings page come with the next lots of the plan of 2 January 2027
+    @Default(RealtimeConversion.automatic) RealtimeConversion realtimeConversion,
   }) = _ViewerConfig;
 }

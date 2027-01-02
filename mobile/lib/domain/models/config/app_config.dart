@@ -23,6 +23,7 @@ import 'package:immich_mobile/domain/models/config/viewer_config.dart';
 import 'package:immich_mobile/domain/models/film_player_preference.dart';
 import 'package:immich_mobile/domain/models/headset_slideshow_look.dart';
 import 'package:immich_mobile/domain/models/log.model.dart';
+import 'package:immich_mobile/domain/models/realtime_conversion.dart';
 import 'package:immich_mobile/domain/models/settings_key.dart';
 import 'package:immich_mobile/domain/models/timeline.model.dart';
 import 'package:immich_mobile/providers/album/album_sort_by_options.provider.dart';
@@ -106,6 +107,7 @@ abstract class AppConfig with _$AppConfig {
             .viewerSpatialWebcamConsent => viewer.spatialWebcamConsent,
             .viewerSpatialCamera => viewer.spatialCamera,
             .viewerVideoSource => viewer.videoSource,
+            .viewerRealtimeConversion => viewer.realtimeConversion,
             .viewerFilmWikipedia => viewer.filmWikipedia,
             .viewerFilmPlayer => viewer.filmPlayer,
             .viewerPlexConversion => viewer.plexConversion,
@@ -206,6 +208,7 @@ abstract class AppConfig with _$AppConfig {
       .viewerSpatialWebcamConsent => copyWith(viewer: viewer.copyWith(spatialWebcamConsent: value as bool)),
       .viewerSpatialCamera => copyWith(viewer: viewer.copyWith(spatialCamera: value as String?)),
       .viewerVideoSource => copyWith(viewer: viewer.copyWith(videoSource: value as VideoSourcePolicy?)),
+      .viewerRealtimeConversion => copyWith(viewer: viewer.copyWith(realtimeConversion: value as RealtimeConversion)),
       .viewerFilmWikipedia => copyWith(viewer: viewer.copyWith(filmWikipedia: value as bool)),
       .viewerFilmPlayer => copyWith(viewer: viewer.copyWith(filmPlayer: value as FilmPlayerPreference)),
       .viewerPlexConversion => copyWith(viewer: viewer.copyWith(plexConversion: value as bool)),
