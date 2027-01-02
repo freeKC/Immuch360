@@ -217,9 +217,6 @@ export function startFakeImmich(port = 0) {
 			media.segments.forEach((_, i) => lines.push('#EXTINF:2.000000,', `seg_${i}.m4s`));
 			return send(200, lines.concat('#EXT-X-ENDLIST', '').join('\n'), 'application/vnd.apple.mpegurl');
 		}
-		const number = Number(/^seg_(\d+)\.m4s$/.exec(name ?? '')?.[1] ?? -1);
-		const segment = media.segments[number];
-		if (!segment) return gone();
 		const opened = state.sessions.get(session);
 		if (name === 'init.mp4') {
 			const again = (opened.late[rest] = (opened.late[rest] ?? 0) + 1);
@@ -228,6 +225,9 @@ export function startFakeImmich(port = 0) {
 			if (again === 1) return later(state.slow.wait, 404, {message: 'Not Found', statusCode: 404});
 			return send(200, media.init.subarray(0, media.init.readUInt32BE(0)), 'video/mp4', KEPT);
 		}
+		const number = Number(/^seg_(\d+)\.m4s$/.exec(name ?? '')?.[1] ?? -1);
+		const segment = media.segments[number];
+		if (!segment) return gone();
 		const asked = (opened.late[rest] = (opened.late[rest] ?? 0) + 1);
 		if (state.slow && asked <= state.slow.late) return later(state.slow.wait, 404, {message: 'Not Found', statusCode: 404});
 		const converting = opened.next === `${index}/${number}`;
