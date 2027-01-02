@@ -350,6 +350,39 @@ void main() {
         await nothingLeft();
       });
 
+      test('a video opened while the app is in the background: nothing runs, and both videos play after', () async {
+        final first = makeStream();
+        await first.open();
+        await first.suspend();
+        await sessions.appPaused();
+        await nothingLeft();
+        final before = await ffmpegStarts();
+        client.sent.clear();
+        final second = makeStream();
+        final opening = second.open(at: const Duration(seconds: 4));
+        await Future<void>.delayed(const Duration(seconds: 4));
+        expect(client.sent, isEmpty);
+        expect(await ffmpegStarts(), before);
+        expect(await onDisk(), (0, 0));
+        sessions.appResumed();
+        await opening;
+        expect(await ffmpegStarts() - before, 1);
+        await second.suspend();
+        final watch = Stopwatch()..start();
+        await first.open(at: const Duration(seconds: 6)).timeout(const Duration(seconds: 30));
+        // ignore: avoid_print
+        print('$typed: nothing ran in the background; back on the first video in ${watch.elapsedMilliseconds} ms');
+        expect(await ffmpegStarts() - before, 2);
+        expect((await onDisk()).$1, 1);
+
+        // Left and opened again at once
+        unawaited(first.suspend());
+        await first.open(at: const Duration(seconds: 2));
+        expect((await onDisk()).$1, 1);
+        await first.stop();
+        await nothingLeft();
+      });
+
       test('ffmpeg reads the whole video from the bridge, as any HLS player', () async {
         final ffprobe = await Process.run('which', ['ffprobe']);
         if (ffprobe.exitCode != 0) {

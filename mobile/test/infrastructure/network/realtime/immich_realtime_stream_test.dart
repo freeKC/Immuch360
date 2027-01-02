@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 import 'package:immich_mobile/domain/services/media_bridge.service.dart';
 import 'package:immich_mobile/domain/services/network_file_system.dart';
@@ -206,6 +207,14 @@ void main() {
         ..mediaBody = '#EXTM3U\n#EXTINF:2.0,\n';
       await expectLater(makeStream().open(), _fails(RealtimeFailure.malformed));
       await until(() => server.deleted.length == 3);
+      expect(server.alive, isEmpty);
+    });
+
+    test('a choice of size that fails: no size suits, and the session made is ended', () async {
+      final stream = makeStream(choose: (_) => throw StateError('a bug'));
+      await expectLater(stream.open(), _fails(RealtimeFailure.noVariant));
+      expect(stream.state.value.failure, RealtimeFailure.noVariant);
+      await until(() => server.deleted.length == 1);
       expect(server.alive, isEmpty);
     });
 
@@ -499,6 +508,67 @@ void main() {
       await stopped;
       expect(server.deleted, hasLength(1));
     });
+
+    test('a DELETE a proxy answers by an error is sent once more', () async {
+      final stream = makeStream();
+      await stream.open();
+      server.failures[server.sessions.single.id] = 502;
+      await stream.stop();
+      expect(server.alive, isEmpty);
+      expect(server.asked.where((asked) => asked == 'DELETE'), hasLength(2));
+    });
+
+    test('a listener that closes the stream once it is ready', () async {
+      final stream = makeStream();
+      final uncaught = <Object>[];
+      await runZonedGuarded(() async {
+        stream.state.addListener(() {
+          if (stream.state.value.phase == RealtimePhase.ready) {
+            unawaited(stream.stop());
+          }
+        });
+        await expectLater(stream.open(), _fails(RealtimeFailure.stopped));
+        await stream.stop();
+      }, (error, _) => uncaught.add(error));
+      expect(uncaught, isEmpty);
+      expect(server.alive, isEmpty);
+      expect(server.deleted, hasLength(1));
+    });
+
+    test('a listener that closes the stream while it opens: nothing is asked, no other stream is ended', () async {
+      final playing = makeStream();
+      await playing.open();
+      final stream = makeStream();
+      stream.state.addListener(() {
+        if (stream.state.value.phase == RealtimePhase.opening) {
+          unawaited(stream.stop());
+        }
+      });
+      await expectLater(stream.open(), _fails(RealtimeFailure.stopped));
+      expect(server.sessions, hasLength(1));
+      expect(sessions.holder, same(playing));
+    });
+
+    test('a listener that leaves the stream as it is let go: it stays held', () async {
+      final stream = makeStream();
+      await stream.open();
+      await stream.suspend();
+      var left = false;
+      stream.state.addListener(() {
+        if (stream.state.value.phase == RealtimePhase.idle && !left) {
+          left = true;
+          unawaited(stream.suspend());
+        }
+      });
+      stream.resume();
+      expect(left, isTrue);
+      final gone = Completer<void>();
+      final asked = stream.fetch('7.m4s', abort: gone.future);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(server.sessions, hasLength(1));
+      gone.complete();
+      expect(await asked, isNull);
+    });
   });
 
   group('one at a time', () {
@@ -533,6 +603,71 @@ void main() {
       sessions.appResumed();
       await opening;
       expect(server.sessions.last.starts, [10]);
+      expect(server.mostAlive, 1);
+    });
+
+    test('opened while the app is in the background: nothing on the server until the app is back', () async {
+      await sessions.appPaused();
+      final stream = makeStream();
+      final opening = stream.open(at: const Duration(seconds: 20));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(server.sessions, isEmpty);
+      expect(stream.state.value.phase, RealtimePhase.held);
+      sessions.appResumed();
+      await opening;
+      expect(server.sessions.single.starts, [10]);
+      expect(stream.state.value.phase, RealtimePhase.ready);
+    });
+
+    test('another stream opens in the background: the first still opens once its viewer is back on it', () async {
+      final first = makeStream();
+      final second = makeStream();
+      await first.open();
+      await first.suspend();
+      await sessions.appPaused();
+      final opening = second.open();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(server.alive, isEmpty);
+      sessions.appResumed();
+      await opening;
+      await second.suspend();
+      await first.open(at: const Duration(seconds: 20)).timeout(const Duration(seconds: 2));
+      expect(first.state.value.phase, RealtimePhase.ready);
+      expect(server.mostAlive, 1);
+    });
+
+    test('the same without leaving the first one: its player is answered after resume', () async {
+      final first = makeStream();
+      final second = makeStream();
+      await first.open();
+      await sessions.appPaused();
+      unawaited(second.open().then<void>((_) {}, onError: (Object _) {}));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(server.alive, isEmpty);
+      sessions.appResumed();
+      await until(() => second.state.value.phase == RealtimePhase.ready);
+      first.resume();
+      expect(await segment(first, 5).timeout(const Duration(seconds: 2)), 'seg 5 ');
+      expect(server.mostAlive, 1);
+    });
+
+    test('left and opened again at once: the new session waits for the DELETE of the old one', () async {
+      server.deleteDelay = const Duration(milliseconds: 200);
+      final stream = makeStream();
+      await stream.open();
+      unawaited(stream.suspend());
+      await stream.open(at: const Duration(seconds: 100));
+      expect(server.sessions, hasLength(2));
+      expect(server.mostAlive, 1);
+
+      // And while it opens
+      server.mainDelay = const Duration(milliseconds: 100);
+      unawaited(stream.suspend());
+      unawaited(stream.open(at: const Duration(seconds: 200)).then<void>((_) {}, onError: (Object _) {}));
+      await until(() => server.sessions.length == 3);
+      unawaited(stream.suspend());
+      await stream.open(at: const Duration(seconds: 300));
+      expect(server.sessions.last.starts, [150]);
       expect(server.mostAlive, 1);
     });
 
@@ -665,6 +800,29 @@ void main() {
       expect(server.redirected, 1, reason: 'then the secure address at once');
     });
   });
+
+  test('a server that sends to another name: the DELETE goes there too', () async {
+    final door = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => door.close(force: true));
+    final sent = <String>[];
+    door.listen((request) async {
+      sent.add(request.method);
+      await request.drain<void>();
+      request.response
+        ..statusCode = HttpStatus.found
+        ..headers.set('location', 'http://localhost:${server.port}${request.uri}');
+      await request.response.close();
+    });
+    final app = client;
+    client = _Following(app);
+    addTearDown(app.close);
+    final stream = makeStream(endpoint: 'http://127.0.0.1:${door.port}/api');
+    await stream.open();
+    await stream.stop();
+    expect(sent.last, 'DELETE');
+    expect(server.deleted, [server.sessions.single.id]);
+    expect(server.alive, isEmpty);
+  });
 }
 
 Future<bool> _certificate(Directory folder) async {
@@ -683,4 +841,29 @@ Future<bool> _certificate(Directory folder) async {
 class _Broken extends IOClient {
   @override
   Future<IOStreamedResponse> send(request) => Future.error(const SocketException('no network'));
+}
+
+/// A client that follows the redirections of a GET with the cookies of each server, as the one of Android does
+class _Following extends AppClient {
+  _Following(super.inner);
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    if (!request.followRedirects) {
+      return super.send(request);
+    }
+    var uri = request.url;
+    while (true) {
+      final next = http.Request(request.method, uri)
+        ..followRedirects = false
+        ..headers.addAll(request.headers);
+      final response = await super.send(next);
+      final location = response.headers['location'];
+      if (location == null) {
+        return response;
+      }
+      await response.stream.drain<void>();
+      uri = uri.resolve(location);
+    }
+  }
 }

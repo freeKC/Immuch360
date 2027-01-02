@@ -13,5 +13,9 @@ final realtimeSessionsProvider = Provider<RealtimeSessions>((ref) {
     onResume: sessions.appResumed,
   );
   ref.onDispose(listener.dispose);
+  // The listener tells the changes only, and the first video may be opened once the app has left the screen
+  if (WidgetsBinding.instance.lifecycleState case AppLifecycleState.paused || AppLifecycleState.detached) {
+    unawaited(sessions.appPaused());
+  }
   return sessions;
 });

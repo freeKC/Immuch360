@@ -63,6 +63,9 @@ class FakeImmichRealtime {
   bool enabled = true;
   (String, String)? requiredHeader;
   Duration mainDelay = Duration.zero;
+
+  /// How long a session still lives once its DELETE arrived
+  Duration deleteDelay = Duration.zero;
   Duration segmentWait = const Duration(milliseconds: 400);
 
   /// How long ffmpeg takes for one segment, null when it never finishes one
@@ -182,6 +185,7 @@ class FakeImmichRealtime {
     }
     final session = sessions.where((session) => session.id == path[5]).firstOrNull;
     if (request.method == 'DELETE') {
+      await Future<void>.delayed(deleteDelay);
       deleted.add(path[5]);
       if (session != null && session.alive) {
         forget(session);

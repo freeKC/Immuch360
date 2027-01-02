@@ -66,6 +66,60 @@ void main() {
     expect(stream.said, ['hold viewer']);
   });
 
+  test(
+    'the app in the background: every stream that takes the place is held, the one it replaces only by it',
+    () async {
+      final sessions = RealtimeSessions();
+      final first = _Holder();
+      final second = _Holder();
+      await sessions.take(first);
+      await sessions.appPaused();
+      await sessions.take(second);
+      expect(first.said, ['hold background', 'hold otherStream', 'letGo background']);
+      expect(second.said, ['hold background']);
+      sessions.appResumed();
+      expect(second.said, ['hold background', 'letGo background']);
+      final third = _Holder();
+      await sessions.take(third);
+      expect(third.said, isEmpty, reason: 'the app is back');
+    },
+  );
+
+  test('a stream that opens again waits for the end of its own session, two seconds at most', () {
+    fakeAsync((time) {
+      final sessions = RealtimeSessions();
+      final stream = _Holder();
+      unawaited(sessions.take(stream));
+      final own = Completer<void>();
+      var taken = 0;
+      unawaited(sessions.take(stream, after: own.future).then((_) => taken++));
+      time.elapse(const Duration(milliseconds: 500));
+      expect(taken, 0);
+      own.complete();
+      time.flushMicrotasks();
+      expect(taken, 1);
+      unawaited(sessions.take(stream, after: Completer<void>().future).then((_) => taken++));
+      time.elapse(const Duration(milliseconds: 2100));
+      expect(taken, 2);
+    });
+  });
+
+  testWidgets('the first stream made while the app is off the screen already', (tester) async {
+    for (final state in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final sessions = container.read(realtimeSessionsProvider);
+    final stream = _Holder();
+    await sessions.take(stream);
+    expect(stream.said, ['hold background']);
+    for (final state in [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    expect(stream.said, ['hold background', 'letGo background']);
+  });
+
   testWidgets('the app that leaves the screen and comes back', (tester) async {
     final container = ProviderContainer();
     addTearDown(container.dispose);

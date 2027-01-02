@@ -192,6 +192,9 @@ class ImmichRealtimeStream implements NetworkConversion, RealtimeSessionHolder {
   /// Sessions opened one after the other because the server had ended the one before, without a segment in between
   static const _maxReopenings = 2;
 
+  /// Redirections to another server followed for one DELETE
+  static const _maxSendings = 3;
+
   /// A segment this close to another is the same place of the video: the server goes on from one to the other
   static const _near = 2;
 
@@ -340,11 +343,12 @@ class ImmichRealtimeStream implements NetworkConversion, RealtimeSessionHolder {
       return;
     }
     _reopenings = 0;
+    _gate?.complete();
+    _gate = null;
+    // Last: a listener may hold the stream again, with another gate
     _state.value = _reload
         ? RealtimeStreamState(RealtimePhase.reload, position: _positionOf(_latest))
         : const RealtimeStreamState(RealtimePhase.idle);
-    _gate?.complete();
-    _gate = null;
   }
 
   /// Ends the stream for good: the session on the server, one being opened included, then nothing more is served
@@ -458,7 +462,6 @@ class ImmichRealtimeStream implements NetworkConversion, RealtimeSessionHolder {
     if (running != null && running.index != index) {
       if (running.waiters == 0 || (running.index - index).abs() > _near) {
         // The player is elsewhere: what was asked for the place it left stops, and the new place goes first
-        running.preempted = true;
         _stopRequest();
       }
     }
@@ -491,7 +494,6 @@ class ImmichRealtimeStream implements NetworkConversion, RealtimeSessionHolder {
         if (!identical(_running, job)) {
           _jobs.remove(index);
         } else if (_latest != index) {
-          job.preempted = true;
           _stopRequest();
         }
       }
@@ -536,7 +538,7 @@ class ImmichRealtimeStream implements NetworkConversion, RealtimeSessionHolder {
           // What is asked first is chosen once the session is there: the player may have moved meanwhile
           continue;
         }
-        final job = _running = _next()..preempted = false;
+        final job = _running = _next();
         Uint8List? bytes;
         try {
           bytes = await _convert(session, job);
@@ -556,7 +558,7 @@ class ImmichRealtimeStream implements NetworkConversion, RealtimeSessionHolder {
         }
         if (bytes != null) {
           _jobs.remove(job.index);
-          job.done.complete(bytes);
+          job.finish(bytes);
         } else if (job.waiters == 0) {
           _jobs.remove(job.index);
         }
@@ -760,7 +762,11 @@ class ImmichRealtimeStream implements NetworkConversion, RealtimeSessionHolder {
       }
       final epoch = _epoch;
       _state.value = const RealtimeStreamState(RealtimePhase.opening);
-      await _sessions.take(this);
+      if (epoch != _epoch) {
+        // A listener of the state closed or left the stream
+        return null;
+      }
+      await _sessions.take(this, after: _settled());
       if (epoch != _epoch) {
         return null;
       }
@@ -781,7 +787,7 @@ class ImmichRealtimeStream implements NetworkConversion, RealtimeSessionHolder {
     }
     // The same size as before, which the player has
     final known = _variant;
-    final variant = (known == null ? null : master.variantOf(known.index)) ?? _choose(master);
+    final variant = (known == null ? null : master.variantOf(known.index)) ?? _chosen(master);
     final session = _Session(master.sessionId, variant?.index ?? 0);
     if (epoch != _epoch) {
       unawaited(_end(session));
@@ -815,6 +821,16 @@ class ImmichRealtimeStream implements NetworkConversion, RealtimeSessionHolder {
       if (!kept) {
         unawaited(_end(session));
       }
+    }
+  }
+
+  /// A rule that fails finds no size, so that the session made is ended as for any other answer
+  HlsVariant? _chosen(HlsMaster master) {
+    try {
+      return _choose(master);
+    } catch (error, stack) {
+      _log.severe('The size of the stream could not be chosen', error, stack);
+      return null;
     }
   }
 
@@ -869,6 +885,10 @@ class ImmichRealtimeStream implements NetworkConversion, RealtimeSessionHolder {
       for (var attempt = 1; attempt <= 2; attempt++) {
         try {
           final answer = await _ask(sessionId, method: 'DELETE', limit: timings.playlist);
+          if (answer.status >= 500) {
+            // A proxy, or a server that could not: the session may still be there
+            throw _refusal(answer);
+          }
           _log.fine('The session of $_assetId is ended: HTTP ${answer.status}');
           return;
         } on RealtimeStreamException catch (error) {
@@ -915,6 +935,10 @@ class ImmichRealtimeStream implements NetworkConversion, RealtimeSessionHolder {
   static bool _isHttpsUpgrade(Uri from, Uri to) =>
       from.isScheme('http') && to.isScheme('https') && to.host == from.host && to.path == from.path;
 
+  /// Whether [to] is the same path of another server, and not a secure address left for a plain one
+  static bool _isSamePlace(Uri from, Uri to) =>
+      (to.isScheme('https') || (to.isScheme('http') && from.isScheme('http'))) && to.path == from.path;
+
   /// Asks [path] to the server and reads the answer whole. Throws [_Left] when [abort] completes first, and a
   /// [RealtimeStreamException] when the server does not answer.
   Future<_Answer> _ask(
@@ -949,8 +973,10 @@ class ImmichRealtimeStream implements NetworkConversion, RealtimeSessionHolder {
     try {
       // A redirection is followed here: the DELETE must reach the server too, and an HTTP client follows none
       var follow = false;
+      Uri? elsewhere;
+      var sendings = 0;
       while (true) {
-        final uri = _uriOf(base, path);
+        final uri = elsewhere ?? _uriOf(base, path);
         final request = http.AbortableRequest(method, uri, abortTrigger: trigger.future)
           ..followRedirects = follow
           ..headers.addAll(headers)
@@ -960,11 +986,14 @@ class ImmichRealtimeStream implements NetworkConversion, RealtimeSessionHolder {
         if (!follow && const [301, 302, 303, 307, 308].contains(response.statusCode) && location != null) {
           await response.stream.drain<void>();
           final target = uri.resolve(location);
-          if (_isHttpsUpgrade(uri, target)) {
+          if (elsewhere == null && _isHttpsUpgrade(uri, target)) {
             _upgraded[base] = target;
           } else if (method == 'GET') {
             // Anywhere else, the client does what it does for the other media of the app
             follow = true;
+          } else if (++sendings <= _maxSendings && _isSamePlace(uri, target)) {
+            // The client followed the GET that made the session, so the DELETE goes there too
+            elsewhere = target;
           } else {
             throw const RealtimeStreamException(RealtimeFailure.unreachable, 'the server sends elsewhere');
           }
@@ -1064,8 +1093,13 @@ class _Job {
   final done = Completer<Uint8List>();
   int waiters = 0;
 
-  /// The player went elsewhere: the work on it stops
-  bool preempted = false;
+  // Either may come second: a listener of the state can close the stream while a segment is handed over
+
+  void finish(Uint8List bytes) {
+    if (!done.isCompleted) {
+      done.complete(bytes);
+    }
+  }
 
   void fail(Object error) {
     if (!done.isCompleted) {

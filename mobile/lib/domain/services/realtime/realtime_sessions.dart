@@ -38,19 +38,30 @@ class RealtimeSessions {
   RealtimeSessionHolder? _holder;
   Future<void> _ending = Future.value();
 
+  /// The app is in the background: a stream that opens now is held until the app is back
+  bool _paused = false;
+
   /// The stream whose session is open or being opened, null when there is none
   RealtimeSessionHolder? get holder => _holder;
 
-  /// [stream] is about to open a session: the one of another stream ends first
-  Future<void> take(RealtimeSessionHolder stream) async {
+  /// [stream] is about to open a session: the one of another stream ends first, and what [stream] had itself on the
+  /// server, over once [after] completes. In the background the stream takes the place and is held at once.
+  Future<void> take(RealtimeSessionHolder stream, {Future<void>? after}) async {
     final previous = _holder;
     if (!identical(previous, stream)) {
       _holder = stream;
       if (previous != null) {
         _endFirst(previous.hold(RealtimeHold.otherStream));
+        if (_paused) {
+          // Only the stream that has the place hears that the app is back. This one waits for its viewer alone.
+          previous.letGo(RealtimeHold.background);
+        }
       }
     }
-    await _ending.timeout(patience, onTimeout: () {});
+    if (_paused) {
+      unawaited(stream.hold(RealtimeHold.background));
+    }
+    await Future.wait([_ending, ?after]).timeout(patience, onTimeout: () => const []);
   }
 
   void _endFirst(Future<void> end) {
@@ -69,8 +80,14 @@ class RealtimeSessions {
   Future<void> end() => _holder?.hold(RealtimeHold.viewer) ?? Future.value();
 
   /// The app left the screen. Only a phone, a tablet, a TV or a headset says so: a computer never pauses its apps.
-  Future<void> appPaused() => _holder?.hold(RealtimeHold.background) ?? Future.value();
+  Future<void> appPaused() {
+    _paused = true;
+    return _holder?.hold(RealtimeHold.background) ?? Future.value();
+  }
 
   /// The app is back. A stream another one replaced meanwhile stays silent: that reason is its own.
-  void appResumed() => _holder?.letGo(RealtimeHold.background);
+  void appResumed() {
+    _paused = false;
+    _holder?.letGo(RealtimeHold.background);
+  }
 }
