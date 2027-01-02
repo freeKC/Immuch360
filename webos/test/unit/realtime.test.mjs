@@ -13,7 +13,6 @@ import {
 	chooseConversion,
 	chooseVariants,
 	conversionSetting,
-	needsOriginalPixels,
 	nextWaitState,
 	noteStreamFailure,
 	resetConversions,
@@ -22,6 +21,7 @@ import {
 	setVideoChoice,
 	streamFailedFor,
 	videoChoice,
+	videoKind,
 } from '../../src/immuch360/video/realtime.ts';
 
 const upright = {orientation: '6', projectionType: null, originalFileName: '20261112_161500.mp4', width: 3840, height: 2160};
@@ -46,7 +46,7 @@ const plays = (input) => {
 	return [version, reason, available];
 };
 
-describe('by itself, the setting on "Original when the TV can play it"', () => {
+describe('by itself, the setting on "Automatic"', () => {
 	test('an upright video (orientation 6 or 8) on a Samsung TV: the stream; any other orientation: the original, with the button', () => {
 		assert.deepEqual(plays(samsung), ['converted', 'turn', true]);
 		assert.deepEqual(plays({...samsung, details: {...upright, orientation: 8}}), ['converted', 'turn', true]);
@@ -96,11 +96,23 @@ describe('by itself, the setting on "Original when the TV can play it"', () => {
 });
 
 describe('the choice of the user', () => {
-	test('"Always": every flat video, on both TVs; "Never": none, and no button', () => {
+	test('"Always": every flat video, on both TVs; "Only when I ask": none by itself, and the button stays', () => {
 		for (const tv of [samsung, lg]) {
 			assert.deepEqual(plays({...tv, setting: 'always', details: flat}), ['converted', 'always', true]);
-			for (const more of [{}, {failed: true}, {tooLarge: true}, {choice: 'converted'}]) assert.deepEqual(plays({...tv, setting: 'never', ...more}), ['original', null, false]);
+			for (const more of [{}, {failed: true}, {tooLarge: true}, {streamFailed: true}]) assert.deepEqual(plays({...tv, setting: 'ask', ...more}), ['original', null, true], JSON.stringify(more));
+			assert.deepEqual(plays({...tv, setting: 'ask', choice: 'converted'}), ['converted', 'chosen', true]);
+			// Past the decoders there is nothing to go back to
+			assert.deepEqual(plays({...tv, setting: 'ask', choice: 'converted', tooLarge: true}), ['converted', 'chosen', false]);
+			// Nothing waits for the server either
+			assert.equal(chooseConversion({...tv, setting: 'ask', failed: true, offer: undefined, details: undefined}).plays, 'original');
 		}
+	});
+
+	test('the viewer offers the button to a video that waits, except with "Only when I ask" and for a guess', () => {
+		const offers = (more) => chooseConversion({...lg, details: flat, ...more}).offers;
+		assert.equal(offers({}), true);
+		assert.equal(offers({setting: 'ask'}), false);
+		assert.equal(offers({details: {...flat, height: 1920}}), false);
 	});
 
 	test('the button goes before the rules, both ways; an original that then fails still gets the stream', () => {
@@ -129,8 +141,13 @@ describe('the choice of the user', () => {
 		globalThis.window = {localStorage: {getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v)}};
 		try {
 			assert.equal(conversionSetting(), 'auto');
-			setConversionSetting('never');
-			assert.equal(conversionSetting(), 'never');
+			setConversionSetting('ask');
+			assert.equal(conversionSetting(), 'ask');
+			setConversionSetting('auto');
+			assert.equal(conversionSetting(), 'auto');
+			// "Never" of the first builds
+			kept.set('immuch360_video_conversion', 'never');
+			assert.equal(conversionSetting(), 'ask');
 			kept.set('immuch360_video_conversion', 'sometimes');
 			assert.equal(conversionSetting(), 'auto');
 		} finally {
@@ -139,18 +156,17 @@ describe('the choice of the user', () => {
 	});
 });
 
-describe('360° and 3D videos need the original, whatever the setting', () => {
+describe('a video known to be a panorama keeps its original, whatever the setting', () => {
 	const cases = {
-		'the flag of the server': {projectionType: 'EQUIRECTANGULAR'},
+		'the projection the server read': {projectionType: 'EQUIRECTANGULAR', width: 5760, height: 2880},
+		'the same under any name, and with a flag to turn it': {projectionType: 'equirectangular', orientation: '6'},
+		'another projection': {projectionType: 'CUBEMAP'},
 		'a raw file of a 360° camera': {originalFileName: 'VID_20261112_161500_00_001.insv'},
-		'a 2:1 frame': {width: 5760, height: 2880},
-		'a VR180 name': {originalFileName: 'garden_vr180.mp4'},
-		'a 3D name': {originalFileName: 'garden 3D.mp4'},
 	};
 	for (const [name, more] of Object.entries(cases)) {
 		test(name, () => {
-			const details = {...upright, ...more};
-			assert.equal(needsOriginalPixels(details), true);
+			const details = {...flat, ...more};
+			assert.equal(videoKind(details), 'panorama');
 			for (const change of [{}, {setting: 'always'}, {failed: true}, {tooLarge: true}, {choice: 'converted'}]) assert.deepEqual(plays({...samsung, details, ...change}), ['original', null, false]);
 		});
 	}
@@ -158,9 +174,56 @@ describe('360° and 3D videos need the original, whatever the setting', () => {
 	test('the timeline says 360°: nothing waits for the details', () => {
 		assert.deepEqual(plays({...samsung, setting: 'always', video360: true, details: undefined}), ['original', null, false]);
 	});
+});
 
-	test('the names of phones are neither', () => {
-		for (const originalFileName of ['20261112_161500.mp4', 'IMG_3D41.MOV', 'PXL_20261112_151500360.mp4', 'IMG_1360.MOV']) assert.equal(needsOriginalPixels({...upright, originalFileName}), false, originalFileName);
+describe('a video that only looks like a 360° or 3D one: nothing by itself, the button and "Always" convert it', () => {
+	const cases = {
+		'a 2:1 frame, as a phone that films in 18:9': {width: 2160, height: 1080},
+		'a 360 name on a frame no phone has': {originalFileName: 'glaciers_360.mp4', width: 3600, height: 1920},
+		'a 360 name without a size': {originalFileName: 'glaciers_360.mp4', width: null, height: null},
+		'a VR180 name': {originalFileName: 'garden_vr180.mp4'},
+		'a 3D name, in any frame': {originalFileName: 'garden 3D.mp4'},
+	};
+	for (const [name, more] of Object.entries(cases)) {
+		test(name, () => {
+			const details = {...flat, ...more};
+			assert.equal(videoKind(details), 'guessed');
+			for (const tv of [samsung, lg]) {
+				for (const change of [{}, {failed: true}, {tooLarge: true}]) assert.deepEqual(plays({...tv, details, ...change}), ['original', null, true]);
+				assert.deepEqual(plays({...tv, details, setting: 'always'}), ['converted', 'always', true]);
+				assert.deepEqual(plays({...tv, details, choice: 'converted'}), ['converted', 'chosen', true]);
+			}
+		});
+	}
+
+	test('filmed upright by a phone in 18:9 (2160 x 1080, orientation 6): no panorama has that flag, the stream by itself on a Samsung TV', () => {
+		for (const orientation of ['6', 8]) {
+			const details = {...upright, orientation, width: 2160, height: 1080};
+			assert.equal(videoKind(details), 'ordinary');
+			assert.deepEqual(plays({...samsung, details}), ['converted', 'turn', true]);
+			assert.deepEqual(plays({...lg, details}), ['original', null, true]);
+			assert.deepEqual(plays({...samsung, details, setting: 'ask'}), ['original', null, true]);
+		}
+		// Upside down is no quarter turn
+		assert.equal(videoKind({...flat, orientation: '3', width: 2160, height: 1080}), 'guessed');
+	});
+});
+
+describe('an ordinary video', () => {
+	test('a 360 or pano name on the frame of a phone', () => {
+		for (const [width, height] of [[1920, 1080], [3840, 2160], [1080, 1920], [1440, 1080]]) {
+			const details = {...flat, originalFileName: 'pano_360.mp4', width, height};
+			assert.equal(videoKind(details), 'ordinary');
+			assert.deepEqual(plays({...samsung, details, failed: true}), ['converted', 'failed', true]);
+		}
+	});
+
+	test('a flat projection said by the file', () => {
+		assert.equal(videoKind({...flat, projectionType: 'RECTILINEAR'}), 'ordinary');
+	});
+
+	test('the names of phones', () => {
+		for (const originalFileName of ['20261112_161500.mp4', 'IMG_3D41.MOV', 'PXL_20261112_151500360.mp4', 'IMG_1360.MOV']) assert.equal(videoKind({...flat, originalFileName}), 'ordinary', originalFileName);
 	});
 });
 

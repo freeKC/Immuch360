@@ -1,5 +1,5 @@
 // Immuch360: the choice of the About page for the videos the Immich server converts while they play (realtime.ts): by
-// itself when the TV needs it, always, or never; and where an administrator turns the function on when the server does
+// itself when the TV needs it, only when asked with the button of a video, or always; and where an administrator turns the function on when the server does
 // not offer it. Not shown where no Immich server is signed in.
 import React, {useCallback, useEffect, useState} from 'react';
 import Dropdown from '@enact/sandstone/Dropdown';
@@ -10,7 +10,7 @@ import css from '../diagnostics/DiagnosticsPanel.module.less';
 const NAMES: Record<Setting, string> = {
 	auto: i18nKey('webos_realtime_setting_auto'),
 	always: i18nKey('webos_realtime_setting_always'),
-	never: i18nKey('webos_realtime_setting_never'),
+	ask: i18nKey('webos_realtime_setting_ask'),
 };
 
 export const ConversionSetting: React.FC<{source: RealtimeSource}> = ({source}) => {

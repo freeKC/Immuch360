@@ -7,12 +7,13 @@
 //   the picture (issue 17): the server turns the frames, so the TV has nothing to turn. An LG TV turns them itself;
 // - a video past the TV's decoders, or one whose normal playback failed: the stream is tried once before the message;
 // - a video that waits again and again (nextWaitState): nothing switches by itself, the viewer offers the button.
-// By the user's choice: the setting of the About page ('always', 'never') and the button of a video's top bar, which
-// switches this video for the session.
+// By the user's choice: the setting of the About page ('always'; 'ask': nothing by itself, the button stays) and the
+// button of a video's top bar, or under the message of one that does not play, which switches this video for the session.
 //
-// Never for a 360° or a 3D video, whatever the setting: those need the pixels of the original.
+// Never for a video known to be a panorama (videoKind): it needs the pixels of the original. One that only looks like a
+// 360° or 3D one, by its frame or its name, is not converted by itself: the button and 'always' are there for it.
 
-import {isEquirectangularProjection, isPanoramaCandidate, isRawVideoName, isStereoName} from '../sphere/rules';
+import {isPanoramaCandidate, isRawVideoName, isStereoName} from '../sphere/rules';
 import {quarterTurnOf} from './orientation';
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -50,14 +51,17 @@ export function sessionIdOf(url: string): string | null {
 // ---------------------------------------------------------------------------------------------------------------
 // The setting
 
-export type ConversionSetting = 'auto' | 'always' | 'never';
-export const CONVERSION_SETTINGS: readonly ConversionSetting[] = ['auto', 'always', 'never'];
+/** 'ask' ("Only when I ask"): only the button converts a video */
+export type ConversionSetting = 'auto' | 'ask' | 'always';
+export const CONVERSION_SETTINGS: readonly ConversionSetting[] = ['auto', 'ask', 'always'];
 const SETTING_KEY = 'immuch360_video_conversion';
 
 export function conversionSetting(): ConversionSetting {
 	try {
-		const saved = window.localStorage.getItem(SETTING_KEY) as ConversionSetting | null;
-		return saved !== null && CONVERSION_SETTINGS.indexOf(saved) >= 0 ? saved : 'auto';
+		const saved = window.localStorage.getItem(SETTING_KEY);
+		// 'never', as the first builds wrote it
+		if (saved === 'never') return 'ask';
+		return CONVERSION_SETTINGS.indexOf(saved as ConversionSetting) >= 0 ? (saved as ConversionSetting) : 'auto';
 	} catch {
 		return 'auto';
 	}
@@ -84,17 +88,30 @@ export interface ConversionDetails {
 }
 
 /**
- * Whether a video needs the pixels of its original: a 360° one (the server's flag, the raw file of a 360° camera, a 2:1
- * frame or a name that says so) or a 3D one (a name that says so). The rules of the 360° viewer (sphere/rules.ts).
+ * What a video is for these rules:
+ * - 'panorama': known, by the projection the server read in the file (what the 360° badge and viewer go by) or by the raw
+ *   format of a 360° camera. Immich keeps nothing that tells a 3D video;
+ * - 'guessed': it may be a 360° or a 3D one: a 2:1 frame, which phones that film in 18:9 have too, or a name that says so;
+ * - 'ordinary': any other.
  */
-export function needsOriginalPixels(details: ConversionDetails): boolean {
-	const {projectionType, originalFileName, width, height} = details;
-	return (
-		isEquirectangularProjection(projectionType) ||
-		isRawVideoName(originalFileName) ||
-		isPanoramaCandidate(originalFileName, width, height) ||
-		isStereoName(originalFileName)
-	);
+export type VideoKind = 'panorama' | 'guessed' | 'ordinary';
+
+// The frames of cameras and phones that no 360° video has, lying or upright
+const FLAT_FRAMES = [16 / 9, 4 / 3, 3 / 2];
+const isFlatFrame = (width: number | null, height: number | null): boolean => {
+	if (!width || !height) return false;
+	const ratio = Math.max(width, height) / Math.min(width, height);
+	return FLAT_FRAMES.some((flat) => Math.abs(ratio / flat - 1) <= 0.01);
+};
+
+export function videoKind(details: ConversionDetails): VideoKind {
+	const {orientation, projectionType, originalFileName, width, height} = details;
+	if ((projectionType && !/^rectilinear$/i.test(projectionType)) || isRawVideoName(originalFileName)) return 'panorama';
+	// A panorama has its horizon along the frame: no camera stores one with a quarter turn to give, phones do so for a video
+	// filmed upright
+	if (quarterTurnOf(orientation) !== null) return 'ordinary';
+	if (isStereoName(originalFileName)) return 'guessed';
+	return isPanoramaCandidate(originalFileName, width, height) && !isFlatFrame(width, height) ? 'guessed' : 'ordinary';
 }
 
 export type VideoChoice = 'original' | 'converted';
@@ -128,34 +145,41 @@ export interface ConversionInput {
 export interface Conversion {
 	plays: VideoChoice | 'wait';
 	reason: ConversionReason | null;
-	/** The button that switches between the original and the stream has something to switch to */
+	/** A button switches between the original and the stream: in the top bar, or under the message of a video that does not play */
 	available: boolean;
+	/** The viewer may offer that button by itself to a video that waits again and again */
+	offers: boolean;
 }
 
-const ORIGINAL: Conversion = {plays: 'original', reason: null, available: false};
+const ORIGINAL: Conversion = {plays: 'original', reason: null, available: false, offers: false};
 
 /** Whether a video plays from its original or from the server's stream, or waits a moment for what decides */
 export function chooseConversion(input: ConversionInput): Conversion {
 	const {setting, supported, offer, offerLate, details, video360, tvCannotTurn, tooLarge, failed, choice, streamFailed} = input;
-	if (!supported || setting === 'never' || video360) return ORIGINAL;
+	if (!supported || video360) return ORIGINAL;
 	if (offer !== undefined && offer !== 'on') return ORIGINAL;
-	const automatic = !offerLate && choice === null && !streamFailed;
+	const mayAct = setting !== 'ask';
+	const automatic = mayAct && !offerLate && choice === null && !streamFailed;
 	if (offer === undefined || details === undefined) {
-		const matters = choice === 'converted' || (automatic && (setting === 'always' || tvCannotTurn)) || ((failed || tooLarge) && !streamFailed);
+		const matters = choice === 'converted' || (automatic && (setting === 'always' || tvCannotTurn)) || (mayAct && (failed || tooLarge) && !streamFailed);
 		return matters && !offerLate ? {...ORIGINAL, plays: 'wait'} : ORIGINAL;
 	}
-	if (details === null || needsOriginalPixels(details)) return ORIGINAL;
-	const converted = (reason: ConversionReason): Conversion => ({plays: 'converted', reason, available: true});
+	if (details === null) return ORIGINAL;
+	const kind = videoKind(details);
+	if (kind === 'panorama') return ORIGINAL;
+	const converted = (reason: ConversionReason): Conversion => ({plays: 'converted', reason, available: !tooLarge, offers: false});
+	// A guess must not take the pixels of a panorama whose file does not say what it is
+	const byItself = setting === 'always' || (mayAct && kind === 'ordinary');
 	// Nothing to switch back to: the original does not even start
-	if (tooLarge && !streamFailed) return {plays: 'converted', reason: 'tooLarge', available: false};
+	if (tooLarge && !streamFailed && byItself) return converted('tooLarge');
 	if (choice === 'converted') return converted('chosen');
 	// Once, also after the button asked for the original
-	if (failed && !streamFailed) return converted('failed');
-	if (automatic) {
+	if (failed && !streamFailed && byItself) return converted('failed');
+	if (automatic && byItself) {
 		if (tvCannotTurn && quarterTurnOf(details.orientation) !== null) return converted('turn');
 		if (setting === 'always') return converted('always');
 	}
-	return {...ORIGINAL, available: true};
+	return {...ORIGINAL, available: true, offers: byItself};
 }
 
 // What this session knows of each video: the choice made with the button, and the streams that failed

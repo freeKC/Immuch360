@@ -225,13 +225,30 @@ describe('an upright video on a Samsung TV', () => {
 		expect(labels()).toEqual(['Turn the picture', CONVERT]);
 	});
 
-	test('"Never": as today, the server is not asked', async () => {
-		setConversionSetting('never');
+	test('"Only when I ask": today\'s player, and the button converts it', async () => {
+		setConversionSetting('ask');
 		samsung();
 		mockDetails = upright();
 		await mount();
-		expect(engine()).toBe('avplay');
-		expect(offer).not.toHaveBeenCalled();
+		expect(mockPlayer.mounts).toEqual(['avplay']);
+		expect(labels()).toEqual(['Turn the picture', CONVERT]);
+		fireEvent.click(screen.getByText(CONVERT));
+		expect(engine()).toBe('stream');
+	});
+
+	test('filmed in 18:9, a 2:1 frame: the stream too', async () => {
+		samsung();
+		mockDetails = upright({width: 2160, height: 1080});
+		await mount();
+		expect(mockPlayer.mounts).toEqual(['stream']);
+	});
+
+	test('a 2:1 frame that lies, with nothing else said of it: the original, with the button', async () => {
+		samsung();
+		mockDetails = detailsOf({width: 2160, height: 1080});
+		await mount();
+		expect(engine()).toBe('html');
+		expect(labels()).toEqual(['Turn the picture', CONVERT]);
 	});
 });
 
@@ -259,13 +276,13 @@ describe('an LG TV', () => {
 		expect(mockPlayer.mounts).toEqual(['stream']);
 	});
 
-	test('a 360° or a 3D video keeps its original, whatever the setting, without a button', async () => {
+	test('a 360° video keeps its original, whatever the setting, without a button: the timeline says it, or its details', async () => {
 		setConversionSetting('always');
 		const view = await mount({...video, projectionType: 'EQUIRECTANGULAR'});
 		expect(engine()).toBe('html');
 		expect(offer).not.toHaveBeenCalled();
 		view.unmount();
-		mockDetails = detailsOf({originalFileName: 'garden 3D.mp4'});
+		mockDetails = detailsOf({projectionType: 'EQUIRECTANGULAR'});
 		await mount();
 		expect(engine()).toBe('html');
 		expect(labels()).toEqual(['Turn the picture']);
@@ -323,6 +340,38 @@ describe('a video the TV does not play', () => {
 		expect(screen.getByRole('alert').textContent).toContain('This TV cannot decode videos above 4K');
 	});
 
+	test('"Only when I ask": the message, with the button that has the server convert it from there', async () => {
+		setConversionSetting('ask');
+		await mount();
+		second({currentTime: 1});
+		second({currentTime: 30});
+		mockError = {code: 3};
+		second();
+		expect(engine()).toBeNull();
+		expect(screen.getByRole('alert').textContent).toContain('This TV could not play this video');
+		expect(mockFocus).toHaveBeenLastCalledWith('media-viewer-video-message-convert');
+		act(() => keys().onArrowDown());
+		expect(mockFocus).toHaveBeenLastCalledWith('media-viewer-video-back');
+		act(() => keys().onArrowUp());
+		expect(mockFocus).toHaveBeenLastCalledWith('media-viewer-video-message-convert');
+		fireEvent.click(screen.getByText(CONVERT));
+		expect(engine()).toBe('stream');
+		expect(mockPlayer.props?.startAt).toBe(30);
+		// The stream does not play either, nor the original again: the message alone
+		fail({at: 30});
+		second();
+		expect(screen.getByRole('alert').textContent).not.toContain(CONVERT);
+	});
+
+	test('a video that may be a panorama is not converted by itself: the same message and button', async () => {
+		mockDetails = detailsOf({width: 5760, height: 2880});
+		await mount();
+		mockError = {code: 4};
+		second();
+		expect(mockPlayer.mounts).toEqual(['html']);
+		expect(screen.getByRole('alert').textContent).toContain(CONVERT);
+	});
+
 	test('a server that does not offer it: the message, as today', async () => {
 		serverSays('off');
 		await mount();
@@ -368,6 +417,15 @@ describe('a video that waits for the network', () => {
 		waits(4, 100);
 		expect(screen.getByText(CONVERT).dataset.text).toBe('');
 		expect(engine()).toBe('html');
+	});
+
+	test('"Only when I ask": no offer, the button stays as it is', async () => {
+		setConversionSetting('ask');
+		await mount();
+		second({currentTime: 1});
+		waits(4);
+		expect(screen.getByText(CONVERT).dataset.text).toBe('');
+		expect(mockFocus).not.toHaveBeenCalledWith('media-viewer-video-convert');
 	});
 
 	test('no server to convert it: no offer', async () => {

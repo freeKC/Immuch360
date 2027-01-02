@@ -85,6 +85,8 @@ const STAGE_SPOTLIGHT_ID = 'media-viewer-stage';
 const ZOOM_IN_SPOTLIGHT_ID = 'media-viewer-zoom-in';
 // Immuch360: the Back button under the message of a video that does not play
 const VIDEO_BACK_SPOTLIGHT_ID = 'media-viewer-video-back';
+// Immuch360: and the button beside it that plays the stream of the server instead
+const VIDEO_MESSAGE_CONVERT_SPOTLIGHT_ID = 'media-viewer-video-message-convert';
 // Immuch360: the "Turn the picture" button of a video's top bar, where Up takes the focus (issue 17)
 const VIDEO_TURN_SPOTLIGHT_ID = 'media-viewer-video-turn';
 // Immuch360: the button of a video's top bar that switches between the original and the stream the server converts
@@ -123,6 +125,8 @@ const looksEquirect = (ratio: number) => Math.abs(ratio / 2 - 1) <= 0.02;
 // is enough to fully swallow a key (Spotlight never sees it → focus can't leak).
 const swallowKey = () => {};
 const focusStage = () => forceFocus(STAGE_SPOTLIGHT_ID);
+const focusMessageBack = () => forceFocus(VIDEO_BACK_SPOTLIGHT_ID);
+const focusMessageConvert = () => forceFocus(VIDEO_MESSAGE_CONVERT_SPOTLIGHT_ID);
 
 export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, totalCount, currentIndex, position, onClose, onNavigate, onStartSlideshow}) => {
 	const repository = useRepository();
@@ -165,9 +169,9 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 	const ceiling = useMemo(() => decoderCeiling(decoders), [decoders]);
 	const sizeBeforePlay = isVideo && !!ceiling;
 	// Immuch360: the stream the server converts while the video plays (src/immuch360/video/realtime.ts): what the setting
-	// and the server say. A share, a 360° video, 'never' and a TV without Media Source ask nothing.
+	// and the server say. A share, a 360° video and a TV without Media Source ask nothing.
 	const setting = useMemo(() => conversionSetting(), [asset?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-	const streamSource = isVideo && !flagged && setting !== 'never' && streamsSupported() ? repository.realtime : undefined;
+	const streamSource = isVideo && !flagged && streamsSupported() ? repository.realtime : undefined;
 	const {offer, late: offerLate} = useRealtimeOffer(streamSource, isVideo ? asset?.id : undefined);
 	const streamOffered = !!streamSource && offer === 'on';
 	const {details, settled: detailsSettled} = useAssetDetailsQuery(
@@ -302,6 +306,8 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 		else stallText = t('webos_video_stalls_slow_link');
 		if (!converted && stall.advice) stallText += ` ${adviceText(stall.advice)}`;
 	}
+	// Immuch360: a video that does not play, and that the viewer does not convert by itself: the button goes with the message
+	const messageConverts = !!videoMessage && online && conversion.available && !!asset && !streamFailedFor(asset.id);
 	const [sphereFailure, setSphereFailure] = useState<{assetId: string; reason: string} | null>(null);
 	const sphereFailed = !!asset && sphereFailure?.assetId === asset.id;
 	const wants360 =
@@ -413,10 +419,10 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 	// original that fails once started goes to it too, and one that waits three times within a minute gets its button
 	// (realtime.ts, nextWaitState). An original that takes over from another player has not started while it only stands
 	// where it was sent, and the time it has to start does not count while the person keeps it paused there.
-	const streamReady = useRef(false);
+	const streamReady = useRef({switches: false, offers: false});
 	const takenRef = useRef(taken);
 	useEffect(() => {
-		streamReady.current = conversion.available && !converted;
+		streamReady.current = {switches: conversion.available && !converted, offers: conversion.offers};
 		takenRef.current = taken;
 	});
 	useEffect(() => {
@@ -452,7 +458,7 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 					at = state.currentTime ?? 0;
 					paused = !!state.paused;
 				}
-				if (streamReady.current) {
+				if (streamReady.current.switches) {
 					if (broken) {
 						window.clearInterval(timer);
 						setHanded({assetId, at: state.currentTime || at, paused});
@@ -460,7 +466,7 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 						return;
 					}
 					waits = nextWaitState(waits, {at: Date.now(), currentTime: state.currentTime ?? 0, paused: state.paused, seeking: viewerVideoElement()?.seeking});
-					offers = offers || waits.slow;
+					offers = offers || (waits.slow && streamReady.current.offers);
 					// Once for a video, and not over the transport bar
 					if (offers && !offered && !api.areControlsVisible()) {
 						offered = true;
@@ -522,17 +528,18 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 	const playVersion = useCallback(
 		(to: VideoChoice) => {
 			if (!assetId) return;
-			const at = playerApiRef.current?.getMediaState().currentTime ?? 0;
+			const api = playerApiRef.current;
 			setVideoChoice(assetId, to);
-			setHanded({assetId, at, paused: false});
+			// Under the message of a video that stopped on its way no player tells the position any more
+			setHanded((was) => ({assetId, at: api ? (api.getMediaState().currentTime ?? 0) : was?.assetId === assetId ? was.at : 0, paused: false}));
 			setVideoFailure(null);
 			setVideoStall(null);
-			setConvertOffered(null);
 			setVideoBarAsked(null);
 			setConversionVersion((n) => n + 1);
 		},
 		[assetId]
 	);
+	const convertVideo = useCallback(() => playVersion('converted'), [playVersion]);
 	// The stream failed: the original plays from there, and a line says so for a few seconds. A refusal of the server (400,
 	// the function was turned off) asks it again for the next video.
 	const [streamNotice, setStreamNotice] = useState<string | null>(null);
@@ -588,15 +595,16 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 	}, [avplayNotice]);
 	const avplayNoticeShown = isVideo && !!asset && avplayNotice === asset.id;
 
-	// Immuch360: the message of a video that does not play takes the focus, on its Back button; the next video that
+	// Immuch360: the message of a video that does not play takes the focus, on its Back button or on the one that has the
+	// server convert the video; the next video that
 	// plays gives it back to the viewer, as when a video opens
 	const hasVideoMessage = !!videoMessage;
 	const hadVideoMessage = useRef(false);
 	useEffect(() => {
-		if (hasVideoMessage) forceFocus(VIDEO_BACK_SPOTLIGHT_ID);
+		if (hasVideoMessage) forceFocus(messageConverts ? VIDEO_MESSAGE_CONVERT_SPOTLIGHT_ID : VIDEO_BACK_SPOTLIGHT_ID);
 		else if (hadVideoMessage.current && isVideo) forceFocus(VIEWER_SPOTLIGHT_ID);
 		hadVideoMessage.current = hasVideoMessage;
-	}, [hasVideoMessage, assetId, isVideo]);
+	}, [hasVideoMessage, messageConverts, assetId, isVideo]);
 	// Immuch360: the focus in a video's top bar (its buttons), or Up that asked for it
 	const inVideoBar = isVideo && actionBarFocused;
 	const videoBarShown = inVideoBar || (isVideo && !!asset && videoBarAsked?.assetId === asset.id);
@@ -738,6 +746,8 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 		// the package of the Samsung store a video has no top bar, and Up opens nothing
 		arrowUp = videoControlsOpen ? undefined : inVideoBar || !(turnOffered || switchOffered) ? swallowKey : openVideoBar;
 		arrowDown = inVideoBar && !videoControlsOpen ? leaveVideoBar : undefined;
+		// The two buttons of the message, one above the other
+		if (messageConverts) [arrowUp, arrowDown] = [focusMessageConvert, focusMessageBack];
 	} else if (show360) {
 		// The sphere turns with the arrows (SphereView) unless the focus is in the action bar
 		arrowUp = inActionBar ? focusStage : undefined;
@@ -997,6 +1007,11 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 					videoMessage ? (
 						<div className={css.videoMessage} role="alert">
 							<p className={css.videoMessageText}>{videoMessage}</p>
+							{messageConverts ? (
+								<Button size="small" onClick={convertVideo} spotlightId={VIDEO_MESSAGE_CONVERT_SPOTLIGHT_ID}>
+									{t('webos_realtime_convert')}
+								</Button>
+							) : null}
 							<Button size="small" onClick={onClose} spotlightId={VIDEO_BACK_SPOTLIGHT_ID}>
 								{t('back')}
 							</Button>

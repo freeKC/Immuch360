@@ -336,7 +336,7 @@ describe('from the stream at 50 s, "Play the original"', () => {
 		press(ORIGINAL);
 		mockFocus.mockClear();
 		asset = videoOf('w');
-		setConversionSetting('never');
+		setConversionSetting('ask');
 		mockDetails = {details: {...mockDetails.details, id: 'w'}, settled: true};
 		view.rerender(viewer());
 		await flush();
