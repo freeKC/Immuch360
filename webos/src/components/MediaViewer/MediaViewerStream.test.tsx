@@ -35,10 +35,10 @@ jest.mock('../../utils/spotlight', () => ({
 const mockBar: {focusChange: ((focused: boolean) => void) | null} = {focusChange: null};
 jest.mock('./MediaControls', () => ({
 	ACTION_BAR_SPOTLIGHT_ID: 'media-viewer-actions',
-	MediaControls: ({notice, actions, onActionBarFocusChange}: {notice?: string; actions: {key: string; label: string; text?: string; onClick: () => void}[]; onActionBarFocusChange: (focused: boolean) => void}) => {
+	MediaControls: ({notice, actions, controlsVisible, onActionBarFocusChange}: {notice?: string; controlsVisible: boolean; actions: {key: string; label: string; text?: string; onClick: () => void}[]; onActionBarFocusChange: (focused: boolean) => void}) => {
 		mockBar.focusChange = onActionBarFocusChange;
 		return (
-			<div>
+			<div data-testid="bar" data-visible={String(controlsVisible)}>
 				{notice ? <p data-testid="notice">{notice}</p> : null}
 				{actions.map((action) => (
 					<button key={action.key} type="button" onClick={action.onClick} data-text={action.text ?? ''}>
@@ -465,12 +465,15 @@ describe('a server that is slow to convert the video', () => {
 			jest.advanceTimersByTime(10000);
 		});
 		expect(screen.getByText(ORIGINAL).dataset.text).toBe('');
+		// The top bar stays with the line
+		expect(screen.getByTestId('bar').dataset.visible).toBe('true');
 		mockFocus.mockClear();
 		slow(true);
 		expect(notice()).toBe(SLOW);
 		expect(mockFocus).not.toHaveBeenCalled();
 		slow(false);
 		expect(notice()).toBe(PLAYING);
+		expect(screen.getByTestId('bar').dataset.visible).toBe('false');
 		expect(mockPlayer.mounts).toEqual(['stream']);
 	});
 
