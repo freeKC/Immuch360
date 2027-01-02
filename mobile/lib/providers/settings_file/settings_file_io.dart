@@ -13,9 +13,10 @@ import 'package:immich_mobile/domain/models/settings_file/settings_file.dart';
 import 'package:immich_mobile/extensions/platform_extensions.dart';
 import 'package:immich_mobile/platform/document_tree_api.g.dart';
 import 'package:immich_mobile/providers/drone/drone_import.provider.dart';
+import 'package:immich_mobile/services/share_files.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:share_plus/share_plus.dart';
+import 'package:share_plus/share_plus.dart' show XFile;
 
 /// The largest file read: a settings file is a few kilobytes; a large one is not one
 const settingsFileMaxBytes = 4 * 1024 * 1024;
@@ -185,9 +186,7 @@ class PlatformSettingsFileIo implements SettingsFileIo {
     // Left in the cache for the app that receives it, which may read it later (an upload to a cloud drive); the next
     // export removes it
     final file = await _writeTemporary(text, fileName);
-    await Share.shareXFiles([
-      XFile(file.path, mimeType: SettingsFile.mimeType, name: fileName),
-    ], sharePositionOrigin: origin);
+    await shareFiles([XFile(file.path, mimeType: SettingsFile.mimeType, name: fileName)], origin: origin);
   }
 
   static Future<File> _writeTemporary(String text, String fileName) async {

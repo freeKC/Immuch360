@@ -17,6 +17,7 @@ import 'package:immich_mobile/platform/native_sync_api.g.dart';
 import 'package:immich_mobile/providers/infrastructure/platform.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/storage.provider.dart';
 import 'package:immich_mobile/services/api.service.dart';
+import 'package:immich_mobile/services/share_files.dart';
 import 'package:immich_mobile/utils/image_url_builder.dart';
 import 'package:logging/logging.dart';
 import 'package:openapi/api.dart';
@@ -302,7 +303,8 @@ class AssetMediaRepository {
 
   /// As of share_plus 10.1.4, sharing copies every file into a single cache
   /// folder regardless of where it came from, and equal names overwrite each
-  /// other there. Downloads are renamed to their display name first since
+  /// other there (on Android [AndroidShareSheet] makes the copies instead, each
+  /// in a folder of its own). Downloads are renamed to their display name first since
   /// receivers only see the on-disk filename, and a name already taken in the
   /// batch gets the first free ` (n)` suffix because gallery originals cannot
   /// be renamed.
@@ -450,6 +452,25 @@ class AssetMediaRepository {
       return 0;
     }
     final tempFiles = [for (final file in fetched) ?file.temporary];
+
+    // Android: the copies the other app reads are made here, while the "preparing" dialog shows how far they are, and
+    // never on the main thread. The sheet is open when this ends; a download, which nothing else needs, is moved
+    if (CurrentPlatform.isAndroid) {
+      try {
+        final opened = await AndroidShareSheet().share(
+          [for (final file in fetched) (path: file.file.path, mimeType: null, move: file.temporary != null)],
+          onProgress: onAssetDownloadProgress,
+          stopped: () => _isCancelled(cancelCompleter) || !context.mounted,
+        );
+        return opened ? fetched.length : 0;
+      } catch (e, s) {
+        _log.warning("Failed to share files", e, s);
+        return 0;
+      } finally {
+        await cleanupTempFiles(tempFiles);
+      }
+    }
+
     final downloadedXFiles = fetched.map((shareFile) => XFile(shareFile.file.path)).toList();
 
     // Linux has no share sheet for files: they are saved into a folder instead (lib/desktop/files). A computer reaches

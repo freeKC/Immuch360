@@ -19,7 +19,7 @@ void main() {
     );
     late String shared;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
-      const MethodChannel('dev.fluttercommunity.plus/share'),
+      const MethodChannel('immuch360/share_files'),
       (call) async {
         shared = File(((call.arguments as Map)['paths'] as List).single as String).readAsStringSync();
         return 'success';

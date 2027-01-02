@@ -26,12 +26,13 @@ import 'package:immich_mobile/providers/sync_status.provider.dart';
 import 'package:immich_mobile/providers/websocket.provider.dart';
 import 'package:immich_mobile/routing/router.dart';
 import 'package:immich_mobile/services/app_settings.service.dart';
+import 'package:immich_mobile/services/share_files.dart';
 import 'package:immich_mobile/widgets/backup/remote_sync_failure_notice.dart';
 import 'package:immich_mobile/widgets/settings/beta_sync_settings/entity_count_tile.dart';
 import 'package:immich_ui/immich_ui.dart';
 import 'package:logging/logging.dart';
 import 'package:path/path.dart' as path;
-import 'package:share_plus/share_plus.dart';
+import 'package:share_plus/share_plus.dart' show XFile;
 
 class SyncStatusAndActions extends ConsumerStatefulWidget {
   const SyncStatusAndActions({super.key});
@@ -79,10 +80,10 @@ class _SyncStatusAndActionsState extends ConsumerState<SyncStatusAndActions> {
         if (CurrentPlatform.isLinux) {
           await saveFilesToFolder([exportFile.path], announce: false);
         } else {
-          await Share.shareXFiles(
+          await shareFiles(
             [XFile(exportFile.path)],
             text: 'Immich Database Export',
-            sharePositionOrigin: Rect.fromPoints(Offset.zero, Offset(size.width / 3, size.height)),
+            origin: Rect.fromPoints(Offset.zero, Offset(size.width / 3, size.height)),
           );
         }
 

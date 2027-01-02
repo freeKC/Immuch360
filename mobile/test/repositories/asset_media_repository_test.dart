@@ -20,6 +20,7 @@ import 'package:immich_mobile/infrastructure/repositories/storage.repository.dar
 import 'package:immich_mobile/infrastructure/repositories/store.repository.dart';
 import 'package:immich_mobile/platform/native_sync_api.g.dart';
 import 'package:immich_mobile/repositories/asset_media.repository.dart';
+import 'package:immich_mobile/services/share_files.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:path/path.dart' as p;
 
@@ -59,6 +60,8 @@ void main() {
   late List<String> taskDirs;
   late Set<String> failedRemoteIds;
   late Completer<List<String>> shareCall;
+  late List<String> sheets;
+  late List<String> sharedPaths;
 
   setUpAll(() async {
     db = Drift(DatabaseConnection(NativeDatabase.memory(), closeStreamsSynchronously: true));
@@ -93,15 +96,17 @@ void main() {
       const MethodChannel('plugins.flutter.io/path_provider'),
       (_) async => tempRoot.path,
     );
-    // captures the file paths the share sheet would receive
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
-      const MethodChannel('dev.fluttercommunity.plus/share'),
-      (call) async {
+    // captures the file paths the share sheet would receive: the app's own on Android, share_plus elsewhere
+    for (final channel in [AndroidShareSheet.channel, const MethodChannel('dev.fluttercommunity.plus/share')]) {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
         final arguments = Map<Object?, Object?>.from(call.arguments as Map);
-        shareCall.complete((arguments['paths']! as List).cast<String>());
+        sheets.add(channel.name);
+        sharedPaths = (arguments['paths']! as List).cast<String>();
+        shareCall.complete(sharedPaths);
         return 'success';
-      },
-    );
+      });
+    }
+    sheets = [];
     // stands in for a real download, writes the file and reports the task status
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
       const MethodChannel('com.bbflight.background_downloader'),
@@ -216,6 +221,37 @@ void main() {
     expect(result.count, 2);
     expect(result.names, ['IMG (1).jpg', 'IMG.jpg']);
     expect(localFile.existsSync(), isTrue);
+  });
+
+  testWidgets('Android: the app makes the copies itself, share_plus would hold the main thread', (tester) async {
+    final localFile = File(p.join(tempRoot.path, 'local', 'IMG.jpg'));
+    localFile.parent.createSync();
+    localFile.writeAsStringSync('local');
+    when(() => storage.getFileForAsset('local-1')).thenAnswer((_) async => localFile);
+
+    final result = await share(tester, [
+      TestUtils.createLocalAsset(id: 'local-1').copyWith(name: 'IMG.jpg'),
+      TestUtils.createRemoteAsset(id: 'remote-1').copyWith(name: 'B.jpg'),
+    ]);
+
+    expect(result.count, 2);
+    expect(sheets, ['immuch360/share_files']);
+    expect(sharedPaths.every((path) => p.isWithin(p.join(tempRoot.path, 'share_plus'), path)), isTrue);
+    expect(File(sharedPaths.first).readAsStringSync(), 'local');
+    expect(File(sharedPaths.last).existsSync(), isTrue);
+    expect(File(p.join(taskDirs.single, 'B.jpg')).existsSync(), isFalse, reason: 'the download is moved');
+  });
+
+  testWidgets('Android: an original that is gone is said as a failure, and nothing opens', (tester) async {
+    when(() => storage.getFileForAsset('local-1')).thenAnswer((_) async => File(p.join(tempRoot.path, 'gone.jpg')));
+    final count = await tester.runAsync(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      return repository.shareAssets([
+        TestUtils.createLocalAsset(id: 'local-1').copyWith(name: 'IMG.jpg'),
+      ], tester.element(find.byType(SizedBox)));
+    });
+    expect(count, 0);
+    expect(sheets, isEmpty);
   });
 
   testWidgets('does not count failed downloads when adding ordinals', (tester) async {

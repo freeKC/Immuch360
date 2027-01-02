@@ -54,6 +54,7 @@ import app.alextran.immich.playrelay.PlayRelayChannel
 import app.alextran.immich.playrelay.PlayRelayService
 import app.alextran.immich.review.StoreReviewApi
 import app.alextran.immich.review.StoreReviewApiImpl
+import app.alextran.immich.share.ShareFilesPlugin
 import app.alextran.immich.spatial.SpatialVideoApi
 import app.alextran.immich.spatial.SpatialVideoApiImpl
 import app.alextran.immich.spherical.SphericalVideoApi
@@ -257,6 +258,7 @@ class MainActivity : FlutterFragmentActivity() {
       VideoDecoderApi.setUp(messenger, VideoDecoderApiImpl())
 
       flutterEngine.plugins.add(ViewIntentPlugin())
+      flutterEngine.plugins.add(ShareFilesPlugin())
       flutterEngine.plugins.add(backgroundEngineLockImpl)
       flutterEngine.plugins.add(nativeSyncApiImpl)
       flutterEngine.plugins.add(permissionApiImpl)

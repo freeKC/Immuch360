@@ -9,8 +9,9 @@ import 'package:immich_mobile/domain/models/log.model.dart';
 import 'package:immich_mobile/domain/services/log.service.dart';
 import 'package:immich_mobile/extensions/platform_extensions.dart';
 import 'package:immich_mobile/infrastructure/repositories/log.repository.dart';
+import 'package:immich_mobile/services/share_files.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:share_plus/share_plus.dart';
+import 'package:share_plus/share_plus.dart' show XFile;
 
 /// [ImmichLogger] is a custom logger that is built on top of the [logging] package.
 /// The logs are written to the database and onto console, using `debugPrint` method.
@@ -79,10 +80,10 @@ abstract final class ImmichLogger {
     final box = context.findRenderObject() as RenderBox?;
 
     // Share file
-    await Share.shareXFiles(
+    await shareFiles(
       [XFile(filePath)],
       subject: "Immich logs $dateTime",
-      sharePositionOrigin: box!.localToGlobal(Offset.zero) & box.size,
+      origin: box!.localToGlobal(Offset.zero) & box.size,
     ).then((value) => logFile.delete());
   }
 }
