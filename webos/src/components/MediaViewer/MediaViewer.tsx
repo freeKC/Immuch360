@@ -214,6 +214,9 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 		[setting, streamSource, offer, offerLate, detailsOfVideo, detailsSettled, flagged, gate.kind, videoFailed, online, asset, conversionVersion] // eslint-disable-line react-hooks/exhaustive-deps
 	);
 	const converted = isVideo && conversion.plays === 'converted';
+	// Immuch360: the video waits for a server that is slow to convert it (segmentPatience.ts)
+	const [streamSlow, setStreamSlow] = useState<string | null>(null);
+	const slowSeen = converted && !!asset && streamSlow === asset.id;
 	// Immuch360: the turn of a video chosen by hand ("Turn the picture", "Fit the picture", the yellow and blue keys),
 	// kept for the video (turnChoice.ts), and what the player turns it by now (its own turn until one is chosen). The
 	// package of the Samsung store offers no turn by hand (features.ts, videoTurnByHand): there a video keeps the turn the
@@ -306,6 +309,8 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 		else stallText = t('webos_video_stalls_slow_link');
 		if (!converted && stall.advice) stallText += ` ${adviceText(stall.advice)}`;
 	}
+	// The same wait, and its cause is known
+	if (slowSeen) stallText = t('webos_realtime_slow');
 	// Immuch360: a video that does not play, and that the viewer does not convert by itself: the button goes with the message
 	const messageConverts = !!videoMessage && online && conversion.available && !!asset && !streamFailedFor(asset.id);
 	const [sphereFailure, setSphereFailure] = useState<{assetId: string; reason: string} | null>(null);
@@ -334,8 +339,9 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 	// Immuch360: Up on a video shows its top bar with "Turn the picture" focused; the focus among its buttons keeps it
 	// on screen, Down or Back hands the focus back to the player
 	const [videoBarAsked, setVideoBarAsked] = useState<{assetId: string; press: number; focus: string} | null>(null);
-	// Immuch360: the video the viewer offers the stream to, since it waits again and again
-	const [convertOffered, setConvertOffered] = useState<string | null>(null);
+	// Immuch360: the video the viewer offers the other version to: the stream, since it waits again and again, or the
+	// original, since the server is slow to convert it
+	const [convertOffered, setConvertOffered] = useState<{assetId: string; to: VideoChoice} | null>(null);
 	const {rotation, rotate, notice: rotationNotice, phase: rotationPhase} = useAssetRotation(isVideo || show360 ? undefined : asset?.id);
 	const {zoom, zoomed, pulse: zoomPulse, zoomIn: photoZoomIn, zoomOut: photoZoomOut, reset: resetZoom, pan, style: zoomStyle} = usePhotoZoom(isVideo || show360 ? undefined : asset?.id);
 	if (zoomedPast2x !== zoom.scale > FULLSIZE_FROM_SCALE) setZoomedPast2x(zoom.scale > FULLSIZE_FROM_SCALE);
@@ -400,6 +406,7 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 		// A video opened again starts from its beginning
 		setHanded(null);
 		setConvertOffered(null);
+		setStreamSlow(null);
 	}
 	const videoControlsOpen = isVideo && videoControlsVisible;
 
@@ -470,7 +477,7 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 					// Once for a video, and not over the transport bar
 					if (offers && !offered && !api.areControlsVisible()) {
 						offered = true;
-						setConvertOffered(assetId);
+						setConvertOffered({assetId, to: 'converted'});
 						setVideoBarAsked((was) => ({assetId, press: (was?.press ?? 0) + 1, focus: VIDEO_CONVERT_SPOTLIGHT_ID}));
 					}
 				}
@@ -532,8 +539,10 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 			setVideoChoice(assetId, to);
 			// Under the message of a video that stopped on its way no player tells the position any more
 			setHanded((was) => ({assetId, at: api ? (api.getMediaState().currentTime ?? 0) : was?.assetId === assetId ? was.at : 0, paused: false}));
+			setStreamSlow(null);
 			setVideoFailure(null);
 			setVideoStall(null);
+			setConvertOffered(null);
 			setVideoBarAsked(null);
 			setConversionVersion((n) => n + 1);
 		},
@@ -550,6 +559,8 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 			if (failure.status !== null && failure.status < 500) void repository.realtime?.offer(true);
 			setHanded({assetId, at: failure.at, paused: failure.paused});
 			setVideoStall(null);
+			setStreamSlow(null);
+			setConvertOffered(null);
 			setConversionVersion((n) => n + 1);
 			setStreamNotice(assetId);
 		},
@@ -563,11 +574,29 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 			setHanded((was) => (was === takenRef.current ? {assetId, ...where} : was));
 			// What was said of its waits is over too
 			setVideoStall(null);
+			setStreamSlow(null);
+			setConvertOffered(null);
 			// Its controls and its button of the top bar go with it, without a word when they had the focus
 			setVideoControlsVisible(false);
 			setActionBarFocused(false);
 		},
 		[assetId]
+	);
+	// The server is slow to convert the video, which waits: one line for as long as it lasts, and once for a video the way
+	// to the original, in words and with the focus. Not where the original did not play; over the transport bar, at the
+	// next answer of the server
+	const slowOffered = useRef<string | null>(null);
+	const mayOfferOriginal = conversion.available && conversion.reason !== 'failed';
+	const handleStreamSlow = useCallback(
+		(slow: boolean) => {
+			if (!assetId) return;
+			setStreamSlow(slow ? assetId : null);
+			if (!slow || !mayOfferOriginal || slowOffered.current === assetId || playerApiRef.current?.areControlsVisible()) return;
+			slowOffered.current = assetId;
+			setConvertOffered({assetId, to: 'original'});
+			setVideoBarAsked((was) => ({assetId, press: (was?.press ?? 0) + 1, focus: VIDEO_CONVERT_SPOTLIGHT_ID}));
+		},
+		[assetId, mayOfferOriginal]
 	);
 	useEffect(() => {
 		if (streamNotice === null) return undefined;
@@ -611,7 +640,7 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 	// Immuch360: a photo whose turn stays on the TV, or could not be saved, shows the controls with a message about it;
 	// a video's top bar shows while the focus is in it
 	const chromeVisible = isVideo
-		? videoControlsOpen || videoIntro === asset?.id || hasVideoMessage || (stallSeen && !!videoStall?.active) || videoBarShown || avplayNoticeShown || streamNoticeShown
+		? videoControlsOpen || videoIntro === asset?.id || hasVideoMessage || (stallSeen && !!videoStall?.active) || videoBarShown || avplayNoticeShown || streamNoticeShown || slowSeen
 		: controlsVisible || !!rotationNotice;
 
 	// Immuch360: once the bar Up asked for shows, the focus goes to "Turn the picture"; the bar stays while the focus is in
@@ -900,7 +929,7 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 				? [
 						{
 							key: 'convert',
-							...(convertOffered === asset.id && !converted ? {text: convertLabel} : {icon: converted ? 'movies' : 'mediaserver'}),
+							...(convertOffered?.assetId === asset.id && convertOffered.to !== (converted ? 'converted' : 'original') ? {text: convertLabel} : {icon: converted ? 'movies' : 'mediaserver'}),
 							label: convertLabel,
 							onClick: () => playVersion(converted ? 'original' : 'converted'),
 							spotlightId: VIDEO_CONVERT_SPOTLIGHT_ID,
@@ -977,6 +1006,7 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 					source: streamSource,
 					about: `${platform()} server stream (${conversion.reason}${conversion.reason === 'failed' ? ` after ${videoFailure?.why ?? 'an error'}` : ''}), orientation ${String(details?.orientation ?? '?')}, stored ${details?.width ?? '?'} x ${details?.height ?? '?'}`,
 					duration: asset.durationSeconds,
+					onSlow: handleStreamSlow,
 					onFailed: handleStreamFailed,
 					onClosed: handleStreamClosed,
 				}

@@ -4,11 +4,14 @@
 //
 // No web worker: the policy of the Samsung package has none for a blob address (tizen/config.xml), and the segments need
 // no work, they go to Media Source as they are. The times follow the server's: it waits up to 15 s for a segment of a
-// slow conversion, so a segment has 20 s to begin to come, and 60 s to come on a slow link.
+// slow conversion, so a segment has 20 s to begin to come, and 60 s to come on a slow link. A segment
+// that answers 404 or nothing is settled by segmentPatience.ts, before hls.js hears of it: the retries below are for the
+// other errors.
 
 import Hls, {type Events, type FragLoadedData, type FragLoadingData, type HlsConfig} from 'hls.js/light';
 import {cameSlowly, type Variant} from './realtime';
 import type {OpenStreamPlayer, StreamError} from './realtimeSession';
+import {patientLoader, playlistOf, type FileLoaderClass, type SessionAnswer} from './segmentPatience';
 
 /** Whether this TV plays Media Source streams */
 export function streamsSupported(): boolean {
@@ -19,9 +22,14 @@ export function streamsSupported(): boolean {
 	}
 }
 
+// The players whose server was late with a file (segmentPatience.ts)
+const lateServers = new WeakSet<Hls>();
+
 // Another variant makes the server start its conversion again, so the stream keeps the one it plays as long as its segments
 // come in time (realtime.ts, cameSlowly); then the estimate of hls.js chooses, and a variant chosen is given the time of
 // its first segment before the next choice, as in Immich's web app (VideoNativeViewer.svelte).
+// On a server that was late with a file, only the time a segment takes to come once it is made counts: a smaller variant
+// is made hardly sooner (measured on a 4K video: 4.3 s instead of 4.7 s a segment), and the conversion under way is lost.
 // The parent is the controller hls.js would use, read from its defaults: its CommonJS build exports no class of its own.
 class SteadyAbrController extends Hls.DefaultConfig.abrController {
 	/** The variant asked for, until its first segment comes */
@@ -39,7 +47,7 @@ class SteadyAbrController extends Hls.DefaultConfig.abrController {
 	protected override onFragLoaded(event: Events.FRAG_LOADED, data: FragLoadedData): void {
 		const {frag} = data;
 		if (frag.sn !== 'initSegment') {
-			this.slow = cameSlowly(frag.stats.loading, frag.duration, frag.level !== this.kept || frag.sn !== this.last + 1);
+			this.slow = cameSlowly(frag.stats.loading, frag.duration, frag.level !== this.kept || frag.sn !== this.last + 1 || lateServers.has(this.hls));
 			this.last = frag.sn;
 			this.kept = frag.level;
 			this.target = -1;
@@ -58,6 +66,24 @@ class SteadyAbrController extends Hls.DefaultConfig.abrController {
 		super.nextAutoLevel = level;
 	}
 }
+
+/** How long the playlist of a session may take to say that it lives */
+const SESSION_ANSWER_MS = 10000;
+
+// Whether the session of this file lives: its playlist comes, or answers 404
+const askSession = (file: string, authorize: (url: string) => string): Promise<SessionAnswer> =>
+	new Promise((resolve) => {
+		const xhr = new XMLHttpRequest();
+		xhr.onload = () => resolve(xhr.status >= 200 && xhr.status < 300 ? 'alive' : xhr.status === 404 ? 'gone' : 'unknown');
+		xhr.onerror = xhr.onabort = xhr.ontimeout = () => resolve('unknown');
+		try {
+			xhr.open('GET', authorize(playlistOf(file)), true);
+			xhr.timeout = SESSION_ANSWER_MS;
+			xhr.send();
+		} catch {
+			resolve('unknown');
+		}
+	});
 
 const CONFIG: Partial<HlsConfig> = {
 	abrController: SteadyAbrController,
@@ -89,8 +115,18 @@ const CONFIG: Partial<HlsConfig> = {
 
 /** The player of a stream on this video element, closed with destroy() */
 export const openStreamPlayer: OpenStreamPlayer = (media, url, authorize, events) => {
-	const hls = new Hls({
+	const files = patientLoader(Hls.DefaultConfig.loader as unknown as FileLoaderClass, {
+		ask: (file) => askSession(file, authorize),
+		onGone: events.onGone,
+		onLate: (late) => {
+			if (late) lateServers.add(hls);
+			events.onLate(late);
+		},
+		onGaveUp: events.onGaveUp,
+	});
+	const hls: Hls = new Hls({
 		...CONFIG,
+		fLoader: files as unknown as HlsConfig['fLoader'],
 		xhrSetup: (xhr: XMLHttpRequest, address: string) => {
 			xhr.open('GET', authorize(address), true);
 		},

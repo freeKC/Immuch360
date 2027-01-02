@@ -94,6 +94,8 @@ export interface VideoStream {
 	about: string;
 	/** The length of the video in seconds, where the library knows it */
 	duration?: number | null;
+	/** The video waits for a server that is slow to convert it (true, again at each answer), or no longer does */
+	onSlow?: (slow: boolean) => void;
 	/** It failed: the viewer plays the original instead */
 	onFailed: (failure: StreamFailure) => void;
 	/** It closes without having failed: where the video was */
@@ -338,6 +340,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 			paused: takeOver?.paused,
 			duration: playing.duration,
 			onShown: () => link.update?.(),
+			onSlow: (slow) => streamRef.current?.onSlow?.(slow),
 			onFailed: (failure) => streamRef.current?.onFailed(failure),
 			onClosed: (position) => streamRef.current?.onClosed?.(position),
 		});

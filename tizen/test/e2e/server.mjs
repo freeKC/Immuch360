@@ -9,7 +9,8 @@
 // (fixtures/upright-original.mp4). Real-time transcoding behaves as measured on Immich 3.4.3 and 4.0.1 on 1 January 2027
 // (issue 17): off by default (state.realtime), 400 "Real-time transcoding is not enabled" then; playlists with relative
 // addresses, 401 without the key on each request, 404 once the session ended, and the time the conversion takes: 1 s for
-// the main playlist, 1.5 s for the first segment of a variant or after a jump (STREAM_DELAYS). The segments are cut from
+// the main playlist, 1.5 s for the first segment of a variant or after a jump (STREAM_DELAYS); on a server too slow for the
+// video (state.slow) a segment answers 404 after a wait, 15 s on Immich, while its session lives and its playlist answers. The segments are cut from
 // fixtures/stream-avc.mp4 and stream-vp9.mp4 (60 s, upright frames with TOP on a red band and the second in the middle);
 // the VP9 variants, which Immich does not have, are for the engines without H.264.
 // The original of the 360° photo carries the XMP packet of a panorama made on a computer (the sample the Flutter app's
@@ -40,6 +41,8 @@ const USER = {id: 'u1', email: E2E_EMAIL, name: 'E2E tester', isAdmin: false, pr
 const E2E_FIXTURES = join(dirname(fileURLToPath(import.meta.url)), 'fixtures');
 export const UPRIGHT_VIDEO = 'f1a70000-0000-4000-8000-000000000003';
 const UPRIGHT_INDEX = 3;
+
+const KEPT = {'Cache-Control': 'private, max-age=86400, no-transform'};
 
 /** How long the server takes, in ms: to open a session, and to give the first segment of a conversion that starts */
 const STREAM_DELAYS = {session: 1000, conversion: 1500};
@@ -185,8 +188,9 @@ export function startFakeImmich(port = 0) {
 	const streams = {avc1: fragments('stream-avc.mp4'), vp09: fragments('stream-vp9.mp4')};
 	// realtime: the administrator turned real-time transcoding on; refuses: turned off since the app asked; sessions: those
 	// open, by id; streamRequests: every request of the stream, with whether it had the key; originalRefused: the original of
-	// the upright video answers 404; originalDelay: how long it takes to answer, in ms
-	const state = {realtime: false, refuses: false, sessions: new Map(), streamRequests: [], originalRefused: false, originalDelay: 0};
+	// the upright video answers 404; originalDelay: how long it takes to answer, in ms; slow: {late, wait}, each segment
+	// answers 404 after wait ms the first late times it is asked for in a session
+	const state = {realtime: false, refuses: false, sessions: new Map(), streamRequests: [], originalRefused: false, originalDelay: 0, slow: null};
 	// What Immich answers under /api/assets/:id/video/stream/
 	const stream = (method, rest, send) => {
 		const later = (ms, ...answer) => void setTimeout(() => send(...answer), ms);
@@ -194,7 +198,7 @@ export function startFakeImmich(port = 0) {
 		if (rest === 'main.m3u8') {
 			if (!state.realtime || state.refuses) return send(400, {message: 'Real-time transcoding is not enabled', error: 'Bad Request', statusCode: 400});
 			const session = randomUUID();
-			state.sessions.set(session, {segments: 0, next: null});
+			state.sessions.set(session, {segments: 0, next: null, late: {}});
 			const lines = ['#EXTM3U', '#EXT-X-VERSION:7', '#EXT-X-INDEPENDENT-SEGMENTS'];
 			for (const {index, bandwidth, size, codec} of VARIANTS) lines.push(`#EXT-X-STREAM-INF:BANDWIDTH=${bandwidth},RESOLUTION=${size},CODECS="${codec}",VIDEO-RANGE=SDR,FRAME-RATE=10.000`, `${session}/${index}/playlist.m3u8`);
 			return later(STREAM_DELAYS.session, 200, lines.join('\n') + '\n', 'application/vnd.apple.mpegurl');
@@ -213,15 +217,23 @@ export function startFakeImmich(port = 0) {
 			media.segments.forEach((_, i) => lines.push('#EXTINF:2.000000,', `seg_${i}.m4s`));
 			return send(200, lines.concat('#EXT-X-ENDLIST', '').join('\n'), 'application/vnd.apple.mpegurl');
 		}
-		if (name === 'init.mp4') return send(200, media.init, 'video/mp4');
 		const number = Number(/^seg_(\d+)\.m4s$/.exec(name ?? '')?.[1] ?? -1);
 		const segment = media.segments[number];
 		if (!segment) return gone();
 		const opened = state.sessions.get(session);
+		if (name === 'init.mp4') {
+			const again = (opened.late[rest] = (opened.late[rest] ?? 0) + 1);
+			if (!state.slow || again > state.slow.late) return send(200, media.init, 'video/mp4', KEPT);
+			// As Immich: it waits once, then the file is there and not written to its end (its ftyp box alone), to be kept for a day
+			if (again === 1) return later(state.slow.wait, 404, {message: 'Not Found', statusCode: 404});
+			return send(200, media.init.subarray(0, media.init.readUInt32BE(0)), 'video/mp4', KEPT);
+		}
+		const asked = (opened.late[rest] = (opened.late[rest] ?? 0) + 1);
+		if (state.slow && asked <= state.slow.late) return later(state.slow.wait, 404, {message: 'Not Found', statusCode: 404});
 		const converting = opened.next === `${index}/${number}`;
 		opened.segments += 1;
 		opened.next = `${index}/${number + 1}`;
-		return later(converting ? 0 : STREAM_DELAYS.conversion, 200, segment, 'video/mp4', {'Cache-Control': 'private, max-age=86400, no-transform'});
+		return later(converting ? 0 : STREAM_DELAYS.conversion, 200, segment, 'video/mp4', KEPT);
 	};
 
 	const server = createServer((request, response) => {

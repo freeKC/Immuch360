@@ -49,10 +49,11 @@ jest.mock('./MediaControls', () => ({
 		);
 	},
 }));
-type PlayerProps = {engine: string; startAt: number; stream: {about: string; onFailed: (failure: StreamFailure) => void} | null; apiRef: {current: unknown}};
+type PlayerProps = {engine: string; startAt: number; stream: {about: string; onFailed: (failure: StreamFailure) => void; onSlow: (slow: boolean) => void} | null; apiRef: {current: unknown}};
 const mockPlayer: {props: PlayerProps | null; mounts: string[]} = {props: null, mounts: []};
 let mockMedia: {currentTime: number; paused: boolean; duration?: number};
 let mockError: {code: number} | null;
+let mockControls: boolean;
 jest.mock('./VideoPlayer', () => {
 	const {useEffect} = jest.requireActual('react');
 	return {
@@ -62,7 +63,7 @@ jest.mock('./VideoPlayer', () => {
 			mockPlayer.props = props;
 			useEffect(() => {
 				mockPlayer.mounts.push(props.engine);
-				props.apiRef.current = {getMediaState: () => mockMedia, getVideoNode: () => ({error: !!mockError}), pause: () => {}, areControlsVisible: () => false};
+				props.apiRef.current = {getMediaState: () => mockMedia, getVideoNode: () => ({error: !!mockError}), pause: () => {}, areControlsVisible: () => mockControls};
 				return () => {
 					props.apiRef.current = null;
 				};
@@ -137,6 +138,7 @@ beforeEach(() => {
 	mockPlayer.mounts = [];
 	mockMedia = {currentTime: 0, paused: false};
 	mockError = null;
+	mockControls = false;
 	mockFocus.mockClear();
 	(useWebOSKeys as jest.Mock).mockReset();
 	resetAvplayEngine();
@@ -443,6 +445,79 @@ describe('a video that waits for the network', () => {
 		second({currentTime: 2});
 		for (let i = 0; i < 9; i++) second();
 		expect(notice()).toBe('The video stalls: the server or the network is too slow for it.');
+	});
+});
+
+describe('a server that is slow to convert the video', () => {
+	const SLOW = 'Your server is slow to convert this video.';
+	const slow = (value: boolean) => act(() => mockPlayer.props?.stream?.onSlow(value));
+
+	test('one line while it lasts, and once the way to the original, in words and with the focus', async () => {
+		samsung();
+		mockDetails = upright();
+		await mount();
+		slow(true);
+		expect(notice()).toBe(SLOW);
+		expect(engine()).toBe('stream');
+		expect(screen.getByText(ORIGINAL).dataset.text).toBe(ORIGINAL);
+		expect(mockFocus).toHaveBeenLastCalledWith('media-viewer-video-convert');
+		act(() => {
+			jest.advanceTimersByTime(10000);
+		});
+		expect(screen.getByText(ORIGINAL).dataset.text).toBe('');
+		mockFocus.mockClear();
+		slow(true);
+		expect(notice()).toBe(SLOW);
+		expect(mockFocus).not.toHaveBeenCalled();
+		slow(false);
+		expect(notice()).toBe(PLAYING);
+		expect(mockPlayer.mounts).toEqual(['stream']);
+	});
+
+	test('OK on it: the original, without the line', async () => {
+		samsung();
+		mockDetails = upright();
+		await mount();
+		slow(true);
+		fireEvent.click(screen.getByText(ORIGINAL));
+		expect(engine()).toBe('avplay');
+		expect(notice()).toBeNull();
+		expect(screen.getByText(CONVERT).dataset.text).toBe('');
+	});
+
+	test('not over the transport bar: at the next answer of the server', async () => {
+		setConversionSetting('always');
+		await mount();
+		mockControls = true;
+		slow(true);
+		expect(screen.getByText(ORIGINAL).dataset.text).toBe('');
+		mockControls = false;
+		slow(true);
+		expect(screen.getByText(ORIGINAL).dataset.text).toBe(ORIGINAL);
+	});
+
+	test('the line in place of the one of a stall, and no way to an original that did not play', async () => {
+		await mount();
+		mockError = {code: 4};
+		second();
+		mockError = null;
+		second({currentTime: 1});
+		second({currentTime: 2});
+		for (let i = 0; i < 9; i++) second();
+		slow(true);
+		expect(notice()).toBe(SLOW);
+		expect(screen.getByText(ORIGINAL).dataset.text).toBe('');
+	});
+
+	test('it fails in the end: the original, and the line that says so', async () => {
+		samsung();
+		mockDetails = upright();
+		await mount();
+		slow(true);
+		fail({error: 'server too slow'});
+		expect(engine()).toBe('avplay');
+		expect(notice()).toBe(FAILED);
+		expect(screen.getByText(CONVERT).dataset.text).toBe('');
 	});
 });
 

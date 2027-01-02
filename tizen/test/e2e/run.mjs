@@ -23,7 +23,8 @@
 // resumes it, the screen saver held), an upright video from the stream the server converts while it plays
 // (webos/src/immuch360/video/realtime.ts; the fake server only): the setting of the About page with the function off and
 // on, the picture upright on screen, jumps after the server forgot the session and while the stream loads, the button to
-// the original and back, the session ended by Back, and a server that refuses; the rail (Network shares, for Plex), the
+// the original and back, the session ended by Back, a server too slow to convert the video (a segment answers 404 and the
+// session lives), and a server that refuses; the rail (Network shares, for Plex), the
 // About page (Tizen lines, no policy block, no DUID), a locale file read under the policy, the remote keys asked for,
 // and Back on the first screen closing the app. Before the About page, Plex in Network shares against the fake plex.tv
 // and Plex Media Server of webos/test/fakes/fake-plex.cjs (HTTPS, a throwaway certificate): the sign in with the code,
@@ -613,6 +614,54 @@ async function main() {
 			while (Date.now() < deadline && state.sessions.size) await sleep(200);
 			if (state.sessions.size) throw new Error(`${state.sessions.size} sessions still open`);
 			return {ended: state.streamRequests.filter((r) => r.method === 'DELETE').length};
+		});
+
+		const SLOW = 'Your server is slow to convert this video.';
+		const opened = () => state.streamRequests.filter((r) => r.path.endsWith('main.m3u8')).length;
+		const offersOriginal = `(function () { var b = document.querySelector(${JSON.stringify(SWITCH)}); return !!b && b.textContent === 'Play the original' && b.contains(document.activeElement); })()`;
+		await step('upright video: a slow server answers 404 on a segment and its session lives: the same session, one line, and the video plays late', async () => {
+			const asked = opened();
+			state.slow = {late: 2, wait: 3000};
+			await openUpright();
+			const started = Date.now();
+			await waitFor(hasText(SLOW), 'the line about the slow server', 15000);
+			await waitFor(offersOriginal, 'the way to the original, in words and with the focus', 3000);
+			await shot('04j-slow-server');
+			await waitFor(playsAt(0.5), 'the video to play late', 30000);
+			const first = ((Date.now() - started) / 1000).toFixed(1);
+			state.slow = null;
+			await waitFor(`!(${hasText(SLOW)})`, 'the line to go once the server is in time', 20000);
+			await sleep(1000);
+			// A jump to a segment that is late once
+			state.slow = {late: 1, wait: 3000};
+			const from = (await now()).time;
+			for (let i = 0; i < 3; i++) await key(KEY.fastForward);
+			await waitFor(playsAt(from + 30.3, from + 40), 'the video after the jump', 30000);
+			state.slow = null;
+			if (opened() !== asked + 1 || state.sessions.size !== 1) throw new Error(`${opened() - asked} sessions asked for, ${state.sessions.size} open`);
+			if (await evaluate(hasText('The converted video did not play'))) throw new Error('the app gave the stream up');
+			await closeViewer();
+			return {firstPictureAfter: `${first} s`, sessions: opened() - asked};
+		});
+
+		await step('upright video: the segments do not come: OK on the line\'s button plays the original, the session ended', async () => {
+			const asked = opened();
+			state.slow = {late: Infinity, wait: 3000};
+			await openUpright();
+			await waitFor(offersOriginal, 'the way to the original, in words and with the focus', 15000);
+			if (opened() !== asked + 1) throw new Error(`${opened() - asked} sessions asked for`);
+			if (!h264) state.slow = null;
+			await key(KEY.enter);
+			await waitFor(h264 ? `(function () { var v = ${video}; return v && v.querySelector('source') && v.currentTime > 0; })()` : playsAt(0.2), h264 ? 'the original' : 'no H.264: the stream again', 30000);
+			if (h264 && state.sessions.size) throw new Error('the session was not ended');
+			state.slow = null;
+			// The choice is kept for the video: back to the stream for the next steps
+			if (h264) {
+				await pressSwitch();
+				await waitFor(`!!${video} && !${video}.querySelector('source')`, 'the player of the stream', 5000);
+			}
+			await closeViewer();
+			return {player: h264 ? 'original' : 'no H.264: stream'};
 		});
 
 		await step('upright video: the stream fails while it is paused: the original stays paused there', async () => {

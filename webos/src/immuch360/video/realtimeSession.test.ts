@@ -1,6 +1,6 @@
 // Immuch360: one video played from the stream the Immich server converts (realtimeSession.ts), against a stand in of
 // hls.js: the key on each address, the session ended, opened again after a long pause, and what stops the stream.
-import {FIRST_SEGMENT_S, STREAM_START_MS, RealtimeSession, streamErrorText, type OpenStreamPlayer, type StreamFailure, type StreamPlayerEvents} from './realtimeSession';
+import {FIRST_SEGMENT_S, IN_TIME_S, STREAM_START_MS, RealtimeSession, streamErrorText, type OpenStreamPlayer, type StreamFailure, type StreamPlayerEvents} from './realtimeSession';
 import type {RealtimeSource, Variant} from './realtime';
 
 const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
@@ -14,6 +14,7 @@ let media: HTMLVideoElement;
 let events: StreamPlayerEvents[];
 let log: string[];
 let failures: StreamFailure[];
+let slows: boolean[];
 let variants: Variant[];
 let current: {currentTime: number; paused: boolean; readyState: number; seeking: boolean; duration: number; error: {code: number; message?: string} | null};
 
@@ -35,7 +36,7 @@ const open: OpenStreamPlayer = (_media, url, authorize, given) => {
 	};
 };
 const session = (startAt = 0, duration: number | null = null) => {
-	const made = new RealtimeSession({assetId: 'v', media, source, open, startAt, duration, onShown: () => log.push('shown'), onFailed: (failure) => failures.push(failure)});
+	const made = new RealtimeSession({assetId: 'v', media, source, open, startAt, duration, onShown: () => log.push('shown'), onSlow: (slow) => slows.push(slow), onFailed: (failure) => failures.push(failure)});
 	made.start();
 	return made;
 };
@@ -58,13 +59,14 @@ const picture = (currentTime = current.currentTime) => {
 	media.dispatchEvent(new Event('seeked'));
 };
 const logged = (from: number) => log.slice(from).filter((line) => !/^(destroy|open|end) /.test(line));
-const GONE = {type: 'networkError', details: 'fragLoadError', fatal: false, response: {code: 404}};
+const NOT_FOUND = {type: 'networkError', details: 'fragLoadError', fatal: false, response: {code: 404}};
 
 beforeEach(() => {
 	jest.useFakeTimers();
 	events = [];
 	log = [];
 	failures = [];
+	slows = [];
 	variants = VARIANTS;
 	current = {currentTime: 0, paused: false, readyState: 4, seeking: false, duration: NaN, error: null};
 	media = document.createElement('video');
@@ -102,7 +104,7 @@ test('closed before the playlist came: the player goes, no session to end, a lat
 	const made = session();
 	made.close();
 	last().onPlaylist();
-	last().onError({...GONE, fatal: true});
+	last().onError({...NOT_FOUND, fatal: true});
 	jest.runAllTimers();
 	expect(log.slice(1)).toEqual(['destroy 1']);
 	expect(failures).toEqual([]);
@@ -115,14 +117,15 @@ test('the page closes: the session is ended', () => {
 	expect(log.slice(-2)).toEqual(['destroy 1', `end v ${id(1)}`]);
 });
 
-test('a segment answers 404 after a long pause: a new session at the same position, playing or paused as it was', () => {
+test('the server forgot the session after a long pause: a new one at the same position, playing or paused as it was', () => {
 	const made = session();
 	last().onPlaylist();
 	last().onSegment();
 	play(61.5);
-	last().onError(GONE);
-	// hls.js tells the same error again, and its next ones, before the new session opens
-	last().onError({...GONE, fatal: true});
+	last().onGone();
+	// Two files waited for it, and hls.js tells an error, before the new session opens
+	last().onGone();
+	last().onError({...NOT_FOUND, fatal: true});
 	jest.advanceTimersByTime(0);
 	last().onPlaylist();
 	expect(log.slice(4)).toEqual(['destroy 1', 'open http://nas/api/assets/v/video/stream/main.m3u8?apiKey=SECRET', 'start 1,0 at 61.5', 'play']);
@@ -132,7 +135,7 @@ test('a segment answers 404 after a long pause: a new session at the same positi
 	last().onSegment();
 	play(61.5);
 	current = {...current, currentTime: 90, paused: true};
-	last().onError({...GONE, details: 'levelLoadError'});
+	last().onError({...NOT_FOUND, details: 'levelLoadError'});
 	jest.advanceTimersByTime(0);
 	last().onPlaylist();
 	expect(log.slice(-2)).toEqual(['start 1,0 at 90', 'pause']);
@@ -149,7 +152,7 @@ describe('the jumps and the pause asked for while a session has no picture yet',
 		picture(0);
 		last().onSegment();
 		play(at);
-		last().onError(GONE);
+		last().onGone();
 		return made;
 	};
 
@@ -361,27 +364,112 @@ test('closed: the viewer is told where the video was; not after a failure, which
 	closes.close();
 	expect(onClosed.mock.calls).toEqual([[{at: 50, paused: true}]]);
 	const fails = made();
-	last().onError({...GONE, details: 'manifestLoadError', fatal: true});
+	last().onError({...NOT_FOUND, details: 'manifestLoadError', fatal: true});
 	jest.advanceTimersByTime(0);
 	fails.close();
 	expect(failures).toHaveLength(1);
 	expect(onClosed).toHaveBeenCalledTimes(1);
 });
 
-test('404 again on the new session, before a segment came: the stream failed, with the position', () => {
+test('gone again, the new session too, before a segment came: the stream failed, with the position', () => {
 	session();
 	last().onPlaylist();
 	play(40);
-	last().onError(GONE);
+	last().onGone();
 	jest.advanceTimersByTime(0);
 	// The element was emptied with the first session
 	current.currentTime = 0;
 	last().onPlaylist();
-	last().onError(GONE);
+	last().onGone();
 	jest.advanceTimersByTime(0);
-	expect(failures).toEqual([{error: 'fragLoadError 404', status: 404, at: 40, paused: false}]);
+	expect(failures).toEqual([{error: 'session gone 404', status: 404, at: 40, paused: false}]);
 	expect(events).toHaveLength(2);
 	expect(log.slice(-2)).toEqual(['destroy 2', `end v ${id(2)}`]);
+});
+
+describe('a server that is slow to convert: a segment answers 404 and the session lives', () => {
+	const answers = (count: number) => {
+		for (let i = 0; i < count; i++) {
+			jest.advanceTimersByTime(15000);
+			last().onLate(true);
+		}
+	};
+
+	test('a 404 on a segment alone opens no new session', () => {
+		session();
+		last().onPlaylist();
+		last().onError(NOT_FOUND);
+		jest.advanceTimersByTime(0);
+		expect(events).toHaveLength(1);
+		expect(failures).toEqual([]);
+	});
+
+	test('the first picture comes after 50 s: one session, the viewer told from the first answer until the server is in time', () => {
+		const made = session();
+		last().onPlaylist();
+		// The init file, which waits for the first segment, then that segment
+		answers(3);
+		expect(slows).toEqual([true, true, true]);
+		jest.advanceTimersByTime(5000);
+		metadata();
+		picture(0);
+		last().onSegment();
+		play(1);
+		jest.advanceTimersByTime(STREAM_START_MS);
+		expect(slows).toEqual([true, true, true]);
+		// One segment in time, then the next: the line stays until there is enough ahead
+		const loaded = (end: number) => Object.defineProperty(media, 'buffered', {configurable: true, value: {length: 1, start: () => 0, end: () => end}});
+		loaded(4);
+		last().onLate(false);
+		expect(slows).toEqual([true, true, true]);
+		loaded(1 + IN_TIME_S);
+		last().onLate(false);
+		last().onLate(false);
+		expect(slows).toEqual([true, true, true, false]);
+		// Late again, and all that is left is loaded
+		current.readyState = 2;
+		last().onLate(true);
+		loaded(89.8);
+		play(88);
+		expect(slows.slice(4)).toEqual([true, false]);
+		expect(log.filter((line) => /^(open|destroy|end)/.test(line))).toHaveLength(1);
+		expect(failures).toEqual([]);
+		expect(made.describe()).toContain('server slow 4 times');
+	});
+
+	test('a late segment far ahead of the picture is not told, until the video waits for it', () => {
+		session();
+		last().onPlaylist();
+		metadata();
+		picture(0);
+		play(10);
+		last().onLate(true);
+		expect(slows).toEqual([]);
+		current.readyState = 2;
+		media.dispatchEvent(new Event('waiting'));
+		expect(slows).toEqual([true]);
+	});
+
+	test('the time given is over: the stream failed, at the position, without a new session; its session is ended', () => {
+		session(20);
+		last().onPlaylist();
+		answers(2);
+		last().onGaveUp();
+		jest.advanceTimersByTime(0);
+		expect(failures).toEqual([{error: 'server too slow', status: null, at: 20, paused: false}]);
+		expect(events).toHaveLength(1);
+		expect(log.slice(-2)).toEqual(['destroy 1', `end v ${id(1)}`]);
+	});
+
+	test('a server that says nothing at all still has 30 s from its last answer', () => {
+		session();
+		last().onPlaylist();
+		answers(2);
+		jest.advanceTimersByTime(STREAM_START_MS - 1);
+		expect(failures).toEqual([]);
+		jest.advanceTimersByTime(2);
+		expect(failures).toHaveLength(1);
+	});
 });
 
 test('the server refuses (the function is off): the stream failed, in the words of the server, without any address', () => {
@@ -402,7 +490,7 @@ test('the server refuses (the function is off): the stream failed, in the words 
 
 test('a video without stream data on the server (404 on the main playlist) fails, and does not open again', () => {
 	session();
-	last().onError({...GONE, details: 'manifestLoadError', fatal: true});
+	last().onError({...NOT_FOUND, details: 'manifestLoadError', fatal: true});
 	jest.advanceTimersByTime(0);
 	expect(events).toHaveLength(1);
 	expect(failures).toHaveLength(1);

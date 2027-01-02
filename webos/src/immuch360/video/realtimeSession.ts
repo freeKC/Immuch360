@@ -7,7 +7,9 @@
 //
 // A session on the server is opened by the main playlist and named in the addresses of its variants. It is ended
 // (DELETE) when the player closes; the server ends it by itself after 5 minutes without a request, a long pause for
-// instance. The next request then answers 404: a new session opens at the same position, once in a row.
+// instance. Its playlist then answers 404: a new session opens at the same position, once in a row. A segment that answers
+// 404 does not say that: the session may live on a server that is slow to convert (segmentPatience.ts asks its playlist).
+// Such a file is waited for, and onSlow tells the viewer once the video waits for it too.
 //
 // Until a session shows its first picture, the video element is empty or at 0: the jumps and the pause asked for
 // meanwhile count against the position wanted (loading, position, seek, setPaused: a PlayerHold, playerHold.ts), and the
@@ -47,6 +49,12 @@ export interface StreamPlayerEvents {
 	onSegment(): void;
 	/** The variant now played */
 	onVariant(variant: Variant): void;
+	/** The server forgot the session: neither a file nor its playlist */
+	onGone(): void;
+	/** true: a file is late and the session lives, said again at each answer; false: a file came at the first request */
+	onLate(late: boolean): void;
+	/** A file did not come in the time given to a slow server (segmentPatience.ts) */
+	onGaveUp(): void;
 	onError(error: StreamError): void;
 }
 
@@ -57,6 +65,9 @@ export const STREAM_START_MS = 30000;
 
 /** The length of a segment of Immich's stream, in seconds (2, or a fraction of a frame more): before it, the first one plays */
 export const FIRST_SEGMENT_S = 2;
+
+/** A server that was slow is in time again once this much is loaded ahead, in seconds, or all that is left */
+export const IN_TIME_S = 6;
 
 /** Where the video was, in seconds, and whether it was paused there */
 export interface StreamPosition {
@@ -84,6 +95,8 @@ export interface RealtimeSessionOptions {
 	duration?: number | null;
 	/** The stream shows its picture: the element's own position counts from now on */
 	onShown?(): void;
+	/** The video waits for a server that is slow to convert it: true, again at each answer of it, then false once it is over */
+	onSlow?(slow: boolean): void;
 	onFailed(failure: StreamFailure): void;
 	/** It closes without having failed: where the video was */
 	onClosed?(position: StreamPosition): void;
@@ -139,6 +152,10 @@ export class RealtimeSession implements PlayerHold {
 	private now: Variant | null = null;
 	private frames = '';
 	private firstError: string | null = null;
+	/** A file is late, and the video has waited for it (onSlow) */
+	private late = false;
+	private slow = false;
+	private lateAnswers = 0;
 	private reached = 0;
 	/** The position moved on since the picture showed: a player may say it plays and show nothing */
 	private moved = false;
@@ -192,6 +209,7 @@ export class RealtimeSession implements PlayerHold {
 		media.addEventListener('error', this.onMediaError);
 		media.addEventListener('timeupdate', this.onTime);
 		media.addEventListener('seeking', this.onSeeking);
+		media.addEventListener('waiting', this.tellSlow);
 		for (const type of SETTLING) media.addEventListener(type, this.settle);
 		window.addEventListener('pagehide', this.onPageHide);
 		this.armStart();
@@ -212,6 +230,7 @@ export class RealtimeSession implements PlayerHold {
 		media.removeEventListener('error', this.onMediaError);
 		media.removeEventListener('timeupdate', this.onTime);
 		media.removeEventListener('seeking', this.onSeeking);
+		media.removeEventListener('waiting', this.tellSlow);
 		for (const type of SETTLING) media.removeEventListener(type, this.settle);
 		window.removeEventListener('pagehide', this.onPageHide);
 		if (this.startTimer !== null) clearTimeout(this.startTimer);
@@ -225,6 +244,7 @@ export class RealtimeSession implements PlayerHold {
 		if (this.frames) parts.push(`player ${this.frames}`);
 		parts.push(`played to ${Math.round(this.reached)} s`);
 		if (this.reopened) parts.push(`session reopened ${this.reopened} times`);
+		if (this.lateAnswers) parts.push(`server slow ${this.lateAnswers} times`);
 		parts.push(`first error: ${this.firstError ?? 'none'}`);
 		return parts.join(', ');
 	}
@@ -244,6 +264,7 @@ export class RealtimeSession implements PlayerHold {
 		const current = (): boolean => !this.closed && generation === this.generation;
 		this.wanted = {at, paused};
 		this.given = null;
+		this.setLate(false);
 		const {media, source, assetId, open} = this.options;
 		this.player = open(media, source.playlistUrl(assetId), (url) => source.authorize(url), {
 			onPlaylist: () => {
@@ -255,6 +276,22 @@ export class RealtimeSession implements PlayerHold {
 			},
 			onVariant: (variant) => {
 				if (current()) this.now = variant;
+			},
+			onGone: () => {
+				if (current()) this.forgotten('session gone 404');
+			},
+			onLate: (late) => {
+				if (!current()) return;
+				if (late) {
+					this.lateAnswers += 1;
+					// The server works on it: the time of a first picture counts from this answer
+					if (this.startTimer !== null) this.armStart();
+				}
+				if (late) this.setLate(true);
+				else this.checkInTime();
+			},
+			onGaveUp: () => {
+				if (current()) this.fail('server too slow', null);
 			},
 			onError: (error) => {
 				if (current()) this.onError(error);
@@ -292,22 +329,46 @@ export class RealtimeSession implements PlayerHold {
 	private onError(error: StreamError): void {
 		const status = error.response?.code || null;
 		const said = streamErrorText(error);
-		// The server forgot the session: a new one at the same position
-		if (status === 404 && this.sessionId !== null) {
-			if (this.reopenedInARow < 1) {
-				this.reopenedInARow += 1;
-				this.reopened += 1;
-				// The server has no session of that id to end
-				this.sessionId = null;
-				this.reopen();
-				return;
-			}
-			this.fail(said, status);
-			return;
-		}
-		if (error.fatal) this.fail(said, status);
+		// The playlist of a variant, which a session that lives always has
+		if (status === 404 && this.sessionId !== null && error.details === 'levelLoadError') this.forgotten(said);
+		else if (error.fatal) this.fail(said, status);
 		else if (/load|timeout|append|codec/i.test(error.details ?? '')) this.firstError = this.firstError ?? said;
 	}
+
+	// The server forgot the session: a new one at the same position, once until a segment comes
+	private forgotten(said: string): void {
+		if (this.reopenedInARow >= 1) {
+			this.fail(said, 404);
+			return;
+		}
+		this.reopenedInARow += 1;
+		this.reopened += 1;
+		// The server has no session of that id to end
+		this.sessionId = null;
+		this.reopen();
+	}
+
+	// One file in time says little: the line of a slow server would come and go with each
+	private checkInTime(): void {
+		if (!this.late || this.wanted) return;
+		const {buffered, currentTime} = this.options.media;
+		for (let i = 0; buffered && i < buffered.length; i++) {
+			const end = buffered.end(i);
+			if (buffered.start(i) <= currentTime + 0.5 && end >= Math.min(currentTime + IN_TIME_S, (this.length ?? Infinity) - 0.5)) this.setLate(false);
+		}
+	}
+
+	private setLate(late: boolean): void {
+		this.late = late;
+		this.tellSlow();
+	}
+
+	// A late file matters once the video waits for it, and then until the server is in time again
+	private readonly tellSlow = (): void => {
+		const was = this.slow;
+		this.slow = this.late && (was || this.wanted !== null || this.options.media.readyState < 3);
+		if (this.slow || was) this.options.onSlow?.(this.slow);
+	};
 
 	// After the event: hls.js goes on with its own listeners once this one returns
 	private reopen(): void {
@@ -356,6 +417,7 @@ export class RealtimeSession implements PlayerHold {
 	private readonly onTime = (): void => {
 		const {media} = this.options;
 		this.settle();
+		this.checkInTime();
 		if (media.currentTime > 0) this.reached = media.currentTime;
 		if (!this.wanted && !media.error) {
 			if (media.currentTime > this.last.at) this.moved = true;

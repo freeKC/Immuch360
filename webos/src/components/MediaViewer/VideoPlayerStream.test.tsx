@@ -126,7 +126,7 @@ test('jumps and a pause asked for while the stream loads: it starts at their sum
 
 		// The server forgot the session: the element is emptied under the next presses
 		act(() => {
-			events.onError({type: 'networkError', details: 'fragLoadError', fatal: false, response: {code: 404}});
+			events.onGone();
 		});
 		jump(10);
 		act(() => void jest.advanceTimersByTime(0));

@@ -5385,6 +5385,7 @@
   "webos_realtime_setting_help": "Un serveur Immich peut convertir une vidéo pendant la lecture, sans en garder de copie. Le mode automatique le fait quand le téléviseur ne peut pas lire l'original ou le redresser. Quel que soit le choix, appuyez sur Haut pendant une vidéo pour changer de version. Une vidéo marquée 360° est toujours lue depuis le fichier d'origine.",
   "webos_realtime_setting_missing": "Votre serveur Immich ne propose pas cette fonction pour l'instant. Il faut Immich 3.0 ou une version plus récente, et qu'un administrateur active le transcodage en temps réel dans Administration, Paramètres, Paramètres de transcodage vidéo.",
   "webos_realtime_setting_sideways": "Si une vidéo verticale convertie s'affiche couchée, un administrateur peut désactiver le décodage matériel dans les paramètres de transcodage vidéo d'Immich.",
+  "webos_realtime_slow": "Votre serveur met du temps à convertir cette vidéo.",
   "webos_realtime_stalls": "La vidéo se bloque : le serveur ou le réseau est trop lent pour elle.",
   "webos_search_prompt": "Choisissez une personne ou recherchez dans vos photos",
   "webos_searching": "Recherche…",

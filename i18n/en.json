@@ -5409,6 +5409,7 @@
   "webos_realtime_setting_help": "An Immich server can convert a video while it plays, without keeping a copy of it. Automatic does this when the TV cannot play the original or turn it upright. Whatever the choice, press Up during a video to switch by hand. A video marked as 360° always plays from the original file.",
   "webos_realtime_setting_missing": "Your Immich server does not offer this for now. It needs Immich 3.0 or later, and an administrator turns on real-time transcoding in Administration, Settings, Video Transcoding Settings.",
   "webos_realtime_setting_sideways": "If a converted upright video lies on its side, an administrator can turn off hardware decoding in the Video Transcoding Settings of Immich.",
+  "webos_realtime_slow": "Your server is slow to convert this video.",
   "webos_realtime_stalls": "The video stalls: the server or the network is too slow for it.",
   "webos_search_prompt": "Choose a person or search your photos",
   "webos_searching": "Searching…",
