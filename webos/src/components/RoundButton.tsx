@@ -5,7 +5,7 @@ import css from './RoundButton.module.less';
 interface RoundButtonProps {
 	icon?: string;
 	children?: React.ReactNode;
-	tooltipText: string;
+	tooltipText?: string;
 	onClick: () => void;
 	spotlightId?: string;
 	'data-spotlight-default-element'?: boolean;

@@ -59,8 +59,9 @@ export const MediaControls: React.FC<MediaControlsProps> = React.memo(
 					{isVideo && (
 						<div className={css.videoBar} onFocus={handleBarFocus} onBlur={handleBarBlur}>
 							<Button icon="closex" size="small" backgroundOpacity="transparent" onClick={onClose} spotlightId={CLOSE_BUTTON_SPOTLIGHT_ID} />
+							{/* A button with its name written out needs no tooltip, which would lie over the line under the date */}
 							{actions.map((action) => (
-								<RoundButton key={action.key} icon={action.icon} tooltipText={action.label} onClick={action.onClick} spotlightId={action.spotlightId}>
+								<RoundButton key={action.key} icon={action.icon} tooltipText={action.text === action.label ? undefined : action.label} onClick={action.onClick} spotlightId={action.spotlightId}>
 									{action.text}
 								</RoundButton>
 							))}

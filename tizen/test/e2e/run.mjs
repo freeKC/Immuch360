@@ -626,6 +626,8 @@ async function main() {
 			const started = Date.now();
 			await waitFor(hasText(SLOW), 'the line about the slow server', 15000);
 			await waitFor(offersOriginal, 'the way to the original, in words and with the focus', 3000);
+			await sleep(800);
+			if (await evaluate(floatingText)) throw new Error('a tooltip lies over the line');
 			await shot('04j-slow-server');
 			await waitFor(playsAt(0.5), 'the video to play late', 30000);
 			const first = ((Date.now() - started) / 1000).toFixed(1);
