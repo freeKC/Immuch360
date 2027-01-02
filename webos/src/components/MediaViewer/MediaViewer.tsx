@@ -442,7 +442,7 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 			if (!api) return;
 			const state = api.getMediaState();
 			if (engine === 'stream' && !started) {
-				// Its picture shows: while it loads, the position is the one asked for (StreamMedia.tsx)
+				// Its picture shows: while it loads, the position is the one asked for (HeldMedia.tsx)
 				started = (state.currentTime ?? 0) > 0 && (viewerVideoElement()?.readyState ?? 0) >= HAVE_FUTURE_DATA;
 				return;
 			}
