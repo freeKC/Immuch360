@@ -3,10 +3,12 @@
 // responding". The app makes that copy itself, away from the main thread, then opens the sheet (ShareFilesPlugin.kt).
 // iPhone, iPad, Windows and macOS keep share_plus as it is.
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:immich_mobile/extensions/platform_extensions.dart';
 import 'package:immich_mobile/services/shared_copies.service.dart';
 import 'package:mime/mime.dart';
@@ -75,6 +77,11 @@ class AndroidShareSheet {
       return false;
     }
     try {
+      await _inFront();
+      if (stopped?.call() ?? false) {
+        await folder.delete(recursive: true);
+        return false;
+      }
       await channel.invokeMethod<void>('share', {
         'paths': [for (final (index, file) in files.indexed) _target(folder, index, file)],
         'mimeType': commonMimeType([for (final file in files) file.mimeType ?? _mimeTypeOf(file.path)]),
@@ -86,6 +93,20 @@ class AndroidShareSheet {
       rethrow;
     }
     return true;
+  }
+
+  /// Once the app is in front: Android opens nothing for an app the user has left, and says nothing of it. Left during a
+  /// long copy, the sheet is there when the user comes back
+  static Future<void> _inFront() async {
+    switch (WidgetsBinding.instance.lifecycleState) {
+      case null || AppLifecycleState.resumed || AppLifecycleState.inactive:
+        return;
+      case AppLifecycleState.hidden || AppLifecycleState.paused || AppLifecycleState.detached:
+        final back = Completer<void>();
+        final listener = AppLifecycleListener(onResume: back.complete);
+        await back.future;
+        listener.dispose();
+    }
   }
 
   /// A new folder of [sent] that holds [files]

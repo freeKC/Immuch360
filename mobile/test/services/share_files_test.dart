@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/services/share_files.dart';
 import 'package:immich_mobile/services/shared_copies.service.dart';
@@ -104,6 +105,35 @@ void main() {
     expect(sent().listSync(), isEmpty);
     expect(video.existsSync(), isTrue);
   });
+
+  for (final givenUp in [false, true]) {
+    test(
+      'the app left during the copy: the sheet opens when the user comes back${givenUp ? ', not once given up' : ''}',
+      () async {
+        final binding = WidgetsBinding.instance;
+        void become(List<AppLifecycleState> states) => states.forEach(binding.handleAppLifecycleStateChanged);
+        become([
+          AppLifecycleState.resumed,
+          AppLifecycleState.inactive,
+          AppLifecycleState.hidden,
+          AppLifecycleState.paused,
+        ]);
+        var stop = false;
+        final shared = sheet.share([file(write('a.jpg'))], stopped: () => stop);
+        for (var i = 0; i < 100 && (!sent().existsSync() || sent().listSync(recursive: true).length < 3); i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        expect(opened, isEmpty);
+
+        stop = givenUp;
+        become([AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]);
+        expect(await shared, !givenUp);
+        expect(opened, hasLength(givenUp ? 0 : 1));
+        expect(sent().listSync(), hasLength(givenUp ? 0 : 1));
+      },
+    );
+  }
 
   test('a file that cannot be read, or a sheet that does not open, is told and leaves nothing', () async {
     final earlier = write('cache/share_plus/sent_1/0/before.mp4');
