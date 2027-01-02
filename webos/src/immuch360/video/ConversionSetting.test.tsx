@@ -45,7 +45,7 @@ test('"Never" of the first builds shows as "Only when I ask"', async () => {
 
 test('a server that offers it: what it does, how to switch by hand, and that 360° videos keep their original', async () => {
 	await show('on');
-	expect(screen.getByText(/without keeping a copy of it\..*press Up during a video to switch by hand\. A video marked as 360° always plays from the original file\./)).toBeTruthy();
+	expect(screen.getByText(/without keeping a copy of it\..*if the TV can play the original, press Up during the video to switch by hand\. A video marked as 360° always plays from the original file\./)).toBeTruthy();
 	expect(screen.getByText(/turn off hardware decoding/)).toBeTruthy();
 	expect(screen.queryByText(MISSING)).toBeNull();
 });
