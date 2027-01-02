@@ -501,13 +501,33 @@ async function main() {
 			return {button, from: Math.round(from), to};
 		});
 
-		// The next three come before the original played once: Chromium then keeps it and asks the server no more
+		// The next four come before the original played once: Chromium then keeps it and asks the server no more
 		await step('upright video: the original the server refuses: the stream comes back where it was', async () => {
 			state.originalRefused = true;
 			const from = (await now()).time;
 			await pressSwitch();
 			const to = await takesOverAt(false, from, 'the stream after the original was refused');
 			state.originalRefused = false;
+			return {from: Number(from.toFixed(1)), to};
+		});
+
+		await step('upright video: the TV loses its network for a moment while that stream plays: it goes on from where it was', async () => {
+			const link = (offline) => devtools.send('Network.emulateNetworkConditions', {offline, latency: 0, downloadThroughput: -1, uploadThroughput: -1});
+			await devtools.send('Network.enable');
+			const start = (await now()).time;
+			await key(KEY.fastForward);
+			await waitFor(playsAt(start + 10.5), 'the stream after the jump', 20000);
+			const from = (await now()).time;
+			const before = [...state.sessions.keys()];
+			await link(true);
+			await waitFor(`!${video}`, 'the stream closed without network', 5000);
+			await sleep(1000);
+			await link(false);
+			const to = await takesOverAt(false, from, 'the stream once the network is back');
+			// Without network the app could not end that session
+			before.forEach((id) => state.sessions.delete(id));
+			await key(KEY.rewind);
+			await waitFor(playsAt(start, from), 'the stream after the jump back', 20000);
 			return {from: Number(from.toFixed(1)), to};
 		});
 
@@ -573,6 +593,18 @@ async function main() {
 			const again = (await now()).time;
 			if (again > left + 27) throw new Error(`the stream at ${again} s, the original was at ${left} s, two jumps of 10 s`);
 			return {streamAt: Math.round(before), originalAt: Math.round(left), streamAgainAt: Math.round(again), transform: playing.transform};
+		});
+
+		// The stream started further on: the first segment is not for its player (realtimeSession.ts)
+		await step('upright video: back to the beginning of a stream that started further on: it plays from there', async () => {
+			const from = (await now()).time;
+			const asked = state.streamRequests.filter((r) => r.path.endsWith('main.m3u8')).length;
+			for (let i = 0; i < Math.ceil(from / 10); i++) await key(KEY.rewind);
+			await waitFor(playsAt(0.5, 9), 'the stream to play from its beginning', 20000);
+			const to = (await now()).time;
+			const opened = state.streamRequests.filter((r) => r.path.endsWith('main.m3u8')).length - asked;
+			if (opened !== 1 || state.sessions.size !== 1) throw new Error(`${opened} sessions asked for, ${state.sessions.size} open`);
+			return {from: Number(from.toFixed(1)), to: Number(to.toFixed(1))};
 		});
 
 		await step('upright video: Back ends the session on the server', async () => {
