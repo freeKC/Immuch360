@@ -4,6 +4,7 @@ import com.shoutsocial.share_handler.ReadShare
 import com.shoutsocial.share_handler.ShareIntake
 import com.shoutsocial.share_handler.ShareReading
 import com.shoutsocial.share_handler.copyShared
+import com.shoutsocial.share_handler.isSharedCopy
 import com.shoutsocial.share_handler.sharedFileName
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -179,28 +180,32 @@ class ShareIntakeTest {
   }
 
   @Test
-  fun `a copy holds the whole content`() {
+  fun `a copy holds the whole content, in a folder of its own`() {
     val content = ByteArray(300_000) { it.toByte() }
-    val target = File(folder.root, "video.mp4")
 
-    copyShared(target) { ByteArrayInputStream(content) }
+    val first = copyShared(folder.root, "video.mp4") { ByteArrayInputStream(content) }
+    val second = copyShared(folder.root, "video.mp4") { ByteArrayInputStream(ByteArray(1)) }
 
-    assertArrayEquals(content, target.readBytes())
+    assertEquals(listOf("video.mp4", "video.mp4"), listOf(first.name, second.name))
+    // Where SharedCopies (Dart) deletes it: <cache>/shared_to_app/<a folder>/<name>
+    assertEquals(File(folder.root, "shared_to_app"), first.parentFile?.parentFile)
+    assertArrayEquals(content, first.readBytes())
+    assertEquals(1L, second.length())
+    assertTrue(isSharedCopy(folder.root, first))
+    assertFalse(isSharedCopy(folder.root, File(folder.root, "video.mp4")))
   }
 
   @Test
   fun `a copy that fails says so and leaves no half file`() {
-    val target = File(folder.root, "video.mp4")
     val broken = object : InputStream() {
       private var left = 10_000
 
       override fun read(): Int = if (left-- > 0) 1 else throw IOException("the card was removed")
     }
 
-    assertThrows(IOException::class.java) { copyShared(target) { broken } }
-    assertFalse(target.exists())
-    assertThrows(IOException::class.java) { copyShared(target) { null } }
-    assertFalse(target.exists())
+    assertThrows(IOException::class.java) { copyShared(folder.root, "video.mp4") { broken } }
+    assertThrows(IOException::class.java) { copyShared(folder.root, "video.mp4") { null } }
+    assertEquals(0, File(folder.root, "shared_to_app").listFiles()?.size)
   }
 
   @Test

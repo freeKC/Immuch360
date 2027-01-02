@@ -31,3 +31,8 @@ What differs from upstream, to apply again when a newer version is copied here (
 
 4. A shared file is copied under the last part of the name its sender gives (`sharedFileName`, 1 January 2027). Upstream
    took that name as a path: an app could have a file written outside the cache with `../`.
+
+5. Each copy is in a folder of its own, `shared_to_app/<id>/<name>` in the cache (`copyShared`, 2 January 2027). Upstream
+   wrote it into the cache itself, over a file of the same name shared before, and nothing could tell the copies from the
+   other files of the cache: the app now deletes them once nothing reads them (`lib/services/shared_copies.service.dart`).
+   A copy whose name has no extension is no longer made twice.

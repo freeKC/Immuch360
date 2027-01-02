@@ -52,6 +52,7 @@ import 'package:immich_mobile/repositories/asset_media.repository.dart';
 import 'package:immich_mobile/routing/app_navigation_observer.dart';
 import 'package:immich_mobile/routing/router.dart';
 import 'package:immich_mobile/services/deep_link.service.dart';
+import 'package:immich_mobile/services/shared_copies.service.dart';
 import 'package:immich_mobile/theme/dynamic_theme.dart';
 import 'package:immich_mobile/theme/theme_data.dart';
 import 'package:immich_mobile/utils/app_health.dart';
@@ -387,6 +388,9 @@ class ImmichAppState extends ConsumerState<ImmichApp> with WidgetsBindingObserve
     ref.read(viewIntentHandlerProvider).init();
     ref.read(shareIntentUploadProvider.notifier).init();
     unawaited(ref.read(assetMediaRepositoryProvider).cleanupStaleShareFiles());
+    if (CurrentPlatform.isAndroid) {
+      unawaited(SharedCopies().discardOld());
+    }
     // A DJI remote plugged in with "Open this screen when the remote is plugged in" on (on by default on a phone)
     unawaited(ref.read(djiAttachLaunchProvider).check());
     // The DJI settings an earlier build kept under keys no longer read

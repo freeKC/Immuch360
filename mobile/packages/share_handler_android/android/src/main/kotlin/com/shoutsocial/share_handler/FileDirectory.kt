@@ -92,7 +92,7 @@ object FileDirectory {
             var cursor: Cursor? = null
             val column = "_display_name"
             val projection = arrayOf(column)
-            var targetFile: File? = null
+            var targetName: String? = null
             try {
                 cursor = context.contentResolver.query(uri, projection, selection, selectionArgs, null)
                 if (cursor != null && cursor.moveToFirst()) {
@@ -100,13 +100,13 @@ object FileDirectory {
                     val fileName = cursor.getString(columnIndex)
                     Log.i("FileDirectory", "File name: $fileName")
                     // Immuch360: never outside the folder; without a usable name, the one made up below
-                    targetFile = sharedFileName(fileName)?.let { File(context.cacheDir, it) }
+                    targetName = sharedFileName(fileName)
                 }
             } finally {
                 cursor?.close()
             }
 
-            if (targetFile == null) {
+            if (targetName == null) {
                 val mimeType = context.contentResolver.getType(uri)
                 val prefix = with(mimeType ?: "") {
                     when {
@@ -116,12 +116,11 @@ object FileDirectory {
                     }
                 }
                 val type = MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType)
-                targetFile = File(context.cacheDir, "${prefix}_${Date().time}.$type")
+                targetName = "${prefix}_${Date().time}.$type"
             }
             val uri = selectionArgs?.let { args -> uri.buildUpon().appendPath(args.first()).build() } ?: uri
             // Immuch360: a failure throws and leaves no half copy (ShareIntake.kt)
-            copyShared(targetFile) { context.contentResolver.openInputStream(uri) }
-            return targetFile.path
+            return copyShared(context.cacheDir, targetName) { context.contentResolver.openInputStream(uri) }.path
         }
 
         var cursor: Cursor? = null

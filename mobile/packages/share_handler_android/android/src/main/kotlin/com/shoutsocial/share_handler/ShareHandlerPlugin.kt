@@ -268,7 +268,8 @@ class ShareHandlerPlugin : FlutterPlugin, Messages.ShareHandlerApi, EventChannel
     // Check if the file name has an extension
     // Immuch360: and that the file is there. For a document of the main storage (a share from the system's Files app)
     // the path is a guess inside this app's own folder: the content is copied from the URI below instead
-    if (file.extension.isNotEmpty() && file.canRead()) {
+    // A copy just made, whose name has no extension, is not copied a second time under that same name
+    if (file.canRead() && (file.extension.isNotEmpty() || isSharedCopy(applicationContext.cacheDir, file))) {
       // File has an extension; use it directly
       val type = getAttachmentType(mimeType)
       return Messages.SharedAttachment.Builder()
@@ -281,14 +282,8 @@ class ShareHandlerPlugin : FlutterPlugin, Messages.ShareHandlerApi, EventChannel
       // Obtain the file name from the URI, including extension
       val fileName = getFileNameFromUri(contentResolver, uri, mimeType) ?: return null
 
-      // Create a new file in the cache directory with the correct file name
-      val newFile = File(applicationContext.cacheDir, fileName)
-
-      // Copy the contents from the URI to the new file
-      val success = copyFile(contentResolver, uri, newFile)
-      if (!success) {
-        return null
-      }
+      // Copy the contents from the URI to a new file in the cache directory with the correct file name
+      val newFile = copyFile(contentResolver, uri, fileName) ?: return null
 
       // Determine the attachment type using the MIME type
       val type = getAttachmentType(mimeType)
@@ -330,14 +325,13 @@ class ShareHandlerPlugin : FlutterPlugin, Messages.ShareHandlerApi, EventChannel
     return fileName
   }
 
-  // Function to copy the file content from the URI to the destination file
-  private fun copyFile(contentResolver: ContentResolver, uri: Uri, destinationFile: File): Boolean {
+  // Function to copy the file content from the URI to a file of that name
+  private fun copyFile(contentResolver: ContentResolver, uri: Uri, fileName: String): File? {
     return try {
-      copyShared(destinationFile) { contentResolver.openInputStream(uri) }
-      true
+      copyShared(applicationContext.cacheDir, fileName) { contentResolver.openInputStream(uri) }
     } catch (e: Exception) {
       Log.e("TAG", "Error copying a shared file", e)
-      false
+      null
     }
   }
 

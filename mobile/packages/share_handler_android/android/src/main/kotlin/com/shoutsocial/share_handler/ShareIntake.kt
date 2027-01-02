@@ -4,6 +4,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.util.UUID
 import java.util.concurrent.Executor
 
 /** Immuch360: what Dart hears of the files being read, by the name of its event */
@@ -142,18 +143,32 @@ class ShareIntake<S, M : Any>(
   }
 }
 
-/** Immuch360: copies what [open] gives into [target]; throws when it cannot, and leaves no half copy behind */
-fun copyShared(target: File, open: () -> InputStream?) {
+/** Immuch360: the folder of the cache that holds the copies of shared files (SharedCopies.receivedFolder in Dart) */
+private const val SHARED_COPIES = "shared_to_app"
+
+/**
+ * Immuch360: copies what [open] gives into [cache] under [name], in a folder of its own: a file of the same name shared
+ * before may still be shown or sent. The app deletes that folder once nothing reads the copy. Throws when it cannot,
+ * and leaves no half copy behind.
+ */
+fun copyShared(cache: File, name: String, open: () -> InputStream?): File {
   val input = open() ?: throw IOException("Nothing to read")
   input.use {
+    val folder = File(File(cache, SHARED_COPIES), UUID.randomUUID().toString())
     try {
+      folder.mkdirs()
+      val target = File(folder, name)
       FileOutputStream(target).use { output -> input.copyTo(output) }
+      return target
     } catch (error: Throwable) {
-      target.delete()
+      folder.deleteRecursively()
       throw error
     }
   }
 }
+
+/** Immuch360: whether [file] is a copy made by [copyShared] in [cache] */
+fun isSharedCopy(cache: File, file: File): Boolean = file.parentFile?.parentFile == File(cache, SHARED_COPIES)
 
 /**
  * Immuch360: the name under which a shared file is copied, from the one its sender gives: only its last part, so that
