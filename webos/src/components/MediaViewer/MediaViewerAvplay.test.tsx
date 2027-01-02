@@ -190,7 +190,7 @@ test('AVPlay failed: the video goes on in the HTML element where AVPlay was, a n
 	mount();
 	expect(engine()).toBe('avplay');
 	act(() => {
-		mockPlayer.props?.onAvplayFailed({stage: 'prepare', error: 'PLAYER_ERROR_NOT_SUPPORTED_FILE', at: 4.5, sessionWide: false});
+		mockPlayer.props?.onAvplayFailed({stage: 'prepare', error: 'PLAYER_ERROR_NOT_SUPPORTED_FILE', at: 4.5, paused: false, sessionWide: false});
 	});
 	expect(engine()).toBe('html');
 	expect(mockPlayer.props?.startAt).toBe(4.5);
@@ -208,7 +208,7 @@ test('AVPlay failed: the video goes on in the HTML element where AVPlay was, a n
 test('a failure every video would meet stops AVPlay for the session; the engine rule', () => {
 	samsung();
 	expect(avplayUsable()).toBe(true);
-	noteAvplayFailure('x', {stage: 'prepare', error: 'PLAYER_ERROR_CONNECTION_FAILED', at: 0, sessionWide: true});
+	noteAvplayFailure('x', {stage: 'prepare', error: 'PLAYER_ERROR_CONNECTION_FAILED', at: 0, paused: false, sessionWide: true});
 	expect(avplayUsable()).toBe(false);
 	const base = {usable: true, video360: false, failed: false, orientation: {orientation: '6', width: 1920, height: 1080}, manual: null};
 	expect(chooseVideoEngine(base)).toBe('avplay');

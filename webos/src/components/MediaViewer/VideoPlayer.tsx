@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef} from 'react';
+import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {VideoPlayer as SandstoneVideoPlayer} from '@enact/sandstone/VideoPlayer';
 import {features} from '../../platform/features';
 import {platform} from '../../platform/detect';
@@ -18,10 +18,11 @@ import type {VideoEngine} from '../../immuch360/video/avplayEngine';
 import type {AvplayFailure, AvplayTurnShown} from '../../immuch360/video/avplaySession';
 import {openStreamPlayer} from '../../immuch360/video/hlsEngine';
 import {RealtimeSession, type OpenStreamPlayer, type StreamFailure} from '../../immuch360/video/realtimeSession';
+import {OriginalHold} from '../../immuch360/video/playerHold';
 import type {RealtimeSource} from '../../immuch360/video/realtime';
 import {holdScreenSaver} from '../../utils/screenSaver';
 import {AvplayMedia} from './AvplayMedia';
-import {StreamMedia, type StreamLink} from './StreamMedia';
+import {HeldMedia, type HoldLink} from './HeldMedia';
 import css from './MediaViewer.module.less';
 
 // Subset of the imperative API exposed by Sandstone's ApiDecorator (available on a ref
@@ -36,8 +37,9 @@ export interface VideoPlayerApi {
 	pause: () => void;
 	getMediaState: () => {paused?: boolean; currentTime?: number; duration?: number};
 	// Immuch360: the media node, whose error tells a video the TV cannot play; readyState from Samsung's AVPlay player,
-	// whose node is no video element (AvplayMedia.tsx)
-	getVideoNode: () => {error?: unknown; readyState?: number} | null;
+	// whose node is no video element (AvplayMedia.tsx); holding from a player that takes over and shows no picture yet: the
+	// position and the pause of getMediaState are those it was given (HeldMedia.tsx)
+	getVideoNode: () => {error?: unknown; readyState?: number; holding?: boolean} | null;
 }
 
 interface VideoPlayerProps {
@@ -62,6 +64,9 @@ interface VideoPlayerProps {
 	engine?: VideoEngine;
 	// Immuch360: where the video starts, in seconds: the time it had reached in the other player when it was switched
 	startAt?: number;
+	// Immuch360: the video goes on from another player at startAt, read when the player mounts: the position, the jumps and
+	// the pause count from the start, before the picture shows (playerHold.ts). null for a video that is opened
+	takesOver?: TakeOver | null;
 	// Immuch360: AVPlay failed: the viewer plays the video in the HTML element instead
 	onAvplayFailed?: (failure: AvplayFailure) => void;
 	// Immuch360: how long AVPlay waits before it opens, so that the video element closed before frees the decoder
@@ -71,6 +76,14 @@ interface VideoPlayerProps {
 	// Immuch360: the type of the source (an HLS playlist of a media server's conversion, a Matroska file), video/mp4 by
 	// default
 	type?: string;
+}
+
+/** A video that goes on from another player */
+export interface TakeOver {
+	/** It was paused, and stays so */
+	paused: boolean;
+	/** The length of the video in seconds, where the library knows it */
+	duration?: number | null;
 }
 
 /** The stream of the engine 'stream' (src/immuch360/video/realtimeSession.ts) */
@@ -112,7 +125,6 @@ export const PLAYER_SPOTLIGHT_ID = 'videoPlayer';
 const PLAYER_PROPS = {
 	autoCloseTimeout: 5000,
 	jumpBy: 10,
-	noAutoPlay: false,
 	// Keep the transport bar closed on arrival: while hidden, left/right page between media
 	// (intercepted by MediaViewer); OK/down opens it and left/right become seek again.
 	noAutoShowMediaControls: true,
@@ -164,6 +176,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 	onTurnShown,
 	engine = 'html',
 	startAt = 0,
+	takesOver = null,
 	onAvplayFailed,
 	avplayOpenDelayMs = AVPLAY_OPEN_DELAY_MS,
 	stream = null,
@@ -171,6 +184,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 }) => {
 	const avplay = engine === 'avplay';
 	const converted = engine === 'stream';
+	// As it was when the player mounted
+	const [takeOver] = useState(takesOver);
 	// Immuch360: the player's API for this component too (the pause below), and for the viewer through apiRef
 	const ownApi = useRef<VideoPlayerApi | null>(null);
 	const setApi = useCallback(
@@ -275,10 +290,10 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 		};
 	}, [avplay, converted, src, turnOrientation, turnWidth, turnHeight, manualDegrees, manualFit]);
 
-	// Immuch360: a video switched from AVPlay to the HTML element goes on from where AVPlay was, once the element knows
-	// the video
+	// Immuch360: a video that starts at a given time (a film resumed, or gone from AVPlay to the HTML element) goes there
+	// once the element knows it; one of the viewer that goes on from another player has its hold for that, below
 	useEffect(() => {
-		if (avplay || converted || !(startAt > 0)) return undefined;
+		if (avplay || converted || takeOver || !(startAt > 0)) return undefined;
 		let done = false;
 		const seek = (node: HTMLVideoElement | null) => {
 			if (done || !node || node.readyState < 1) return;
@@ -295,42 +310,65 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 		seek(viewerVideoElement());
 		document.addEventListener('loadedmetadata', onMetadata, true);
 		return () => document.removeEventListener('loadedmetadata', onMetadata, true);
-	}, [avplay, converted, src, startAt]);
+	}, [avplay, converted, takeOver, src, startAt]);
 
 	// Immuch360: the stream of the server plays on the video element, which has no source of its own then; it is closed,
 	// and its session on the server ended, before the element goes
 	const streamRef = useRef(stream);
-	const streamStartAt = useRef(startAt);
+	const startAtRef = useRef(startAt);
 	useLayoutEffect(() => {
 		streamRef.current = stream;
-		streamStartAt.current = startAt;
+		startAtRef.current = startAt;
 	});
-	const streamLink = useRef<StreamLink>({session: null, update: null});
+	const holdLink = useRef<HoldLink>({hold: null, update: null});
 	const streamAssetId = converted ? stream?.assetId : undefined;
 	useLayoutEffect(() => {
 		const playing = streamRef.current;
 		const media = viewerVideoElement();
-		const link = streamLink.current;
+		const link = holdLink.current;
 		if (!streamAssetId || !playing || !media) return undefined;
 		const session = new RealtimeSession({
 			assetId: streamAssetId,
 			media,
 			source: playing.source,
 			open: playing.open ?? openStreamPlayer,
-			startAt: streamStartAt.current,
+			startAt: startAtRef.current,
+			paused: takeOver?.paused,
 			duration: playing.duration,
 			onShown: () => link.update?.(),
 			onFailed: (failure) => streamRef.current?.onFailed(failure),
 		});
 		noteStream(() => `${playing.about}, ${session.describe()}`);
 		session.start();
-		link.session = session;
+		link.hold = session;
 		link.update?.(true);
 		return () => {
-			link.session = null;
+			link.hold = null;
 			session.close();
 		};
-	}, [streamAssetId]);
+	}, [streamAssetId, takeOver]);
+
+	// Immuch360: an original that goes on from another player
+	const originalTakesOver = engine === 'html' && takeOver !== null;
+	useLayoutEffect(() => {
+		const media = viewerVideoElement();
+		const link = holdLink.current;
+		if (!originalTakesOver || !takeOver || !media) return undefined;
+		const hold = new OriginalHold({
+			media,
+			startAt: startAtRef.current,
+			paused: takeOver.paused,
+			duration: takeOver.duration ?? null,
+			onShown: () => link.update?.(),
+		});
+		link.hold = hold;
+		hold.start();
+		link.update?.(true);
+		return () => {
+			link.hold = null;
+			hold.close();
+		};
+	}, [originalTakesOver, takeOver]);
 
 	// Immuch360: on a Samsung TV the video element frees its decoder when it goes, before AVPlay opens
 	useLayoutEffect(() => {
@@ -357,16 +395,18 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 				videoComponent: AvplayMedia,
 				avplayTurn,
 				avplayStartAt: startAt,
+				avplayTakesOver: takeOver ? (takeOver.duration ?? NaN) : undefined,
 				avplayOpenDelayMs,
 				onAvplayFailed: handleAvplayFailed,
 				onAvplayTurnShown,
 			}
 		: null;
 
-	// Immuch360: and the component that plays the stream, which keeps the jumps asked for while it loads (StreamMedia.tsx)
-	const streamProps = converted ? {videoComponent: StreamMedia, streamLink} : null;
+	// Immuch360: and the component of the stream and of an original that takes over, which keeps the position, the jumps and
+	// the pause while it loads (HeldMedia.tsx)
+	const heldProps = converted || originalTakesOver ? {videoComponent: HeldMedia, holdLink} : null;
 
-	const playerProps = {...PLAYER_PROPS, ...avplayProps, ...streamProps, onControlsAvailable, ref: setApi, [VIDEO_MARK]: ''};
+	const playerProps = {...PLAYER_PROPS, noAutoPlay: takeOver?.paused ?? false, ...avplayProps, ...heldProps, onControlsAvailable, ref: setApi, [VIDEO_MARK]: ''};
 	return (
 		<SandstoneVideoPlayer {...(playerProps as any)} className={css.viewerMedia}>
 			{converted ? null : <source src={src} type={sourceType} />}

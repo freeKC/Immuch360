@@ -122,7 +122,7 @@ const second = (media: Partial<typeof mockMedia> = {}) => {
 	});
 };
 const keys = () => (useWebOSKeys as jest.Mock).mock.calls[(useWebOSKeys as jest.Mock).mock.calls.length - 1][0];
-const fail = (failure: Partial<StreamFailure> = {}) => act(() => mockPlayer.props?.stream?.onFailed({error: 'fragLoadTimeOut', status: null, at: 12, ...failure}));
+const fail = (failure: Partial<StreamFailure> = {}) => act(() => mockPlayer.props?.stream?.onFailed({error: 'fragLoadTimeOut', status: null, at: 12, paused: false, ...failure}));
 
 const CONVERT = 'Let the server convert this video';
 const ORIGINAL = 'Play the original';

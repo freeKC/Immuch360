@@ -40,6 +40,8 @@ export interface AvplayFailure {
 	error: string;
 	/** The time it had reached, in seconds, where the HTML element takes over */
 	at: number;
+	/** Nobody wanted it to play there */
+	paused: boolean;
 	/** Whether every video would fail the same way (the player refused to open, the server cannot be reached by it) */
 	sessionWide: boolean;
 }
@@ -250,6 +252,8 @@ export class AvplaySession {
 				return;
 			case 'preparing':
 				this.wantPlay = true;
+				this.armStartTimer(this.generation);
+				this.options.onChange();
 				return;
 			case 'ended':
 				this.reopen(0, true);
@@ -289,6 +293,7 @@ export class AvplaySession {
 		switch (this.phase) {
 			case 'preparing':
 				this.time = target;
+				this.options.onChange();
 				return;
 			case 'ended':
 			case 'hidden':
@@ -597,7 +602,7 @@ export class AvplaySession {
 		this.closePlayer();
 		this.phase = 'failed';
 		this.note();
-		this.options.onFailed({stage, error: name, at, sessionWide: stage === 'open' || SESSION_WIDE_ERRORS.test(name)});
+		this.options.onFailed({stage, error: name, at, paused: !this.wantPlay, sessionWide: stage === 'open' || SESSION_WIDE_ERRORS.test(name)});
 	}
 
 	private armStartTimer(gen: number): void {

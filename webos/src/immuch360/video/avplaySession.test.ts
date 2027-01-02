@@ -293,7 +293,7 @@ test('an error before the first frame: the player is stopped and closed, the vie
 	const player = session();
 	player.start();
 	tv.prepareFail(Object.assign(new Error(`cannot open ${URL}`), {name: 'PLAYER_ERROR_CONNECTION_FAILED'}));
-	expect(failures).toEqual([{stage: 'prepare', error: 'PLAYER_ERROR_CONNECTION_FAILED', at: 0, sessionWide: true}]);
+	expect(failures).toEqual([{stage: 'prepare', error: 'PLAYER_ERROR_CONNECTION_FAILED', at: 0, paused: false, sessionWide: true}]);
 	expect(tv.state).toBe('NONE');
 	expect(tv.names().slice(-1)).toEqual(['close']);
 	expect(lastVideoTurnLine()).toBe(
@@ -309,18 +309,18 @@ test('an error before the first frame: the player is stopped and closed, the vie
 test('open refused, play refused, an error while it plays, and the decoder taken by another app', () => {
 	const refused = session({}, {throws: {open: 'NotSupportedError'}});
 	refused.start();
-	expect(failures.pop()).toEqual({stage: 'open', error: 'NotSupportedError', at: 0, sessionWide: true});
+	expect(failures.pop()).toEqual({stage: 'open', error: 'NotSupportedError', at: 0, paused: false, sessionWide: true});
 	const noPlay = session({}, {throws: {play: 'InvalidStateError'}});
 	noPlay.start();
 	tv.prepareOk();
-	expect(failures.pop()).toEqual({stage: 'play', error: 'InvalidStateError', at: 0, sessionWide: false});
+	expect(failures.pop()).toEqual({stage: 'play', error: 'InvalidStateError', at: 0, paused: false, sessionWide: false});
 	expect(tv.state).toBe('NONE');
 	const midway = session();
 	midway.start();
 	tv.prepareOk();
 	tv.tick(8000);
 	tv.error('PLAYER_ERROR_NOT_SUPPORTED_FORMAT');
-	expect(failures.pop()).toEqual({stage: 'playback', error: 'PLAYER_ERROR_NOT_SUPPORTED_FORMAT', at: 8, sessionWide: false});
+	expect(failures.pop()).toEqual({stage: 'playback', error: 'PLAYER_ERROR_NOT_SUPPORTED_FORMAT', at: 8, paused: false, sessionWide: false});
 	expect(tv.state).toBe('NONE');
 	const conflicted = session();
 	conflicted.start();
@@ -336,7 +336,7 @@ test('no frame time within the delay: it gives up and closes; a pause by the use
 	jest.advanceTimersByTime(11999);
 	expect(failures).toEqual([]);
 	jest.advanceTimersByTime(1);
-	expect(failures).toEqual([{stage: 'start', error: 'no frame within 12 s', at: 0, sessionWide: false}]);
+	expect(failures).toEqual([{stage: 'start', error: 'no frame within 12 s', at: 0, paused: false, sessionWide: false}]);
 	expect(tv.state).toBe('NONE');
 	const paused = session({startTimeoutMs: 12000});
 	paused.start();

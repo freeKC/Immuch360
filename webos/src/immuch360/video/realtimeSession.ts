@@ -10,12 +10,13 @@
 // instance. The next request then answers 404: a new session opens at the same position, once in a row.
 //
 // Until a session shows its first picture, the video element is empty or at 0: the jumps and the pause asked for
-// meanwhile count against the position wanted (loading, position, seek, setPaused), and the stream starts there.
-// StreamMedia.tsx gives the player's controls and keys that position in place of the element's.
+// meanwhile count against the position wanted (loading, position, seek, setPaused: a PlayerHold, playerHold.ts), and the
+// stream starts there. HeldMedia.tsx gives the player's controls and keys that position in place of the element's.
 //
 // Anything else that stops the stream (the server refuses, a segment that does not come, a picture the TV does not
-// decode) closes it and is handed to the viewer with the position, which plays the original there.
+// decode) closes it and is handed to the viewer with the position and the pause, for the original.
 
+import {SETTLING_EVENTS, withinVideo, type PlayerHold} from './playerHold';
 import {chooseVariants, sessionIdOf, type RealtimeSource, type Variant} from './realtime';
 
 /** What the session reads of an hls.js error event */
@@ -51,16 +52,14 @@ export type OpenStreamPlayer = (media: HTMLVideoElement, url: string, authorize:
 /** How long a stream may take to show its first picture: the session, the conversion and the first segment */
 export const STREAM_START_MS = 30000;
 
-/** A jump past the end while the stream loads stops this long before it: the last picture shows, and the video ends */
-export const END_MARGIN_S = 1;
-
 export interface StreamFailure {
 	/** What failed first, in the words of the player and of the server */
 	error: string;
 	/** The HTTP status of the server's answer, where there was one */
 	status: number | null;
-	/** Where the video was, in seconds */
+	/** Where the video was, in seconds, and whether it was paused there */
 	at: number;
+	paused: boolean;
 }
 
 export interface RealtimeSessionOptions {
@@ -70,6 +69,8 @@ export interface RealtimeSessionOptions {
 	open: OpenStreamPlayer;
 	/** In seconds */
 	startAt: number;
+	/** It waits there, paused */
+	paused?: boolean;
 	/** The length of the video in seconds, where it is known before the stream tells it */
 	duration?: number | null;
 	/** The stream shows its picture: the element's own position counts from now on */
@@ -100,11 +101,13 @@ export function streamErrorText(error: StreamError): string {
 }
 
 // What the element says when it has a picture or reached a position ('timeupdate' besides, onTime)
-const SETTLING = ['loadedmetadata', 'loadeddata', 'canplay', 'seeked', 'playing'] as const;
+const SETTLING = SETTLING_EVENTS.filter((type) => type !== 'timeupdate');
 
 const text = (variant: Variant | null): string => (variant ? `${variant.width} x ${variant.height}${variant.videoCodec ? ` ${variant.videoCodec}` : ''}` : 'none');
 
-export class RealtimeSession {
+export class RealtimeSession implements PlayerHold {
+	/** The element is emptied between two sessions */
+	readonly emptyIsFailure = false;
 	private player: StreamPlayer | null = null;
 	private sessionId: string | null = null;
 	private closed = false;
@@ -171,13 +174,13 @@ export class RealtimeSession {
 	}
 
 	start(): void {
-		const {media, startAt} = this.options;
+		const {media, startAt, paused = false} = this.options;
 		media.addEventListener('error', this.onMediaError);
 		media.addEventListener('timeupdate', this.onTime);
 		for (const type of SETTLING) media.addEventListener(type, this.settle);
 		window.addEventListener('pagehide', this.onPageHide);
 		this.armStart();
-		this.openAt(startAt, false);
+		this.openAt(startAt, paused);
 	}
 
 	/** Closes the player and ends the session on the server */
@@ -210,7 +213,7 @@ export class RealtimeSession {
 	}
 
 	private within(seconds: number): number {
-		return Math.max(0, this.length ? Math.min(seconds, this.length - END_MARGIN_S) : seconds);
+		return withinVideo(seconds, this.length);
 	}
 
 	// A new session of the server and a player of its own, at this position
@@ -301,13 +304,13 @@ export class RealtimeSession {
 	private fail(error: string, status: number | null): void {
 		if (this.closed) return;
 		this.firstError = this.firstError ?? error;
-		const at = this.position;
+		const {position: at, paused} = this;
 		const {onFailed} = this.options;
 		this.generation += 1;
 		setTimeout(() => {
 			if (this.closed) return;
 			this.close();
-			onFailed({error, status, at});
+			onFailed({error, status, at, paused});
 		}, 0);
 	}
 

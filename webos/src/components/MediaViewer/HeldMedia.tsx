@@ -1,22 +1,23 @@
-// Immuch360: the media component Sandstone's VideoPlayer plays the server's stream through (its videoComponent): @enact/ui
-// Media and its <video>, as for the original, except while the stream shows no picture (a stream that opens, or opens
-// again after the server forgot the session, realtimeSession.ts). The element is then empty, at 0, and Sandstone refuses
-// every jump and pause: the keys pressed meanwhile would be lost. In that time Sandstone reads the position, the length
-// and the pause from the session, and its jumps, its time slider and its pause go to the session, which starts there.
+// Immuch360: the media component Sandstone's VideoPlayer plays a video through that starts where another player was (its
+// videoComponent): @enact/ui Media and its <video>, as for any other, except while it shows no picture: a stream of the
+// server that opens, or opens again after the server forgot the session (realtimeSession.ts), an original that takes over
+// (playerHold.ts). The element is then empty, at 0, and Sandstone refuses every jump and pause: the keys pressed
+// meanwhile would be lost, and so would the position if the player fails. In that time Sandstone and the viewer read the
+// position, the length and the pause from the player's hold, and the jumps, the time slider and the pause go to it.
 
 import React from 'react';
 import Media from '@enact/ui/Media';
-import type {RealtimeSession} from '../../immuch360/video/realtimeSession';
+import type {PlayerHold} from '../../immuch360/video/playerHold';
 
-/** What ties the component to the session, which VideoPlayer.tsx opens once the element is on the page */
-export interface StreamLink {
-	session: RealtimeSession | null;
+/** What ties the component to the hold, which VideoPlayer.tsx makes once the element is on the page */
+export interface HoldLink {
+	hold: PlayerHold | null;
 	/** Has Sandstone read the state again; ready: once, as loaded, from which it takes the jumps and the pause */
 	update: ((ready?: boolean) => void) | null;
 }
 
-interface StreamMediaProps {
-	streamLink: React.MutableRefObject<StreamLink>;
+interface HeldMediaProps {
+	holdLink: React.MutableRefObject<HoldLink>;
 	onUpdate?: (event: unknown) => void;
 	onLoadStart?: (event: unknown) => void;
 }
@@ -37,19 +38,19 @@ interface MediaApi {
 }
 
 const PlainMedia = Media as unknown as React.ComponentType<Record<string, unknown> & {ref?: React.Ref<MediaApi>}>;
-// Sandstone goes back to 0 and refuses the keys until the source loaded: at each session opened again too
+// Sandstone goes back to 0 and refuses the keys until the source loaded: at each session of a stream opened again too
 const ignoreLoadStart = (): void => undefined;
 
-export class StreamMedia extends React.Component<StreamMediaProps> {
+export class HeldMedia extends React.Component<HeldMediaProps> {
 	private media: MediaApi | null = null;
 	private ready = false;
 
 	componentDidMount(): void {
-		this.props.streamLink.current.update = this.update;
+		this.props.holdLink.current.update = this.update;
 	}
 
 	componentWillUnmount(): void {
-		this.props.streamLink.current.update = null;
+		this.props.holdLink.current.update = null;
 	}
 
 	private readonly setMedia = (media: MediaApi | null): void => {
@@ -62,10 +63,15 @@ export class StreamMedia extends React.Component<StreamMediaProps> {
 		this.ready = false;
 	};
 
-	/** The session while it shows no picture */
-	private get held(): RealtimeSession | null {
-		const {session} = this.props.streamLink.current;
-		return session && session.loading ? session : null;
+	/** The hold while the element shows no picture */
+	private get held(): PlayerHold | null {
+		const {hold} = this.props.holdLink.current;
+		return hold && hold.loading ? hold : null;
+	}
+
+	/** For the viewer, which reads it on getVideoNode(): the position is the one asked for, nothing shows it yet */
+	get holding(): boolean {
+		return this.held !== null;
 	}
 
 	play(): Promise<void> | void {
@@ -105,9 +111,14 @@ export class StreamMedia extends React.Component<StreamMediaProps> {
 		return this.held?.duration ?? this.media?.duration ?? NaN;
 	}
 
-	/** An element emptied between two sessions has no source, which Sandstone would take for a failure and refuse the keys */
+	/**
+	 * An element emptied between two sessions has no source, which Sandstone would take for a failure and refuse the keys;
+	 * an element just put on the page reads the same until it looks at its source
+	 */
 	get error(): boolean {
-		return this.held ? false : (this.media?.error ?? false);
+		const {held} = this;
+		if (this.ready || (held && !held.emptyIsFailure)) return false;
+		return this.media?.error ?? false;
 	}
 
 	get loading(): boolean {
@@ -137,7 +148,7 @@ export class StreamMedia extends React.Component<StreamMediaProps> {
 	}
 
 	render(): React.ReactNode {
-		const {streamLink: _link, ...rest} = this.props;
+		const {holdLink: _link, ...rest} = this.props;
 		return <PlainMedia {...rest} onLoadStart={ignoreLoadStart} ref={this.setMedia} />;
 	}
 }

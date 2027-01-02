@@ -205,7 +205,7 @@ test('a failure closes AVPlay, puts the page back and tells the viewer where it 
 	run(() => tv.prepareOk());
 	run(() => tv.tick(3000));
 	run(() => tv.error('PLAYER_ERROR_CONNECTION_FAILED'));
-	expect(failed).toHaveBeenCalledWith({stage: 'playback', error: 'PLAYER_ERROR_CONNECTION_FAILED', at: 3, sessionWide: true});
+	expect(failed).toHaveBeenCalledWith({stage: 'playback', error: 'PLAYER_ERROR_CONNECTION_FAILED', at: 3, paused: false, sessionWide: true});
 	expect(tv.state).toBe('NONE');
 	expect(grid.style.visibility).toBe('');
 	expect(document.documentElement.classList.contains(AVPLAY_PAGE_CLASS)).toBe(false);

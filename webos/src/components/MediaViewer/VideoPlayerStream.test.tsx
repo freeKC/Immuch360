@@ -82,7 +82,7 @@ test('a new render of the viewer does not open the stream again; its failure rea
 			jest.advanceTimersByTime(0);
 		});
 		expect(failed).not.toHaveBeenCalled();
-		expect(again).toHaveBeenCalledWith({error: 'manifestLoadError 400', status: 400, at: 7});
+		expect(again).toHaveBeenCalledWith({error: 'manifestLoadError 400', status: 400, at: 7, paused: false});
 	} finally {
 		jest.useRealTimers();
 	}

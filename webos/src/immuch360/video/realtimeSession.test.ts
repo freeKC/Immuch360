@@ -237,7 +237,7 @@ describe('the jumps and the pause asked for while a session has no picture yet',
 		made.seek(50);
 		last().onError({type: 'networkError', details: 'manifestLoadTimeOut', fatal: true});
 		jest.advanceTimersByTime(0);
-		expect(failures).toEqual([{error: 'manifestLoadTimeOut', status: null, at: 50}]);
+		expect(failures).toEqual([{error: 'manifestLoadTimeOut', status: null, at: 50, paused: false}]);
 	});
 
 	test('switched at 100 s and taken back to 60 s while it loads: a stream that plays from there is kept', () => {
@@ -264,7 +264,7 @@ describe('the jumps and the pause asked for while a session has no picture yet',
 		jest.advanceTimersByTime(STREAM_START_MS - 1000);
 		expect(failures).toEqual([]);
 		jest.advanceTimersByTime(2000);
-		expect(failures).toEqual([{error: 'not started in 30 s', status: null, at: 60}]);
+		expect(failures).toEqual([{error: 'not started in 30 s', status: null, at: 60, paused: false}]);
 	});
 });
 
@@ -279,7 +279,7 @@ test('404 again on the new session, before a segment came: the stream failed, wi
 	last().onPlaylist();
 	last().onError(GONE);
 	jest.advanceTimersByTime(0);
-	expect(failures).toEqual([{error: 'fragLoadError 404', status: 404, at: 40}]);
+	expect(failures).toEqual([{error: 'fragLoadError 404', status: 404, at: 40, paused: false}]);
 	expect(events).toHaveLength(2);
 	expect(log.slice(-2)).toEqual(['destroy 2', `end v ${id(2)}`]);
 });
@@ -295,7 +295,7 @@ test('the server refuses (the function is off): the stream failed, in the words 
 		error: {message: 'A network error for http://nas/x?apiKey=SECRET'},
 	});
 	jest.advanceTimersByTime(0);
-	expect(failures).toEqual([{error: 'manifestLoadError 400 "Real-time transcoding is not enabled"', status: 400, at: 7}]);
+	expect(failures).toEqual([{error: 'manifestLoadError 400 "Real-time transcoding is not enabled"', status: 400, at: 7, paused: false}]);
 	expect(made.describe()).toContain('first error: manifestLoadError 400 "Real-time transcoding is not enabled"');
 	expect(made.describe()).not.toContain('SECRET');
 });
@@ -318,7 +318,7 @@ test('a segment that does not come: hls.js tries again by itself, then the strea
 	expect(made.describe()).toContain('first error: fragLoadTimeOut');
 	last().onError({type: 'networkError', details: 'fragLoadTimeOut', fatal: true});
 	jest.advanceTimersByTime(0);
-	expect(failures).toEqual([{error: 'fragLoadTimeOut', status: null, at: 3}]);
+	expect(failures).toEqual([{error: 'fragLoadTimeOut', status: null, at: 3, paused: false}]);
 });
 
 test('the TV does not decode it: an error of the video element, or of Media Source, or no variant it takes', () => {
@@ -348,7 +348,7 @@ test('nothing on screen in 30 s: the stream failed; not once it played', () => {
 	last().onPlaylist();
 	jest.advanceTimersByTime(STREAM_START_MS);
 	jest.advanceTimersByTime(1);
-	expect(failures).toEqual([{error: 'not started in 30 s', status: null, at: 0}]);
+	expect(failures).toEqual([{error: 'not started in 30 s', status: null, at: 0, paused: false}]);
 	session();
 	last().onPlaylist();
 	play(1);
@@ -362,7 +362,7 @@ test('a player that says it plays and never leaves its start: the stream failed;
 	play(12);
 	media.dispatchEvent(new Event('playing'));
 	jest.advanceTimersByTime(STREAM_START_MS + 1);
-	expect(failures).toEqual([{error: 'not started in 30 s', status: null, at: 12}]);
+	expect(failures).toEqual([{error: 'not started in 30 s', status: null, at: 12, paused: false}]);
 	session(12);
 	last().onPlaylist();
 	current.paused = true;
