@@ -251,6 +251,32 @@ void main() {
     },
   );
 
+  testWidgets('a photo shared in a session without a server while the app starts: opened once the splash has gone', (
+    tester,
+  ) async {
+    await StoreService.I.put(StoreKey.localSession, true);
+    addTearDown(() => StoreService.I.put(StoreKey.localSession, false));
+    final cold = _ColdStartRouter();
+    // The pages the navigator had when the viewer was asked for
+    final pages = <String?>[];
+    final starting = ShareIntentUploadStateNotifier(
+      cold,
+      _MockUpload(),
+      _MockShareIntent(),
+      openInViewer: (_) async => pages.addAll(cold.navigatorKey.currentState!.widget.pages.map((page) => page.name)),
+      copies: copies,
+    );
+    addTearDown(starting.dispose);
+    await tester.pumpWidget(MaterialApp.router(routerConfig: cold.config()));
+    for (var i = 0; i < 20 && find.text('splash').evaluate().isEmpty; i++) {
+      await tester.pump();
+    }
+    starting.onSharedMedia([attachment('IMG_0042.jpg', 'jpeg', ShareIntentAttachmentType.image)]);
+    await tester.pumpAndSettle();
+    expect(pages, [TabShellRoute.name]);
+    expect(copies.discarded, isEmpty);
+  });
+
   testWidgets('shared while the app starts: the restore page stays once the splash has given way to the tabs', (
     tester,
   ) async {

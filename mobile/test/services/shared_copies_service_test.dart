@@ -52,6 +52,8 @@ void main() {
     await copies.discard([
       for (final file in kept) file.path,
       '${cache.path}/shared_to_app/a/../../../sdcard/clip.mp4',
+      // Names the folder of the copies, not a copy
+      '${cache.path}/shared_to_app/a/..',
     ]);
 
     for (final file in kept) {
