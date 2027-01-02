@@ -226,6 +226,15 @@ describe('from the stream at 50 s, "Play the original"', () => {
 		expect(stateOf(element()!).paused).toBe(false);
 	});
 
+	test('the stream was paused: the original plays from there, as the button says', async () => {
+		await mountStreamAt50();
+		key(KEY.pause);
+		press(ORIGINAL);
+		metadata();
+		picture();
+		expect(stateOf(element()!)).toMatchObject({currentTime: 50, paused: false});
+	});
+
 	test('the TV refuses it: the stream comes back at 50 s', async () => {
 		await mountStreamAt50();
 		press(ORIGINAL);
