@@ -265,6 +265,9 @@ class DesktopVideoDecoderApi implements VideoDecoderApi {
           ? 'software: ${adapter?.name ?? 'the GPU'} $why'
           : 'larger than ${maxWidth}x$maxHeight, and ${adapter?.name ?? 'the GPU'} $why';
     }
+    // What the decoders declare, without any measure: a refusal of theirs stays one whatever was measured
+    final declared = supported;
+    var measured = false;
     if (instances > 1 && supported) {
       // Decoded by the GPU, two players take the streams at their own rate; stacked in one player, at 30 fps at least
       final paired = hardware && _pairing;
@@ -272,6 +275,7 @@ class DesktopVideoDecoderApi implements VideoDecoderApi {
       final ceiling = paired ? twoPlayerPixelRate : twoStreamPixelRate;
       if (rate > ceiling * 1.01) {
         supported = false;
+        measured = true;
         reason =
             '$instances streams of $size at ${frameRate > 0 ? frameRate : 30} fps: '
             '${(rate / 1e6).round()} Mpx/s, above the ${(ceiling / 1e6).round()} Mpx/s measured smooth '
@@ -293,6 +297,7 @@ class DesktopVideoDecoderApi implements VideoDecoderApi {
     if (correction != null) {
       final measure = correction.measure;
       supported = measure.smooth;
+      measured = supported || declared;
       hardware = measure.hardware;
       final where = correction.own
           ? 'measured on this computer'
@@ -307,6 +312,7 @@ class DesktopVideoDecoderApi implements VideoDecoderApi {
       reason: reason,
       profile: need.profile,
       missingProfile: !supported && usable && !listed ? need.profile : null,
+      measured: measured,
     );
     _log.fine('$codec ${codecs ?? ''} $size ${frameRate}fps ${bitDepth}bit x$instances: $reason');
     return verdict;

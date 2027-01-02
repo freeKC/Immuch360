@@ -398,6 +398,49 @@ void main() {
     });
   });
 
+  group('the mark of a measured answer', () {
+    test(
+      'a declared answer has none: the GPU, the software rule, an unknown codec, a size above every decoder',
+      () async {
+        expect((await api().canDecode('hvc1', null, 7680, 3840, 30, 8, 1)).measured, isFalse);
+        final huge = await api().canDecode('hvc1', null, 16384, 8192, 30, 8, 1);
+        expect(huge.supported, isFalse);
+        expect(huge.measured, isFalse);
+        expect((await api().canDecode('prores', null, 3840, 2160, 25, 10, 1)).measured, isNot(isTrue));
+        DesktopGpuDecoders.prober = null;
+        DesktopGpuDecoders.forget();
+        expect((await api().canDecode('avc1', null, 5760, 2880, 30, 8, 1)).measured, isFalse);
+      },
+    );
+
+    test('a playback that dropped frames on this computer has it, one that kept up too', () async {
+      prober.adapter = _intel;
+      await store.record(_measure(_intel, VideoMime.hevc, 7680, 3840, 'd3d11va-copy', dropped: 78));
+      final slow = await api().canDecode('hvc1', null, 7680, 3840, 30, 8, 1);
+      expect((slow.supported, slow.measured), (false, true));
+      await store.record(_measure(_intel, VideoMime.hevc, 3840, 2160, 'd3d11va-copy'));
+      final smooth = await api().canDecode('hvc1', null, 3840, 2160, 30, 8, 1);
+      expect((smooth.supported, smooth.measured), (true, true));
+    });
+
+    test('a measure of the build has it', () async {
+      final main12 = await api().canDecode('video/hevc', null, 7680, 3840, 30, 12, 1);
+      expect((main12.supported, main12.measured), (false, true));
+    });
+
+    test('a size no decoder takes stays a declared refusal, whatever a smaller video measured', () async {
+      await store.record(_measure(_rtx, VideoMime.avc, 5760, 2880, 'no', dropped: 40));
+      final huge = await api().canDecode('avc1', null, 16384, 8192, 30, 8, 1);
+      expect(huge.reason, startsWith('measured on this computer'));
+      expect((huge.supported, huge.measured), (false, false));
+    });
+
+    test('two streams above the rate measured smooth have it', () async {
+      final x4 = await api().canDecode('hvc1', null, 3840, 3840, 29.97, 8, 0, instances: 2);
+      expect((x4.supported, x4.measured), (false, true));
+    });
+  });
+
   group('the decoders page', () {
     test('one row per hardware profile by codec, the software rows, then what was measured', () async {
       await store.record(_measure(_rtx, VideoMime.hevc, 7680, 3840, 'd3d11va-copy', dropped: 75));

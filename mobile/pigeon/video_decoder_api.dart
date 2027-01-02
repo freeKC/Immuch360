@@ -25,6 +25,7 @@ class DecodeVerdict {
     this.reason,
     this.profile,
     this.missingProfile,
+    this.measured,
   });
 
   final bool supported;
@@ -39,6 +40,11 @@ class DecodeVerdict {
 
   /// [profile] again when no decoder of the device lists it (nor Main 10 for an HDR10 one): the refusal comes from it
   final String? missingProfile;
+
+  /// True when [supported] rests on a playback measured on a computer (the frames it dropped) and not on what its
+  /// decoders declare: a busy moment gives the same refusal as a weak computer, so the app may offer another version of
+  /// the video for it, never switch by itself. Null or false for a declared answer, which the phones always give
+  final bool? measured;
 }
 
 /// One video decoder of the device, for the decoders page: [name] as the system calls it, [codec] the MIME type
