@@ -554,6 +554,8 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 		(where: StreamPosition) => {
 			if (!assetId) return;
 			setHanded((was) => (was === takenRef.current ? {assetId, ...where} : was));
+			// What was said of its waits is over too
+			setVideoStall(null);
 			// Its controls and its button of the top bar go with it, without a word when they had the focus
 			setVideoControlsVisible(false);
 			setActionBarFocused(false);

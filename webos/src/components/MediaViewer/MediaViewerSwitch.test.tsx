@@ -37,8 +37,8 @@ const mockFocus = jest.fn();
 jest.mock('../../utils/spotlight', () => ({...jest.requireActual('../../utils/spotlight'), forceFocus: (id: string) => mockFocus(id)}));
 jest.mock('./MediaControls', () => ({
 	ACTION_BAR_SPOTLIGHT_ID: 'media-viewer-actions',
-	MediaControls: ({actions}: {actions: {key: string; label: string; onClick: () => void}[]}) => (
-		<div>
+	MediaControls: ({actions, controlsVisible}: {actions: {key: string; label: string; onClick: () => void}[]; controlsVisible: boolean}) => (
+		<div data-testid="bar" data-visible={String(controlsVisible)}>
 			{actions.map((action) => (
 				<button key={action.key} type="button" onClick={action.onClick}>
 					{action.label}
@@ -376,6 +376,21 @@ describe('the stream of an original that failed, and the TV loses its network fo
 		await network(true);
 		expect(streamStartsAt()).toBe(80);
 		expect(stateOf(element()!).paused).toBe(false);
+	});
+
+	test('it had stalled before the loss was told: the top bar and its line do not stay once it plays again', async () => {
+		await mount();
+		originalRefused();
+		streamPlays(80);
+		const bar = () => screen.getByTestId('bar').dataset.visible;
+		seconds(12);
+		expect(bar()).toBe('true');
+		await network(false);
+		await network(true);
+		expect(streamStartsAt()).toBe(80);
+		streamPlays(82);
+		for (let at = 83; at < 90; at++) reaches(at);
+		expect(bar()).toBe('false');
 	});
 
 	test('the original failed at 50 s: the same, from the last look on, and again at the next loss', async () => {
