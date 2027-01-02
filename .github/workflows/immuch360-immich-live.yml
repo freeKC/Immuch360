@@ -5,9 +5,11 @@ name: Immuch360 Immich servers live test
 # viewer's updates, and the backup path as a fresh install runs it, the remote sync (SyncStreamService.sync(), the
 # reset of the first run included) writing the server's stream into the app's Drift database, one upload with the
 # app's upload code and its duplicate, and an account whose "mobile-app" metadata has numbers (issue 32, lots
-# IMMICH-4-READY and SYNC-FAIL-TRUTH; mobile/test/infrastructure/immich_server_live_test.dart).
+# IMMICH-4-READY and SYNC-FAIL-TRUTH; mobile/test/infrastructure/immich_server_live_test.dart). Then a video the server
+# converts while it plays, judged by the ffmpeg starts in the server's log and the folders on its disk (lot RT-1-CORE;
+# mobile/test/infrastructure/immich_realtime_live_test.dart).
 #
-# Runs when the sync, the backup or the API client of the app change, and by hand. Add each new Immich server tag to
+# Runs when the sync, the backup, the live conversion or the API client of the app change, and by hand. Add each new Immich server tag to
 # the matrix when it is published, so that the next server version is met here before the users meet it. Free hosted
 # runners, no secret: the passwords are made in the job and masked.
 
@@ -21,8 +23,12 @@ on:
       - 'mobile/lib/infrastructure/repositories/backup.repository.dart'
       - 'mobile/lib/repositories/upload.repository.dart'
       - 'mobile/lib/services/api.service.dart'
+      - 'mobile/lib/services/server_info.service.dart'
+      - 'mobile/lib/domain/services/realtime/**'
+      - 'mobile/lib/infrastructure/network/immich_realtime_stream.dart'
       - 'mobile/lib/utils/openapi_patching.dart'
       - 'mobile/test/infrastructure/immich_server_live_test.dart'
+      - 'mobile/test/infrastructure/immich_realtime_live_test.dart'
       - 'open-api/immich-openapi-specs.json'
       - '.github/immich-live/**'
       - '.github/workflows/immuch360-immich-live.yml'
@@ -172,6 +178,12 @@ jobs:
         env:
           IMMUCH_LIVE_IMMICH: ${{ runner.temp }}/server.env
         run: mise exec -- flutter test --reporter expanded test/infrastructure/immich_server_live_test.dart
+
+      - name: A video converted while it plays by Immich ${{ matrix.server }}
+        working-directory: mobile
+        env:
+          IMMUCH_LIVE_IMMICH: ${{ runner.temp }}/server.env
+        run: mise exec -- flutter test --reporter expanded test/infrastructure/immich_realtime_live_test.dart
 
       - name: Server logs on failure
         if: ${{ failure() }}
