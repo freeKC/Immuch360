@@ -127,7 +127,11 @@ class ShareAction extends AssetActionBuilder {
                 cancelCompleter: cancelCompleter,
                 onAssetDownloadProgress: (value) => progress.value = value,
               )
-              .then<void>((count) => finish(failed: count == 0), onError: (_) => finish(failed: true)),
+              // None shared once the button has gone: given up with Back, which may close the selection first. No error
+              .then<void>(
+                (count) => finish(failed: count == 0 && context.mounted),
+                onError: (_) => finish(failed: true),
+              ),
         );
 
         return PreparingDialog(progress: progress);

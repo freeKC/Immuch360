@@ -91,13 +91,15 @@ void main() {
   test('stopped during the copy: no sheet, nothing left, the file stays', () async {
     final video = write('DCIM/clip.mp4', 3 * AndroidShareSheet.copyPart);
     final download = write('cache/share-original-1/other.mp4');
-    var stop = false;
+    var parts = 0;
     final shared = await sheet.share(
       [file(download, move: true), file(video)],
-      onProgress: (_) => stop = true,
-      stopped: () => stop,
+      onProgress: (_) => parts++,
+      stopped: () => parts > 0,
     );
     expect(shared, isFalse);
+    expect(parts, 1, reason: 'not at the end of the copy');
+    expect(download.existsSync(), isTrue);
     expect(opened, isEmpty);
     expect(sent().listSync(), isEmpty);
     expect(video.existsSync(), isTrue);

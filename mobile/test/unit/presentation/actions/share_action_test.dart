@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -7,12 +9,24 @@ import 'package:immich_mobile/infrastructure/repositories/settings.repository.da
 import 'package:immich_mobile/presentation/actions/action.widget.dart';
 import 'package:immich_mobile/presentation/actions/share.action.dart';
 import 'package:immich_mobile/presentation/actions/share_link.action.dart';
+import 'package:immich_mobile/providers/infrastructure/toast.provider.dart';
+import 'package:immich_mobile/services/toast.service.dart';
+import 'package:immich_mobile/widgets/common/preparing_dialog.dart';
 import 'package:immich_ui/immich_ui.dart';
 import 'package:mocktail/mocktail.dart';
 
 import '../../factories/local_asset_factory.dart';
 import '../../factories/remote_asset_factory.dart';
 import '../presentation_context.dart';
+
+class _Toasts extends ToastService {
+  final errors = <String>[];
+
+  @override
+  FutureOr<void> error(String message, {ToastOption? toast}) {
+    errors.add(message);
+  }
+}
 
 void main() {
   late PresentationContext context;
@@ -117,6 +131,50 @@ void main() {
       await shared;
       expect(find.byIcon(Icons.photo_size_select_large_rounded), findsNothing);
     });
+
+    for (final givenUp in [true, false]) {
+      final what = givenUp
+          ? 'given up with the selection: no error is said'
+          : 'nothing could be shared: an error is said';
+      testWidgets(what, (tester) async {
+        final toasts = _Toasts();
+        final selected = ValueNotifier(true);
+        addTearDown(selected.dispose);
+        final end = Completer<int>();
+        when(
+          () => context.repository.assetMedia.api.shareAssets(
+            any(),
+            any(),
+            fileType: any(named: 'fileType'),
+            cancelCompleter: any(named: 'cancelCompleter'),
+            onAssetDownloadProgress: any(named: 'onAssetDownloadProgress'),
+          ),
+        ).thenAnswer((_) => end.future);
+        await tester.pumpTestWidget(
+          context,
+          ValueListenableBuilder(
+            valueListenable: selected,
+            builder: (_, shown, _) =>
+                shown ? const ActionIconButton(action: ShareAction(source: .timeline)) : const SizedBox(),
+          ),
+          overrides: [
+            ...context.selected({LocalAssetFactory.create()}),
+            toastServiceProvider.overrideWithValue(toasts),
+          ],
+        );
+        await tester.tap(find.byType(ImmichIconButton));
+        await settle(tester);
+        expect(find.byType(PreparingDialog), findsOneWidget);
+
+        selected.value = !givenUp;
+        await tester.pump();
+        end.complete(0);
+        await settle(tester);
+        await settle(tester);
+        expect(find.byType(PreparingDialog), findsNothing);
+        expect(toasts.errors, hasLength(givenUp ? 0 : 1));
+      });
+    }
 
     testWidgets('is hidden when nothing is selected', (tester) async {
       await pumpShare(tester, selection: const {});
