@@ -18,6 +18,7 @@
 import React from 'react';
 import {avplayApi} from '../../platform/avplay';
 import {AvplaySession, type AvplayFailure, type AvplayMediaEvent, type AvplayTurnRequest, type AvplayTurnShown} from '../../immuch360/video/avplaySession';
+import {withinVideo} from '../../immuch360/video/playerHold';
 import {clearPageForVideoPlane} from '../../immuch360/video/avplayPage';
 
 export interface AvplayMediaProps {
@@ -91,6 +92,8 @@ export class AvplayMedia extends React.Component<AvplayMediaProps> {
 	private object: HTMLObjectElement | null = null;
 	private openTimer: ReturnType<typeof setTimeout> | null = null;
 	private ready = false;
+	/** Where a video that goes on from another player is and whether it is paused, until AVPlay opens */
+	private asked: {at: number; paused: boolean} | null = null;
 
 	componentDidMount(): void {
 		document.addEventListener('visibilitychange', this.onVisibilityChange);
@@ -115,11 +118,13 @@ export class AvplayMedia extends React.Component<AvplayMediaProps> {
 
 	// What Sandstone calls and reads, as on @enact/ui Media
 	play(): void {
-		this.session?.play();
+		if (this.asked) this.ask({paused: false});
+		else this.session?.play();
 	}
 
 	pause(): void {
-		this.session?.pause();
+		if (this.asked) this.ask({paused: true});
+		else this.session?.pause();
 	}
 
 	load(): void {
@@ -129,11 +134,14 @@ export class AvplayMedia extends React.Component<AvplayMediaProps> {
 
 	get currentTime(): number {
 		// Before AVPlay opens the video is where it starts, not at 0: it may go to another player already
-		return this.session?.currentTime ?? this.props.avplayStartAt ?? 0;
+		return this.session?.currentTime ?? this.asked?.at ?? this.props.avplayStartAt ?? 0;
 	}
 
 	set currentTime(seconds: number) {
-		this.session?.seek(seconds);
+		// AVPlay knows the length once prepared, and keeps the jumps within it itself
+		const at = this.session?.duration ? seconds : withinVideo(seconds, this.props.avplayTakesOver || null);
+		if (this.asked) this.ask({at});
+		else this.session?.seek(at);
 	}
 
 	get duration(): number {
@@ -151,7 +159,7 @@ export class AvplayMedia extends React.Component<AvplayMediaProps> {
 	}
 
 	get paused(): boolean {
-		return this.session?.paused ?? true;
+		return this.session?.paused ?? this.asked?.paused ?? true;
 	}
 
 	get playbackRate(): number {
@@ -180,25 +188,50 @@ export class AvplayMedia extends React.Component<AvplayMediaProps> {
 	// componentDidMount, and reads it on the first update
 	private open(): void {
 		if (this.openTimer !== null) clearTimeout(this.openTimer);
-		this.openTimer = setTimeout(() => {
+		const delay = Math.max(0, this.props.avplayOpenDelayMs ?? 0);
+		const begin = (): void => {
 			this.openTimer = null;
 			this.begin();
-		}, Math.max(0, this.props.avplayOpenDelayMs ?? 0));
+		};
+		if (this.props.avplayTakesOver === undefined) {
+			this.openTimer = setTimeout(begin, delay);
+			return;
+		}
+		// The jumps and the pause count before AVPlay opens too
+		this.asked = {at: this.props.avplayStartAt ?? 0, paused: this.props.autoPlay === false};
+		this.openTimer = setTimeout(() => {
+			this.openTimer = setTimeout(begin, delay);
+			this.tellReady();
+		}, 0);
+	}
+
+	private ask(more: Partial<{at: number; paused: boolean}>): void {
+		if (this.asked) this.asked = {...this.asked, ...more};
+		this.update();
+	}
+
+	// Sandstone takes the jumps and the pause from a video it once read as loaded
+	private tellReady(): void {
+		this.ready = true;
+		this.update();
+		this.ready = false;
 	}
 
 	private begin(): void {
 		const url = sourceUrl(this.props.source);
 		const api = avplayApi();
+		const {at, paused} = this.asked ?? {at: this.props.avplayStartAt ?? 0, paused: this.props.autoPlay === false};
+		this.asked = null;
 		if (!url || !api || !this.node) {
-			this.props.onAvplayFailed?.({stage: 'open', error: api ? 'no source' : 'no AVPlay', at: this.props.avplayStartAt ?? 0, paused: this.props.autoPlay === false, sessionWide: !api});
+			this.props.onAvplayFailed?.({stage: 'open', error: api ? 'no source' : 'no AVPlay', at, paused, sessionWide: !api});
 			return;
 		}
 		const node = this.node;
 		this.session = new AvplaySession({
 			api,
 			url,
-			startAt: this.props.avplayStartAt ?? 0,
-			autoplay: this.props.autoPlay !== false,
+			startAt: at,
+			autoplay: !paused,
 			turn: this.props.avplayTurn ?? NO_TURN,
 			area: () => {
 				const rect = node.getBoundingClientRect();
@@ -220,15 +253,15 @@ export class AvplayMedia extends React.Component<AvplayMediaProps> {
 		// Sandstone goes back to 0 there and refuses the keys until the video is loaded
 		if (!takesOver) this.props.onLoadStart?.({type: 'loadstart'});
 		this.session.start();
-		this.ready = takesOver;
-		this.update();
-		this.ready = false;
+		if (takesOver) this.tellReady();
+		else this.update();
 	}
 
 	// Stop and close the player, put the page back
 	private shut(): void {
 		if (this.openTimer !== null) clearTimeout(this.openTimer);
 		this.openTimer = null;
+		this.asked = null;
 		this.session?.close();
 		this.session = null;
 		this.restorePage?.();

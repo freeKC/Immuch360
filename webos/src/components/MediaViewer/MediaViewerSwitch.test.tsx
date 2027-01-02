@@ -526,6 +526,40 @@ describe('a video filmed upright on a Samsung TV: the original in AVPlay', () =>
 		expect(tv.state).toBe('PLAYING');
 	});
 
+	test('the jumps and the pause asked for before AVPlay opens count too', async () => {
+		await upright();
+		press(ORIGINAL);
+		act(() => void jest.advanceTimersByTime(0));
+		key(KEY.fastForward);
+		key(KEY.pause);
+		expect(tv.names()).not.toContain('open');
+		opens();
+		run(() => tv.prepareOk());
+		expect(tv.calls.filter((call) => call[0] === 'seekTo')).toEqual([['seekTo', 60000]]);
+		run(() => tv.seekOk());
+		expect(tv.names()).not.toContain('play');
+	});
+
+	test('a jump before AVPlay opens, then the button: the stream where the jump leads', async () => {
+		await upright();
+		press(ORIGINAL);
+		act(() => void jest.advanceTimersByTime(0));
+		key(KEY.rewind);
+		press(CONVERT);
+		expect(streamStartsAt()).toBe(40);
+	});
+
+	test('the jumps pressed while it opens stop a second before the end', async () => {
+		await mount('6');
+		streamPlays(110);
+		press(ORIGINAL);
+		opens();
+		key(KEY.fastForward);
+		key(KEY.fastForward);
+		run(() => tv.prepareOk());
+		expect(tv.calls.filter((call) => call[0] === 'seekTo')).toEqual([['seekTo', (DURATION - 1) * 1000]]);
+	});
+
 	test('the stream fails while it is paused: AVPlay opens paused there; it fails too: the HTML element, paused there', async () => {
 		await upright();
 		key(KEY.pause);
