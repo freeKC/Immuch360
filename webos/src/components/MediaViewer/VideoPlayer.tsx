@@ -17,7 +17,7 @@ import {
 import type {VideoEngine} from '../../immuch360/video/avplayEngine';
 import type {AvplayFailure, AvplayTurnShown} from '../../immuch360/video/avplaySession';
 import {openStreamPlayer} from '../../immuch360/video/hlsEngine';
-import {RealtimeSession, type OpenStreamPlayer, type StreamFailure} from '../../immuch360/video/realtimeSession';
+import {RealtimeSession, type OpenStreamPlayer, type StreamFailure, type StreamPosition} from '../../immuch360/video/realtimeSession';
 import {OriginalHold} from '../../immuch360/video/playerHold';
 import type {RealtimeSource} from '../../immuch360/video/realtime';
 import {holdScreenSaver} from '../../utils/screenSaver';
@@ -96,6 +96,8 @@ export interface VideoStream {
 	duration?: number | null;
 	/** It failed: the viewer plays the original instead */
 	onFailed: (failure: StreamFailure) => void;
+	/** It closes without having failed: where the video was */
+	onClosed?: (position: StreamPosition) => void;
 	/** hls.js, a stand in of it in the tests */
 	open?: OpenStreamPlayer;
 }
@@ -337,6 +339,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 			duration: playing.duration,
 			onShown: () => link.update?.(),
 			onFailed: (failure) => streamRef.current?.onFailed(failure),
+			onClosed: (position) => streamRef.current?.onClosed?.(position),
 		});
 		noteStream(() => `${playing.about}, ${session.describe()}`);
 		session.start();

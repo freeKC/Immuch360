@@ -59,7 +59,7 @@ import {
 	type VideoChoice,
 	type WaitState,
 } from '../../immuch360/video/realtime';
-import type {StreamFailure} from '../../immuch360/video/realtimeSession';
+import type {StreamFailure, StreamPosition} from '../../immuch360/video/realtimeSession';
 import {streamsSupported} from '../../immuch360/video/hlsEngine';
 import {useRealtimeOffer} from '../../immuch360/video/useConversion';
 import {setVideoTurnChoice, videoTurnChoice} from '../../immuch360/video/turnChoice';
@@ -548,6 +548,18 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 		},
 		[assetId, repository]
 	);
+	// The stream closes by itself (the original failed and the TV lost its network): it goes on from there once it is back.
+	// Where the button changed the player, the position is handed on already
+	const handleStreamClosed = useCallback(
+		(where: StreamPosition) => {
+			if (!assetId) return;
+			setHanded((was) => (was === takenRef.current ? {assetId, ...where} : was));
+			// Its controls and its button of the top bar go with it, without a word when they had the focus
+			setVideoControlsVisible(false);
+			setActionBarFocused(false);
+		},
+		[assetId]
+	);
 	useEffect(() => {
 		if (streamNotice === null) return undefined;
 		const timer = window.setTimeout(() => setStreamNotice(null), CONTROLS_HIDE_AFTER_MS);
@@ -954,6 +966,7 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 					about: `${platform()} server stream (${conversion.reason}${conversion.reason === 'failed' ? ` after ${videoFailure?.why ?? 'an error'}` : ''}), orientation ${String(details?.orientation ?? '?')}, stored ${details?.width ?? '?'} x ${details?.height ?? '?'}`,
 					duration: asset.durationSeconds,
 					onFailed: handleStreamFailed,
+					onClosed: handleStreamClosed,
 				}
 			: null;
 	const mediaUrl = isVideo ? repository.videoPlaybackUrl(asset.id) : (photoSrc ?? repository.previewUrl(asset.id));

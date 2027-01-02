@@ -140,6 +140,12 @@ const originalRefused = () => {
 	set({networkState: 3});
 	seconds(1);
 };
+/** The TV loses its network, or has it again */
+const network = async (on: boolean) => {
+	Object.defineProperty(window.navigator, 'onLine', {configurable: true, get: () => on});
+	act(() => void window.dispatchEvent(new Event(on ? 'online' : 'offline')));
+	await flush();
+};
 /** Where the stream that opens now starts */
 const streamStartsAt = () => {
 	expect(engine()).toBe('stream');
@@ -206,6 +212,7 @@ afterEach(() => {
 	}
 	delete (window as {tizen?: unknown}).tizen;
 	delete (window as {webapis?: unknown}).webapis;
+	Reflect.deleteProperty(window.navigator, 'onLine');
 });
 
 describe('from the stream at 50 s, "Play the original"', () => {
@@ -331,6 +338,88 @@ describe('from the stream at 50 s, "Play the original"', () => {
 		picture();
 		expect(stateOf(element()!).currentTime).toBe(0);
 	});
+
+	test('the same video opened again after its neighbour starts at its beginning', async () => {
+		const view = await mountStreamAt50();
+		const show = async (id: string) => {
+			asset = videoOf(id);
+			mockDetails = {details: {...mockDetails.details, id}, settled: true};
+			view.rerender(viewer());
+			await flush();
+		};
+		press(ORIGINAL);
+		await show('w');
+		await show('v');
+		expect(engine()).toBe('original');
+		metadata();
+		picture();
+		expect(stateOf(element()!).currentTime).toBe(0);
+	});
+});
+
+describe('the stream of an original that failed, and the TV loses its network for a moment', () => {
+	test('a video opened from its original, which fails at once: the stream goes on from where it was', async () => {
+		await mount();
+		originalRefused();
+		streamPlays(80);
+		await network(false);
+		expect(engine()).toBe(null);
+		await network(true);
+		expect(streamStartsAt()).toBe(80);
+		expect(stateOf(element()!).paused).toBe(false);
+	});
+
+	test('the original failed at 50 s: the same, from the last look on, and again at the next loss', async () => {
+		await mountStreamAt50();
+		press(ORIGINAL);
+		originalRefused();
+		streamPlays(80);
+		set({currentTime: 80.9});
+		raise('timeupdate');
+		await network(false);
+		await network(true);
+		expect(streamStartsAt()).toBe(80.9);
+		streamPlays(100);
+		await network(false);
+		await network(true);
+		expect(streamStartsAt()).toBe(100);
+	});
+
+	test('the stream was paused: it stays paused there', async () => {
+		await mount();
+		originalRefused();
+		streamPlays(80);
+		key(KEY.pause);
+		await network(false);
+		await network(true);
+		expect(streamStartsAt()).toBe(80);
+		expect(stateOf(element()!).paused).toBe(true);
+	});
+
+	test('the stream showed nothing yet: the position it was given, with the jumps', async () => {
+		await mountStreamAt50();
+		press(ORIGINAL);
+		originalRefused();
+		key(KEY.fastForward);
+		await network(false);
+		await network(true);
+		expect(streamStartsAt()).toBe(60);
+	});
+
+	test('the original failed further on than an earlier stream: the later position counts', async () => {
+		await mountStreamAt50();
+		press(ORIGINAL);
+		metadata();
+		picture();
+		reaches(51);
+		reaches(70);
+		await network(false);
+		set({error: {code: 2}});
+		seconds(1);
+		expect(engine()).toBe(null);
+		await network(true);
+		expect(streamStartsAt()).toBe(70);
+	});
 });
 
 describe('the stream fails at 50 s', () => {
@@ -341,6 +430,21 @@ describe('the stream fails at 50 s', () => {
 		metadata();
 		picture();
 		expect(stateOf(element()!)).toMatchObject({currentTime: 50, paused: false});
+	});
+
+	test.each([false, true])('the TV empties its element with the error (paused before: %s): the original where the stream was, as it was', async (pausedBefore) => {
+		await mountStreamAt50();
+		if (pausedBefore) {
+			key(KEY.pause);
+			raise('timeupdate');
+		}
+		set({error: {code: 3}, currentTime: 0, paused: true});
+		raise('timeupdate', 'error');
+		act(() => void jest.advanceTimersByTime(0));
+		expect(engine()).toBe('original');
+		metadata();
+		picture();
+		expect(stateOf(element()!)).toMatchObject({currentTime: 50, paused: pausedBefore});
 	});
 
 	test('while it is paused: the original stays paused there, for as long as the person wants, and then plays', async () => {

@@ -1,6 +1,6 @@
 // Immuch360: one video played from the stream the Immich server converts (realtimeSession.ts), against a stand in of
 // hls.js: the key on each address, the session ended, opened again after a long pause, and what stops the stream.
-import {STREAM_START_MS, RealtimeSession, streamErrorText, type OpenStreamPlayer, type StreamFailure, type StreamPlayerEvents} from './realtimeSession';
+import {FIRST_SEGMENT_S, STREAM_START_MS, RealtimeSession, streamErrorText, type OpenStreamPlayer, type StreamFailure, type StreamPlayerEvents} from './realtimeSession';
 import type {RealtimeSource, Variant} from './realtime';
 
 const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
@@ -266,6 +266,106 @@ describe('the jumps and the pause asked for while a session has no picture yet',
 		jest.advanceTimersByTime(2000);
 		expect(failures).toEqual([{error: 'not started in 30 s', status: null, at: 60, paused: false}]);
 	});
+});
+
+describe('back to the beginning, which a player that started further on cannot show', () => {
+	const seeks = (currentTime: number) => {
+		current = {...current, currentTime, readyState: 1, seeking: true};
+		media.dispatchEvent(new Event('seeking'));
+	};
+	const playing = (startAt: number) => {
+		const made = session(startAt);
+		last().onPlaylist();
+		metadata();
+		picture(startAt);
+		last().onSegment();
+		play(startAt + 1);
+		return made;
+	};
+
+	test('a new session at the position asked for, the one that goes ended on the server; then the beginning is reached without another', () => {
+		const made = playing(30);
+		const from = log.length;
+		seeks(0.7);
+		// The next press, before the new session
+		made.seek(made.position - 10);
+		seeks(0);
+		jest.advanceTimersByTime(0);
+		emptied();
+		last().onPlaylist();
+		expect(log.slice(from)).toEqual(['destroy 1', `end v ${id(1)}`, 'open http://nas/api/assets/v/video/stream/main.m3u8?apiKey=SECRET', 'start 1,0 at 0', 'play']);
+		metadata();
+		picture(0);
+		play(20);
+		seeks(0);
+		jest.advanceTimersByTime(0);
+		expect(events).toHaveLength(2);
+		expect(failures).toEqual([]);
+	});
+
+	test('paused: it stays paused there', () => {
+		playing(30);
+		current.paused = true;
+		seeks(0);
+		jest.advanceTimersByTime(0);
+		emptied();
+		last().onPlaylist();
+		expect(log.slice(-2)).toEqual(['start 1,0 at 0', 'pause']);
+	});
+
+	test('a jump to the next segment, or from a player that started in the first one, keeps the session', () => {
+		const made = playing(30);
+		seeks(FIRST_SEGMENT_S);
+		jest.advanceTimersByTime(0);
+		expect(events).toHaveLength(1);
+		made.close();
+		playing(FIRST_SEGMENT_S - 0.1);
+		seeks(0);
+		jest.advanceTimersByTime(0);
+		expect(events).toHaveLength(2);
+	});
+
+	test('asked for before the first picture, once the player was started further on: the same', () => {
+		const made = session(8);
+		last().onPlaylist();
+		metadata();
+		made.seek(made.position - 10);
+		media.dispatchEvent(new Event('seeking'));
+		jest.advanceTimersByTime(0);
+		emptied();
+		last().onPlaylist();
+		expect(log.slice(-2)).toEqual(['start 1,0 at 0', 'play']);
+	});
+
+	test('the new session shows nothing in 30 s: the original, at the beginning', () => {
+		playing(30);
+		seeks(0);
+		jest.advanceTimersByTime(0);
+		emptied();
+		last().onPlaylist();
+		jest.advanceTimersByTime(STREAM_START_MS + 1);
+		expect(failures).toEqual([{error: 'not started in 30 s', status: null, at: 0, paused: false}]);
+	});
+});
+
+test('closed: the viewer is told where the video was; not after a failure, which tells it itself', () => {
+	const onClosed = jest.fn();
+	const made = () => {
+		const one = new RealtimeSession({assetId: 'v', media, source, open, startAt: 40, paused: true, onClosed, onFailed: (failure) => failures.push(failure)});
+		one.start();
+		return one;
+	};
+	const closes = made();
+	closes.seek(50);
+	closes.close();
+	closes.close();
+	expect(onClosed.mock.calls).toEqual([[{at: 50, paused: true}]]);
+	const fails = made();
+	last().onError({...GONE, details: 'manifestLoadError', fatal: true});
+	jest.advanceTimersByTime(0);
+	fails.close();
+	expect(failures).toHaveLength(1);
+	expect(onClosed).toHaveBeenCalledTimes(1);
 });
 
 test('404 again on the new session, before a segment came: the stream failed, with the position', () => {

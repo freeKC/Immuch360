@@ -13,6 +13,9 @@
 // meanwhile count against the position wanted (loading, position, seek, setPaused: a PlayerHold, playerHold.ts), and the
 // stream starts there. HeldMedia.tsx gives the player's controls and keys that position in place of the element's.
 //
+// The first segment of a video does not enter the buffer of a player that started further on: a jump back into it opens a
+// new session there (onSeeking).
+//
 // Anything else that stops the stream (the server refuses, a segment that does not come, a picture the TV does not
 // decode) closes it and is handed to the viewer with the position and the pause, for the original.
 
@@ -52,14 +55,20 @@ export type OpenStreamPlayer = (media: HTMLVideoElement, url: string, authorize:
 /** How long a stream may take to show its first picture: the session, the conversion and the first segment */
 export const STREAM_START_MS = 30000;
 
-export interface StreamFailure {
+/** The length of a segment of Immich's stream, in seconds (2, or a fraction of a frame more): before it, the first one plays */
+export const FIRST_SEGMENT_S = 2;
+
+/** Where the video was, in seconds, and whether it was paused there */
+export interface StreamPosition {
+	at: number;
+	paused: boolean;
+}
+
+export interface StreamFailure extends StreamPosition {
 	/** What failed first, in the words of the player and of the server */
 	error: string;
 	/** The HTTP status of the server's answer, where there was one */
 	status: number | null;
-	/** Where the video was, in seconds, and whether it was paused there */
-	at: number;
-	paused: boolean;
 }
 
 export interface RealtimeSessionOptions {
@@ -76,6 +85,8 @@ export interface RealtimeSessionOptions {
 	/** The stream shows its picture: the element's own position counts from now on */
 	onShown?(): void;
 	onFailed(failure: StreamFailure): void;
+	/** It closes without having failed: where the video was */
+	onClosed?(position: StreamPosition): void;
 }
 
 // The server's own words of a refusal: {"message":"Real-time transcoding is not enabled",...}
@@ -117,9 +128,11 @@ export class RealtimeSession implements PlayerHold {
 	private reopenedInARow = 0;
 	private reopened = 0;
 	/** Where the video is wanted and whether it is paused, while the stream shows no picture; null once it does */
-	private wanted: {at: number; paused: boolean} | null = null;
+	private wanted: StreamPosition | null = null;
 	/** The position last given to the player or to the element, null before the playlist came */
 	private given: number | null = null;
+	/** Where the player of this session started */
+	private from = 0;
 	private length: number | null;
 	private offered = 0;
 	private first: Variant | null = null;
@@ -129,7 +142,8 @@ export class RealtimeSession implements PlayerHold {
 	private reached = 0;
 	/** The position moved on since the picture showed: a player may say it plays and show nothing */
 	private moved = false;
-	private last = 0;
+	/** What the element said last, while it shows the stream */
+	private last: StreamPosition = {at: 0, paused: false};
 	private startTimer: ReturnType<typeof setTimeout> | null = null;
 
 	constructor(private readonly options: RealtimeSessionOptions) {
@@ -177,6 +191,7 @@ export class RealtimeSession implements PlayerHold {
 		const {media, startAt, paused = false} = this.options;
 		media.addEventListener('error', this.onMediaError);
 		media.addEventListener('timeupdate', this.onTime);
+		media.addEventListener('seeking', this.onSeeking);
 		for (const type of SETTLING) media.addEventListener(type, this.settle);
 		window.addEventListener('pagehide', this.onPageHide);
 		this.armStart();
@@ -186,10 +201,17 @@ export class RealtimeSession implements PlayerHold {
 	/** Closes the player and ends the session on the server */
 	close(): void {
 		if (this.closed) return;
+		const {position: at, paused} = this;
+		this.end();
+		this.options.onClosed?.({at, paused});
+	}
+
+	private end(): void {
 		this.closed = true;
 		const {media} = this.options;
 		media.removeEventListener('error', this.onMediaError);
 		media.removeEventListener('timeupdate', this.onTime);
+		media.removeEventListener('seeking', this.onSeeking);
 		for (const type of SETTLING) media.removeEventListener(type, this.settle);
 		window.removeEventListener('pagehide', this.onPageHide);
 		if (this.startTimer !== null) clearTimeout(this.startTimer);
@@ -252,6 +274,7 @@ export class RealtimeSession implements PlayerHold {
 		this.first = this.now = variants[keep[0]!]!;
 		const {at, paused} = this.wanted ?? {at: this.position, paused: this.paused};
 		this.given = at;
+		this.from = at;
 		this.player?.start(keep, at);
 		// A session opened again keeps a paused video paused: the element starts by itself on a new source otherwise
 		this.playOrPause(paused);
@@ -304,12 +327,13 @@ export class RealtimeSession implements PlayerHold {
 	private fail(error: string, status: number | null): void {
 		if (this.closed) return;
 		this.firstError = this.firstError ?? error;
-		const {position: at, paused} = this;
-		const {onFailed} = this.options;
+		const {media, onFailed} = this.options;
+		// A TV may empty the element with its error: at 0, paused
+		const {at, paused} = !this.wanted && media.error && media.currentTime === 0 ? this.last : {at: this.position, paused: this.paused};
 		this.generation += 1;
 		setTimeout(() => {
 			if (this.closed) return;
-			this.close();
+			this.end();
 			onFailed({error, status, at, paused});
 		}, 0);
 	}
@@ -333,11 +357,20 @@ export class RealtimeSession implements PlayerHold {
 		const {media} = this.options;
 		this.settle();
 		if (media.currentTime > 0) this.reached = media.currentTime;
-		if (!this.wanted) {
-			if (media.currentTime > this.last) this.moved = true;
-			this.last = media.currentTime;
+		if (!this.wanted && !media.error) {
+			if (media.currentTime > this.last.at) this.moved = true;
+			this.last = {at: media.currentTime, paused: media.paused};
 		}
 		if (media.videoWidth) this.frames = `${media.videoWidth} x ${media.videoHeight}`;
+	};
+
+	// Back into the first segment, which this player cannot show: a new session, started there
+	private readonly onSeeking = (): void => {
+		if (this.given === null || this.from < FIRST_SEGMENT_S || this.position >= FIRST_SEGMENT_S) return;
+		// It has the time of a first picture again
+		this.moved = false;
+		this.armStart();
+		this.reopen();
 	};
 
 	// Once the element has the stream: brings it where the video is wanted by now, then leaves the position to it as soon
@@ -354,7 +387,7 @@ export class RealtimeSession implements PlayerHold {
 		}
 		// hls.js moves the element from 0 to the start itself
 		if (media.readyState < 2 || media.seeking || (media.currentTime === 0 && this.given >= 1)) return;
-		this.last = this.given;
+		this.last = {at: this.given, paused: media.paused};
 		this.wanted = null;
 		onShown?.();
 	};
