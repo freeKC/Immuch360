@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/settings_key.dart';
@@ -47,16 +49,53 @@ class ServerInfoService {
   }
 
   Future<ServerFeatures?> getServerFeatures() async {
+    final realtimeTranscoding = getRealtimeTranscoding();
     try {
       final dto = await _apiService.serverInfoApi.getServerFeatures();
       if (dto != null) {
-        return ServerFeatures.fromDto(dto);
+        return ServerFeatures.fromDto(dto, realtimeTranscoding: await realtimeTranscoding);
       }
     } catch (e) {
       dPrint(() => "Error [getServerFeatures] $e");
     }
     return null;
   }
+
+  /// The longest [getRealtimeTranscoding] takes
+  static const realtimeTranscodingTimeout = Duration(seconds: 3);
+
+  /// Whether the server converts videos while they play, asked now. Read from its public configuration (Immich 3.2 and
+  /// later), which replaces GET /server/features, and from the latter on a server that does not have it. The answers
+  /// are read as they came: the generated classes take a field that is missing for false.
+  Future<RealtimeTranscoding> getRealtimeTranscoding() async {
+    try {
+      return await _readRealtimeTranscoding().timeout(realtimeTranscodingTimeout);
+    } catch (e) {
+      dPrint(() => "Error [getRealtimeTranscoding] ${e.runtimeType}");
+      return RealtimeTranscoding.unknown;
+    }
+  }
+
+  Future<RealtimeTranscoding> _readRealtimeTranscoding() async {
+    final config = await _apiService.configPublicApi.getPublicConfigWithHttpInfo();
+    if (config.statusCode == 200) {
+      return switch (jsonDecode(config.body)) {
+        {'ffmpeg': {'realtime': {'enabled': final bool enabled}}} => _realtimeTranscodingOf(enabled),
+        _ => RealtimeTranscoding.unknown,
+      };
+    }
+    if (config.statusCode != 404) {
+      return RealtimeTranscoding.unknown;
+    }
+    final features = await _apiService.serverInfoApi.getServerFeaturesWithHttpInfo();
+    return switch (features.statusCode == 200 ? jsonDecode(features.body) : null) {
+      {'realtimeTranscoding': final bool enabled} => _realtimeTranscodingOf(enabled),
+      _ => RealtimeTranscoding.unknown,
+    };
+  }
+
+  static RealtimeTranscoding _realtimeTranscodingOf(bool enabled) =>
+      enabled ? RealtimeTranscoding.on : RealtimeTranscoding.off;
 
   Future<ServerConfig?> getServerConfig() async {
     try {

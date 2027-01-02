@@ -102,9 +102,25 @@ class ServerInfoNotifier extends StateNotifier<ServerInfo> {
   Future<void> getServerFeatures() async {
     final serverFeatures = await _serverInfoService.getServerFeatures();
     if (serverFeatures == null) {
+      // What another server, or this one a while ago, said of its conversions is no longer known
+      _setRealtimeTranscoding(RealtimeTranscoding.unknown);
       return;
     }
     state = state.copyWith(serverFeatures: serverFeatures);
+  }
+
+  /// Asks the server again whether it converts videos while they play, for a video about to need it: what was read when
+  /// the app started may be old. Takes 3 s at most.
+  Future<RealtimeTranscoding> refreshRealtimeTranscoding() async {
+    final realtimeTranscoding = await _serverInfoService.getRealtimeTranscoding();
+    if (mounted) {
+      _setRealtimeTranscoding(realtimeTranscoding);
+    }
+    return realtimeTranscoding;
+  }
+
+  void _setRealtimeTranscoding(RealtimeTranscoding realtimeTranscoding) {
+    state = state.copyWith(serverFeatures: state.serverFeatures.copyWith(realtimeTranscoding: realtimeTranscoding));
   }
 
   Future<void> getServerConfig() async {
