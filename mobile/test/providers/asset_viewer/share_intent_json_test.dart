@@ -136,7 +136,7 @@ void main() {
     registerFallbackValue(_FakeRoute());
     db = Drift(DatabaseConnection(NativeDatabase.memory(), closeStreamsSynchronously: true));
     await StoreService.init(storeRepository: StoreRepository(db), listenUpdates: false);
-    // A share opens its page in a session, here one without a server (share_no_session_test.dart: with none)
+    // A share opens its page in a session, here one without a server (view_intent_viewer_leave_test.dart: with none)
     await StoreService.I.put(StoreKey.localSession, true);
   });
 

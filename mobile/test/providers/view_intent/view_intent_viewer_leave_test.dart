@@ -375,6 +375,17 @@ void main() {
       expect(service.returns, 0);
     });
 
+    testWidgets('a tab opened from the viewer (the search of its camera) brings the tabs back', (tester) async {
+      await start(tester, session: true);
+      await open(tester);
+      // As context.navigateTo(SearchRoute()) of the details does: the tabs were under the viewer already
+      unawaited(router.navigate(const TabShellRoute()));
+      await afterwards(tester);
+      expect(find.text('tabs'), findsOneWidget);
+      expect(viewer, findsNothing);
+      expect(service.returns, 0);
+    });
+
     testWidgets('the photo of a link (immich://asset) takes its place', (tester) async {
       await start(tester, session: true);
       await open(tester);
