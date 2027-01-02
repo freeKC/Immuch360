@@ -625,8 +625,10 @@ async function main() {
 			await openUpright();
 			const started = Date.now();
 			await waitFor(hasText(SLOW), 'the line about the slow server', 15000);
-			await waitFor(offersOriginal, 'the way to the original, in words and with the focus', 3000);
+			// The original did not play in an engine without H.264: no way is offered to it
+			if (h264) await waitFor(offersOriginal, 'the way to the original, in words and with the focus', 3000);
 			await sleep(800);
+			if (!h264 && (await evaluate(offersOriginal))) throw new Error('the original that did not play is offered');
 			if (await evaluate(floatingText)) throw new Error('a tooltip lies over the line');
 			await shot('04j-slow-server');
 			await waitFor(playsAt(0.5), 'the video to play late', 30000);
@@ -650,20 +652,27 @@ async function main() {
 			const asked = opened();
 			state.slow = {late: Infinity, wait: 3000};
 			await openUpright();
+			if (!h264) {
+				// No original to go to: the same session goes on waiting, and plays once the server is in time
+				await waitFor(hasText(SLOW), 'the line about the slow server', 15000);
+				await sleep(8000);
+				state.slow = null;
+				await waitFor(playsAt(0.2), 'the stream', 20000);
+				if (opened() !== asked + 1) throw new Error(`${opened() - asked} sessions asked for`);
+				await closeViewer();
+				return {player: 'no H.264: stream, late'};
+			}
 			await waitFor(offersOriginal, 'the way to the original, in words and with the focus', 15000);
 			if (opened() !== asked + 1) throw new Error(`${opened() - asked} sessions asked for`);
-			if (!h264) state.slow = null;
 			await key(KEY.enter);
-			await waitFor(h264 ? `(function () { var v = ${video}; return v && v.querySelector('source') && v.currentTime > 0; })()` : playsAt(0.2), h264 ? 'the original' : 'no H.264: the stream again', 30000);
-			if (h264 && state.sessions.size) throw new Error('the session was not ended');
+			await waitFor(`(function () { var v = ${video}; return v && v.querySelector('source') && v.currentTime > 0; })()`, 'the original', 30000);
+			if (state.sessions.size) throw new Error('the session was not ended');
 			state.slow = null;
 			// The choice is kept for the video: back to the stream for the next steps
-			if (h264) {
-				await pressSwitch();
-				await waitFor(`!!${video} && !${video}.querySelector('source')`, 'the player of the stream', 5000);
-			}
+			await pressSwitch();
+			await waitFor(`!!${video} && !${video}.querySelector('source')`, 'the player of the stream', 5000);
 			await closeViewer();
-			return {player: h264 ? 'original' : 'no H.264: stream'};
+			return {player: 'original'};
 		});
 
 		await step('upright video: the stream fails while it is paused: the original stays paused there', async () => {
