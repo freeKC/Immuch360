@@ -184,8 +184,9 @@ export function startFakeImmich(port = 0) {
 	const original = readFileSync(join(E2E_FIXTURES, 'upright-original.mp4'));
 	const streams = {avc1: fragments('stream-avc.mp4'), vp09: fragments('stream-vp9.mp4')};
 	// realtime: the administrator turned real-time transcoding on; refuses: turned off since the app asked; sessions: those
-	// open, by id; streamRequests: every request of the stream, with whether it had the key
-	const state = {realtime: false, refuses: false, sessions: new Map(), streamRequests: []};
+	// open, by id; streamRequests: every request of the stream, with whether it had the key; originalRefused: the original of
+	// the upright video answers 404; originalDelay: how long it takes to answer, in ms
+	const state = {realtime: false, refuses: false, sessions: new Map(), streamRequests: [], originalRefused: false, originalDelay: 0};
 	// What Immich answers under /api/assets/:id/video/stream/
 	const stream = (method, rest, send) => {
 		const later = (ms, ...answer) => void setTimeout(() => send(...answer), ms);
@@ -281,11 +282,14 @@ export function startFakeImmich(port = 0) {
 			if (rest.startsWith('/video/stream/') && !bucket.isImage[index]) return stream(request.method, rest.slice('/video/stream/'.length), send);
 			if (rest === '/video/playback' && !bucket.isImage[index]) {
 				const clip = index === UPRIGHT_INDEX ? original : probe;
+				const upright = index === UPRIGHT_INDEX;
 				const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range ?? '');
-				if (!range) return send(200, clip, 'video/mp4', {'Accept-Ranges': 'bytes'});
+				const answer = (...given) => void setTimeout(() => send(...given), upright ? state.originalDelay : 0);
+				if (upright && state.originalRefused) return answer(404, {message: 'Not found', statusCode: 404});
+				if (!range) return answer(200, clip, 'video/mp4', {'Accept-Ranges': 'bytes'});
 				const start = Number(range[1]);
 				const end = range[2] ? Math.min(Number(range[2]), clip.length - 1) : clip.length - 1;
-				return send(206, clip.subarray(start, end + 1), 'video/mp4', {'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${start}-${end}/${clip.length}`});
+				return answer(206, clip.subarray(start, end + 1), 'video/mp4', {'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${start}-${end}/${clip.length}`});
 			}
 		}
 		send(404, {message: `Not found: ${request.method} ${path}`, statusCode: 404});

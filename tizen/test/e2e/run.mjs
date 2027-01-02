@@ -395,6 +395,23 @@ async function main() {
 		const SWITCH = '[data-spotlight-id="media-viewer-video-convert"]';
 		const label = (text) => `!!document.querySelector(${JSON.stringify(SWITCH)}) && (${floatingText} === ${JSON.stringify(text)} || document.querySelector(${JSON.stringify(SWITCH)}).textContent === ${JSON.stringify(text)})`;
 		const playsAt = (least, most = 1e9) => `(function () { var v = ${video}; return v && !v.querySelector('source') && v.currentTime > ${least} && v.currentTime < ${most} && !v.paused && !v.seeking && v.readyState > 2; })()`;
+		// The player that took over (the stream or the original), at its first picture: where it starts, which must be where
+		// the video was, not a position it reached later
+		const takesOverAt = async (original, expected, what) => {
+			await waitFor(`(function () { var v = ${video}; return v && !!v.querySelector('source') === ${original} && v.readyState > 2 && !v.seeking && v.currentTime > 0; })()`, what, 40000);
+			const {time} = await now();
+			if (time < expected - 1 || time > expected + 5) throw new Error(`${what} at ${time.toFixed(1)} s instead of ${expected.toFixed(1)} s`);
+			return Number(time.toFixed(1));
+		};
+		// Up, then the switch of the top bar, which comes after "Turn the picture" on an original, and OK
+		const pressSwitch = async () => {
+			await key(KEY.up);
+			const on = `!!(document.activeElement && document.activeElement.closest && document.activeElement.closest(${JSON.stringify(SWITCH)}))`;
+			await waitFor(`!!document.querySelector(${JSON.stringify(SWITCH)})`, 'the switch of the top bar', 5000);
+			for (let i = 0; i < 3 && !(await evaluate(on)); i++) await key(KEY.right);
+			await waitFor(on, 'the focus on the switch of the top bar', 3000);
+			await key(KEY.enter);
+		};
 		const openUpright = async () => {
 			await click(await waitFor(centreOf(`[data-asset-id="${UPRIGHT_VIDEO}"]`), 'the tile of the upright video'));
 			await waitFor(`!!${video}`, 'the video element of the viewer', 20000);
@@ -484,6 +501,43 @@ async function main() {
 			return {button, from: Math.round(from), to};
 		});
 
+		// The next three come before the original played once: Chromium then keeps it and asks the server no more
+		await step('upright video: the original the server refuses: the stream comes back where it was', async () => {
+			state.originalRefused = true;
+			const from = (await now()).time;
+			await pressSwitch();
+			const to = await takesOverAt(false, from, 'the stream after the original was refused');
+			state.originalRefused = false;
+			return {from: Number(from.toFixed(1)), to};
+		});
+
+		await step('upright video: the switch again before the original shows: the stream where it was', async () => {
+			state.originalDelay = 4000;
+			const from = (await now()).time;
+			await pressSwitch();
+			await waitFor(`!!${video} && !!${video}.querySelector('source')`, 'the player of the original', 5000);
+			await pressSwitch();
+			const to = await takesOverAt(false, from, 'the stream after two presses');
+			state.originalDelay = 0;
+			return {from: Number(from.toFixed(1)), to};
+		});
+
+		await step('upright video: the jumps pressed while the original loads count, for it or for the stream after it', async () => {
+			state.originalDelay = 2500;
+			const from = (await now()).time;
+			await pressSwitch();
+			await waitFor(`!!${video} && !!${video}.querySelector('source')`, 'the player of the original', 5000);
+			for (const code of [KEY.fastForward, KEY.fastForward, KEY.rewind]) await key(code);
+			const to = await takesOverAt(!!h264, from + 10, h264 ? 'the original after the jumps' : 'the stream after the jumps');
+			state.originalDelay = 0;
+			if (h264) {
+				const left = (await now()).time;
+				await pressSwitch();
+				await takesOverAt(false, left, 'the stream after the original');
+			}
+			return {from: Number(from.toFixed(1)), to, player: h264 ? 'original' : 'no H.264: stream'};
+		});
+
 		await step('upright video: Up, then OK plays the original at the same position, and the stream again', async () => {
 			await key(KEY.up);
 			await waitFor(`!!(document.activeElement && document.activeElement.closest && document.activeElement.closest(${JSON.stringify(SWITCH)}))`, 'the focus on the switch of the top bar', 5000);
@@ -494,8 +548,8 @@ async function main() {
 			await key(KEY.enter);
 			if (!h264) {
 				// The original does not play in this engine: the stream comes back by itself
-				await waitFor(`(function () { var v = ${video}; return v && !v.querySelector('source') && v.currentTime > ${before - 3}; })()`, 'the stream again after the original failed', 40000);
-				return {original: 'no H.264: the stream came back'};
+				const again = await takesOverAt(false, before, 'the stream again after the original failed');
+				return {original: 'no H.264: the stream came back', streamAt: Math.round(before), streamAgainAt: again};
 			}
 			await waitFor(`(function () { var v = ${video}; return v && v.querySelector('source') && v.currentTime >= ${before} && v.readyState > 2; })()`, 'the original at the same position', 20000);
 			const playing = await now();
@@ -527,6 +581,33 @@ async function main() {
 			while (Date.now() < deadline && state.sessions.size) await sleep(200);
 			if (state.sessions.size) throw new Error(`${state.sessions.size} sessions still open`);
 			return {ended: state.streamRequests.filter((r) => r.method === 'DELETE').length};
+		});
+
+		await step('upright video: the stream fails while it is paused: the original stays paused there', async () => {
+			await openUpright();
+			await waitFor(playsAt(2), 'the stream to play', 30000);
+			await key(KEY.playPause);
+			await sleep(500);
+			const paused = await now();
+			if (!paused.paused) throw new Error('the stream is not paused');
+			state.refuses = true;
+			state.sessions.clear();
+			// Past what is loaded: the stream asks the server, which has lost the session and refuses another
+			for (let i = 0; i < 4; i++) await key(KEY.fastForward);
+			if (!h264) await waitFor(hasText('could not play this video'), 'the "could not play" message', 30000);
+			let result = {original: 'no H.264: the message'};
+			if (h264) {
+				const to = await takesOverAt(true, paused.time + 40, 'the original after the stream failed');
+				await sleep(2500);
+				const still = await now();
+				if (!still.paused || Math.abs(still.time - to) > 0.1) throw new Error(`the original did not stay paused: ${JSON.stringify(still)}`);
+				await key(KEY.playPause);
+				await waitFor(`(function () { var v = ${video}; return v && !v.paused && v.currentTime > ${to + 0.5}; })()`, 'the original to play again', 5000);
+				result = {from: Number(paused.time.toFixed(1)), to, paused: still.paused};
+			}
+			state.refuses = false;
+			await closeViewer();
+			return result;
 		});
 
 		await step('upright video: the server refuses the stream, the original plays with one line', async () => {
