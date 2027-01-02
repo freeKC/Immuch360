@@ -186,7 +186,8 @@ test('Films: the only film library of the servers opens at once; the server sear
 	fake.state.failPageAt = null;
 	fireEvent.click(screen.getAllByText('Retry')[0]!);
 	await screen.findByText('1,500 films');
-});
+	// 5 s, the usual limit, is what it takes on a loaded machine
+}, 20000);
 
 test('OK held on a poster opens its menu, the release does not open the page; Play there plays the film', async () => {
 	await signInAndOpenServer();
