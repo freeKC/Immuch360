@@ -13,13 +13,33 @@ import 'package:immich_mobile/routing/router.dart';
 import 'package:immich_mobile/utils/url_helper.dart';
 
 @RoutePage()
-class ShareIntentPage extends ConsumerWidget {
+class ShareIntentPage extends ConsumerStatefulWidget {
   const ShareIntentPage({super.key, required this.attachments});
 
   final List<ShareIntentAttachment> attachments;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ShareIntentPage> createState() => _ShareIntentPageState();
+}
+
+class _ShareIntentPageState extends ConsumerState<ShareIntentPage> {
+  late final ShareIntentUploadStateNotifier _shares;
+
+  @override
+  void initState() {
+    super.initState();
+    _shares = ref.read(shareIntentUploadProvider.notifier);
+  }
+
+  @override
+  void dispose() {
+    _shares.pageClosed(widget.attachments);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final attachments = widget.attachments;
     final currentEndpoint = getServerUrl() ?? '--';
     final candidates = ref.watch(shareIntentUploadProvider);
 

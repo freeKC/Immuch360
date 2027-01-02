@@ -67,6 +67,7 @@ the gate is per desktop and is noted.
 | `lib/main.dart:91` | Android high refresh rate | right |
 | `lib/main.dart:189` | Android navigation bar colour | right; initApp returns before it on the computers (G1) |
 | `lib/main.dart:253` | Android notification texts | right |
+| `lib/main.dart:391` | Android deletes the copies of shared files older than a day (lot ANDROID-SHARES-2, 2 January 2027) | right: the computers make none |
 | `lib/pages/backup/backup.page.dart:203` | Android battery dialog on resume | right |
 | `lib/pages/backup/backup.page.dart:271` | Android background options | right |
 | `lib/pages/common/splash_screen.page.dart:431` | iOS background launch: the foreground backup waits for the first resume (upstream, October 2026) | right: the computers never start in the background, their splash starts the foreground backup at once |
@@ -140,6 +141,7 @@ the gate is per desktop and is noted.
 | `lib/repositories/asset_media.repository.dart:41` | Android trash support | right |
 | `lib/repositories/asset_media.repository.dart:51` | Android trash, else photo_manager delete | wired (G1): `DesktopAssetMediaRepository`, a root override, deletes nothing until the system trash (phase 4) |
 | `lib/repositories/asset_media.repository.dart:151` | iOS temporary entity | right: no temporary copy on the computers |
+| `lib/repositories/asset_media.repository.dart:458` | Android makes the copies of a share itself, off the main thread, else share_plus (lot ANDROID-SHARES-2, 2 January 2027) | right: the computers share through lib/desktop/share, Linux saves into a folder |
 | `lib/repositories/download.repository.dart:75` | live photo tasks | right: an Apple live photo downloads its two parts |
 | `lib/repositories/download.repository.dart:93` | idem | right; DesktopFileMediaRepository.saveLivePhoto keeps both files (IMG) |
 | `lib/repositories/network.repository.dart:18` | Android Wi-Fi name quotes | right |
@@ -155,6 +157,7 @@ the gate is per desktop and is noted.
 | `lib/services/foreground_upload.service.dart:480` | not found text, Android else iOS | wired (G1): asset_not_found_on_computer |
 | `lib/services/foreground_upload.service.dart:495` | iOS cloud download | right |
 | `lib/services/foreground_upload.service.dart:587` | iOS cloud id | right |
+| `lib/services/share_files.dart:18` | the same for a file of the app (logs, settings file, database export) | right: share_plus as before on Windows and macOS, Linux saves before it |
 | `lib/services/foreground_upload.service.dart:639` | iOS deletes its temporary copies | right, and needed: the computers upload the original files in place, never to be deleted |
 | `lib/utils/app_health.dart:20` | Android health reports (main thread stalls, exit reasons) | right: Android only, the computers listen to nothing |
 | `lib/utils/migration.dart:60` | Android date migration | right |

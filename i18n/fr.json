@@ -4584,6 +4584,7 @@
   "share_preview": "Utiliser l'aperçu (petit)",
   "share_quality_body": "Appuyez longtemps sur le bouton partager pour choisir la qualité d'image avant de partager.",
   "share_quality_title": "Choisissez votre qualité d'envoi",
+  "share_received_needs_server": "{count, plural, one {# fichier reçu. Pour le garder, ajoutez un serveur} other {# fichiers reçus. Pour les garder, ajoutez un serveur}}",
   "share_skipped_companions": "{count, plural, one {# fichier proxy ou de données de vol ignoré} other {# fichiers proxy ou de données de vol ignorés}}",
   "share_with": "Partager l'accès avec",
   "shared": "Partagé",

@@ -1,6 +1,7 @@
 // What takes the viewer of a file opened from another app ("Open with") off the screen: the user, who then goes back to
 // that app, or the app's own navigation, which keeps the app on screen. And a file shared to the app with no session: it
-// has nowhere to go, so what is on screen stays and one line says what a share needs. With the real handler, AuthGuard,
+// has nowhere to go, so what is on screen stays and one line says what a share needs. In a session without a server it
+// opens in that same viewer. With the real handler, AuthGuard,
 // share intake and router; only the pages are stand-ins, the viewer's telling its end as AssetViewer does.
 
 import 'dart:async';
@@ -26,6 +27,7 @@ import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/infrastructure/repositories/store.repository.dart';
 import 'package:immich_mobile/models/auth/auth_state.model.dart';
 import 'package:immich_mobile/models/upload/share_intent_attachment.model.dart';
+import 'package:immich_mobile/models/view_intent/view_intent_payload.extension.dart';
 import 'package:immich_mobile/platform/view_intent_api.g.dart';
 import 'package:immich_mobile/providers/asset_viewer/share_intent_upload.provider.dart';
 import 'package:immich_mobile/providers/auth.provider.dart';
@@ -43,6 +45,7 @@ import 'package:immich_mobile/services/foreground_upload.service.dart';
 import 'package:immich_mobile/services/local_auth.service.dart';
 import 'package:immich_mobile/services/secure_storage.service.dart';
 import 'package:immich_mobile/services/share_intent_service.dart';
+import 'package:immich_mobile/services/shared_copies.service.dart';
 import 'package:immich_mobile/services/toast.service.dart';
 import 'package:immich_mobile/services/view_intent.service.dart';
 import 'package:immich_mobile/services/view_intent_asset_resolver.service.dart';
@@ -79,6 +82,12 @@ class _FakeAssets extends Fake implements AssetService {
 class _Toasts extends ToastService {
   final errors = <String>[];
   final times = <Duration?>[];
+  final infos = <String>[];
+
+  @override
+  FutureOr<void> info(String message, {ToastOption? toast}) {
+    infos.add(message);
+  }
 
   @override
   FutureOr<void> error(String message, {ToastOption? toast}) {
@@ -87,8 +96,19 @@ class _Toasts extends ToastService {
   }
 }
 
+class _Copies extends SharedCopies {
+  final discarded = <String>[];
+
+  @override
+  Future<void> discard(Iterable<String> paths) async => discarded.addAll(paths.map((path) => path.split('/').last));
+}
+
 class _Service extends ViewIntentService {
   int returns = 0;
+
+  /// The file the viewer shows, then those whose viewer has gone
+  String? managed;
+  final done = <String>[];
 
   _Service() : super(_MockHostApi());
 
@@ -102,10 +122,19 @@ class _Service extends ViewIntentService {
   Future<void> returnToCaller() async => returns++;
 
   @override
-  Future<void> setManagedTempFilePath(String path) async {}
+  Future<void> setManagedTempFilePath(String path) async {
+    await cleanupManagedTempFile();
+    managed = path;
+  }
 
   @override
-  Future<void> cleanupManagedTempFile() async {}
+  Future<void> cleanupManagedTempFile() async {
+    final path = managed;
+    managed = null;
+    if (path != null) {
+      done.add(path.split('/').last);
+    }
+  }
 }
 
 class _Auth extends AuthNotifier {
@@ -191,6 +220,9 @@ void main() {
   late _Router router;
   late _Service service;
   late _Toasts toasts;
+  late _Copies copies;
+  late List<ViewIntentPayload> handed;
+  late TimelineService shared;
   late ProviderContainer container;
   late ShareIntentUploadStateNotifier shares;
   late TimelineService opened;
@@ -219,17 +251,23 @@ void main() {
     folder = Directory.systemTemp.createTempSync('viewer_leave_test');
     opened = await _timelineOf(_asset('opened.jpg'));
     linked = await _timelineOf(_asset('linked.jpg'));
+    shared = await _timelineOf(_asset('shared.jpg'));
+    handed = [];
     router = _Router();
     service = _Service();
     toasts = _Toasts();
+    copies = _Copies();
     final resolver = _MockResolver();
-    when(() => resolver.resolve(any())).thenAnswer(
-      (_) async => ViewIntentResolvedAsset(
-        asset: opened.getAssetSafe(0)!,
-        timelineService: opened,
-        viewIntentFilePath: '/sdcard/opened.jpg',
-      ),
-    );
+    when(() => resolver.resolve(any())).thenAnswer((invocation) async {
+      final file = invocation.positionalArguments.single as ViewIntentPayload;
+      handed.add(file);
+      final timeline = file.name == 'opened.jpg' ? opened : shared;
+      return ViewIntentResolvedAsset(
+        asset: timeline.getAssetSafe(0)!,
+        timelineService: timeline,
+        viewIntentFilePath: file.path,
+      );
+    });
     container = ProviderContainer(
       overrides: [
         viewIntentServiceProvider.overrideWithValue(service),
@@ -242,7 +280,14 @@ void main() {
         isHorizonOsProvider.overrideWith((ref) async => false),
       ],
     );
-    shares = ShareIntentUploadStateNotifier(router, _MockUpload(), _MockShareIntent(), toasts: toasts);
+    shares = ShareIntentUploadStateNotifier(
+      router,
+      _MockUpload(),
+      _MockShareIntent(),
+      toasts: toasts,
+      openInViewer: (file) => container.read(_handler).handle(file),
+      copies: copies,
+    );
   });
 
   tearDown(() async {
@@ -250,6 +295,7 @@ void main() {
     container.dispose();
     await opened.dispose();
     await linked.dispose();
+    await shared.dispose();
     folder.deleteSync(recursive: true);
   });
 
@@ -301,17 +347,12 @@ void main() {
     await settle(tester);
   }
 
-  void share() {
-    final file = File('${folder.path}/shared.jpg')..writeAsStringSync('jpeg');
-    shares.onSharedMedia([
-      ShareIntentAttachment(
-        path: file.path,
-        type: ShareIntentAttachmentType.image,
-        status: UploadStatus.enqueued,
-        fileLength: 4,
-      ),
-    ]);
+  ShareIntentAttachment attachment(String name, [ShareIntentAttachmentType type = ShareIntentAttachmentType.image]) {
+    final file = File('${folder.path}/$name')..writeAsStringSync('jpeg');
+    return ShareIntentAttachment(path: file.path, type: type, status: UploadStatus.enqueued, fileLength: 4);
   }
+
+  void share() => shares.onSharedMedia([attachment('shared.jpg')]);
 
   group('the user closes the viewer: back to the app that gave the file, once', () {
     for (final session in [false, true]) {
@@ -335,8 +376,9 @@ void main() {
       });
     }
 
-    testWidgets('after the page of a share opened above it and was closed', (tester) async {
-      await start(tester, session: true);
+    testWidgets('after the page of a share opened above it and was closed, in the session of a server', (tester) async {
+      await start(tester);
+      await StoreService.I.put(StoreKey.accessToken, 'token');
       await open(tester);
       share();
       await afterwards(tester);
@@ -411,6 +453,7 @@ void main() {
       await afterwards(tester);
       expect(viewer, findsOneWidget);
       expect(toasts.errors, [line]);
+      expect(copies.discarded, ['shared.jpg'], reason: 'refused: nothing reads it');
       expect(toasts.times, [const Duration(seconds: 8)], reason: 'time to read both ways forward');
       expect(service.returns, 0);
 
@@ -432,12 +475,95 @@ void main() {
     });
   });
 
-  testWidgets('a file shared in the session of a server opens its page, as in a session without one', (tester) async {
+  group('a file shared in a session without a server opens in the viewer, never on the upload page', () {
+    final sharedViewer = find.text('viewer of shared.jpg');
+    final t = StaticTranslations.instance;
+
+    testWidgets('Back goes back to the app that shared it, and its copy goes', (tester) async {
+      await start(tester, session: true);
+      share();
+      await settle(tester);
+      expect(sharedViewer, findsOneWidget);
+      expect(find.text('share'), findsNothing);
+      expect(handed.single.path, '${folder.path}/shared.jpg');
+      expect(handed.single.isImage, isTrue);
+      expect(toasts.errors + toasts.infos, isEmpty);
+      expect(copies.discarded + service.done, isEmpty, reason: 'the viewer reads it');
+
+      await tester.binding.handlePopRoute();
+      await afterwards(tester);
+      expect(find.text('tabs'), findsOneWidget);
+      expect(service.returns, 1);
+      expect(service.done, ['shared.jpg']);
+    });
+
+    testWidgets('over the viewer of a file opened before: the new one takes its place, the app stays', (tester) async {
+      await start(tester, session: true);
+      await open(tester);
+      share();
+      await afterwards(tester);
+      expect(sharedViewer, findsOneWidget);
+      expect(viewer, findsNothing);
+      expect(service.returns, 0);
+      expect(service.done, ['opened.jpg']);
+
+      await tester.binding.handlePopRoute();
+      await afterwards(tester);
+      expect(service.returns, 1);
+    });
+
+    testWidgets('several: the first photo or video opens, and one line says how many came', (tester) async {
+      await start(tester, session: true);
+      shares.onSharedMedia([
+        attachment('notes.pdf', ShareIntentAttachmentType.other),
+        attachment('shared.insv', ShareIntentAttachmentType.other),
+        attachment('last.jpg'),
+      ]);
+      await afterwards(tester);
+      expect(sharedViewer, findsOneWidget);
+      expect(handed.single.name, 'shared.insv');
+      expect(handed.single.isVideo, isTrue, reason: 'a raw 360° video, by its name');
+      expect(toasts.infos, [t.share_received_needs_server(count: 3)]);
+      expect(copies.discarded, ['notes.pdf', 'last.jpg']);
+    });
+
+    testWidgets('neither a photo nor a video: said in one line, its copy deleted', (tester) async {
+      await start(tester, session: true);
+      shares.onSharedMedia([attachment('notes.pdf', ShareIntentAttachmentType.other)]);
+      await afterwards(tester);
+      expect(handed, isEmpty);
+      expect(toasts.errors, [t.view_intent_not_media(name: 'notes.pdf')]);
+      expect(copies.discarded, ['notes.pdf']);
+      expect(find.text('tabs'), findsOneWidget);
+    });
+
+    for (final session in [true, false]) {
+      testWidgets('on iPhone, which has no such viewer, one line says a server keeps it ($session)', (tester) async {
+        final phone = ShareIntentUploadStateNotifier(
+          router,
+          _MockUpload(),
+          _MockShareIntent(),
+          toasts: toasts,
+          copies: copies,
+        );
+        addTearDown(phone.dispose);
+        await start(tester, session: session);
+        phone.onSharedMedia([attachment('shared.jpg')]);
+        await afterwards(tester);
+        expect(toasts.infos, [t.share_received_needs_server(count: 1)]);
+        expect(toasts.errors, isEmpty);
+        expect(find.text(session ? 'tabs' : 'welcome'), findsOneWidget);
+      });
+    }
+  });
+
+  testWidgets('a file shared in the session of a server opens its page', (tester) async {
     await start(tester);
     await StoreService.I.put(StoreKey.accessToken, 'token');
     share();
     await afterwards(tester);
     expect(find.text('share'), findsOneWidget);
     expect(toasts.errors, isEmpty);
+    expect(copies.discarded, isEmpty);
   });
 }

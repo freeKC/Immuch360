@@ -65,9 +65,11 @@ class ShareHandlerRepository {
         continue;
       }
 
-      final type = attachment.type == SharedAttachmentType.image
-          ? ShareIntentAttachmentType.image
-          : ShareIntentAttachmentType.video;
+      final type = switch (attachment.type) {
+        SharedAttachmentType.image => ShareIntentAttachmentType.image,
+        SharedAttachmentType.video => ShareIntentAttachmentType.video,
+        SharedAttachmentType.audio || SharedAttachmentType.file => ShareIntentAttachmentType.other,
+      };
 
       final fileLength = File(attachment.path).lengthSync();
 

@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:immich_mobile/models/upload/share_intent_attachment.model.dart';
 import 'package:immich_mobile/repositories/share_handler.repository.dart';
 import 'package:path/path.dart' as p;
 import 'package:share_handler/share_handler.dart';
@@ -75,6 +76,29 @@ void main() {
     plugin.initial.complete(media('first.mp4'));
     await pumpEventQueue();
     expect(heard, ['reading', 'second.mp4', 'idle', 'unreadable', 'first.mp4']);
+  });
+
+  test('a file that is neither a photo nor a video by its type is told apart', () async {
+    final types = <ShareIntentAttachmentType>[];
+    repository.onSharedMedia = (attachments) => types.addAll(attachments.map((attachment) => attachment.type));
+    unawaited(repository.init());
+    await pumpEventQueue();
+    for (final type in SharedAttachmentType.values) {
+      plugin.stream.add(
+        SharedMedia(
+          attachments: [SharedAttachment(path: media('a').attachments!.single!.path, type: type)],
+        ),
+      );
+    }
+    await pumpEventQueue();
+    expect(types, [
+      for (final type in SharedAttachmentType.values)
+        switch (type) {
+          SharedAttachmentType.image => ShareIntentAttachmentType.image,
+          SharedAttachmentType.video => ShareIntentAttachmentType.video,
+          _ => ShareIntentAttachmentType.other,
+        },
+    ]);
   });
 
   test('iPhone: the share that started the app first, then the stream, as before', () async {

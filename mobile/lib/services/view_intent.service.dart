@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/desktop/platform/desktop_apis.dart';
 import 'package:immich_mobile/platform/view_intent_api.g.dart';
+import 'package:immich_mobile/services/shared_copies.service.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
@@ -11,11 +12,15 @@ final viewIntentServiceProvider = Provider((ref) => ViewIntentService(PlatformAp
 class ViewIntentService {
   final ViewIntentHostApi _viewIntentHostApi;
   final Future<Directory> Function() _temporaryDirectory;
+
+  /// Immuch360: a file shared to the app in a session without a server opens in the same viewer
+  final SharedCopies _sharedCopies;
   String? _managedTempFilePath;
   final Set<String> _activeUploadPaths = {};
 
   ViewIntentService(this._viewIntentHostApi, {Future<Directory> Function()? temporaryDirectory})
-    : _temporaryDirectory = temporaryDirectory ?? getTemporaryDirectory;
+    : _temporaryDirectory = temporaryDirectory ?? getTemporaryDirectory,
+      _sharedCopies = SharedCopies(cache: temporaryDirectory);
 
   Future<ViewIntentPayload?> consumeViewIntent() async {
     try {
@@ -55,6 +60,7 @@ class ViewIntentService {
   }
 
   Future<void> cleanupTempFile(String path) async {
+    await _sharedCopies.discard([path]);
     if (!await _isManagedTempFile(path)) {
       return;
     }

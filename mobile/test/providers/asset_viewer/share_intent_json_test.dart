@@ -33,6 +33,7 @@ import 'package:immich_mobile/services/foreground_upload.service.dart';
 import 'package:immich_mobile/services/local_auth.service.dart';
 import 'package:immich_mobile/services/secure_storage.service.dart';
 import 'package:immich_mobile/services/share_intent_service.dart';
+import 'package:immich_mobile/services/shared_copies.service.dart';
 import 'package:immich_mobile/services/toast.service.dart';
 import 'package:immich_mobile/utils/fallback_localizations.dart';
 import 'package:mocktail/mocktail.dart';
@@ -81,6 +82,13 @@ class _ColdStartRouter extends AppRouter {
   List<AutoRoute> get routes => _coldStartRoutes;
 }
 
+class _Copies extends SharedCopies {
+  final discarded = <String>[];
+
+  @override
+  Future<void> discard(Iterable<String> paths) async => discarded.addAll(paths.map(p.basename));
+}
+
 class _SignedOut extends Fake implements SettingsFileService {
   @override
   bool get isSignedIn => false;
@@ -124,6 +132,7 @@ void main() {
   late Directory folder;
   late _MockAppRouter router;
   late _Toasts toasts;
+  late _Copies copies;
   late ShareIntentUploadStateNotifier notifier;
   late GlobalKey<NavigatorState> navigator;
   // What the upload page would list
@@ -136,8 +145,8 @@ void main() {
     registerFallbackValue(_FakeRoute());
     db = Drift(DatabaseConnection(NativeDatabase.memory(), closeStreamsSynchronously: true));
     await StoreService.init(storeRepository: StoreRepository(db), listenUpdates: false);
-    // A share opens its page in a session, here one without a server (view_intent_viewer_leave_test.dart: with none)
-    await StoreService.I.put(StoreKey.localSession, true);
+    // A share opens its page in the session of a server (view_intent_viewer_leave_test.dart: without one)
+    await StoreService.I.put(StoreKey.accessToken, 'token');
   });
 
   tearDownAll(() async {
@@ -154,7 +163,14 @@ void main() {
     when(() => router.push<Object?>(any())).thenAnswer((_) async => null);
     when(() => router.stackData).thenReturn([_Tabs()]);
     toasts = _Toasts();
-    notifier = ShareIntentUploadStateNotifier(router, _MockUpload(), _MockShareIntent(), toasts: toasts);
+    copies = _Copies();
+    notifier = ShareIntentUploadStateNotifier(
+      router,
+      _MockUpload(),
+      _MockShareIntent(),
+      toasts: toasts,
+      copies: copies,
+    );
     attachments = const [];
     notifier.addListener((state) => attachments = state, fireImmediately: false);
   });
@@ -181,6 +197,7 @@ void main() {
     await pumpEventQueue();
     expect(toasts.errors, [t.settings_file_not_a_settings_file]);
     expect(attachments, [photo]);
+    expect(copies.discarded, ['notes.json'], reason: 'the photo is about to be sent');
     verify(() => router.push<Object?>(any())).called(1);
   });
 
@@ -196,15 +213,30 @@ void main() {
     expect(toasts.errors, isEmpty);
     verifyNever(() => router.push<Object?>(any()));
     expect(attachments, isEmpty);
+    expect(copies.discarded, ['immuch360-settings.json'], reason: 'its text was read');
+  });
+
+  test('the flight data of a drone shared with its video: skipped, its copy deleted', () async {
+    final video = attachment('DJI_0001.MP4', 'mp4', ShareIntentAttachmentType.video);
+    notifier.onSharedMedia([video, attachment('DJI_0001.SRT', 'srt', ShareIntentAttachmentType.other)]);
+    await pumpEventQueue();
+    expect(attachments, [video]);
+    expect(copies.discarded, ['DJI_0001.SRT']);
   });
 
   testWidgets(
     'a photo shared with no session while the app starts: the line waits for the first page, the splash gone',
     (tester) async {
-      await StoreService.I.put(StoreKey.localSession, false);
-      addTearDown(() => StoreService.I.put(StoreKey.localSession, true));
+      await StoreService.I.delete(StoreKey.accessToken);
+      addTearDown(() => StoreService.I.put(StoreKey.accessToken, 'token'));
       final cold = _ColdStartRouter();
-      final starting = ShareIntentUploadStateNotifier(cold, _MockUpload(), _MockShareIntent(), toasts: toasts);
+      final starting = ShareIntentUploadStateNotifier(
+        cold,
+        _MockUpload(),
+        _MockShareIntent(),
+        toasts: toasts,
+        openInViewer: (_) async {},
+      );
       addTearDown(starting.dispose);
       await tester.pumpWidget(MaterialApp.router(routerConfig: cold.config()));
       for (var i = 0; i < 20 && find.text('splash').evaluate().isEmpty; i++) {

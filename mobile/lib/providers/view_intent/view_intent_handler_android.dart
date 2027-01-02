@@ -298,6 +298,8 @@ class AndroidViewIntentHandler implements ViewIntentHandler {
     await _nextFrame();
     if (viewer == _viewersOpened) {
       _ref.read(viewIntentFilePathProvider.notifier).clear();
+      // Its copy too, several GB for a long video: before the return, which may close the app
+      await _viewIntentService.cleanupManagedTempFile();
     }
     if (isHorizonOs) {
       return;

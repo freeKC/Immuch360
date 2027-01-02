@@ -4605,6 +4605,7 @@
   "share_preview": "Use preview (small)",
   "share_quality_body": "Press and hold the share button to choose the image quality before you share.",
   "share_quality_title": "Choose your share quality",
+  "share_received_needs_server": "{count, plural, one {# file received. To keep it, connect to a server} other {# files received. To keep them, connect to a server}}",
   "share_skipped_companions": "{count, plural, one {Skipped # proxy or flight data file} other {Skipped # proxy or flight data files}}",
   "share_with": "Share access with",
   "shared": "Shared",

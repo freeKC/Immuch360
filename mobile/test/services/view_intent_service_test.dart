@@ -106,6 +106,20 @@ void main() {
     expect(await other.exists(), isTrue);
   });
 
+  test('the copy of a file shared to the app, opened in the viewer, goes too; the file of a user never', () async {
+    final copy = File('${cacheDir.path}/shared_to_app/a/clip.mp4')..createSync(recursive: true);
+    final userFile = File('${tempRoot.path}/shared_to_app/a/clip.mp4')..createSync(recursive: true);
+
+    await service.setManagedTempFilePath(copy.path);
+    await service.cleanupStaleTempFiles();
+    expect(await copy.exists(), isTrue, reason: 'on screen');
+    await service.setManagedTempFilePath(userFile.path);
+    expect(await copy.parent.exists(), isFalse);
+
+    await service.cleanupManagedTempFile();
+    expect(await userFile.exists(), isTrue);
+  });
+
   test('cleanupStaleTempFiles removes view-intent temp files and keeps unrelated files', () async {
     final firstFile = File('${cacheDir.path}/view_intent_first.jpg')..writeAsStringSync('first');
     final secondFile = File('${cacheDir.path}/view_intent_second.jpg')..writeAsStringSync('second');

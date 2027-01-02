@@ -1,5 +1,5 @@
-// The line said when a file is shared to the app with no session (share_needs_server): the app's snackbar shows two
-// lines and cuts the rest, so the whole line must hold in them on a small phone, in English and in French, and name the
+// The lines said when a file is shared to the app with no session (share_needs_server) or without a server
+// (share_received_needs_server): the app's snackbar shows two lines and cuts the rest, so each must hold in them on a small phone, in English and in French, and name the
 // choice of the welcome page as its button does. Drawn with the app's own snackbar, theme and font.
 
 import 'dart:convert';
@@ -26,6 +26,10 @@ void main() {
   for (final language in ['en', 'fr']) {
     final texts = jsonDecode(File('../i18n/$language.json').readAsStringSync()) as Map<String, Object?>;
     final line = texts['share_needs_server']! as String;
+    // The longest of its two forms, as the plural of the app's translations gives it
+    final received = RegExp(
+      r'other \{([^}]*)\}',
+    ).firstMatch(texts['share_received_needs_server']! as String)!.group(1)!.replaceAll('#', '128');
 
     test('$language: the line names the choice of the welcome page', () {
       expect(line, contains(texts['login_form_use_without_server']! as String));
@@ -48,14 +52,16 @@ void main() {
             home: const Scaffold(body: SizedBox.expand()),
           ),
         );
-        await const ToastService().error(line);
-        await tester.pumpAndSettle();
+        for (final shown in [line, received]) {
+          await const ToastService().error(shown);
+          await tester.pumpAndSettle();
 
-        final paragraph = tester.renderObject<RenderParagraph>(find.text(line));
-        expect(paragraph.maxLines, 2);
-        expect(paragraph.didExceedMaxLines, isFalse, reason: line);
-        scaffoldMessengerKey.currentState!.removeCurrentSnackBar();
-        await tester.pumpAndSettle();
+          final paragraph = tester.renderObject<RenderParagraph>(find.text(shown));
+          expect(paragraph.maxLines, 2);
+          expect(paragraph.didExceedMaxLines, isFalse, reason: shown);
+          scaffoldMessengerKey.currentState!.removeCurrentSnackBar();
+          await tester.pumpAndSettle();
+        }
       });
     }
   }
