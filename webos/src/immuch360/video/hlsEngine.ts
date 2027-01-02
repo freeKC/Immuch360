@@ -122,6 +122,7 @@ export const openStreamPlayer: OpenStreamPlayer = (media, url, authorize, events
 			if (late) lateServers.add(hls);
 			events.onLate(late);
 		},
+		onInit: events.onInit,
 		onGaveUp: events.onGaveUp,
 	});
 	const hls: Hls = new Hls({

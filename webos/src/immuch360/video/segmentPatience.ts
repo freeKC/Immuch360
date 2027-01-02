@@ -32,6 +32,8 @@ export interface Patience {
 	onGone(): void;
 	/** true: a file is late and its session lives, said at each answer; false: a file came at the first request */
 	onLate(late: boolean): void;
+	/** The init file came whole, at whatever request */
+	onInit(): void;
 	/** A file did not come in PATIENCE_MS */
 	onGaveUp(): void;
 }
@@ -132,7 +134,8 @@ export function patientLoader(Base: FileLoaderClass, patience: Patience): FileLo
 			loader.load({...context, url: nthAddress(context.url, this.requests)}, {...this.settings}, {
 				...callbacks,
 				onSuccess: (response, _stats, _context, details) => {
-					if (INIT_FILE.test(context.url) && response.data instanceof ArrayBuffer && !isWholeInit(response.data)) {
+					const init = INIT_FILE.test(context.url);
+					if (init && response.data instanceof ArrayBuffer && !isWholeInit(response.data)) {
 						// Written by the conversion of a session that lives
 						this.settled('alive', null);
 						return;
@@ -140,6 +143,7 @@ export function patientLoader(Base: FileLoaderClass, patience: Patience): FileLo
 					// The whole wait, from the first request
 					if (this.start) stats.loading.start = this.start;
 					if (this.requests === 1) patience.onLate(false);
+					if (init) patience.onInit();
 					callbacks.onSuccess(response, stats, context, details);
 				},
 				onError: (response, _context, details) => {

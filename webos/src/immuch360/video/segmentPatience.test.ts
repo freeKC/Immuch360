@@ -31,6 +31,7 @@ const load = (address = SEGMENT) => {
 		},
 		onGone: () => log.push('gone'),
 		onLate: (late) => log.push(`late ${late}`),
+		onInit: () => log.push('init'),
 		onGaveUp: () => log.push('gave up'),
 	});
 	const loader = new Loader({});
@@ -111,7 +112,7 @@ test('an init file cut short, as it comes before the first segment is made: aske
 	jest.advanceTimersByTime(RETRY_GAP_MS);
 	expect(requests[2]!.url).toBe(`${url}?again=3`);
 	await answer(200, 0, file(box('ftyp', 28), box('moov', 900)));
-	expect(told()).toEqual(['late true', 'late true', 'success, waited 17000, same stats true']);
+	expect(told()).toEqual(['late true', 'late true', 'init', 'success, waited 17000, same stats true']);
 	// That file tells by itself that the session lives
 	expect(asked).toHaveLength(1);
 });

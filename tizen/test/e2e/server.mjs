@@ -189,7 +189,8 @@ export function startFakeImmich(port = 0) {
 	// realtime: the administrator turned real-time transcoding on; refuses: turned off since the app asked; sessions: those
 	// open, by id; streamRequests: every request of the stream, with whether it had the key; originalRefused: the original of
 	// the upright video answers 404; originalDelay: how long it takes to answer, in ms; slow: {late, wait}, each segment
-	// answers 404 after wait ms the first late times it is asked for in a session
+	// answers 404 after wait ms the first late times it is asked for in a session, and the init file too, unless init is
+	// given: then it comes whole after that many ms
 	const state = {realtime: false, refuses: false, sessions: new Map(), streamRequests: [], originalRefused: false, originalDelay: 0, slow: null};
 	// What Immich answers under /api/assets/:id/video/stream/
 	const stream = (method, rest, send) => {
@@ -220,6 +221,7 @@ export function startFakeImmich(port = 0) {
 		const opened = state.sessions.get(session);
 		if (name === 'init.mp4') {
 			const again = (opened.late[rest] = (opened.late[rest] ?? 0) + 1);
+			if (state.slow?.init) return later(state.slow.init, 200, media.init, 'video/mp4', KEPT);
 			if (!state.slow || again > state.slow.late) return send(200, media.init, 'video/mp4', KEPT);
 			// As Immich: it waits once, then the file is there and not written to its end (its ftyp box alone), to be kept for a day
 			if (again === 1) return later(state.slow.wait, 404, {message: 'Not Found', statusCode: 404});

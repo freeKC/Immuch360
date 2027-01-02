@@ -470,6 +470,75 @@ describe('a server that is slow to convert: a segment answers 404 and the sessio
 		jest.advanceTimersByTime(2);
 		expect(failures).toHaveLength(1);
 	});
+
+	test('opened further on: the init file in time after 14.9 s, then the segment late: the session is kept and the viewer told', () => {
+		session(46);
+		jest.advanceTimersByTime(500);
+		last().onPlaylist();
+		jest.advanceTimersByTime(14900);
+		last().onLate(false);
+		last().onInit();
+		// The 404 of the segment, and its playlist 200
+		jest.advanceTimersByTime(15400);
+		expect(failures).toEqual([]);
+		last().onLate(true);
+		expect(slows).toEqual([true]);
+		expect(events).toHaveLength(1);
+	});
+
+	test('the init file at the second request, just before the 30 s: the segment after it has its own time', () => {
+		session(46);
+		last().onPlaylist();
+		answers(1);
+		jest.advanceTimersByTime(14900);
+		last().onInit();
+		jest.advanceTimersByTime(15400);
+		last().onLate(true);
+		expect(failures).toEqual([]);
+	});
+
+	test('the first segment just before the 30 s: the TV has its time to show it, and no more with the next ones', () => {
+		session();
+		last().onPlaylist();
+		answers(1);
+		jest.advanceTimersByTime(29500);
+		last().onSegment();
+		jest.advanceTimersByTime(20000);
+		expect(failures).toEqual([]);
+		last().onSegment();
+		jest.advanceTimersByTime(10001);
+		expect(failures).toEqual([{error: 'not started in 30 s', status: null, at: 0, paused: false}]);
+	});
+
+	test('a jump before the picture: the first segment there gives the TV its time again', () => {
+		const made = session();
+		last().onPlaylist();
+		last().onSegment();
+		made.seek(40);
+		answers(1);
+		jest.advanceTimersByTime(29500);
+		last().onSegment();
+		jest.advanceTimersByTime(20000);
+		expect(failures).toEqual([]);
+	});
+
+	test('a main playlist that takes 16 s does not count for the init file', () => {
+		session();
+		jest.advanceTimersByTime(16000);
+		last().onPlaylist();
+		jest.advanceTimersByTime(15400);
+		expect(failures).toEqual([]);
+	});
+
+	test('late, then the session is gone: the line goes with it', () => {
+		session();
+		last().onPlaylist();
+		answers(1);
+		last().onGone();
+		jest.advanceTimersByTime(0);
+		expect(events).toHaveLength(2);
+		expect(slows).toEqual([true, false]);
+	});
 });
 
 test('the server refuses (the function is off): the stream failed, in the words of the server, without any address', () => {

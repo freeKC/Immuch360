@@ -45,6 +45,8 @@ export interface StreamPlayer {
 
 export interface StreamPlayerEvents {
 	onPlaylist(): void;
+	/** The init file came: the first segment is asked for next */
+	onInit(): void;
 	/** A segment came */
 	onSegment(): void;
 	/** The variant now played */
@@ -60,7 +62,11 @@ export interface StreamPlayerEvents {
 
 export type OpenStreamPlayer = (media: HTMLVideoElement, url: string, authorize: (url: string) => string, events: StreamPlayerEvents) => StreamPlayer;
 
-/** How long a stream may take to show its first picture: the session, the conversion and the first segment */
+/**
+ * How long a stream may take to show its first picture. Each file that comes before, up to the first segment, and each
+ * answer of a server that works on one start it again: a slow server has its own time for each file (segmentPatience.ts),
+ * and where the video opens further on it converts twice, for the init file and then for the segment.
+ */
 export const STREAM_START_MS = 30000;
 
 /** The length of a segment of Immich's stream, in seconds (2, or a fraction of a frame more): before it, the first one plays */
@@ -156,6 +162,8 @@ export class RealtimeSession implements PlayerHold {
 	private late = false;
 	private slow = false;
 	private lateAnswers = 0;
+	/** A segment came since the position was last asked for: the rest is for the TV */
+	private came = false;
 	private reached = 0;
 	/** The position moved on since the picture showed: a player may say it plays and show nothing */
 	private moved = false;
@@ -194,7 +202,8 @@ export class RealtimeSession implements PlayerHold {
 		}
 		this.wanted.at = this.within(seconds);
 		// The server starts its conversion again there: the time it has for the first picture too
-		if (this.startTimer !== null) this.armStart();
+		this.came = false;
+		this.moreTime();
 		this.settle();
 	}
 
@@ -254,6 +263,11 @@ export class RealtimeSession implements PlayerHold {
 		this.startTimer = setTimeout(this.onStartTime, STREAM_START_MS);
 	}
 
+	/** The time of a first picture counts from now, while it counts at all */
+	private moreTime(): void {
+		if (this.startTimer !== null) this.armStart();
+	}
+
 	private within(seconds: number): number {
 		return withinVideo(seconds, this.length);
 	}
@@ -264,15 +278,24 @@ export class RealtimeSession implements PlayerHold {
 		const current = (): boolean => !this.closed && generation === this.generation;
 		this.wanted = {at, paused};
 		this.given = null;
+		this.came = false;
 		this.setLate(false);
 		const {media, source, assetId, open} = this.options;
 		this.player = open(media, source.playlistUrl(assetId), (url) => source.authorize(url), {
 			onPlaylist: () => {
-				if (current()) this.onPlaylist();
+				if (!current()) return;
+				this.moreTime();
+				this.onPlaylist();
+			},
+			onInit: () => {
+				if (current()) this.moreTime();
 			},
 			onSegment: () => {
 				if (!current()) return;
 				this.reopenedInARow = 0;
+				// The first only: a TV that decodes nothing does not wait for all that is loaded ahead
+				if (!this.came) this.moreTime();
+				this.came = true;
 			},
 			onVariant: (variant) => {
 				if (current()) this.now = variant;
@@ -284,11 +307,9 @@ export class RealtimeSession implements PlayerHold {
 				if (!current()) return;
 				if (late) {
 					this.lateAnswers += 1;
-					// The server works on it: the time of a first picture counts from this answer
-					if (this.startTimer !== null) this.armStart();
-				}
-				if (late) this.setLate(true);
-				else this.checkInTime();
+					this.moreTime();
+					this.setLate(true);
+				} else this.checkInTime();
 			},
 			onGaveUp: () => {
 				if (current()) this.fail('server too slow', null);

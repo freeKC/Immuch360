@@ -648,6 +648,21 @@ async function main() {
 			return {firstPictureAfter: `${first} s`, sessions: opened() - asked};
 		});
 
+		// The times of Immich: 15 s for each file. Together they pass the 30 s of a first picture, and no answer came late before
+		await step('upright video: the init file just in time, then the segment late: the session is kept', async () => {
+			const asked = opened();
+			state.slow = {late: 1, wait: 15300, init: 14900};
+			await openUpright();
+			const started = Date.now();
+			await waitFor(hasText(SLOW), 'the line about the slow server', 40000);
+			await waitFor(playsAt(0.2), 'the video to play late', 20000);
+			const first = ((Date.now() - started) / 1000).toFixed(1);
+			state.slow = null;
+			if (opened() !== asked + 1 || state.sessions.size !== 1) throw new Error(`${opened() - asked} sessions asked for, ${state.sessions.size} open`);
+			await closeViewer();
+			return {firstPictureAfter: `${first} s`, sessions: opened() - asked};
+		});
+
 		await step('upright video: the segments do not come: OK on the line\'s button plays the original, the session ended', async () => {
 			const asked = opened();
 			state.slow = {late: Infinity, wait: 3000};
