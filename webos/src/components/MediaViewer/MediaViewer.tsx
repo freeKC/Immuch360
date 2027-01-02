@@ -53,6 +53,7 @@ import {
 	conversionSetting,
 	nextWaitState,
 	noteStreamFailure,
+	originalBroken,
 	setVideoChoice,
 	streamFailedFor,
 	videoChoice,
@@ -533,10 +534,10 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 	// Immuch360: this video from its original or from the server's stream, at the time it reached; it plays there, as the
 	// button says, also when it was paused
 	const playVersion = useCallback(
-		(to: VideoChoice) => {
+		(to: VideoChoice, broken = false) => {
 			if (!assetId) return;
 			const api = playerApiRef.current;
-			setVideoChoice(assetId, to);
+			setVideoChoice(assetId, to, broken);
 			// Under the message of a video that stopped on its way no player tells the position any more
 			setHanded((was) => ({assetId, at: api ? (api.getMediaState().currentTime ?? 0) : was?.assetId === assetId ? was.at : 0, paused: false}));
 			setStreamSlow(null);
@@ -548,7 +549,8 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 		},
 		[assetId]
 	);
-	const convertVideo = useCallback(() => playVersion('converted'), [playVersion]);
+	// The button of the message of an original that did not play
+	const convertVideo = useCallback(() => playVersion('converted', true), [playVersion]);
 	// The stream failed: the original plays from there, and a line says so for a few seconds. A refusal of the server (400,
 	// the function was turned off) asks it again for the next video.
 	const [streamNotice, setStreamNotice] = useState<string | null>(null);
@@ -586,7 +588,7 @@ export const MediaViewer: React.FC<MediaViewerProps> = React.memo(({getAssetAt, 
 	// to the original, in words and with the focus. Not where the original did not play; over the transport bar, at the
 	// next answer of the server
 	const slowOffered = useRef<string | null>(null);
-	const mayOfferOriginal = conversion.available && conversion.reason !== 'failed';
+	const mayOfferOriginal = conversion.available && conversion.reason !== 'failed' && !(assetId && originalBroken(assetId));
 	const handleStreamSlow = useCallback(
 		(slow: boolean) => {
 			if (!assetId) return;

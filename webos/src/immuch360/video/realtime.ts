@@ -186,21 +186,35 @@ export function chooseConversion(input: ConversionInput): Conversion {
 const MAX_ENTRIES = 200;
 const choices = new Map<string, VideoChoice>();
 const failures = new Set<string>();
+// The videos converted from the message of an original that did not play
+const brokenOriginals = new Set<string>();
 
 export const videoChoice = (assetId: string): VideoChoice | null => choices.get(assetId) ?? null;
 export const streamFailedFor = (assetId: string): boolean => failures.has(assetId);
+/** The stream was chosen because the original did not play: no way back is offered by itself */
+export const originalBroken = (assetId: string): boolean => brokenOriginals.has(assetId);
 
-/** Keeps the choice of the button for this video; choosing the stream again forgets that it failed */
-export function setVideoChoice(assetId: string, choice: VideoChoice): void {
+/**
+ * Keeps the choice of the button for this video; choosing the stream again forgets that it failed. broken: the choice was
+ * made under the message of an original that did not play; any later choice forgets it.
+ */
+export function setVideoChoice(assetId: string, choice: VideoChoice, broken = false): void {
 	choices.delete(assetId);
 	choices.set(assetId, choice);
 	if (choice === 'converted') failures.delete(assetId);
-	if (choices.size > MAX_ENTRIES) choices.delete(choices.keys().next().value as string);
+	brokenOriginals.delete(assetId);
+	if (broken) brokenOriginals.add(assetId);
+	if (choices.size > MAX_ENTRIES) {
+		const oldest = choices.keys().next().value as string;
+		choices.delete(oldest);
+		brokenOriginals.delete(oldest);
+	}
 }
 
 /** Notes that the stream of this video failed: it plays from its original for the rest of the session */
 export function noteStreamFailure(assetId: string): void {
 	choices.delete(assetId);
+	brokenOriginals.delete(assetId);
 	failures.add(assetId);
 	if (failures.size > MAX_ENTRIES) failures.delete(failures.values().next().value as string);
 }
@@ -209,6 +223,7 @@ export function noteStreamFailure(assetId: string): void {
 export function resetConversions(): void {
 	choices.clear();
 	failures.clear();
+	brokenOriginals.clear();
 }
 
 // ---------------------------------------------------------------------------------------------------------------

@@ -512,6 +512,51 @@ describe('a server that is slow to convert the video', () => {
 		expect(screen.getByText(ORIGINAL).dataset.text).toBe('');
 	});
 
+	test.each([
+		['"Only when I ask"', () => setConversionSetting('ask')],
+		['a guessed panorama', () => void (mockDetails = detailsOf({width: 5760, height: 2880}))],
+	])('%s, the original did not play and the button of its message converts it: no way to it, also once the video is opened again', async (_name, given) => {
+		given();
+		const view = await mount();
+		mockError = {code: 4};
+		second();
+		mockError = null;
+		fireEvent.click(screen.getByText(CONVERT));
+		expect(engine()).toBe('stream');
+		mockFocus.mockClear();
+		slow(true);
+		expect(notice()).toBe(SLOW);
+		expect(mockFocus).not.toHaveBeenCalled();
+		expect(screen.getByText(ORIGINAL).dataset.text).toBe('');
+		view.unmount();
+		await mount();
+		expect(engine()).toBe('stream');
+		slow(true);
+		expect(notice()).toBe(SLOW);
+		expect(screen.getByText(ORIGINAL).dataset.text).toBe('');
+	});
+
+	test('"Only when I ask", the stream chosen while the original plays: the way back is offered', async () => {
+		setConversionSetting('ask');
+		await mount();
+		fireEvent.click(screen.getByText(CONVERT));
+		slow(true);
+		expect(screen.getByText(ORIGINAL).dataset.text).toBe(ORIGINAL);
+	});
+
+	test('the original did not play once, then it does: chosen from there, the stream offers the way back again', async () => {
+		setConversionSetting('ask');
+		await mount();
+		mockError = {code: 4};
+		second();
+		mockError = null;
+		fireEvent.click(screen.getByText(CONVERT));
+		fireEvent.click(screen.getByText(ORIGINAL));
+		fireEvent.click(screen.getByText(CONVERT));
+		slow(true);
+		expect(screen.getByText(ORIGINAL).dataset.text).toBe(ORIGINAL);
+	});
+
 	test('it fails in the end: the original, and the line that says so', async () => {
 		samsung();
 		mockDetails = upright();
